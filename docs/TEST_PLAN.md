@@ -1,0 +1,2016 @@
+# TEST_PLAN.md
+
+> 최종 수정: 2026-07-22 15:22 KST
+> 문서 상태: Active
+
+
+## 1. 문서 목적
+
+이 문서는 하이브리드 덱빌딩 액션 로그라이크 PC Web 데모의 테스트 전략, 자동화 범위, 테스트 케이스, 회귀 기준, 릴리스 검증 절차를 정의한다.
+
+테스트의 최우선 목표는 다음 핵심 전투 흐름이 항상 정상적으로 작동하는지 검증하는 것이다.
+
+```text
+액션 모드
+→ 20초 경과
+→ 주변 적 선택
+→ 카드 모드 진입
+→ 카드 전투 3턴 진행
+→ 에너지 3 소비
+→ 액션 모드 복귀
+→ 공유 체력 유지
+→ 적 처치
+→ 보상 선택
+```
+
+테스트는 Unity Editor 환경의 자동화 테스트를 중심으로 구성하고, Web 빌드에서만 확인 가능한 항목은 수동 테스트로 보완한다.
+
+---
+
+## 2. 테스트 목표
+
+### 2.1 핵심 목표
+
+1. 카드와 액션 모드가 동일한 전투 상태를 사용하는지 검증한다.
+2. 모드 전환 조건이 정확히 적용되는지 검증한다.
+3. 상태 전환 중 입력 중복과 상태 손실이 없는지 검증한다.
+4. 카드 전투와 액션 전투의 기본 루프가 독립적으로 정상 동작하는지 검증한다.
+5. 전체 전투, 보상, 다음 전투, 보스, 클리어 흐름을 검증한다.
+6. Chrome과 Edge Web 빌드에서 진행 차단 문제가 없는지 검증한다.
+7. 주요 기능 수정 후 기존 기능이 깨지지 않았는지 회귀 테스트한다.
+
+### 2.2 자동화 목표
+
+가능한 기능 대부분을 자동화한다.
+
+자동화 우선순위:
+
+1. 공통 상태와 피해 처리
+2. 모드 전환 조건
+3. 카드 턴과 덱 처리
+4. 전투 종료
+5. 보상과 진행
+6. 액션 충돌과 오브젝트 풀
+7. UI 상태와 입력 맵
+8. 예외 및 실패 조건
+
+수동 테스트는 다음 항목에 집중한다.
+
+- 조작감
+- 시각적 전환 연출
+- 탄막 가독성
+- 사운드
+- 브라우저별 입력
+- 실제 Web 성능
+- 전체 데모 플레이 경험
+
+---
+
+## 3. 테스트 환경
+
+| 구분 | 환경 |
+|---|---|
+| 주 실행 환경 | Unity Editor |
+| 자동화 도구 | Unity Test Framework |
+| EditMode | 순수 C# 로직과 데이터 |
+| PlayMode | Scene, MonoBehaviour, 입력, 충돌, UI |
+| Web 수동 테스트 | PC Chrome, Edge |
+| 입력 장치 | 키보드, 마우스 |
+| 목표 플랫폼 | PC Web |
+| 해상도 | 프로젝트 권장 해상도 및 창 크기 변경 |
+| 빌드 유형 | Development Build, Release Candidate |
+
+---
+
+## 4. 테스트 계층
+
+## 4.1 EditMode 테스트
+
+Unity Scene이나 프레임 진행이 필요 없는 로직을 검증한다.
+
+주요 대상:
+
+- `PlayerState`
+- `EnemyState`
+- `BattleContext`
+- `DeckRuntime`
+- `CardRuntime`
+- `WeaponRuntime`
+- `DamageResolver`
+- `CardEffectResolver`
+- `StatusEffectService`
+- `BattleModePolicy`
+- 상태 전환 조건
+- 보상 생성
+- 전투 종료 판정
+
+특징:
+
+- 빠른 실행
+- 높은 반복성
+- 기능 구현 시 함께 작성
+- 대부분의 성공·실패 조건 포함
+
+## 4.2 PlayMode 테스트
+
+Unity 오브젝트와 Scene 연결이 필요한 기능을 검증한다.
+
+주요 대상:
+
+- `Game.unity` 초기화
+- Controller 연결
+- 액션 이동
+- 발사와 충돌
+- 대시 무적
+- 탄환 풀
+- 카드 UI
+- 입력 맵 전환
+- 카메라 전환
+- 불릿 타임
+- 모드 전환 연출
+- 전투 종료 후 UI
+- Pause와 포커스 처리
+
+## 4.3 수동 통합 테스트
+
+자동화하기 어렵거나 플레이 감각이 중요한 부분을 검증한다.
+
+- 마우스 조준 감각
+- 대시 반응성
+- 탄막 회피 가능성
+- 카드 UI 가독성
+- 불릿 타임 중 대상 선택
+- 카메라 연출
+- 피격과 사망 피드백
+- 사운드
+- 보스 난이도
+- 전체 플레이 시간
+
+## 4.4 Web 빌드 테스트
+
+Unity Editor와 Web 런타임 차이를 검증한다.
+
+- 브라우저 입력
+- 화면 좌표
+- 오디오 재생
+- 포커스 상실
+- 메모리 사용
+- 로딩
+- 프레임 안정성
+- 외부 배포 URL
+
+---
+
+## 5. 테스트 ID 규칙
+
+```text
+<영역>-<유형>-<번호>
+```
+
+영역:
+
+```text
+CORE   공통 상태
+DMG    피해
+CARD   카드
+ACT    액션
+MODE   모드 전환
+STATE  상태 머신
+ENEMY  적
+POOL   오브젝트 풀
+REWARD 보상
+FLOW   게임 진행
+UI     UI
+WEB    Web 빌드
+REG    회귀
+```
+
+유형:
+
+```text
+E EditMode
+P PlayMode
+M Manual
+W Web
+```
+
+예:
+
+```text
+MODE-E-001
+CARD-P-003
+WEB-W-005
+```
+
+---
+
+## 6. 자동화 테스트 작성 원칙
+
+### 6.1 기능과 테스트 동시 작성
+
+핵심 로직은 구현 완료 후 별도로 테스트를 추가하지 않는다.
+
+다음 작업은 같은 작업 단위로 처리한다.
+
+```text
+기능 구현
+→ 정상 조건 테스트
+→ 실패 조건 테스트
+→ 경계값 테스트
+→ 커밋
+```
+
+### 6.2 Given-When-Then
+
+테스트 이름과 구조는 가능한 다음 형식을 따른다.
+
+```text
+Given_상태
+When_행동
+Then_기대결과
+```
+
+예:
+
+```csharp
+EnterActionMode_WhenElapsedTimeIsLessThan20Seconds_ReturnsFalse()
+```
+
+### 6.3 테스트 독립성
+
+- 실행 순서에 의존하지 않는다.
+- 전역 Singleton 상태를 공유하지 않는다.
+- 테스트 종료 시 생성 오브젝트를 정리한다.
+- 랜덤 테스트는 Seed를 고정한다.
+- 시간 기반 테스트는 실제 20초를 기다리지 않고 주입 가능한 시간 값을 사용한다.
+
+### 6.4 실패 메시지
+
+테스트 실패 시 원인을 알 수 있도록 구체적인 메시지를 사용한다.
+
+---
+
+## 7. 공통 상태 테스트
+
+## 7.1 `PlayerState`
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| CORE-E-001 | 초기 체력 생성 | 현재 체력이 최대 체력과 동일 |
+| CORE-E-002 | 피해 적용 | 피해량만큼 체력 감소 |
+| CORE-E-003 | 과도한 피해 | 체력이 0 아래로 내려가지 않음 |
+| CORE-E-004 | 회복 | 회복량만큼 체력 증가 |
+| CORE-E-005 | 과도한 회복 | 최대 체력 초과 없음 |
+| CORE-E-006 | 체력 0 | `IsDead == true` |
+| CORE-E-007 | 체력 변경 이벤트 | 변경 시 이벤트 1회 발생 |
+| CORE-E-008 | 0 피해 | 체력 변화 없음 |
+| CORE-E-009 | 음수 피해 | 거부 또는 예외 정책 일치 |
+
+## 7.2 `EnemyState`
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| CORE-E-010 | 적 상태 생성 | 데이터의 최대 체력 적용 |
+| CORE-E-011 | 카드 피해 | 체력 감소 |
+| CORE-E-012 | 총알 피해 | 같은 체력 값 감소 |
+| CORE-E-013 | 사망 처리 | 사망 이벤트 1회 |
+| CORE-E-014 | 사망 후 추가 피해 | 중복 사망 이벤트 없음 |
+| CORE-E-015 | 상태 이상 목록 | 적용·제거 정상 |
+
+## 7.3 `BattleContext`
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| CORE-E-020 | 전투 초기화 | 플레이어와 적 목록 연결 |
+| CORE-E-021 | 선택 대상 지정 | 유효 적만 지정 |
+| CORE-E-022 | 사망 적 선택 | 거부 |
+| CORE-E-023 | 모드 변경 | 현재 모드 갱신 |
+| CORE-E-024 | 전투 종료 | 결과가 한 번만 확정 |
+| CORE-E-025 | 모든 적 사망 | 승리 조건 true |
+| CORE-E-026 | 일부 적 생존 | 승리 조건 false |
+
+---
+
+## 8. 피해 처리 테스트
+
+## 8.1 공통 피해 경로
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| DMG-E-001 | 카드 피해 요청 | `DamageResolver`를 통해 적용 |
+| DMG-E-002 | 총알 피해 요청 | 동일 Resolver를 통해 적용 |
+| DMG-E-003 | 방어도 존재 | 방어도 우선 차감 |
+| DMG-E-004 | 방어도보다 큰 피해 | 남은 피해만 체력에 적용 |
+| DMG-E-005 | 피해 0 | 체력 변화 없음 |
+| DMG-E-006 | 여러 타격 | 타격 수만큼 개별 처리 |
+| DMG-E-007 | 마지막 타격 사망 | 사망 이벤트 1회 |
+| DMG-E-008 | 상태 이상 동반 | 피해 후 상태 적용 |
+| DMG-E-009 | 잘못된 대상 | 안전 실패 |
+
+## 8.2 공유 체력 핵심 테스트
+
+```text
+Given 적 체력 100
+When 카드 피해 40
+Then 적 체력 60
+
+When 액션 총알 피해 10
+Then 같은 EnemyState의 체력 50
+
+When 카드 모드로 복귀
+Then 카드 UI에서도 체력 50
+```
+
+자동화 ID:
+
+```text
+DMG-P-010
+```
+
+---
+
+## 9. 카드 시스템 테스트
+
+## 9.1 덱과 손패
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| CARD-E-001 | 전투 시작 드로우 | 손패 5장 |
+| CARD-E-002 | 덱 5장 미만 | 버린 카드 셔플 후 보충 |
+| CARD-E-003 | 덱과 버린 카드 부족 | 가능한 수만 드로우 |
+| CARD-E-004 | 카드 사용 | 손패에서 제거 |
+| CARD-E-005 | 카드 사용 후 | 버린 카드 덱 이동 |
+| CARD-E-006 | 턴 종료 | 남은 손패 버림 |
+| CARD-E-007 | 셔플 | 카드 수 보존 |
+| CARD-E-008 | 중복 카드 | 개별 인스턴스로 처리 |
+| CARD-E-009 | 소멸 카드 | 버린 카드가 아닌 소멸 덱 이동 |
+
+소멸 카드가 MVP에서 제외되면 해당 테스트는 보류한다.
+
+## 9.2 에너지
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| CARD-E-020 | 턴 시작 | 에너지 최대값으로 회복 |
+| CARD-E-021 | 비용 1 카드 | 에너지 1 감소 |
+| CARD-E-022 | 비용 3 카드 | 에너지 3 감소 |
+| CARD-E-023 | 에너지 부족 | 카드 사용 실패 |
+| CARD-E-024 | 사용 실패 | 에너지 변화 없음 |
+| CARD-E-025 | 비용 0 카드 | 에너지 변화 없음 |
+| CARD-E-026 | 액션 전환 | 에너지 3 차감 |
+| CARD-E-027 | 전환 실패 | 에너지 차감 없음 |
+
+## 9.3 카드 효과
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| CARD-E-030 | 공격 카드 | 대상 체력 감소 |
+| CARD-E-031 | 방어 카드 | 플레이어 방어도 증가 |
+| CARD-E-032 | 드로우 카드 | 손패 증가 |
+| CARD-E-033 | 상태 이상 카드 | 대상에게 상태 적용 |
+| CARD-E-034 | 비선택 적 대상 카드 요청 | 사용 불가 또는 안전 실패 |
+| CARD-E-035 | 대상 없음 | 사용 불가 또는 안전 실패 |
+| CARD-E-036 | 적 사망 카드 사용 | 대상 검증 실패 |
+
+## 9.4 카드 턴
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| CARD-E-040 | 카드 모드 진입 | 완료 턴 0 |
+| CARD-E-041 | 첫 턴 종료 | 완료 턴 1 |
+| CARD-E-042 | 두 번째 턴 종료 | 완료 턴 2 |
+| CARD-E-043 | 세 번째 턴 종료 | 완료 턴 3 |
+| CARD-E-044 | 적 행동 처리 전 | 턴 수 증가하지 않음 |
+| CARD-E-045 | 적 행동 완료 후 | 턴 수 1 증가 |
+| CARD-E-046 | 카드 모드 재진입 | 완료 턴 0 초기화 |
+
+---
+
+## 10. 액션 시스템 테스트
+
+## 10.1 이동과 조준
+
+| ID | 테스트 | 형태 | 기대 결과 |
+|---|---|---|---|
+| ACT-P-001 | 이동 입력 | PlayMode | 캐릭터 위치 변화 |
+| ACT-P-002 | 입력 없음 | PlayMode | 위치 유지 |
+| ACT-P-003 | 대각선 이동 | PlayMode | 속도 정규화 |
+| ACT-P-004 | 조준 입력 | PlayMode | 무기 방향 갱신 |
+| ACT-P-005 | 카드 모드 | PlayMode | 액션 이동 입력 무시 |
+| ACT-P-006 | 전환 상태 | PlayMode | 이동 불가 |
+
+## 10.2 사격
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| ACT-P-010 | 발사 입력 | 탄환 활성화 |
+| ACT-P-011 | 발사 쿨다운 | 연속 과발사 차단 |
+| ACT-P-012 | 탄환 적 충돌 | 적 피해 |
+| ACT-P-013 | 탄환 벽 충돌 | 풀 반환 |
+| ACT-P-014 | 탄환 수명 종료 | 풀 반환 |
+| ACT-P-015 | 카드 모드 | 발사 입력 무시 |
+| ACT-P-016 | 적 사망 후 | 추가 피해 처리 정책 일치 |
+
+## 10.3 대시
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| ACT-P-020 | 대시 입력 | 대시 시작 |
+| ACT-P-021 | 대시 중 탄환 충돌 | 피해 없음 |
+| ACT-P-022 | 대시 종료 후 충돌 | 피해 적용 |
+| ACT-P-023 | 쿨다운 중 대시 | 실패 |
+| ACT-P-024 | 카드 모드 | 대시 입력 무시 |
+
+## 10.4 적 탄막
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| ACT-P-030 | 적 패턴 실행 | 탄환 생성 |
+| ACT-P-031 | 탄환 플레이어 충돌 | 플레이어 피해 |
+| ACT-P-032 | 같은 탄환 중복 충돌 | 중복 피해 없음 |
+| ACT-P-033 | 전투 종료 | 모든 탄환 비활성화 |
+| ACT-P-034 | 카드 모드 진입 | 탄환 처리 정책 일치 |
+| ACT-P-035 | Pause | 탄환 이동 정지 |
+
+---
+
+## 11. 오브젝트 풀 테스트
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| POOL-E-001 | 초기화 | 지정 수량 생성 |
+| POOL-P-002 | Spawn | 비활성 객체 재사용 |
+| POOL-P-003 | Despawn | 풀로 반환 |
+| POOL-P-004 | 반복 발사 | 객체 수 불필요 증가 없음 |
+| POOL-P-005 | 풀 부족 | 정책에 따라 확장 또는 실패 |
+| POOL-P-006 | 확장 | 경고 로그 기록 |
+| POOL-P-007 | 전투 종료 | 모든 활성 객체 반환 |
+| POOL-P-008 | 재사용 | 이전 속도·대상·상태 초기화 |
+| POOL-P-009 | 카드 전환 | 적 탄환 정리 정책 적용 |
+
+성능 테스트:
+
+```text
+적 탄환 200개 이상 반복 활성화/반환
+→ 예외 없음
+→ 누수 없음
+→ 심각한 프레임 저하 없음
+```
+
+---
+
+## 12. 모드 전환 테스트
+
+## 12.1 액션 → 카드
+
+| ID | 조건 | 기대 결과 |
+|---|---|---|
+| MODE-E-001 | 경과 19.99초 | 진입 불가 |
+| MODE-E-002 | 경과 20.00초 | 시간 조건 통과 |
+| MODE-E-003 | 경과 20초 이상, 적 없음 | 진입 불가 |
+| MODE-E-004 | 경과 20초 이상, 적 존재 | 대상 선택 진입 |
+| MODE-E-005 | 플레이어 사망 | 진입 불가 |
+| MODE-E-006 | 전환 중 | 요청 거부 |
+| MODE-E-007 | 전투 종료 중 | 요청 거부 |
+
+PlayMode:
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| MODE-P-010 | 진입 요청 | 불릿 타임 활성 |
+| MODE-P-011 | 대상 후보 | 반경 내 적만 표시 |
+| MODE-P-012 | 대상 선택 | `ModeTransitionToCard` |
+| MODE-P-013 | 선택 취소 | `ActionMode` 복귀 |
+| MODE-P-014 | 대상 사망 | 후보 재평가 |
+| MODE-P-015 | 후보 모두 제거 | `ActionMode` 복귀 |
+| MODE-P-016 | 전환 완료 | 카드 입력만 활성 |
+| MODE-P-017 | 전환 완료 | 액션 입력 비활성 |
+| MODE-P-018 | 전환 후 | 액션 경과 시간 측정 종료 |
+| MODE-P-019 | 불릿 타임 종료 | 시간 배율 정상 복구 |
+| MODE-P-019A | 카드 모드 진입 완료 | 활성 적 탄환 모두 풀 반환 |
+| MODE-P-019B | 카드 모드 진입 완료 | 비선택 적 전부 정지 |
+
+## 12.2 카드 → 액션
+
+| ID | 조건 | 기대 결과 |
+|---|---|---|
+| MODE-E-020 | 완료 턴 0 | 전환 불가 |
+| MODE-E-021 | 완료 턴 1 | 전환 불가 |
+| MODE-E-022 | 완료 턴 2 | 전환 불가 |
+| MODE-E-023 | 완료 턴 3, 에너지 3 | 전환 가능 |
+| MODE-E-024 | 완료 턴 3, 에너지 2 | 전환 불가 |
+| MODE-E-025 | 완료 턴 4 이상 | 전환 가능 |
+| MODE-E-026 | 적 행동 처리 중 | 전환 불가 |
+| MODE-E-027 | 전환 중 | 요청 거부 |
+
+PlayMode:
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| MODE-P-030 | 성공 요청 | 에너지 3 차감 |
+| MODE-P-031 | 실패 요청 | 에너지 유지 |
+| MODE-P-032 | 전환 완료 | 액션 입력 활성 |
+| MODE-P-033 | 전환 완료 | 카드 입력 비활성 |
+| MODE-P-034 | 전환 완료 | 액션 시간 0부터 시작 |
+| MODE-P-035 | 상태 유지 | 적 체력 유지 |
+| MODE-P-036 | 상태 유지 | 플레이어 체력 유지 |
+| MODE-P-037 | 상태 유지 | 상태 이상 유지 |
+| MODE-P-038 | 선택 적 사망, 다른 적 생존 | 에너지 비용 없이 액션 자동 복귀 |
+
+## 12.3 중복 전환
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| MODE-P-040 | 전환 버튼 연속 입력 | 전환 1회 |
+| MODE-P-041 | 양방향 요청 동시 발생 | 하나만 처리 |
+| MODE-P-042 | 전환 중 Pause | 안전 정지 |
+| MODE-P-043 | 전환 중 적 사망 | 전투 종료 우선 |
+| MODE-P-044 | 전환 중 플레이어 사망 | GameOver 우선 |
+
+---
+
+## 13. 불릿 타임 테스트
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| MODE-P-050 | 대상 선택 진입 | 시간 배율 감소 |
+| MODE-P-051 | UI 입력 | 정상 속도로 동작 |
+| MODE-P-052 | 적 탄환 | 느려짐 |
+| MODE-P-053 | 선택 취소 | 정상 시간 복구 |
+| MODE-P-054 | 선택 성공 | 전환 정책에 따라 복구 |
+| MODE-P-055 | Pause 진입 | Pause 우선 |
+| MODE-P-056 | GameOver | 시간 배율 정상화 |
+| MODE-P-057 | 예외적 종료 | 시간 배율 정상화 |
+
+---
+
+## 14. 상태 머신 테스트
+
+## 14.1 정상 전환
+
+| ID | 현재 상태 | 조건 | 다음 상태 |
+|---|---|---|---|
+| STATE-E-001 | `BattleInitializing` | 초기화 완료 | `ActionMode` |
+| STATE-E-002 | `ActionMode` | 카드 진입 승인 | `CardTargetSelection` |
+| STATE-E-003 | `CardTargetSelection` | 대상 선택 | `ModeTransitionToCard` |
+| STATE-E-004 | `ModeTransitionToCard` | 전환 완료 | `CardMode` |
+| STATE-E-005 | `CardMode` | 액션 진입 승인 | `ModeTransitionToAction` |
+| STATE-E-006 | `ModeTransitionToAction` | 전환 완료 | `ActionMode` |
+| STATE-E-007 | 전투 상태 | 모든 적 사망 | `BattleResolving` |
+| STATE-E-008 | `BattleResolving` | 일반 승리 | `BattleEnded` |
+| STATE-E-009 | `BattleEnded` | 보상 존재 | `RewardGenerating` |
+
+## 14.2 잘못된 전환
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| STATE-E-020 | 허용되지 않은 상태 전환 | 거부 |
+| STATE-E-021 | 같은 상태 중복 진입 | 정책에 따라 무시 |
+| STATE-E-022 | `Exit` 없이 전환 | 발생하지 않음 |
+| STATE-E-023 | 전환 중 새 전환 | 거부 |
+| STATE-E-024 | 전투 종료 후 모드 요청 | 거부 |
+
+## 14.3 Enter/Exit 정리
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| STATE-P-030 | ActionMode Enter | 액션 입력 활성 |
+| STATE-P-031 | ActionMode Exit | 액션 입력 비활성 |
+| STATE-P-032 | CardMode Enter | 카드 UI 활성 |
+| STATE-P-033 | CardMode Exit | 카드 UI 비활성 |
+| STATE-P-034 | TargetSelection Exit | 불릿 타임 정리 |
+| STATE-P-035 | BattleEnded Enter | 전투 입력 전체 차단 |
+
+---
+
+## 15. 적 시스템 테스트
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| ENEMY-E-001 | 행동 데이터 선택 | 유효 행동 반환 |
+| ENEMY-E-002 | 가중치 행동 | Seed 기준 결과 재현 |
+| ENEMY-E-003 | 카드 의도 | 데이터 수치와 일치 |
+| ENEMY-P-004 | 액션 패턴 | 지정 탄막 실행 |
+| ENEMY-P-005 | 카드 모드 진입 | 선택 적만 카드 행동 가능 |
+| ENEMY-P-005A | 카드 모드 진입 | 비선택 적 이동·공격·탄막 정지 |
+| ENEMY-P-005B | 액션 모드 복귀 | 비선택 적 같은 위치에서 재활성화 |
+| ENEMY-P-006 | 액션 복귀 | 패턴 재시작 정책 일치 |
+| ENEMY-P-007 | 적 사망 | AI와 충돌 비활성 |
+| ENEMY-P-008 | 일반 적 2종 | 고유 데이터 사용 |
+| ENEMY-P-009 | 보스 | 패턴 순환 정상 |
+| ENEMY-P-010 | 보스 사망 | 클리어 흐름 진입 |
+
+---
+
+## 16. 상태 이상 테스트
+
+상태 이상 1종을 기준으로 작성한다.
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| CORE-E-040 | 상태 적용 | 목록 추가 |
+| CORE-E-041 | 재적용 | 중첩 정책 일치 |
+| CORE-E-042 | 지속 종료 | 제거 |
+| CORE-E-043 | 카드 모드 효과 | 규칙에 맞게 처리 |
+| CORE-E-044 | 액션 모드 효과 | 규칙에 맞게 처리 |
+| CORE-E-045 | 모드 전환 | 상태 유지 |
+| CORE-E-046 | 사망 시 | 불필요한 틱 중단 |
+| CORE-E-047 | UI 이벤트 | 아이콘 갱신 |
+| CORE-E-048 | 취약 대상 피격 3회 | 각 피해 25% 증가 후 효과 제거 |
+| CORE-E-049 | 카드 1회·총알 2회 피격 | 동일한 남은 횟수 3회를 소비 |
+
+MVP 상태 이상은 다음 3회의 피격 피해를 25% 증가시키는 취약으로 테스트하며, 카드와 총알 피해가 같은 남은 발동 횟수를 소비하는지 검증한다.
+
+---
+
+## 17. 전투 종료 테스트
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| FLOW-E-001 | 마지막 적 카드 피해 사망 | 승리 |
+| FLOW-P-002 | 마지막 적 총알 사망 | 승리 |
+| FLOW-E-003 | 상태 이상으로 사망 | 승리 |
+| FLOW-P-004 | 액션 모드에서 적 일부 생존 | 전투 유지 |
+| FLOW-P-004A | 카드 대상 적 사망, 다른 적 생존 | 액션 모드 자동 복귀 |
+| FLOW-P-004B | 카드 대상 적 사망, 모든 적 사망 | 전투 승리 |
+| FLOW-P-005 | 플레이어 사망 | GameOver |
+| FLOW-P-006 | 전투 종료 | 입력 차단 |
+| FLOW-P-007 | 전투 종료 | 탄환 정리 |
+| FLOW-P-008 | 전투 종료 | 적 AI 정지 |
+| FLOW-P-009 | 승리 | 보상 화면 |
+| FLOW-P-010 | 보스 승리 | GameClear 또는 FloorCompleted |
+| FLOW-P-011 | 종료 이벤트 | 1회 발생 |
+| FLOW-P-012 | 사망 후 피해 | 결과 변경 없음 |
+
+동시 사망 정책이 확정되기 전에는 다음 테스트를 Pending으로 둔다.
+
+```text
+FLOW-E-013
+플레이어와 마지막 적 동시 사망
+```
+
+---
+
+## 18. 보상 테스트
+
+## 18.1 생성
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| REWARD-E-001 | 보상 생성 | 후보 3개 |
+| REWARD-E-002 | 카드 확률 | 설정된 가중치 적용 |
+| REWARD-E-003 | 총기 확률 | 설정된 가중치 적용 |
+| REWARD-E-004 | 고정 Seed | 동일 결과 재현 |
+| REWARD-E-005 | 유효 데이터 부족 | 안전한 대체 처리 |
+| REWARD-E-006 | 잘못된 데이터 | 오류 로그와 제외 |
+
+확률 검증은 단일 실행 결과가 아니라 충분한 반복 샘플로 허용 오차 내 분포를 검사한다.
+각 슬롯은 독립적으로 카드 75%, 총기 25% 확률을 적용하므로 세 슬롯 모두 같은 유형이 등장할 수 있다.
+
+## 18.2 선택과 적용
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| REWARD-P-010 | 하나 선택 | 1회 적용 |
+| REWARD-P-011 | 중복 클릭 | 중복 적용 없음 |
+| REWARD-P-012 | 카드 선택 | 덱에 추가 |
+| REWARD-P-013 | 총기 선택 | 장비 상태 반영 |
+| REWARD-P-014 | 선택 후 | 나머지 선택 불가 |
+| REWARD-P-015 | 적용 완료 | 다음 방 진입 가능 |
+| REWARD-E-020 | 보스 보상 생성 | 높은 등급 풀에서 후보 3개 생성 |
+| REWARD-P-021 | 보스 보상 선택 | 1개 적용 후 GameClear 진행 |
+
+---
+
+## 19. 전체 게임 흐름 테스트
+
+## 19.1 Editor 통합 자동화
+
+가능한 범위에서 테스트 전용 Scene 또는 Fixture를 사용한다.
+
+```text
+FLOW-P-020
+게임 초기화
+→ 일반 전투 시작
+→ 적 처치
+→ 보상 선택
+→ 다음 전투 진입
+```
+
+```text
+FLOW-P-021
+일반 전투 1
+→ 보상
+→ 일반 전투 2
+→ 보상
+→ 보스
+→ 클리어
+```
+
+실제 입력 전체를 자동화하기 어렵다면 Controller API를 통해 상태를 진행하되, 각 Scene 연결은 PlayMode에서 검증한다.
+
+## 19.2 핵심 수직 슬라이스
+
+```text
+REG-P-001
+적 체력 100
+→ 액션 모드 시작
+→ 20초 조건 충족
+→ 적 선택
+→ 카드 모드 진입
+→ 카드 피해 40
+→ 적 체력 60
+→ 카드 3턴 완료
+→ 에너지 3 소비
+→ 액션 모드 복귀
+→ 총알 피해 10
+→ 적 체력 50
+→ 적 처치
+→ 보상
+```
+
+이 테스트는 가장 중요한 자동화 회귀 테스트다.
+
+---
+
+## 20. UI 테스트
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| UI-P-001 | 체력 변경 | HUD 갱신 |
+| UI-P-002 | 에너지 변경 | 카드 HUD 갱신 |
+| UI-P-003 | 손패 변경 | 카드 View 수 갱신 |
+| UI-P-004 | 적 의도 변경 | 표시 갱신 |
+| UI-P-005 | 액션 20초 이전 | 카드 전환 UI 비활성 |
+| UI-P-006 | 액션 20초 이후 | 카드 전환 UI 활성 |
+| UI-P-007 | 카드 3턴 이전 | 액션 전환 버튼 비활성 |
+| UI-P-008 | 카드 3턴 이후 | 조건부 활성 |
+| UI-P-009 | 에너지 부족 | 비활성 또는 실패 표시 |
+| UI-P-010 | 전환 중 | 모든 전투 버튼 비활성 |
+| UI-P-011 | 보상 선택 | 하나만 선택 |
+| UI-P-012 | GameOver | 전투 UI 비활성 |
+| UI-P-013 | GameClear | 클리어 UI 표시 |
+
+시각적 품질은 수동 테스트로 검증한다.
+
+---
+
+## 21. 입력 테스트
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| UI-P-020 | ActionMode | Action 입력 맵 활성 |
+| UI-P-021 | CardMode | Card 입력 맵 활성 |
+| UI-P-022 | Transition | Gameplay 입력 비활성 |
+| UI-P-023 | Reward | UI 입력만 활성 |
+| UI-P-024 | Pause | 전투 입력 비활성 |
+| UI-P-025 | 빠른 연속 입력 | 중복 처리 없음 |
+| UI-P-026 | 상태 변경 프레임 입력 | 잘못된 상태 명령 없음 |
+
+---
+
+## 22. Pause와 포커스 테스트
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| STATE-P-050 | 액션 중 Pause | 이동과 탄환 정지 |
+| STATE-P-051 | 카드 중 Pause | 카드 입력 정지 |
+| STATE-P-052 | 대상 선택 중 Pause | 선택 상태 보존 |
+| STATE-P-053 | Resume | 이전 상태 복귀 |
+| STATE-P-054 | 포커스 상실 | Pause 요청 |
+| STATE-P-055 | 포커스 복귀 | 자동 전투 재개 없음 |
+| STATE-P-056 | GameOver 중 포커스 | 결과 상태 유지 |
+
+---
+
+## 23. Web 빌드 테스트
+
+## 23.1 브라우저
+
+필수:
+
+- 최신 안정 버전 Chrome
+- 최신 안정 버전 Edge
+
+권장:
+
+- 다른 PC 1대 이상
+- 다른 해상도 1개 이상
+
+## 23.2 Web 테스트 케이스
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| WEB-W-001 | URL 접속 | 정상 로딩 |
+| WEB-W-002 | 게임 시작 | `Game.unity` 진입 |
+| WEB-W-003 | WASD | 정상 이동 |
+| WEB-W-004 | 마우스 조준 | 화면 좌표 일치 |
+| WEB-W-005 | 클릭 사격 | 정상 발사 |
+| WEB-W-006 | 카드 UI 클릭 | 정확한 카드 선택 |
+| WEB-W-007 | 창 크기 변경 | UI 깨짐 없음 |
+| WEB-W-008 | 전체 화면 | 입력 좌표 정상 |
+| WEB-W-009 | 탭 전환 | Pause |
+| WEB-W-010 | 탭 복귀 | 명시적 재개 |
+| WEB-W-011 | 오디오 | 정책에 따라 재생 |
+| WEB-W-012 | 게임오버 | 재시작 가능 |
+| WEB-W-013 | 클리어 | 메인 메뉴 이동 |
+| WEB-W-014 | 새로고침 | 초기 상태 정상 |
+| WEB-W-015 | 브라우저 콘솔 | 치명적 오류 없음 |
+
+## 23.3 장시간 테스트
+
+```text
+WEB-W-020
+10~20분 연속 플레이
+→ 메모리 급증 없음
+→ 탄환 풀 누수 없음
+→ 입력 지연 누적 없음
+→ 상태 전환 오류 없음
+```
+
+---
+
+## 24. 성능 테스트
+
+MVP에서 절대 수치보다 회귀 여부를 중점으로 본다.
+
+### 24.1 측정 항목
+
+- 평균 FPS
+- 최저 FPS
+- GC Alloc
+- 활성 탄환 수
+- 풀 확장 횟수
+- 메모리 증가
+- 전환 시 프레임 드롭
+- 보스 탄막 프레임
+
+### 24.2 테스트 상황
+
+1. 일반 전투
+2. 적 탄환 100개
+3. 적 탄환 200개 이상
+4. 플레이어 연속 사격
+5. 불릿 타임 진입과 해제
+6. 카드와 액션 반복 전환
+7. 보스 패턴
+8. 10분 플레이
+
+### 24.3 실패 기준
+
+- 진행이 불가능할 정도의 프레임 저하
+- 전환 후 지속적인 성능 저하
+- 탄환 수가 줄어도 메모리나 오브젝트 수가 회복되지 않음
+- 반복 전환마다 활성 오브젝트 증가
+- 브라우저 탭 크래시
+
+---
+
+## 25. 회귀 테스트 세트
+
+## 25.1 Smoke Test
+
+모든 기능 병합 후 실행한다.
+
+```text
+REG-P-010
+1. Game Scene 로드
+2. 플레이어와 적 초기화
+3. 총알로 적 피해
+4. 카드 모드 진입
+5. 카드 사용
+6. 액션 복귀
+7. 적 처치
+8. 보상 화면
+```
+
+목표 실행 시간:
+
+- Editor 자동화: 수 분 이내
+- 수동 Smoke: 5분 이내
+
+## 25.2 Daily Regression
+
+매일 작업 종료 전 실행한다.
+
+- 전체 EditMode
+- 핵심 PlayMode
+- Smoke Test
+- PC Web 빌드 실행
+- Chrome 1회 플레이
+
+## 25.3 Release Regression
+
+기능 동결 이후 매일 실행한다.
+
+```text
+메인 메뉴
+→ 전투 1
+→ 카드·액션 전환
+→ 보상
+→ 전투 2
+→ 보상
+→ 보스
+→ 게임오버 경로
+→ 재시작
+→ 보스 처치
+→ 클리어
+```
+
+Chrome과 Edge에서 각각 수행한다.
+
+---
+
+## 26. 테스트 실행 시점
+
+| 시점 | 실행 테스트 |
+|---|---|
+| 작은 로직 변경 | 관련 EditMode |
+| 기능 완료 | 관련 EditMode + PlayMode |
+| 브랜치 병합 전 | 전체 EditMode + 관련 PlayMode |
+| `develop` 병합 후 | Smoke Test |
+| 매일 종료 | Daily Regression + Web 실행 |
+| 마일스톤 Gate | 해당 Gate 전체 |
+| 기능 동결 후 | 전체 자동화 + Release Regression |
+| 제출 전 | 외부 URL 전체 플레이 |
+
+---
+
+## 27. 마일스톤별 테스트 Gate
+
+## Gate A — 공통 상태
+
+필수 통과:
+
+- `CORE-E-*`
+- `DMG-E-*`
+- 체력 UI PlayMode
+- 공유 체력 통합 테스트
+
+## Gate B — 액션과 카드 독립 루프
+
+필수 통과:
+
+- `ACT-P-*`
+- `CARD-E-*`
+- 적 처치
+- 플레이어 사망
+- 덱 셔플
+
+## Gate C — 모드 전환
+
+필수 통과:
+
+- `MODE-E-*`
+- `MODE-P-*`
+- `STATE-*`
+- 불릿 타임
+- 입력 맵
+- 체력 유지
+
+## Gate D — 게임 루프
+
+필수 통과:
+
+- `FLOW-*`
+- `REWARD-*`
+- 보스
+- 게임오버
+- 클리어
+
+## Gate E — 제출
+
+필수 통과:
+
+- 전체 자동화
+- Chrome
+- Edge
+- Release Regression
+- 외부 URL
+- P0 버그 0건
+- 진행 차단 P1 버그 0건
+
+---
+
+## 28. 결함 심각도
+
+## P0 — Blocker
+
+- 게임 실행 불가
+- Web 빌드 실패
+- 전투 진행 불가
+- 모드 전환 불가
+- 공유 체력 손실
+- 브라우저 크래시
+- 클리어 또는 게임오버 불가
+
+## P1 — Critical
+
+- 피해 계산 오류
+- 전환 조건 오류
+- 입력 중복
+- 보상 적용 오류
+- 적 AI 또는 턴 정지
+- 탄환 풀 누수
+- UI와 실제 상태 불일치
+
+## P2 — Major
+
+- 일부 카드 오류
+- 특정 총기 오류
+- 일시적인 카메라 문제
+- 사운드 누락
+- 작은 성능 저하
+- 비핵심 UI 문제
+
+## P3 — Minor
+
+- 텍스트 정렬
+- 작은 VFX 문제
+- 경미한 밸런스
+- 오탈자
+
+---
+
+## 29. 버그 보고 형식
+
+```markdown
+## BUG-001 카드 전환 후 적 체력 초기화
+
+심각도:
+P0
+
+환경:
+Unity Editor / PlayMode
+
+빌드 또는 커밋:
+<commit hash>
+
+사전 조건:
+적 체력 100, 카드 전환 가능 상태
+
+재현 절차:
+1. 총알로 적에게 40 피해
+2. 카드 모드 진입
+3. 적 체력 확인
+
+실제 결과:
+적 체력이 100으로 표시됨
+
+기대 결과:
+적 체력 60 유지
+
+재현율:
+5/5
+
+로그:
+<관련 로그>
+
+스크린샷 또는 영상:
+<첨부>
+```
+
+---
+
+## 30. 테스트 데이터와 Fixture
+
+## 30.1 테스트 전용 데이터
+
+테스트는 실제 게임 콘텐츠 변경에 과도하게 의존하지 않도록 전용 데이터를 사용한다.
+
+예:
+
+```text
+TestCard_Damage6
+TestCard_Block5
+TestEnemy_Health100
+TestWeapon_Damage10
+TestStatus_Burn
+```
+
+## 30.2 Test Builder
+
+권장 Builder:
+
+```text
+PlayerStateBuilder
+EnemyStateBuilder
+BattleContextBuilder
+DeckBuilder
+DamageRequestBuilder
+```
+
+목적:
+
+- 테스트 준비 코드 감소
+- 기본값 통일
+- 테스트 의도 명확화
+
+## 30.3 테스트 Scene
+
+권장:
+
+```text
+Assets/Tests/Scenes/
+├── BattleTestScene.unity
+├── ActionTestScene.unity
+├── CardTestScene.unity
+└── FlowTestScene.unity
+```
+
+Scene YAML을 AI가 직접 편집하지 않는다.
+
+필요 시 Editor Script 또는 사용자 Inspector 설정으로 구성한다.
+
+---
+
+## 31. 자동화 제외 또는 제한 항목
+
+다음은 완전 자동화보다 수동 검증이 더 적절하다.
+
+- 재미
+- 조작감
+- 카드 선택의 전략성
+- 탄막 난이도
+- 전환 연출 만족도
+- 사운드 품질
+- 시각적 가독성
+- 실제 브라우저 체감 성능
+- 여러 해상도에서의 최종 UI 품질
+
+그러나 해당 기능의 상태 변경과 기본 동작은 가능한 한 PlayMode 테스트로 자동화한다.
+
+---
+
+## 32. 확정 규칙 전용 회귀 테스트
+
+다음 규칙은 Pending이 아니며 필수 자동화 대상으로 관리한다.
+
+### 카드 모드 1:1 격리 규칙
+
+- 선택 적만 카드 행동 수행
+- 비선택 적 이동·공격·탄막 정지
+- 선택 적 사망 후 다른 적 생존 시 액션 자동 복귀
+- 모든 적 사망 시 전투 종료
+
+관련 테스트:
+
+```text
+MODE-P-019B
+MODE-P-038
+ENEMY-P-005
+ENEMY-P-005A
+ENEMY-P-005B
+FLOW-P-004A
+FLOW-P-004B
+```
+
+### 카드 모드 진입 시 탄환
+
+- 모든 활성 적 탄환을 풀로 반환
+- 액션 복귀 시 새 패턴 시작
+
+관련 테스트:
+
+```text
+ACT-P-034
+POOL-P-009
+MODE-P-019A
+```
+
+### 실제 Pending 테스트
+
+다음 규칙만 확정 전까지 `Explicit` 또는 별도 Pending 카테고리로 관리한다.
+
+- 총기 탄약, 탄창, 재장전, 교체
+- 플레이어와 마지막 적의 동시 사망 우선순위
+
+---
+
+## 33. 테스트 코드 폴더 구조
+
+```text
+Assets/Tests/
+├── EditMode/
+│   ├── Core/
+│   ├── Damage/
+│   ├── Cards/
+│   ├── BattleMode/
+│   ├── StateMachine/
+│   ├── Rewards/
+│   └── Fixtures/
+│
+├── PlayMode/
+│   ├── Action/
+│   ├── Cards/
+│   ├── BattleMode/
+│   ├── UI/
+│   ├── Flow/
+│   ├── Pooling/
+│   └── Fixtures/
+│
+└── Scenes/
+```
+
+---
+
+## 34. 제출 전 최종 체크리스트
+
+### 자동화
+
+- [ ] 전체 EditMode 통과
+- [ ] 전체 PlayMode 통과
+- [ ] 핵심 수직 슬라이스 통과
+- [ ] 실패하거나 무시된 핵심 테스트 없음
+- [ ] Pending 테스트 사유 기록
+
+### Editor
+
+- [ ] Console 오류 없음
+- [ ] 경고 검토
+- [ ] 일반 전투 2회
+- [ ] 보스
+- [ ] 게임오버
+- [ ] 재시작
+- [ ] 클리어
+
+### Web
+
+- [ ] Chrome
+- [ ] Edge
+- [ ] 외부 URL
+- [ ] 키보드
+- [ ] 마우스
+- [ ] 창 크기 변경
+- [ ] 포커스 상실
+- [ ] 오디오
+- [ ] 브라우저 콘솔
+- [ ] 10분 이상 플레이
+
+### 릴리스
+
+- [ ] P0 0건
+- [ ] 진행 차단 P1 0건
+- [ ] 제출 URL 확인
+- [ ] 백업 빌드 보관
+- [ ] Git 태그 또는 커밋 기록
+
+---
+
+
+## 35. 테스트 코드 구현 규칙
+
+> 이 문서의 샘플 클래스명은 테스트 구조를 설명하기 위한 예시다. 실제 구현에서는 `TECH_ARCHITECTURE.md`에 확정된 클래스명과 책임을 우선한다.
+
+## 35.1 테스트 파일명
+
+테스트 파일은 기본적으로 다음 형식을 사용한다.
+
+```text
+<대상 클래스명>Tests.cs
+```
+
+예:
+
+```text
+PlayerStateTests.cs
+EnemyStateTests.cs
+DamageResolverTests.cs
+DeckRuntimeTests.cs
+BattleModePolicyTests.cs
+ProjectilePoolTests.cs
+BattleFlowTests.cs
+```
+
+하나의 테스트 파일에는 원칙적으로 하나의 주요 대상 클래스 또는 하나의 명확한 기능 영역만 포함한다.
+
+다음처럼 서로 관련이 없는 기능을 하나의 테스트 파일에 함께 작성하지 않는다.
+
+```text
+PlayerStateAndRewardAndProjectileTests.cs
+```
+
+## 35.2 테스트 메서드 이름
+
+테스트 메서드는 다음 형식 중 하나를 사용한다.
+
+```text
+<대상메서드>_When<조건>_<기대결과>
+```
+
+또는:
+
+```text
+Given<사전조건>_When<행동>_Then<기대결과>
+```
+
+예:
+
+```csharp
+ApplyDamage_WhenDamageIsGreaterThanHealth_HealthBecomesZero()
+
+CanEnterCardMode_WhenElapsedTimeIsLessThan20Seconds_ReturnsFalse()
+
+GivenThreeCompletedTurns_WhenEnergyIsThree_ThenActionModeCanBeEntered()
+```
+
+테스트 이름만 읽어도 실패한 규칙을 알 수 있어야 한다.
+
+## 35.3 기본 테스트 구조
+
+테스트는 Arrange, Act, Assert 순서로 작성한다.
+
+```csharp
+[Test]
+public void ApplyDamage_WhenHealthIs100AndDamageIs40_HealthBecomes60()
+{
+    // Arrange
+    var enemy = new EnemyState(maxHealth: 100);
+
+    // Act
+    enemy.ApplyDamage(40);
+
+    // Assert
+    Assert.That(enemy.CurrentHealth, Is.EqualTo(60));
+}
+```
+
+각 테스트는 하나의 핵심 동작만 검증한다.
+
+하나의 테스트에서 지나치게 많은 규칙을 동시에 확인하지 않는다.
+
+## 35.4 EditMode 테스트 규칙
+
+EditMode 테스트는 다음과 같은 순수 로직에 사용한다.
+
+- 체력과 피해
+- 카드 비용
+- 드로우와 셔플
+- 에너지
+- 상태 전환 조건
+- 20초 제한
+- 3턴 제한
+- 전투 종료 판정
+- 보상 생성
+- 상태 이상 계산
+
+기본 어트리뷰트:
+
+```csharp
+[Test]
+```
+
+여러 경계값을 검사할 때는 `TestCase`를 사용한다.
+
+```csharp
+using NUnit.Framework;
+
+public sealed class BattleModePolicyTests
+{
+    [TestCase(0f, false)]
+    [TestCase(19.99f, false)]
+    [TestCase(20f, true)]
+    [TestCase(25f, true)]
+    public void CanEnterCardMode_DependsOnElapsedTime(
+        float elapsedSeconds,
+        bool expected)
+    {
+        var policy = new BattleModePolicy();
+
+        bool result = policy.CanEnterCardMode(
+            elapsedSeconds: elapsedSeconds,
+            candidateCount: 1,
+            isTransitioning: false,
+            isPlayerDead: false,
+            isBattleResolving: false);
+
+        Assert.That(result, Is.EqualTo(expected));
+    }
+}
+```
+
+## 35.5 PlayMode 테스트 규칙
+
+PlayMode 테스트는 Unity 프레임, `GameObject`, `MonoBehaviour`, Collider, UI, Scene 연결이 필요한 기능에 사용한다.
+
+기본 어트리뷰트:
+
+```csharp
+[UnityTest]
+```
+
+반환형:
+
+```csharp
+IEnumerator
+```
+
+예:
+
+```csharp
+using System.Collections;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+public sealed class ProjectilePoolTests
+{
+    private GameObject _root;
+    private ProjectilePool _pool;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _root = new GameObject("ProjectilePool_TestRoot");
+        _pool = _root.AddComponent<ProjectilePool>();
+        _pool.Initialize(initialSize: 10);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        Object.DestroyImmediate(_root);
+    }
+
+    [UnityTest]
+    public IEnumerator DespawnedProjectile_IsReused()
+    {
+        Projectile first = _pool.Spawn();
+        _pool.Despawn(first);
+
+        yield return null;
+
+        Projectile second = _pool.Spawn();
+
+        Assert.That(second, Is.SameAs(first));
+    }
+}
+```
+
+## 35.6 생성 오브젝트 정리
+
+테스트가 생성한 객체는 반드시 정리한다.
+
+- EditMode의 임시 `ScriptableObject`
+- 테스트용 `GameObject`
+- 임시 Prefab 인스턴스
+- 이벤트 구독
+- 변경한 `Time.timeScale`
+- 테스트용 Scene 오브젝트
+
+기본적으로 `TearDown` 또는 `UnityTearDown`을 사용한다.
+
+```csharp
+[TearDown]
+public void TearDown()
+{
+    if (_createdObject != null)
+    {
+        Object.DestroyImmediate(_createdObject);
+    }
+
+    Time.timeScale = 1f;
+}
+```
+
+테스트 종료 후 상태가 남아 다른 테스트에 영향을 주어서는 안 된다.
+
+## 35.7 실제 시간 대기 금지
+
+20초 전환 제한을 검증하기 위해 테스트에서 실제 20초를 기다리지 않는다.
+
+금지 예:
+
+```csharp
+yield return new WaitForSeconds(20f);
+```
+
+권장 예:
+
+```csharp
+bool result = policy.CanEnterCardMode(
+    elapsedSeconds: 20f,
+    candidateCount: 1,
+    isTransitioning: false,
+    isPlayerDead: false,
+    isBattleResolving: false);
+```
+
+시간 측정 로직은 가능한 한 다음처럼 분리한다.
+
+```csharp
+public sealed class BattleModePolicy
+{
+    public bool CanEnterCardMode(
+        float elapsedSeconds,
+        int candidateCount,
+        bool isTransitioning,
+        bool isPlayerDead,
+        bool isBattleResolving)
+    {
+        return elapsedSeconds >= 20f
+            && candidateCount > 0
+            && !isTransitioning
+            && !isPlayerDead
+            && !isBattleResolving;
+    }
+}
+```
+
+Unity `Time` 값이 반드시 필요한 시스템은 시간 공급자를 사용한다.
+
+```csharp
+public interface ITimeProvider
+{
+    float DeltaTime { get; }
+    float UnscaledDeltaTime { get; }
+}
+```
+
+런타임 구현:
+
+```csharp
+public sealed class UnityTimeProvider : ITimeProvider
+{
+    public float DeltaTime => Time.deltaTime;
+    public float UnscaledDeltaTime => Time.unscaledDeltaTime;
+}
+```
+
+테스트 구현:
+
+```csharp
+public sealed class FakeTimeProvider : ITimeProvider
+{
+    public float DeltaTime { get; set; }
+    public float UnscaledDeltaTime { get; set; }
+}
+```
+
+## 35.8 랜덤 테스트 규칙
+
+보상 생성과 적 행동 선택처럼 랜덤이 포함되는 기능은 재현 가능해야 한다.
+
+다음 중 하나를 사용한다.
+
+- 고정 Seed
+- `IRandomProvider`
+- 테스트용 Fake Random
+
+```csharp
+public interface IRandomProvider
+{
+    int Range(int minInclusive, int maxExclusive);
+    float Value { get; }
+}
+```
+
+테스트에서 Unity 전역 랜덤 상태에 직접 의존하지 않는다.
+
+예:
+
+```csharp
+public sealed class FixedRandomProvider : IRandomProvider
+{
+    private readonly float _value;
+
+    public FixedRandomProvider(float value)
+    {
+        _value = value;
+    }
+
+    public int Range(int minInclusive, int maxExclusive)
+    {
+        return minInclusive;
+    }
+
+    public float Value => _value;
+}
+```
+
+확률 분포 검증 시에는 충분한 반복 횟수와 허용 오차를 사용한다.
+
+단일 랜덤 결과만으로 75%와 25% 확률이 정확하다고 판정하지 않는다.
+
+## 35.9 테스트 데이터 규칙
+
+자동화 테스트는 실제 게임 밸런스 데이터에 과도하게 의존하지 않는다.
+
+권장 테스트 데이터:
+
+```text
+TestEnemy_Health100
+TestCard_Damage40
+TestCard_Block5
+TestWeapon_Damage10
+TestStatus_Burn
+TestRewardTable_Default
+```
+
+테스트 데이터의 목적은 규칙 검증이며 실제 밸런스 검증이 아니다.
+
+실제 콘텐츠 데이터 변경으로 핵심 로직 테스트가 불필요하게 실패하지 않도록 한다.
+
+## 35.10 Builder와 Fixture
+
+반복되는 테스트 준비 코드는 Builder 또는 Fixture로 분리한다.
+
+예:
+
+```csharp
+public sealed class EnemyStateBuilder
+{
+    private int _maxHealth = 100;
+
+    public EnemyStateBuilder WithMaxHealth(int maxHealth)
+    {
+        _maxHealth = maxHealth;
+        return this;
+    }
+
+    public EnemyState Build()
+    {
+        return new EnemyState(_maxHealth);
+    }
+}
+```
+
+사용:
+
+```csharp
+EnemyState enemy = new EnemyStateBuilder()
+    .WithMaxHealth(100)
+    .Build();
+```
+
+권장 Builder:
+
+```text
+PlayerStateBuilder
+EnemyStateBuilder
+BattleContextBuilder
+DeckRuntimeBuilder
+DamageRequestBuilder
+RewardTableBuilder
+```
+
+Builder는 테스트 가독성을 높이는 범위에서만 사용한다.
+
+단순한 객체 하나를 만들기 위해 불필요한 Builder를 추가하지 않는다.
+
+## 35.11 이벤트 테스트
+
+이벤트는 발생 여부와 횟수를 함께 검증한다.
+
+```csharp
+[Test]
+public void ApplyDamage_WhenHealthChanges_RaisesHealthChangedOnce()
+{
+    var enemy = new EnemyState(maxHealth: 100);
+    int eventCount = 0;
+    int receivedHealth = -1;
+
+    enemy.HealthChanged += health =>
+    {
+        eventCount++;
+        receivedHealth = health;
+    };
+
+    enemy.ApplyDamage(40);
+
+    Assert.That(eventCount, Is.EqualTo(1));
+    Assert.That(receivedHealth, Is.EqualTo(60));
+}
+```
+
+특히 다음 이벤트의 중복 발생을 검사한다.
+
+- 사망 이벤트
+- 전투 종료 이벤트
+- 보상 선택 이벤트
+- 상태 전환 완료 이벤트
+
+## 35.12 예외와 로그 테스트
+
+잘못된 데이터나 필수 참조 누락이 예상되는 경우 다음을 명확히 결정한다.
+
+- 예외 발생
+- 요청 거부
+- 오류 로그
+- 경고 로그
+- 안전한 기본값 사용
+
+Unity 로그를 검증할 때는 `LogAssert`를 사용한다.
+
+```csharp
+using UnityEngine;
+using UnityEngine.TestTools;
+
+[Test]
+public void Initialize_WhenDataIsMissing_LogsError()
+{
+    LogAssert.Expect(
+        LogType.Error,
+        "EnemyData is required.");
+
+    var controller = new GameObject("Enemy").AddComponent<EnemyController>();
+    controller.Initialize(null);
+}
+```
+
+예상하지 않은 오류 로그가 발생하면 PlayMode 테스트가 실패하도록 유지한다.
+
+## 35.13 부동소수점 비교
+
+실수 값은 직접 동일 비교하지 않는다.
+
+금지:
+
+```csharp
+Assert.That(actual, Is.EqualTo(0.3f));
+```
+
+권장:
+
+```csharp
+Assert.That(actual, Is.EqualTo(0.3f).Within(0.0001f));
+```
+
+적용 대상:
+
+- 시간
+- 위치
+- 속도
+- 카메라 보간
+- 불릿 타임 배율
+- 확률 누적값
+
+## 35.14 테스트 카테고리
+
+실행 범위를 나누기 위해 카테고리를 사용할 수 있다.
+
+```csharp
+[Category("Core")]
+[Category("BattleMode")]
+[Category("Smoke")]
+[Category("Regression")]
+[Category("Slow")]
+```
+
+예:
+
+```csharp
+[Test]
+[Category("BattleMode")]
+public void CanEnterActionMode_WhenThreeTurnsAndThreeEnergy_ReturnsTrue()
+{
+    // ...
+}
+```
+
+권장 실행 그룹:
+
+```text
+Core
+Cards
+Action
+BattleMode
+Flow
+Smoke
+Regression
+Slow
+```
+
+`Slow` 테스트는 일반 기능 개발 중에는 선택 실행하고, 기능 동결 이후 전체 실행한다.
+
+## 35.15 비결정적 테스트 금지
+
+실행할 때마다 성공과 실패가 달라지는 테스트는 허용하지 않는다.
+
+주요 원인:
+
+- 랜덤 Seed 미고정
+- 프레임 수에 지나치게 민감
+- 실제 시간 대기
+- 실행 순서 의존
+- 전역 Singleton 상태 잔존
+- Scene 오브젝트 검색 순서 의존
+
+비결정적 테스트가 발견되면 단순 재실행으로 통과시키지 않고 원인을 수정한다.
+
+## 35.16 테스트 코드 샘플: 카드에서 액션 전환
+
+```csharp
+using NUnit.Framework;
+
+public sealed class ActionModeTransitionPolicyTests
+{
+    [TestCase(2, 3, false)]
+    [TestCase(3, 2, false)]
+    [TestCase(3, 3, true)]
+    [TestCase(4, 3, true)]
+    public void CanEnterActionMode_DependsOnTurnsAndEnergy(
+        int completedTurns,
+        int currentEnergy,
+        bool expected)
+    {
+        var policy = new BattleModePolicy();
+
+        bool result = policy.CanEnterActionMode(
+            completedTurns: completedTurns,
+            currentEnergy: currentEnergy,
+            isResolvingAction: false,
+            isTransitioning: false,
+            isPlayerDead: false);
+
+        Assert.That(result, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void RequestEnterActionMode_WhenApproved_ConsumesThreeEnergy()
+    {
+        var deck = new DeckRuntime(maxEnergy: 3);
+        deck.RefreshEnergy();
+
+        var controller = new CardModeTransitionService();
+
+        bool result = controller.TryConsumeActionModeCost(deck);
+
+        Assert.That(result, Is.True);
+        Assert.That(deck.CurrentEnergy, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void RequestEnterActionMode_WhenEnergyIsInsufficient_DoesNotConsumeEnergy()
+    {
+        var deck = new DeckRuntime(maxEnergy: 3);
+        deck.SetEnergyForTest(2);
+
+        var controller = new CardModeTransitionService();
+
+        bool result = controller.TryConsumeActionModeCost(deck);
+
+        Assert.That(result, Is.False);
+        Assert.That(deck.CurrentEnergy, Is.EqualTo(2));
+    }
+}
+```
+
+`SetEnergyForTest`처럼 테스트 전용 공개 API를 무분별하게 추가하지 않는다.
+
+가능하면 생성자, 정상적인 상태 변경 메서드, Builder를 통해 상태를 준비한다.
+
+## 35.17 테스트 코드 샘플: 카드와 액션 공유 체력
+
+```csharp
+using NUnit.Framework;
+
+public sealed class SharedEnemyStateTests
+{
+    [Test]
+    public void CardAndProjectileDamage_ModifyTheSameEnemyState()
+    {
+        var enemy = new EnemyState(maxHealth: 100);
+        var damageResolver = new DamageResolver();
+
+        damageResolver.Resolve(
+            new DamageRequest(
+                sourceId: "Card",
+                target: enemy,
+                baseDamage: 40));
+
+        Assert.That(enemy.CurrentHealth, Is.EqualTo(60));
+
+        damageResolver.Resolve(
+            new DamageRequest(
+                sourceId: "Projectile",
+                target: enemy,
+                baseDamage: 10));
+
+        Assert.That(enemy.CurrentHealth, Is.EqualTo(50));
+    }
+}
+```
+
+이 테스트는 카드 모드와 액션 모드가 별도의 체력을 만들지 않는다는 핵심 아키텍처를 검증한다.
+
+## 35.18 테스트 코드 샘플: 상태 전환 중 중복 입력
+
+```csharp
+using NUnit.Framework;
+
+public sealed class BattleStateMachineTests
+{
+    [Test]
+    public void RequestTransition_WhenAlreadyTransitioning_RejectsSecondRequest()
+    {
+        var stateMachine = new BattleStateMachine();
+        stateMachine.SetStateForTest(BattleState.ActionMode);
+
+        bool first = stateMachine.TryBeginTransition(
+            BattleState.ModeTransitionToCard);
+
+        bool second = stateMachine.TryBeginTransition(
+            BattleState.ModeTransitionToCard);
+
+        Assert.That(first, Is.True);
+        Assert.That(second, Is.False);
+        Assert.That(
+            stateMachine.CurrentState,
+            Is.EqualTo(BattleState.ModeTransitionToCard));
+    }
+}
+```
+
+실제 구현에서는 테스트 전용 상태 설정 메서드 대신 Builder나 초기화 경로 사용을 우선한다.
+
+## 35.19 테스트 실행 방법
+
+Unity Editor:
+
+```text
+Window
+→ General
+→ Test Runner
+```
+
+실행 순서:
+
+```text
+1. EditMode 탭
+2. Run All
+3. 실패 테스트 수정
+4. PlayMode 탭
+5. Run All
+6. Smoke 카테고리 실행
+7. 수동 Web 테스트
+```
+
+기능 개발 중에는 관련 테스트만 실행할 수 있다.
+
+병합 전에는 최소한 다음을 실행한다.
+
+```text
+전체 EditMode
++ 관련 PlayMode
++ Smoke
+```
+
+기능 동결 이후에는 전체 EditMode와 전체 PlayMode를 실행한다.
+
+## 35.20 테스트 코드 완료 조건
+
+테스트 코드는 다음 조건을 충족해야 완료로 인정한다.
+
+- 테스트 이름으로 검증 목적을 이해할 수 있음
+- 정상 조건을 검증함
+- 실패 조건을 검증함
+- 주요 경계값을 검증함
+- 테스트 간 상태 공유가 없음
+- 실제 20초 대기 같은 불필요한 지연이 없음
+- 랜덤 결과가 재현 가능함
+- 생성 객체와 시간 배율을 정리함
+- 예상하지 않은 로그와 예외가 없음
+- 반복 실행 시 동일한 결과가 나옴
+- 해당 기능 코드와 함께 커밋됨
+
+---
+
+## 36. 완료 기준
+
+테스트 계획이 MVP 수준에서 이행되었다고 판단하려면 다음을 만족해야 한다.
+
+- 핵심 Domain 로직에 EditMode 테스트가 존재한다.
+- 주요 상태 전환에 자동화 테스트가 존재한다.
+- 카드와 액션 공유 체력 테스트가 존재한다.
+- 액션 20초 조건 테스트가 존재한다.
+- 카드 3턴과 에너지 3 조건 테스트가 존재한다.
+- 오브젝트 풀의 반복 사용 테스트가 존재한다.
+- 전투 종료와 보상 흐름 PlayMode 테스트가 존재한다.
+- 전체 수직 슬라이스 회귀 테스트가 존재한다.
+- Chrome과 Edge 수동 테스트가 완료되었다.
+- 제출 전 모든 핵심 자동화 테스트가 통과한다.
+- P0 버그가 없다.
+- 진행을 막는 P1 버그가 없다.
+
+---
+
+## 37. 초안 상태
+
+현재 확정된 테스트 방향:
+
+- Unity Editor 중심
+- 가능한 기능 대부분 자동화
+- 전투 핵심 흐름 최우선
+- 순수 로직은 EditMode
+- Unity 연결은 PlayMode
+- Web 차이는 수동 테스트
+- 핵심 수직 슬라이스를 대표 회귀 테스트로 사용
+- 매일 Web 빌드와 Smoke Test 수행
+
+현재 미확정으로 Pending 처리할 항목:
+
+- 총기 탄약과 재장전
+- 동시 사망 우선순위
+
+본 문서는 `COMBAT_RULES.md`, `CONTENT_DATA.md`, 실제 구현 구조가 확정되면 테스트 ID와 기대 결과를 갱신한다.
