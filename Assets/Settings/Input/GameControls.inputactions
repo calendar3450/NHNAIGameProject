@@ -229,17 +229,6 @@
                 },
                 {
                     "name": "",
-                    "id": "3f8e0c10-91a2-4a2b-9c1d-000000000051",
-                    "path": "<Mouse>/rightButton",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "",
-                    "action": "Cancel",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
                     "id": "3f8e0c10-91a2-4a2b-9c1d-000000000052",
                     "path": "<Keyboard>/escape",
                     "interactions": "",

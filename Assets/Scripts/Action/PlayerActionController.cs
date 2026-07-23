@@ -49,6 +49,9 @@ namespace Game.ActionMode
         /// <summary>마우스 조준점의 월드 좌표. 카메라 치우침(ActionCameraController)이 사용한다.</summary>
         public Vector2 AimWorldPoint { get; private set; }
 
+        /// <summary>대상 선택 중 사격·재장전 입력만 차단한다 (좌클릭이 대상 선택과 겹치므로). 이동·대시는 유지.</summary>
+        public bool SuppressCombatInput { get; set; }
+
         private void Awake()
         {
             _rigidbody = GetComponent<Rigidbody2D>();
@@ -101,6 +104,7 @@ namespace Game.ActionMode
                 return;
             }
 
+            // 불릿 타임 중에도 스케일된 시간을 쓴다 — 플레이어도 세계와 같은 배율로 느려진다 (전체 균일 슬로우)
             float deltaTime = Time.deltaTime;
             _weapon.Tick(deltaTime);
             Dash.Tick(deltaTime);
@@ -109,21 +113,24 @@ namespace Game.ActionMode
             _moveInput = _moveAction.ReadValue<Vector2>();
             UpdateAimDirection();
 
-            if (_fireAction.IsPressed())
+            if (!SuppressCombatInput)
             {
-                if (_weapon.TryFire())
+                if (_fireAction.IsPressed())
                 {
-                    SpawnProjectile();
+                    if (_weapon.TryFire())
+                    {
+                        SpawnProjectile();
+                    }
+                    else if (_weapon.CurrentMagazineAmmo == 0)
+                    {
+                        _weapon.TryStartReload();   // 빈 탄창 자동 재장전 (임시 확정)
+                    }
                 }
-                else if (_weapon.CurrentMagazineAmmo == 0)
-                {
-                    _weapon.TryStartReload();   // 빈 탄창 자동 재장전 (임시 확정)
-                }
-            }
 
-            if (_reloadAction.WasPressedThisFrame())
-            {
-                _weapon.TryStartReload();
+                if (_reloadAction.WasPressedThisFrame())
+                {
+                    _weapon.TryStartReload();
+                }
             }
 
             if (_dashAction.WasPressedThisFrame())

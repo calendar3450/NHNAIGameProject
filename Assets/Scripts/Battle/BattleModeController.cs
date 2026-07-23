@@ -170,10 +170,13 @@ namespace Game.Battle
         {
             _phase = ModePhase.TargetSelection;
             _battle.Context.CurrentBattleMode = BattleMode.CardTargetSelection;
-            _actionMap.Disable();
+
+            // 액션 입력은 유지하되(이동·대시로 회피 가능) 사격만 차단 — 좌클릭이 대상 선택과 겹치기 때문.
+            // 플레이어를 포함한 전체가 같은 배율로 느려진다 (균일 슬로우).
+            _player.SuppressCombatInput = true;
             _cardMap.Enable();
             _timeScale.RequestBulletTime();
-            SetHint("적 클릭 — 대상 선택 / 우클릭 — 취소");
+            SetHint("적 클릭 — 대상 선택 / ESC — 취소 (이동·대시로 회피 가능)");
             Debug.Log("[BattleModeController] 대상 선택 시작 (불릿 타임)");
         }
 
@@ -185,6 +188,7 @@ namespace Game.Battle
                 _battle.Context.CurrentBattleMode = BattleMode.ActionMode;
             }
 
+            _player.SuppressCombatInput = false;
             _cardMap.Disable();
             _actionMap.Enable();
             _timeScale.RequestNormalTime();
@@ -199,6 +203,9 @@ namespace Game.Battle
             context.CurrentBattleMode = BattleMode.CardMode;
             context.SelectedCardTarget = target.State;
             context.IsCardDuelActive = true;
+
+            _player.SuppressCombatInput = false;
+            _actionMap.Disable();   // 카드 모드에서는 액션 입력 완전 차단
 
             // 탄환·적 패턴은 timeScale 0으로 보존 정지 — 복귀 시 중단 지점부터 재개 (TECH 16.2)
             _timeScale.RequestWorldFreeze();
@@ -233,6 +240,7 @@ namespace Game.Battle
                 _cardModePanel.SetActive(false);
             }
 
+            _player.SuppressCombatInput = false;
             _cameraController.ClearFocusOverride();
             _cardMap.Disable();
             _actionMap.Enable();
