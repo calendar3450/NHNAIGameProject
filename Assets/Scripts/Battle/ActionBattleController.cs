@@ -1,7 +1,6 @@
-using System.Collections.Generic;
 using Game.ActionMode;
 using Game.Core.Runtime;
-using Game.Enemies;
+using Game.GameFlow;
 using Game.Infrastructure.Pooling;
 using Game.UI;
 using Game.Weapons;
@@ -10,96 +9,151 @@ using UnityEngine;
 namespace Game.Battle
 {
     /// <summary>
-    /// M2 범위의 최소 전투 조립자: 전투 상태 생성, 의존성 주입, 피해 처리, 승패 판정.
+    /// 방 기반 액션 전투 조립자: 플레이어 상태는 방 사이에 유지되고 (COMBAT_RULES 3),
+    /// 미클리어 방 입장 시 그 방의 적들로 BattleContext를 구성해 전투를 시작한다.
     /// <see cref="IProjectileHitSink"/> 구현이 이 씬에서 DamageRequest를 만드는 유일한 지점이다 (TECH 14.2).
-    /// 전투 상태 머신·모드 전환은 M4에서 BattleController/BattleModeController로 확장한다.
+    /// 전투 상태 머신·모드 전환은 M4, 보상 흐름은 M7에서 확장한다.
     /// </summary>
     public sealed class ActionBattleController : MonoBehaviour, IProjectileHitSink
     {
         [SerializeField] private PlayerActionController _player;
-        [SerializeField] private EnemyController[] _enemies;
+        [SerializeField] private Room[] _rooms;
         [SerializeField] private WeaponData _weaponData;
         [SerializeField] private ProjectilePool _playerProjectilePool;
         [SerializeField] private ProjectilePool _enemyProjectilePool;
         [SerializeField] private ActionHudPresenter _hud;
 
         private readonly DamageResolver _damageResolver = new DamageResolver();
-        private bool _resultAnnounced;
+        private PlayerState _playerState;
+        private Room _activeRoom;
+        private RoomBattleTracker _tracker;
+        private bool _defeatAnnounced;
 
+        /// <summary>현재 진행 중인 방 전투의 공유 상태. 전투 중이 아니면 마지막 전투의 것이 남는다.</summary>
         public BattleContext Context { get; private set; }
 
         private void Start()
         {
-            if (_player == null || _enemies == null || _enemies.Length == 0 || _weaponData == null)
+            if (_player == null || _rooms == null || _rooms.Length == 0 || _weaponData == null)
             {
-                Debug.LogError("[ActionBattleController] 필수 참조 미설정 (Player/Enemies/WeaponData)", this);
+                Debug.LogError("[ActionBattleController] 필수 참조 미설정 (Player/Rooms/WeaponData)", this);
                 enabled = false;
                 return;
             }
 
-            var playerState = new PlayerState();
+            _playerState = new PlayerState();
             var weapon = new WeaponRuntime(_weaponData.ToStats());
+            _playerState.OnDied += HandlePlayerDied;
 
-            var enemyStates = new List<EnemyState>(_enemies.Length);
-            for (int i = 0; i < _enemies.Length; i++)
-            {
-                EnemyData data = _enemies[i].Data;
-                string enemyId = $"{data.Id}#{i}";   // 같은 종 복수 배치 대비 인스턴스별 고유 ID
-                var state = new EnemyState(enemyId, data.MaxHealth);
-                enemyStates.Add(state);
-                _enemies[i].Initialize(state, _player.transform, _enemyProjectilePool, this);
-
-                if (_enemies[i].TryGetComponent<CombatantBinder>(out CombatantBinder enemyBinder))
-                {
-                    enemyBinder.Bind(enemyId, state, ProjectileTeam.Enemy);
-                }
-            }
-
-            Context = new BattleContext(playerState, enemyStates);
-            Context.CurrentBattleMode = BattleMode.ActionMode;
-
-            _player.Initialize(playerState, weapon, _playerProjectilePool, this);
+            _player.Initialize(_playerState, weapon, _playerProjectilePool, this);
             if (_player.TryGetComponent<CombatantBinder>(out CombatantBinder playerBinder))
             {
-                playerBinder.Bind("player", playerState, ProjectileTeam.Player);
+                playerBinder.Bind("player", _playerState, ProjectileTeam.Player);
             }
 
             if (_hud != null)
             {
-                _hud.Bind(playerState, weapon);
+                _hud.Bind(_playerState, weapon);
             }
+
+            for (int i = 0; i < _rooms.Length; i++)
+            {
+                _rooms[i].OnPlayerEntered += HandleRoomEntered;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_playerState != null)
+            {
+                _playerState.OnDied -= HandlePlayerDied;
+            }
+
+            if (_rooms != null)
+            {
+                for (int i = 0; i < _rooms.Length; i++)
+                {
+                    if (_rooms[i] != null)
+                    {
+                        _rooms[i].OnPlayerEntered -= HandleRoomEntered;
+                    }
+                }
+            }
+
+            _tracker?.Dispose();
         }
 
         private void Update()
         {
-            if (Context == null || Context.BattleResult != BattleResult.None)
-            {
-                return;
-            }
-
             // 액션 경과 시간 기록 — 20초 전환 조건(M4)이 이 값을 사용한다.
-            Context.ActionModeElapsedTime += Time.deltaTime;
+            if (_activeRoom != null && Context != null && Context.BattleResult == BattleResult.None)
+            {
+                Context.ActionModeElapsedTime += Time.deltaTime;
+            }
         }
 
         public void HandleHit(Projectile projectile, CombatantBinder target)
         {
-            if (Context == null || target.State == null)
+            if (target.State == null)
             {
                 return;
             }
 
             var request = new DamageRequest(projectile.SourceId, target.CombatantId, projectile.Damage);
             _damageResolver.Resolve(request, target.State);
+            // 승리 감지는 RoomBattleTracker, 패배 감지는 PlayerState.OnDied가 담당한다.
+        }
 
-            BattleResult result = Context.EvaluateBattleResult();
-            if (result != BattleResult.None && !_resultAnnounced)
+        private void HandleRoomEntered(Room room)
+        {
+            if (_activeRoom != null || _playerState.IsDead)
             {
-                _resultAnnounced = true;
-                // 보상/게임오버 흐름은 M6~M7 — M2에서는 로그와 탄환 정리까지 (TECH 29.5)
-                Debug.Log($"[ActionBattleController] 전투 종료: {result}");
-                _playerProjectilePool.ReleaseAll();
-                _enemyProjectilePool.ReleaseAll();
+                return;
             }
+
+            _activeRoom = room;
+            var enemyStates = room.Activate(_player.transform, _enemyProjectilePool, this);
+
+            Context = new BattleContext(_playerState, enemyStates);
+            Context.CurrentBattleMode = BattleMode.ActionMode;
+
+            _tracker = new RoomBattleTracker(enemyStates);
+            _tracker.OnAllEnemiesDead += HandleRoomCleared;
+            Debug.Log($"[ActionBattleController] {room.name} 전투 시작 — 문 폐쇄");
+        }
+
+        private void HandleRoomCleared()
+        {
+            Context?.EvaluateBattleResult();
+            _tracker?.Dispose();
+            _tracker = null;
+
+            // 전투 종료 시에만 활성 탄환을 풀로 반환한다 (TECH 16.2 / 17.2)
+            _playerProjectilePool.ReleaseAll();
+            _enemyProjectilePool.ReleaseAll();
+
+            Room cleared = _activeRoom;
+            _activeRoom = null;
+            cleared.MarkCleared();
+
+            // 보상 선택 흐름은 M7 — M2.5에서는 문 개방과 로그까지
+            Debug.Log($"[ActionBattleController] {cleared.name} 클리어 — 문 개방");
+        }
+
+        private void HandlePlayerDied()
+        {
+            if (_defeatAnnounced)
+            {
+                return;
+            }
+
+            _defeatAnnounced = true;
+            Context?.EvaluateBattleResult();
+            _playerProjectilePool.ReleaseAll();
+            _enemyProjectilePool.ReleaseAll();
+
+            // 게임오버 화면은 M7 — 지금은 로그
+            Debug.Log("[ActionBattleController] 게임 오버 (Defeat)");
         }
     }
 }
