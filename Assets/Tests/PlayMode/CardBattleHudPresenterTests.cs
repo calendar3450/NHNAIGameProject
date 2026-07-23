@@ -1,0 +1,458 @@
+using System.Collections.Generic;
+using Game.Cards;
+using Game.Core.Runtime;
+using Game.Enemies;
+using Game.UI.Cards;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Game.Tests.PlayMode
+{
+    [Category("UI")]
+    public sealed class CardBattleHudPresenterTests
+    {
+        private readonly List<Object> createdObjects = new List<Object>();
+        private GameObject root;
+        private CardBattleHudPresenter hud;
+        private CardHandPresenter hand;
+        private Text energyText;
+        private Text pileText;
+        private Text phaseText;
+        private Text turnsText;
+        private Text intentText;
+        private Text resultText;
+        private Button endTurnButton;
+        private Button completeEnemyTurnButton;
+        private PlayerState player;
+        private EnemyState enemy;
+        private BattleContext context;
+        private DeckRuntime deck;
+        private CardBattleController battleController;
+        private CardTurnController turnController;
+
+        [SetUp]
+        public void SetUp()
+        {
+            root = new GameObject("CardBattleHudPresenterTestRoot");
+            createdObjects.Add(root);
+            hand = CreateHandPresenter();
+            energyText = CreateText("Energy");
+            pileText = CreateText("Piles");
+            phaseText = CreateText("Phase");
+            turnsText = CreateText("Turns");
+            intentText = CreateText("Intent");
+            resultText = CreateText("Result");
+            endTurnButton = CreateButton("EndTurn");
+            completeEnemyTurnButton = CreateButton("CompleteEnemyTurn");
+            hud = root.AddComponent<CardBattleHudPresenter>();
+            Assert.That(
+                hud.Initialize(
+                    hand,
+                    energyText,
+                    pileText,
+                    phaseText,
+                    turnsText,
+                    intentText,
+                    resultText,
+                    endTurnButton,
+                    completeEnemyTurnButton),
+                Is.True);
+            CreateRuntime(enemyDamage: 3);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            for (int index = createdObjects.Count - 1; index >= 0; index--)
+            {
+                Object item = createdObjects[index];
+                if (item != null)
+                {
+                    Object.DestroyImmediate(item);
+                }
+            }
+
+            createdObjects.Clear();
+        }
+
+        [Test]
+        public void StartAndCardClick_UpdateHandEnergyIntentAndSharedState()
+        {
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+
+            CardTurnResult start = turnController.StartTurn();
+
+            Assert.That(start.Succeeded, Is.True);
+            Assert.That(hand.VisibleCardCount, Is.EqualTo(5));
+            Assert.That(energyText.text, Is.EqualTo("Energy: 3 / 3"));
+            Assert.That(
+                pileText.text,
+                Is.EqualTo(
+                    "Total 12 | Draw 7 | Hand 5 | Discard 0 | Exhaust 0"));
+            Assert.That(
+                phaseText.text,
+                Is.EqualTo("Phase: PlayerCardPhase"));
+            Assert.That(intentText.text, Is.EqualTo("Intent: Attack 3 x 1"));
+            Assert.That(endTurnButton.interactable, Is.True);
+            Assert.That(completeEnemyTurnButton.interactable, Is.False);
+
+            CardView attackView = FindVisibleView(CardType.Attack);
+            attackView.GetComponent<Button>().onClick.Invoke();
+
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(95));
+            Assert.That(deck.CurrentEnergy, Is.EqualTo(2));
+            Assert.That(hand.VisibleCardCount, Is.EqualTo(4));
+            Assert.That(deck.DiscardPile.Count, Is.EqualTo(1));
+            StringAssert.Contains("dealt 5 damage", resultText.text);
+        }
+
+        [Test]
+        public void TurnButtons_PreserveTwoStageFlowAndRefreshNextTurn()
+        {
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+            turnController.StartTurn();
+
+            endTurnButton.onClick.Invoke();
+
+            Assert.That(
+                turnController.Phase,
+                Is.EqualTo(CardTurnPhase.EnemyActionPhase));
+            Assert.That(hand.VisibleCardCount, Is.Zero);
+            Assert.That(endTurnButton.interactable, Is.False);
+            Assert.That(completeEnemyTurnButton.interactable, Is.True);
+
+            completeEnemyTurnButton.onClick.Invoke();
+
+            Assert.That(player.CurrentHealth, Is.EqualTo(97));
+            Assert.That(context.CardModeCompletedTurns, Is.EqualTo(1));
+            Assert.That(
+                turnController.Phase,
+                Is.EqualTo(CardTurnPhase.PlayerCardPhase));
+            Assert.That(deck.CurrentEnergy, Is.EqualTo(3));
+            Assert.That(hand.VisibleCardCount, Is.EqualTo(5));
+            Assert.That(turnsText.text, Is.EqualTo("Completed Turns: 1"));
+            Assert.That(endTurnButton.interactable, Is.True);
+            Assert.That(completeEnemyTurnButton.interactable, Is.False);
+        }
+
+        [Test]
+        public void CardClicks_RouteDefenseAndDrawThroughBattleController()
+        {
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+            turnController.StartTurn();
+
+            CardView defenseView = FindVisibleView(CardType.Defense);
+            defenseView.GetComponent<Button>().onClick.Invoke();
+
+            Assert.That(player.Block, Is.EqualTo(5));
+            Assert.That(deck.CurrentEnergy, Is.EqualTo(2));
+            Assert.That(deck.Hand.Count, Is.EqualTo(4));
+            Assert.That(deck.DiscardPile.Count, Is.EqualTo(1));
+
+            CardView drawView = FindVisibleView(CardType.Utility);
+            drawView.GetComponent<Button>().onClick.Invoke();
+
+            Assert.That(deck.CurrentEnergy, Is.EqualTo(1));
+            Assert.That(deck.DrawPile, Has.Count.EqualTo(5));
+            Assert.That(deck.Hand.Count, Is.EqualTo(5));
+            Assert.That(deck.DiscardPile.Count, Is.EqualTo(2));
+            Assert.That(hand.VisibleCardCount, Is.EqualTo(5));
+            StringAssert.Contains("drew 2 card(s)", resultText.text);
+        }
+
+        [Test]
+        public void CardZones_KeepAllTwelveInstancesAcrossTurnAndRecycle()
+        {
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+            turnController.StartTurn();
+            AssertCardCountConserved(12, draw: 7, handCount: 5, discard: 0);
+
+            FindVisibleView(CardType.Attack)
+                .GetComponent<Button>()
+                .onClick
+                .Invoke();
+            AssertCardCountConserved(12, draw: 7, handCount: 4, discard: 1);
+
+            endTurnButton.onClick.Invoke();
+            AssertCardCountConserved(12, draw: 7, handCount: 0, discard: 5);
+
+            completeEnemyTurnButton.onClick.Invoke();
+            AssertCardCountConserved(12, draw: 2, handCount: 5, discard: 5);
+
+            endTurnButton.onClick.Invoke();
+            completeEnemyTurnButton.onClick.Invoke();
+            AssertCardCountConserved(12, draw: 7, handCount: 5, discard: 0);
+            StringAssert.StartsWith("Total 12 |", pileText.text);
+        }
+
+        [Test]
+        public void EnergyAndEnemyPhase_DisableCardInteraction()
+        {
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+            turnController.StartTurn();
+            Assert.That(deck.TrySpendEnergy(3), Is.True);
+
+            for (int index = 0; index < hand.VisibleCardCount; index++)
+            {
+                Assert.That(
+                    hand.GetVisibleCardView(index).GetComponent<Button>().interactable,
+                    Is.False);
+            }
+
+            deck.RefreshEnergy();
+            endTurnButton.onClick.Invoke();
+            for (int index = 0; index < hand.VisibleCardCount; index++)
+            {
+                Assert.That(
+                    hand.GetVisibleCardView(index).GetComponent<Button>().interactable,
+                    Is.False);
+            }
+        }
+
+        [Test]
+        public void DisableAndEnable_DoesNotDuplicateTurnButtonRequests()
+        {
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+            turnController.StartTurn();
+
+            root.SetActive(false);
+            root.SetActive(true);
+            endTurnButton.onClick.Invoke();
+
+            Assert.That(
+                turnController.Phase,
+                Is.EqualTo(CardTurnPhase.EnemyActionPhase));
+            StringAssert.Contains("End turn requested", resultText.text);
+        }
+
+        [Test]
+        public void LethalEnemyTurn_DisablesAllCardAndTurnInput()
+        {
+            hud.Unbind();
+            CreateRuntime(enemyDamage: 100);
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+            turnController.StartTurn();
+
+            endTurnButton.onClick.Invoke();
+            completeEnemyTurnButton.onClick.Invoke();
+
+            Assert.That(player.IsDead, Is.True);
+            Assert.That(
+                turnController.Phase,
+                Is.EqualTo(CardTurnPhase.BattleEnded));
+            Assert.That(hand.VisibleCardCount, Is.Zero);
+            Assert.That(endTurnButton.interactable, Is.False);
+            Assert.That(completeEnemyTurnButton.interactable, Is.False);
+            Assert.That(intentText.text, Is.EqualTo("Intent: -"));
+        }
+
+        private void CreateRuntime(int enemyDamage)
+        {
+            player = new PlayerState(100);
+            enemy = new EnemyState("ui-enemy", 100);
+            context = new BattleContext(player, new[] { enemy })
+            {
+                CurrentBattleMode = BattleMode.CardMode,
+                IsCardDuelActive = true,
+                SelectedCardTarget = enemy
+            };
+
+            CardData attack = CreateCard(
+                "attack",
+                CardType.Attack,
+                CardTargetType.SingleEnemy,
+                CardEffectType.Damage,
+                CardTargetRule.SelectedTarget,
+                5);
+            CardData defense = CreateCard(
+                "defense",
+                CardType.Defense,
+                CardTargetType.Self,
+                CardEffectType.GainBlock,
+                CardTargetRule.Self,
+                5);
+            CardData draw = CreateCard(
+                "draw",
+                CardType.Utility,
+                CardTargetType.Self,
+                CardEffectType.Draw,
+                CardTargetRule.Self,
+                2);
+            deck = new DeckRuntime(
+                new[]
+                {
+                    attack,
+                    attack,
+                    attack,
+                    attack,
+                    defense,
+                    defense,
+                    draw,
+                    attack,
+                    defense,
+                    draw,
+                    attack,
+                    defense
+                });
+            var damageResolver = new DamageResolver();
+            battleController = new CardBattleController(
+                context,
+                deck,
+                new CardEffectResolver(damageResolver));
+
+            EnemyActionData action =
+                ScriptableObject.CreateInstance<EnemyActionData>();
+            createdObjects.Add(action);
+            action.Id = "ui-enemy-action";
+            action.IntentType = IntentType.Attack;
+            action.DamagePerHit = enemyDamage;
+            action.HitCount = 1;
+            action.BlockAmount = 0;
+            action.SelectionWeight = 1f;
+            turnController = new CardTurnController(
+                context,
+                deck,
+                action,
+                new EnemyCardActionResolver(damageResolver));
+        }
+
+        private void AssertCardCountConserved(
+            int total,
+            int draw,
+            int handCount,
+            int discard)
+        {
+            Assert.That(deck.DrawPile.Count, Is.EqualTo(draw));
+            Assert.That(deck.Hand.Count, Is.EqualTo(handCount));
+            Assert.That(deck.DiscardPile.Count, Is.EqualTo(discard));
+            Assert.That(deck.ExhaustPile, Is.Empty);
+            Assert.That(
+                deck.DrawPile.Count
+                    + deck.Hand.Count
+                    + deck.DiscardPile.Count
+                    + deck.ExhaustPile.Count,
+                Is.EqualTo(total));
+        }
+
+        private CardData CreateCard(
+            string id,
+            CardType type,
+            CardTargetType targetType,
+            CardEffectType effectType,
+            CardTargetRule targetRule,
+            int value)
+        {
+            CardEffectData effect =
+                ScriptableObject.CreateInstance<CardEffectData>();
+            createdObjects.Add(effect);
+            effect.EffectType = effectType;
+            effect.BaseValue = value;
+            effect.Duration = 0f;
+            effect.StackCount = 1;
+            effect.TargetRule = targetRule;
+
+            CardData data = ScriptableObject.CreateInstance<CardData>();
+            createdObjects.Add(data);
+            data.Id = id;
+            data.DisplayName = id;
+            data.Description = id + " description";
+            data.Cost = 1;
+            data.CardType = type;
+            data.TargetType = targetType;
+            data.Effects = new[] { effect };
+            data.Rarity = CardRarity.Common;
+            data.Tags = System.Array.Empty<string>();
+            return data;
+        }
+
+        private CardView FindVisibleView(CardType type)
+        {
+            for (int index = 0; index < hand.VisibleCardCount; index++)
+            {
+                CardView view = hand.GetVisibleCardView(index);
+                if (view.BoundCard.Data.CardType == type)
+                {
+                    return view;
+                }
+            }
+
+            Assert.Fail($"No visible card with type {type}.");
+            return null;
+        }
+
+        private CardHandPresenter CreateHandPresenter()
+        {
+            RectTransform container = new GameObject(
+                "HandContainer",
+                typeof(RectTransform)).GetComponent<RectTransform>();
+            container.transform.SetParent(root.transform, false);
+            CardView prefab = CreateCardViewPrefab();
+            prefab.gameObject.SetActive(false);
+
+            CardHandPresenter presenter =
+                new GameObject("HandPresenter")
+                    .AddComponent<CardHandPresenter>();
+            presenter.transform.SetParent(root.transform, false);
+            Assert.That(presenter.Initialize(container, prefab), Is.True);
+            return presenter;
+        }
+
+        private CardView CreateCardViewPrefab()
+        {
+            var viewObject = new GameObject(
+                "CardViewPrefab",
+                typeof(RectTransform),
+                typeof(Image),
+                typeof(Button),
+                typeof(CardView));
+            viewObject.transform.SetParent(root.transform, false);
+            CardView view = viewObject.GetComponent<CardView>();
+            Assert.That(
+                view.Initialize(
+                    viewObject.GetComponent<Button>(),
+                    CreateChild<Image>(viewObject.transform, "Artwork"),
+                    CreateChild<Text>(viewObject.transform, "Cost"),
+                    CreateChild<Text>(viewObject.transform, "Name"),
+                    CreateChild<Text>(viewObject.transform, "Description"),
+                    CreateChild<Text>(viewObject.transform, "Type")),
+                Is.True);
+            return view;
+        }
+
+        private Text CreateText(string objectName)
+        {
+            return CreateChild<Text>(root.transform, objectName);
+        }
+
+        private Button CreateButton(string objectName)
+        {
+            var target = new GameObject(
+                objectName,
+                typeof(RectTransform),
+                typeof(Image),
+                typeof(Button));
+            target.transform.SetParent(root.transform, false);
+            return target.GetComponent<Button>();
+        }
+
+        private static T CreateChild<T>(Transform parent, string objectName)
+            where T : Component
+        {
+            var target = new GameObject(
+                objectName,
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(T));
+            target.transform.SetParent(parent, false);
+            return target.GetComponent<T>();
+        }
+    }
+}

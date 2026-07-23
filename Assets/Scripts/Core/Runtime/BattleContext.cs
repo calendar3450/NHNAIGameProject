@@ -51,6 +51,12 @@ namespace Game.Core.Runtime
         /// <summary>현재 카드 구간에서 완료한 턴 수. 3턴 조건 검증은 M5에서 구현한다.</summary>
         public int CardModeCompletedTurns { get; set; }
 
+        /// <summary>
+        /// True while the selected enemy's card-turn action is being resolved.
+        /// External systems may observe the lock; only the card runtime may change it.
+        /// </summary>
+        public bool IsCardTurnResolving { get; internal set; }
+
         /// <summary>현재 액션 구간 경과 시간(초). Controller가 계산해 값을 주입한다 (Time 직접 접근 금지).</summary>
         public float ActionModeElapsedTime { get; set; }
 

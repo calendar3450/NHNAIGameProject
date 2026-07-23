@@ -17,6 +17,7 @@ namespace Game.Cards
         TargetMissing,
         TargetNotSelected,
         TargetDead,
-        InsufficientEnergy
+        InsufficientEnergy,
+        CardTurnLocked
     }
 }
