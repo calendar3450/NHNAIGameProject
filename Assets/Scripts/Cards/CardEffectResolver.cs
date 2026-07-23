@@ -66,5 +66,62 @@ namespace Game.Cards
 
             return new ReadOnlyCollection<DamageResult>(results);
         }
+
+        /// <summary>
+        /// Resolves prevalidated block effects in their definition order.
+        /// </summary>
+        public int ResolveBlockEffects(CardRuntime card, PlayerState target)
+        {
+            ValidateBlockEffects(card, target);
+
+            CardData data = card.Data;
+            int blockGained = 0;
+            for (int i = 0; i < data.Effects.Length; i++)
+            {
+                int value = data.Effects[i].BaseValue;
+                int previousBlock = target.Block;
+                target.GainBlock(value);
+                blockGained += target.Block - previousBlock;
+            }
+
+            return blockGained;
+        }
+
+        internal void ValidateBlockEffects(CardRuntime card, PlayerState target)
+        {
+            if (card == null)
+            {
+                throw new ArgumentNullException(nameof(card));
+            }
+
+            if (target == null)
+            {
+                throw new ArgumentNullException(nameof(target));
+            }
+
+            CardData data = card.Data;
+
+            // Validate the complete effect list before applying block so direct callers
+            // cannot observe a partially resolved card when a later effect is unsupported.
+            long resultingBlock = target.Block;
+            for (int i = 0; i < data.Effects.Length; i++)
+            {
+                CardEffectData effect = data.Effects[i];
+                if (effect.EffectType != CardEffectType.GainBlock
+                    || effect.TargetRule != CardTargetRule.Self
+                    || effect.BaseValue <= 0)
+                {
+                    throw new InvalidOperationException(
+                        $"Card effect at index {i} is not a supported self-target block effect.");
+                }
+
+                resultingBlock += effect.BaseValue;
+                if (resultingBlock > int.MaxValue)
+                {
+                    throw new InvalidOperationException(
+                        $"Card effect at index {i} would exceed the supported block range.");
+                }
+            }
+        }
     }
 }

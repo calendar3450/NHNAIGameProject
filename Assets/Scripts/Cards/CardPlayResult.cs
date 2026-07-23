@@ -5,7 +5,7 @@ using Game.Core.Runtime;
 namespace Game.Cards
 {
     /// <summary>
-    /// Immutable outcome of one attack card play request.
+    /// Immutable outcome of one supported card play request.
     /// </summary>
     public sealed class CardPlayResult
     {
@@ -16,12 +16,14 @@ namespace Game.Cards
             CardPlayFailureReason failureReason,
             CardRuntime card,
             EnemyState target,
-            IReadOnlyList<DamageResult> damageResults = null)
+            IReadOnlyList<DamageResult> damageResults = null,
+            int blockGained = 0)
         {
             FailureReason = failureReason;
             Card = card;
             Target = target;
             DamageResults = damageResults ?? EmptyDamageResults;
+            BlockGained = blockGained;
         }
 
         public bool Succeeded => FailureReason == CardPlayFailureReason.None;
@@ -33,5 +35,7 @@ namespace Game.Cards
         public EnemyState Target { get; }
 
         public IReadOnlyList<DamageResult> DamageResults { get; }
+
+        public int BlockGained { get; }
     }
 }
