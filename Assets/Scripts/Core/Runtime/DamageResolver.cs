@@ -25,7 +25,11 @@ namespace Game.Core.Runtime
                 return new DamageResult(request.BaseDamage, 0, 0, target.CurrentHealth, isKilled: true);
             }
 
-            // M2 삽입 지점: 무적(대시·전환 연출) 중이면 피해 0 (COMBAT_RULES 12.2).
+            // 무적 중 피해 0 (COMBAT_RULES 12.2): 방어도도 소모하지 않고 이벤트도 발행하지 않는다.
+            if (target.IsInvincible)
+            {
+                return new DamageResult(request.BaseDamage, 0, 0, target.CurrentHealth, isKilled: false);
+            }
 
             int damage = request.BaseDamage;
             damage = ApplyAttackerModifiers(damage, in request);
