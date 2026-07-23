@@ -4,14 +4,16 @@ using System.Text;
 using Game.Cards;
 using Game.Core.Events;
 using Game.Core.Runtime;
+using Game.Enemies;
 using Game.UI;
+using Game.UI.Cards;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace Game.Development
 {
     /// <summary>
-    /// Wires the shared core state and CARD-001 through CARD-006 runtime rules
+    /// Wires the shared core state and CARD-001 through CARD-008 runtime rules
     /// to the Dev_CoreCard verification UI.
     /// </summary>
     public sealed class CardRuntimeDemoController : MonoBehaviour
@@ -38,6 +40,7 @@ namespace Game.Development
         [SerializeField] private Button refreshEnergyButton;
         [SerializeField] private Button damagePlayerButton;
         [SerializeField] private Button damageEnemyButton;
+        [SerializeField] private CardBattleHudPresenter cardBattleHud;
 
         private readonly DamageResolver damageResolver = new DamageResolver();
         private readonly List<ScriptableObject> runtimeDefinitions =
@@ -51,6 +54,7 @@ namespace Game.Development
         public BattleContext BattleContext { get; private set; }
         public DeckRuntime DeckRuntime { get; private set; }
         public CardBattleController CardBattleController { get; private set; }
+        public CardTurnController CardTurnController { get; private set; }
         public string LastResult { get; private set; } = string.Empty;
 
         public bool Initialize(
@@ -69,7 +73,8 @@ namespace Game.Development
             Button discardHand,
             Button refreshEnergy,
             Button damagePlayer,
-            Button damageEnemy)
+            Button damageEnemy,
+            CardBattleHudPresenter battleHud = null)
         {
             if (playerHud == null
                 || enemyHud == null
@@ -98,6 +103,7 @@ namespace Game.Development
             UnregisterStateListeners();
             playerHealthHud?.Unbind();
             enemyHealthHud?.Unbind();
+            cardBattleHud?.Unbind();
 
             playerHealthHud = playerHud;
             enemyHealthHud = enemyHud;
@@ -115,6 +121,7 @@ namespace Game.Development
             refreshEnergyButton = refreshEnergy;
             damagePlayerButton = damagePlayer;
             damageEnemyButton = damageEnemy;
+            cardBattleHud = battleHud;
 
             isInitialized = true;
             ResetSession();
@@ -134,6 +141,7 @@ namespace Game.Development
             }
 
             UnregisterStateListeners();
+            cardBattleHud?.Unbind();
             DestroyRuntimeDefinitions();
 
             PlayerState = new PlayerState(InitialHealth);
@@ -161,19 +169,64 @@ namespace Game.Development
                 CardEffectType.GainBlock,
                 CardTargetRule.Self,
                 BlockAmount);
+            CardData draw = CreateCard(
+                "card-dev-draw",
+                "Quick Draw",
+                CardType.Utility,
+                CardTargetType.Self,
+                CardEffectType.Draw,
+                CardTargetRule.Self,
+                2);
 
-            DeckRuntime = new DeckRuntime(
-                new[] { attack, attack, attack, defense, defense });
+            DeckRuntime = cardBattleHud == null
+                ? new DeckRuntime(
+                    new[] { attack, attack, attack, defense, defense })
+                : new DeckRuntime(
+                    new[] { attack, attack, defense, defense, draw });
             CardBattleController = new CardBattleController(
                 BattleContext,
                 DeckRuntime,
                 new CardEffectResolver(damageResolver));
+            EnemyActionData enemyAction = CreateEnemyAttackAction();
+            CardTurnController = new CardTurnController(
+                BattleContext,
+                DeckRuntime,
+                enemyAction,
+                new EnemyCardActionResolver(damageResolver));
 
             playerHealthHud.Bind(PlayerState);
             enemyHealthHud.Bind(EnemyState);
             RegisterStateListeners();
             SetResult("Session reset.");
             RefreshAllDisplays();
+
+            if (cardBattleHud != null)
+            {
+                bool hudBound = cardBattleHud.Bind(
+                        BattleContext,
+                        DeckRuntime,
+                        CardBattleController,
+                        CardTurnController);
+                if (!hudBound)
+                {
+                    Debug.LogError(
+                        "The CARD-008 battle HUD could not bind the demo runtime. "
+                        + "Legacy verification controls remain available.",
+                        this);
+                    SetResult(
+                        "Card HUD binding failed. Check Console and Inspector references.");
+                }
+
+                CardTurnResult startResult = CardTurnController.StartTurn();
+                if (!startResult.Succeeded)
+                {
+                    Debug.LogError(
+                        $"The CARD-008 demo turn could not start: {startResult.FailureReason}.",
+                        this);
+                    SetResult(
+                        $"Card turn start failed: {startResult.FailureReason}.");
+                }
+            }
         }
 
         public void Shuffle()
@@ -283,11 +336,16 @@ namespace Game.Development
 
         private void Awake()
         {
-            if (HasValidReferences())
+            if (!HasValidReferences())
             {
-                isInitialized = true;
-                ResetSession();
+                Debug.LogError(
+                    "CardRuntimeDemoController could not initialize because one or more legacy verification references are missing.",
+                    this);
+                return;
             }
+
+            isInitialized = true;
+            ResetSession();
         }
 
         private void OnEnable()
@@ -314,6 +372,7 @@ namespace Game.Development
             UnregisterStateListeners();
             playerHealthHud?.Unbind();
             enemyHealthHud?.Unbind();
+            cardBattleHud?.Unbind();
             DestroyRuntimeDefinitions();
         }
 
@@ -348,6 +407,21 @@ namespace Game.Development
             card.Tags = Array.Empty<string>();
             runtimeDefinitions.Add(card);
             return card;
+        }
+
+        private EnemyActionData CreateEnemyAttackAction()
+        {
+            EnemyActionData action =
+                ScriptableObject.CreateInstance<EnemyActionData>();
+            action.name = "card-dev-enemy-action";
+            action.Id = "card-dev-enemy-attack";
+            action.IntentType = IntentType.Attack;
+            action.DamagePerHit = 3;
+            action.HitCount = 1;
+            action.BlockAmount = 0;
+            action.SelectionWeight = 1f;
+            runtimeDefinitions.Add(action);
+            return action;
         }
 
         private CardRuntime FindFirstCardInHand(CardType type)
