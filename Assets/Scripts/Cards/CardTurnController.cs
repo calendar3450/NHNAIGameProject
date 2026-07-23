@@ -10,11 +10,13 @@ namespace Game.Cards
     public sealed class CardTurnController
     {
         public const int CardsPerTurn = 5;
+        public const int DefaultPlayerBlockDurationTurns = 1;
 
         private readonly BattleContext _battleContext;
         private readonly DeckRuntime _deckRuntime;
         private readonly EnemyActionData _enemyAction;
         private readonly EnemyCardActionResolver _enemyActionResolver;
+        private readonly BlockRuntime _playerBlockRuntime;
         private EnemyState _intentOwner;
 
         public CardTurnController(
@@ -22,6 +24,21 @@ namespace Game.Cards
             DeckRuntime deckRuntime,
             EnemyActionData enemyAction,
             EnemyCardActionResolver enemyActionResolver)
+            : this(
+                battleContext,
+                deckRuntime,
+                enemyAction,
+                enemyActionResolver,
+                DefaultPlayerBlockDurationTurns)
+        {
+        }
+
+        public CardTurnController(
+            BattleContext battleContext,
+            DeckRuntime deckRuntime,
+            EnemyActionData enemyAction,
+            EnemyCardActionResolver enemyActionResolver,
+            int playerBlockDurationTurns)
         {
             _battleContext = battleContext
                 ?? throw new ArgumentNullException(nameof(battleContext));
@@ -31,11 +48,15 @@ namespace Game.Cards
                 ?? throw new ArgumentNullException(nameof(enemyAction));
             _enemyActionResolver = enemyActionResolver
                 ?? throw new ArgumentNullException(nameof(enemyActionResolver));
+            _playerBlockRuntime = new BlockRuntime(
+                _battleContext.PlayerState,
+                playerBlockDurationTurns);
             Phase = CardTurnPhase.NotStarted;
         }
 
         public CardTurnPhase Phase { get; private set; }
         public EnemyActionData CurrentIntent { get; private set; }
+        public BlockRuntime PlayerBlockRuntime => _playerBlockRuntime;
 
         public event Action<CardTurnPhase> OnPhaseChanged;
         public event Action<EnemyActionData> OnEnemyIntentChanged;
@@ -131,6 +152,7 @@ namespace Game.Cards
                 return completion;
             }
 
+            _playerBlockRuntime.AdvanceUnit();
             StartTurnCore();
             return completion;
         }

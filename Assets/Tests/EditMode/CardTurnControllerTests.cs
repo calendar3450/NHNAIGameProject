@@ -194,6 +194,127 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void PlayerBlock_DefaultDuration_ExpiresBeforeNextPlayerPhase()
+        {
+            Fixture fixture = CreateFixture(
+                CreateAttackAction(3, 1),
+                cardCount: 5);
+            fixture.Controller.StartTurn();
+            fixture.Context.PlayerState.GainBlock(5);
+            int blockAtCompletion = -1;
+            int blockAtNextPlayerPhase = -1;
+            fixture.Controller.OnTurnCompleted += _ =>
+                blockAtCompletion = fixture.Context.PlayerState.Block;
+            fixture.Controller.OnPhaseChanged += phase =>
+            {
+                if (phase == CardTurnPhase.PlayerCardPhase
+                    && fixture.Context.CardModeCompletedTurns == 1)
+                {
+                    blockAtNextPlayerPhase = fixture.Context.PlayerState.Block;
+                }
+            };
+
+            fixture.Controller.RequestEndTurn();
+            fixture.Controller.CompleteEnemyTurn();
+
+            Assert.That(blockAtCompletion, Is.EqualTo(2));
+            Assert.That(blockAtNextPlayerPhase, Is.Zero);
+            Assert.That(fixture.Context.PlayerState.Block, Is.Zero);
+            Assert.That(
+                fixture.Controller.PlayerBlockRuntime.RemainingUnits,
+                Is.Zero);
+        }
+
+        [Test]
+        public void PlayerBlock_CustomDuration_PersistsForConfiguredTurns()
+        {
+            Fixture fixture = CreateFixture(
+                CreateAttackAction(DamageResolver.MinimumDamage, 1),
+                cardCount: 5,
+                blockDurationTurns: 2);
+            fixture.Controller.StartTurn();
+            fixture.Context.PlayerState.GainBlock(5);
+
+            fixture.Controller.RequestEndTurn();
+            fixture.Controller.CompleteEnemyTurn();
+
+            Assert.That(fixture.Context.PlayerState.Block, Is.EqualTo(2));
+            Assert.That(
+                fixture.Controller.PlayerBlockRuntime.RemainingUnits,
+                Is.EqualTo(1));
+
+            fixture.Controller.RequestEndTurn();
+            fixture.Controller.CompleteEnemyTurn();
+
+            Assert.That(fixture.Context.PlayerState.Block, Is.Zero);
+            Assert.That(
+                fixture.Controller.PlayerBlockRuntime.RemainingUnits,
+                Is.Zero);
+        }
+
+        [Test]
+        public void PlayerBlock_AdditionalGain_RefreshesWholePoolDuration()
+        {
+            Fixture fixture = CreateFixture(
+                CreateAttackAction(DamageResolver.MinimumDamage, 1),
+                cardCount: 5,
+                blockDurationTurns: 2);
+            fixture.Controller.StartTurn();
+            fixture.Context.PlayerState.GainBlock(5);
+            fixture.Controller.RequestEndTurn();
+            fixture.Controller.CompleteEnemyTurn();
+
+            fixture.Context.PlayerState.GainBlock(2);
+            Assert.That(fixture.Context.PlayerState.Block, Is.EqualTo(4));
+            Assert.That(
+                fixture.Controller.PlayerBlockRuntime.RemainingUnits,
+                Is.EqualTo(2));
+
+            fixture.Controller.RequestEndTurn();
+            fixture.Controller.CompleteEnemyTurn();
+
+            Assert.That(fixture.Context.PlayerState.Block, Is.EqualTo(1));
+            Assert.That(
+                fixture.Controller.PlayerBlockRuntime.RemainingUnits,
+                Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PlayerBlock_ConsumedByEnemyDamage_DoesNotRaiseExpiryEvent()
+        {
+            Fixture fixture = CreateFixture(
+                CreateAttackAction(3, 1),
+                cardCount: 5);
+            fixture.Controller.StartTurn();
+            List<(int Previous, int Current)> changes =
+                new List<(int Previous, int Current)>();
+            fixture.Context.PlayerState.OnBlockChanged += args =>
+                changes.Add((args.Previous, args.Current));
+            fixture.Context.PlayerState.GainBlock(2);
+
+            fixture.Controller.RequestEndTurn();
+            fixture.Controller.CompleteEnemyTurn();
+
+            Assert.That(
+                changes,
+                Is.EqualTo(new[] { (0, 2), (2, 0) }));
+            Assert.That(fixture.Context.PlayerState.Block, Is.Zero);
+            Assert.That(
+                fixture.Controller.PlayerBlockRuntime.RemainingUnits,
+                Is.Zero);
+        }
+
+        [Test]
+        public void Constructor_InvalidBlockDuration_RejectsConfiguration()
+        {
+            Assert.Throws<System.ArgumentOutOfRangeException>(
+                () => CreateFixture(
+                    CreateAttackAction(3, 1),
+                    cardCount: 5,
+                    blockDurationTurns: 0));
+        }
+
+        [Test]
         public void LethalEnemyAction_CompletesTurnWithoutStartingAnother()
         {
             Fixture fixture = CreateFixture(CreateAttackAction(100, 2), cardCount: 5);
@@ -370,7 +491,9 @@ namespace Game.Tests.EditMode
         private Fixture CreateFixture(
             EnemyActionData action,
             int cardCount,
-            IRandomProvider randomProvider = null)
+            IRandomProvider randomProvider = null,
+            int blockDurationTurns =
+                CardTurnController.DefaultPlayerBlockDurationTurns)
         {
             List<CardData> cards = new List<CardData>();
             for (int i = 0; i < cardCount; i++)
@@ -392,7 +515,8 @@ namespace Game.Tests.EditMode
                 context,
                 deck,
                 action,
-                new EnemyCardActionResolver(new DamageResolver()));
+                new EnemyCardActionResolver(new DamageResolver()),
+                blockDurationTurns);
             return new Fixture(deck, context, enemy, controller);
         }
 

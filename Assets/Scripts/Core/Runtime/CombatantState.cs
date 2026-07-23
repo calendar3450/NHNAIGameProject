@@ -95,6 +95,22 @@ namespace Game.Core.Runtime
         }
 
         /// <summary>
+        /// Removes all remaining block when its shared lifetime expires.
+        /// Runtime timing policies call this method; UI must never clear block directly.
+        /// </summary>
+        internal void ClearBlock()
+        {
+            if (Block == 0)
+            {
+                return;
+            }
+
+            int previous = Block;
+            Block = 0;
+            OnBlockChanged?.Invoke(new BlockChangedEventArgs(previous, Block));
+        }
+
+        /// <summary>
         /// 피해를 원시 적용한다: 방어도 차감 → 남은 피해를 체력에 적용 → 사망 판정.
         /// 최소 피해 보정이나 피해 증감 훅은 적용하지 않는다 —
         /// 일반 공격 피해는 반드시 <see cref="DamageResolver"/>를 경유해야 하며,
