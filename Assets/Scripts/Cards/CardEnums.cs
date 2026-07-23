@@ -1,0 +1,54 @@
+namespace Game.Cards
+{
+    /// <summary>
+    /// 카드가 담당하는 주된 전투 역할이다.
+    /// </summary>
+    public enum CardType
+    {
+        Attack,
+        Defense,
+        Utility,
+        Debuff
+    }
+
+    /// <summary>
+    /// 카드 사용 시 선택해야 하는 대상 범위다.
+    /// </summary>
+    public enum CardTargetType
+    {
+        SingleEnemy,
+        Self,
+        AllEnemies
+    }
+
+    /// <summary>
+    /// MVP에서 사용하는 카드 획득 희귀도다.
+    /// </summary>
+    public enum CardRarity
+    {
+        Common,
+        Rare
+    }
+
+    /// <summary>
+    /// 카드 Resolver가 해석할 개별 효과의 종류다.
+    /// </summary>
+    public enum CardEffectType
+    {
+        Damage,
+        GainBlock,
+        Draw,
+        ApplyStatus,
+        ModifyActionMode
+    }
+
+    /// <summary>
+    /// 개별 카드 효과가 적용되는 대상을 지정한다.
+    /// </summary>
+    public enum CardTargetRule
+    {
+        SelectedTarget,
+        Self,
+        AllEnemies
+    }
+}
