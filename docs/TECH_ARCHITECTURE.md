@@ -681,6 +681,9 @@ WeaponData
 - FireRate
 - ProjectileSpeed
 - Spread
+- MagazineCapacity
+- MaxReserveAmmo
+- ReloadTime
 - ProjectilePrefab
 - StatusEffect
 - ActionTags
