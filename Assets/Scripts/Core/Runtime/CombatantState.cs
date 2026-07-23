@@ -32,6 +32,13 @@ namespace Game.Core.Runtime
 
         public bool IsDead { get; private set; }
 
+        /// <summary>
+        /// 무적 여부 (COMBAT_RULES 12.2: 무적 중 피해 0).
+        /// 대시(DashPolicy, M2)·전환 연출(M4) 같은 정책이 설정과 해제를 소유하며,
+        /// 이 클래스는 시간 관리를 하지 않는다. 무적 소스가 여러 개가 되면 카운터로 승격한다.
+        /// </summary>
+        public bool IsInvincible { get; set; }
+
         /// <summary>적용 중인 상태 이상 목록. M1에서는 보관만 하며 처리 로직은 M8에서 구현한다.</summary>
         public List<StatusEffectRuntime> StatusEffects { get; }
 

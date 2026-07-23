@@ -1,0 +1,44 @@
+using UnityEngine;
+
+namespace Game.Weapons
+{
+    /// <summary>
+    /// 총기 정적 데이터 (TECH_ARCHITECTURE 9.5, CONTENT_DATA 4절).
+    /// 도메인 로직에는 <see cref="ToStats"/> 스냅샷만 전달한다.
+    /// StatusEffect 참조는 상태 이상 시스템(M8)에서 추가한다.
+    /// </summary>
+    [CreateAssetMenu(menuName = "Game/Weapon Data", fileName = "Weapon_")]
+    public sealed class WeaponData : ScriptableObject
+    {
+        public string Id;
+        public string DisplayName;
+
+        [Min(1)] public int Damage = 5;
+
+        [Tooltip("초당 발사 수")]
+        [Min(0.01f)] public float FireRate = 3f;
+
+        [Min(0.01f)] public float ProjectileSpeed = 10f;
+
+        [Tooltip("확산 각도(도)")]
+        [Min(0f)] public float Spread;
+
+        [Min(1)] public int MagazineCapacity = 12;
+
+        [Tooltip("유한 예비 탄약. 테스트 데이터는 크게 설정한다 (DEVELOPMENT_PLAN 15절)")]
+        [Min(0)] public int MaxReserveAmmo = 999;
+
+        [Min(0.01f)] public float ReloadTime = 1.2f;
+
+        public GameObject ProjectilePrefab;
+
+        public string[] ActionTags;
+
+        public WeaponStats ToStats()
+        {
+            return new WeaponStats(
+                Damage, FireRate, ProjectileSpeed, Spread,
+                MagazineCapacity, MaxReserveAmmo, ReloadTime);
+        }
+    }
+}
