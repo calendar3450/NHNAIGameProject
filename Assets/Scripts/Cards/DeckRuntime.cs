@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using Game.Infrastructure.Randomness;
 
 namespace Game.Cards
 {
     /// <summary>
-    /// Owns the runtime card instances in every deck zone.
-    /// Card movement behavior is intentionally deferred to CARD-003.
+    /// Owns runtime card instances and moves them between combat deck zones.
+    /// The last draw-pile element is the top card so drawing remains O(1).
     /// </summary>
     public sealed class DeckRuntime
     {
@@ -14,19 +15,34 @@ namespace Game.Cards
         private readonly List<CardRuntime> _hand;
         private readonly List<CardRuntime> _discardPile;
         private readonly List<CardRuntime> _exhaustPile;
+        private readonly IRandomProvider _randomProvider;
 
         public IReadOnlyList<CardRuntime> DrawPile { get; }
         public IReadOnlyList<CardRuntime> Hand { get; }
         public IReadOnlyList<CardRuntime> DiscardPile { get; }
         public IReadOnlyList<CardRuntime> ExhaustPile { get; }
 
+        /// <summary>
+        /// Raised once after each successful public operation that changes card zones or order.
+        /// </summary>
+        public event Action OnCardsChanged;
+
         public DeckRuntime(IEnumerable<CardData> cards)
+            : this(cards, new UnityRandomProvider())
+        {
+        }
+
+        public DeckRuntime(
+            IEnumerable<CardData> cards,
+            IRandomProvider randomProvider)
         {
             if (cards == null)
             {
                 throw new ArgumentNullException(nameof(cards));
             }
 
+            _randomProvider = randomProvider
+                ?? throw new ArgumentNullException(nameof(randomProvider));
             _drawPile = new List<CardRuntime>();
             _hand = new List<CardRuntime>();
             _discardPile = new List<CardRuntime>();
@@ -62,6 +78,150 @@ namespace Game.Cards
             Hand = new ReadOnlyCollection<CardRuntime>(_hand);
             DiscardPile = new ReadOnlyCollection<CardRuntime>(_discardPile);
             ExhaustPile = new ReadOnlyCollection<CardRuntime>(_exhaustPile);
+        }
+
+        /// <summary>
+        /// Randomizes the current draw pile using an in-place Fisher-Yates shuffle.
+        /// Piles containing fewer than two cards are unchanged.
+        /// </summary>
+        public void ShuffleDrawPile()
+        {
+            if (_drawPile.Count < 2)
+            {
+                return;
+            }
+
+            // Shuffle a copy first so an invalid provider cannot partially mutate the deck.
+            List<CardRuntime> shuffled = new List<CardRuntime>(_drawPile);
+            Shuffle(shuffled);
+            ReplaceContents(_drawPile, shuffled);
+            OnCardsChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Draws up to <paramref name="count"/> cards, recycling and shuffling the
+        /// discard pile when necessary. Returns the number of cards actually drawn.
+        /// </summary>
+        public int Draw(int count)
+        {
+            if (count < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(count),
+                    count,
+                    "Draw count cannot be negative.");
+            }
+
+            if (count == 0)
+            {
+                return 0;
+            }
+
+            // Work against copies so provider failures do not leave partially moved cards.
+            List<CardRuntime> nextDrawPile = new List<CardRuntime>(_drawPile);
+            List<CardRuntime> nextHand = new List<CardRuntime>(_hand);
+            List<CardRuntime> nextDiscardPile = new List<CardRuntime>(_discardPile);
+            int drawnCount = 0;
+
+            while (drawnCount < count)
+            {
+                if (nextDrawPile.Count == 0)
+                {
+                    if (nextDiscardPile.Count == 0)
+                    {
+                        break;
+                    }
+
+                    nextDrawPile.AddRange(nextDiscardPile);
+                    nextDiscardPile.Clear();
+                    if (nextDrawPile.Count > 1)
+                    {
+                        Shuffle(nextDrawPile);
+                    }
+                }
+
+                int topIndex = nextDrawPile.Count - 1;
+                CardRuntime card = nextDrawPile[topIndex];
+                nextDrawPile.RemoveAt(topIndex);
+                nextHand.Add(card);
+                drawnCount++;
+            }
+
+            if (drawnCount == 0)
+            {
+                return 0;
+            }
+
+            ReplaceContents(_drawPile, nextDrawPile);
+            ReplaceContents(_hand, nextHand);
+            ReplaceContents(_discardPile, nextDiscardPile);
+            OnCardsChanged?.Invoke();
+            return drawnCount;
+        }
+
+        /// <summary>
+        /// Moves the exact runtime instance from the hand to the discard pile.
+        /// </summary>
+        public bool TryDiscardFromHand(CardRuntime card)
+        {
+            if (card == null)
+            {
+                return false;
+            }
+
+            int index = _hand.IndexOf(card);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            _hand.RemoveAt(index);
+            _discardPile.Add(card);
+            OnCardsChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>
+        /// Moves every card in hand to the discard pile while preserving hand order.
+        /// </summary>
+        public int DiscardHand()
+        {
+            int discardedCount = _hand.Count;
+            if (discardedCount == 0)
+            {
+                return 0;
+            }
+
+            _discardPile.AddRange(_hand);
+            _hand.Clear();
+            OnCardsChanged?.Invoke();
+            return discardedCount;
+        }
+
+        private void Shuffle(List<CardRuntime> cards)
+        {
+            for (int currentIndex = cards.Count - 1; currentIndex > 0; currentIndex--)
+            {
+                int selectedIndex = _randomProvider.Range(0, currentIndex + 1);
+                if (selectedIndex < 0 || selectedIndex > currentIndex)
+                {
+                    throw new InvalidOperationException(
+                        $"IRandomProvider returned {selectedIndex} outside the requested " +
+                        $"range [0, {currentIndex + 1}).");
+                }
+
+                CardRuntime selectedCard = cards[selectedIndex];
+                cards[selectedIndex] = cards[currentIndex];
+                cards[currentIndex] = selectedCard;
+            }
+        }
+
+        private static void ReplaceContents(
+            List<CardRuntime> destination,
+            List<CardRuntime> source)
+        {
+            destination.Clear();
+            destination.AddRange(source);
         }
     }
 }
