@@ -1,0 +1,66 @@
+using System;
+using UnityEngine;
+
+namespace Game.Cards
+{
+    /// <summary>
+    /// 카드 한 장을 구성하는 단일 정적 효과 데이터다.
+    /// 실제 효과 적용은 후속 Card Resolver가 담당한다.
+    /// </summary>
+    [CreateAssetMenu(menuName = "Game/Cards/Card Effect Data", fileName = "CardEffect_")]
+    public sealed class CardEffectData : ScriptableObject
+    {
+        public CardEffectType EffectType;
+
+        [Min(0)]
+        public int BaseValue;
+
+        [Min(0f)]
+        public float Duration;
+
+        [Min(1)]
+        public int StackCount = 1;
+
+        public CardTargetRule TargetRule;
+
+        /// <summary>
+        /// Inspector 속성을 우회해 생성된 데이터도 안전하게 검사한다.
+        /// 검증은 값을 보정하지 않으며 첫 번째 오류를 반환한다.
+        /// </summary>
+        public bool TryValidate(out string error)
+        {
+            if (!Enum.IsDefined(typeof(CardEffectType), EffectType))
+            {
+                error = $"EffectType 값이 정의되지 않았습니다: {(int)EffectType}.";
+                return false;
+            }
+
+            if (BaseValue < 0)
+            {
+                error = $"BaseValue는 0 이상이어야 합니다: {BaseValue}.";
+                return false;
+            }
+
+            if (Duration < 0f)
+            {
+                error = $"Duration은 0 이상이어야 합니다: {Duration}.";
+                return false;
+            }
+
+            if (StackCount < 1)
+            {
+                error = $"StackCount는 1 이상이어야 합니다: {StackCount}.";
+                return false;
+            }
+
+            if (!Enum.IsDefined(typeof(CardTargetRule), TargetRule))
+            {
+                error = $"TargetRule 값이 정의되지 않았습니다: {(int)TargetRule}.";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
+        }
+    }
+}
