@@ -3,6 +3,7 @@ using Game.ActionMode;
 using Game.Battle;
 using Game.Enemies;
 using Game.GameFlow;
+using Game.Infrastructure;
 using Game.Infrastructure.Pooling;
 using Game.UI;
 using Game.Weapons;
@@ -183,8 +184,11 @@ namespace Game.EditorTools
             SetPrivateField(room2, "_enemies", new[] { enemyA, enemyB });
             SetPrivateField(room2, "_doors", new[] { door });
 
-            // HUD
+            // HUD + 모드 전환 UI
             ActionHudPresenter hud = CreateHud(uiRoot);
+            GameObject hudCanvas = hud.gameObject;
+            TMP_Text hintText = CreateHudText(hudCanvas, "ModeHintText", new Vector2(0.5f, 0f), new Vector2(0f, 60f), TextAlignmentOptions.Bottom, "");
+            GameObject cardModePanel = CreateCardModePanel(hudCanvas);
 
             // 전투 조립자
             GameObject battleControllerGo = CreateChild(systemsRoot, "ActionBattleController");
@@ -196,13 +200,34 @@ namespace Game.EditorTools
             SetPrivateField(battleController, "_enemyProjectilePool", enemyPool);
             SetPrivateField(battleController, "_hud", hud);
 
+            // 시간 배율 + 모드 전환
+            GameObject timeScaleGo = CreateChild(systemsRoot, "TimeScaleController");
+            var timeScale = timeScaleGo.AddComponent<TimeScaleController>();
+
+            GameObject modeControllerGo = CreateChild(systemsRoot, "BattleModeController");
+            var modeController = modeControllerGo.AddComponent<BattleModeController>();
+            SetPrivateField(modeController, "_battle", battleController);
+            SetPrivateField(modeController, "_player", playerController);
+            SetPrivateField(modeController, "_cameraController", cameraController);
+            SetPrivateField(modeController, "_inputActions", inputAsset);
+            SetPrivateField(modeController, "_timeScale", timeScale);
+            SetPrivateField(modeController, "_cardModePanel", cardModePanel);
+            SetPrivateField(modeController, "_hintText", hintText);
+            // 개발용 씬은 대기 5초 — 실제 규칙 20초는 통합 씬에서 사용 (COMBAT_RULES 16)
+            SetPrivateField(modeController, "_actionSecondsBeforeCardMode", 5f);
+
             EnsureFolder("Assets/Scenes/Development");
             EditorSceneManager.SaveScene(scene, ScenePath);
 
-            bool wiringValid = VerifyWiring(playerController, enemyA, room2, battleController, playerPool, enemyPool, cameraController);
+            bool wiringValid = VerifyWiring(playerController, enemyA, room2, battleController, playerPool, enemyPool, cameraController)
+                & CheckField(modeController, "_battle")
+                & CheckField(modeController, "_inputActions")
+                & CheckField(modeController, "_timeScale")
+                & CheckField(modeController, "_cardModePanel")
+                & CheckField(modeController, "_hintText");
             if (wiringValid)
             {
-                Debug.Log($"[DevActionEnemySceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요 (오른쪽 통로로 이동 → 문 폐쇄 → 적 2 섬멸 → 문 개방)");
+                Debug.Log($"[DevActionEnemySceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요 (전투 시작 5초 후 TAB → 적 클릭 → 카드 화면 → TAB 복귀)");
             }
             else
             {
@@ -383,6 +408,27 @@ namespace Game.EditorTools
             SetPrivateField(presenter, "_healthText", healthText);
             SetPrivateField(presenter, "_ammoText", ammoText);
             return presenter;
+        }
+
+        /// <summary>카드 모드 자리 표시 패널 — M3에서 실제 카드 UI(CardHUD)로 교체된다.</summary>
+        private static GameObject CreateCardModePanel(GameObject canvasGo)
+        {
+            GameObject panel = CreateChild(canvasGo, "CardModePanel");
+            var image = panel.AddComponent<UnityEngine.UI.Image>();
+            image.color = new Color(0.05f, 0.05f, 0.12f, 0.92f);
+            var rect = panel.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            TMP_Text label = CreateHudText(panel, "CardModeLabel", new Vector2(0.5f, 0.5f), Vector2.zero, TextAlignmentOptions.Center,
+                "카드 모드\n\n(카드 전투는 M3에서 구현됩니다)\n\nTAB — 액션 모드 복귀");
+            label.rectTransform.sizeDelta = new Vector2(800f, 400f);
+            label.fontSize = 40f;
+
+            panel.SetActive(false);
+            return panel;
         }
 
         private static TMP_Text CreateHudText(GameObject parent, string name, Vector2 anchor, Vector2 offset, TextAlignmentOptions alignment, string initialText)
