@@ -32,6 +32,9 @@ namespace Game.Battle
         /// <summary>현재 진행 중인 방 전투의 공유 상태. 전투 중이 아니면 마지막 전투의 것이 남는다.</summary>
         public BattleContext Context { get; private set; }
 
+        /// <summary>전투가 진행 중인 방. 전투 중이 아니면 null.</summary>
+        public Room ActiveRoom => _activeRoom;
+
         private void Start()
         {
             if (_player == null || _rooms == null || _rooms.Length == 0 || _weaponData == null)
