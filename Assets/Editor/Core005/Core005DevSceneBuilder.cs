@@ -14,7 +14,8 @@ namespace Game.Editor.Core005
     {
         private const string DevelopmentFolder = "Assets/Scenes/Development";
         private const string ScenePath = DevelopmentFolder + "/Dev_CoreCard.unity";
-        private const string MenuPath = "Tools/NHNAI/CORE-005/Create Dev Core Card Scene";
+        private const string MenuPath =
+            "Tools/NHNAI/CARD-DEV-001/Create Dev Core Card Scene";
 
         [MenuItem(MenuPath)]
         public static void CreateScene()
@@ -22,7 +23,7 @@ namespace Game.Editor.Core005
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null
                 && !EditorUtility.DisplayDialog(
                     "Replace Dev_CoreCard?",
-                    ScenePath + " already exists. Replace it with the CORE-005 verification scene?",
+                    ScenePath + " already exists. Replace it with the integrated card runtime verification scene?",
                     "Replace",
                     "Cancel"))
             {
@@ -47,52 +48,116 @@ namespace Game.Editor.Core005
             HealthHudPresenter playerHud = CreateHealthHud(
                 canvas.transform,
                 "Player Health",
-                new Vector2(0f, 170f));
+                new Vector2(0f, 405f));
             HealthHudPresenter enemyHud = CreateHealthHud(
                 canvas.transform,
                 "Enemy Health",
-                new Vector2(0f, 65f));
+                new Vector2(0f, 305f));
 
-            Button cardDamage = CreateButton(
+            Text blockText = CreateText(
                 canvas.transform,
-                "Card Damage 40",
-                new Vector2(-250f, -65f));
-            Button projectileDamage = CreateButton(
+                "Block: 0",
+                new Vector2(-225f, 225f),
+                new Vector2(300f, 40f),
+                TextAnchor.MiddleLeft);
+            Text energyText = CreateText(
+                canvas.transform,
+                "Energy: 3 / 3",
+                new Vector2(225f, 225f),
+                new Vector2(300f, 40f),
+                TextAnchor.MiddleRight);
+            Text pileText = CreateText(
+                canvas.transform,
+                "Draw 5 | Hand 0 | Discard 0 | Exhaust 0",
+                new Vector2(0f, 175f),
+                new Vector2(900f, 40f),
+                TextAnchor.MiddleCenter);
+            Text handText = CreateText(
+                canvas.transform,
+                "Hand: (empty)",
+                new Vector2(0f, 125f),
+                new Vector2(1450f, 48f),
+                TextAnchor.MiddleCenter);
+            Text resultText = CreateText(
+                canvas.transform,
+                "Result: Session reset.",
+                new Vector2(0f, 70f),
+                new Vector2(1450f, 48f),
+                TextAnchor.MiddleCenter);
+
+            blockText.fontSize = 25;
+            energyText.fontSize = 25;
+            pileText.fontSize = 23;
+            handText.fontSize = 21;
+            resultText.fontSize = 21;
+            resultText.color = new Color(0.42f, 0.85f, 1f, 1f);
+
+            Button reset = CreateButton(canvas.transform, "Reset", new Vector2(-480f, -20f));
+            Button shuffle = CreateButton(canvas.transform, "Shuffle", new Vector2(-240f, -20f));
+            Button draw = CreateButton(canvas.transform, "Draw 5", new Vector2(0f, -20f));
+            Button discardHand = CreateButton(
+                canvas.transform,
+                "Discard Hand",
+                new Vector2(240f, -20f));
+            Button refreshEnergy = CreateButton(
+                canvas.transform,
+                "Refresh Energy",
+                new Vector2(480f, -20f));
+
+            Button playAttack = CreateButton(
+                canvas.transform,
+                "Play Attack",
+                new Vector2(-360f, -95f));
+            Button playDefense = CreateButton(
+                canvas.transform,
+                "Play Defense",
+                new Vector2(-120f, -95f));
+            Button damagePlayer = CreateButton(
+                canvas.transform,
+                "Enemy Damage 8",
+                new Vector2(120f, -95f));
+            Button damageEnemy = CreateButton(
                 canvas.transform,
                 "Projectile Damage 10",
-                new Vector2(0f, -65f));
-            Button playerDamage = CreateButton(
-                canvas.transform,
-                "Player Damage 10",
-                new Vector2(250f, -65f));
-            Button playerHeal = CreateButton(
-                canvas.transform,
-                "Player Heal 10",
-                new Vector2(-125f, -135f));
-            Button reset = CreateButton(
-                canvas.transform,
-                "Reset Battle",
-                new Vector2(125f, -135f));
+                new Vector2(360f, -95f));
 
-            var controllerObject = new GameObject("Core005HudDemoController");
-            Core005HudDemoController controller =
-                controllerObject.AddComponent<Core005HudDemoController>();
+            Text instructions = CreateText(
+                canvas.transform,
+                "Suggested flow: Draw 5 -> Play Attack / Play Defense -> Enemy Damage 8 -> Discard Hand -> Draw 5",
+                new Vector2(0f, -175f),
+                new Vector2(1500f, 60f),
+                TextAnchor.MiddleCenter);
+            instructions.fontSize = 20;
+            instructions.color = new Color(0.72f, 0.75f, 0.82f, 1f);
+
+            var controllerObject = new GameObject("CardRuntimeDemoController");
+            CardRuntimeDemoController controller =
+                controllerObject.AddComponent<CardRuntimeDemoController>();
 
             var serializedController = new SerializedObject(controller);
             serializedController.FindProperty("playerHealthHud").objectReferenceValue = playerHud;
             serializedController.FindProperty("enemyHealthHud").objectReferenceValue = enemyHud;
-            serializedController.FindProperty("cardDamageButton").objectReferenceValue = cardDamage;
-            serializedController.FindProperty("projectileDamageButton").objectReferenceValue = projectileDamage;
-            serializedController.FindProperty("playerDamageButton").objectReferenceValue = playerDamage;
-            serializedController.FindProperty("playerHealButton").objectReferenceValue = playerHeal;
-            serializedController.FindProperty("resetBattleButton").objectReferenceValue = reset;
+            serializedController.FindProperty("blockText").objectReferenceValue = blockText;
+            serializedController.FindProperty("energyText").objectReferenceValue = energyText;
+            serializedController.FindProperty("pileText").objectReferenceValue = pileText;
+            serializedController.FindProperty("handText").objectReferenceValue = handText;
+            serializedController.FindProperty("resultText").objectReferenceValue = resultText;
+            serializedController.FindProperty("resetButton").objectReferenceValue = reset;
+            serializedController.FindProperty("shuffleButton").objectReferenceValue = shuffle;
+            serializedController.FindProperty("drawButton").objectReferenceValue = draw;
+            serializedController.FindProperty("playAttackButton").objectReferenceValue = playAttack;
+            serializedController.FindProperty("playDefenseButton").objectReferenceValue = playDefense;
+            serializedController.FindProperty("discardHandButton").objectReferenceValue = discardHand;
+            serializedController.FindProperty("refreshEnergyButton").objectReferenceValue = refreshEnergy;
+            serializedController.FindProperty("damagePlayerButton").objectReferenceValue = damagePlayer;
+            serializedController.FindProperty("damageEnemyButton").objectReferenceValue = damageEnemy;
             serializedController.ApplyModifiedPropertiesWithoutUndo();
 
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
                 Debug.LogError(
-                    "Failed to save the CORE-005 verification scene at "
+                    "Failed to save the integrated card runtime verification scene at "
                     + ScenePath
                     + ".");
                 return;
@@ -101,7 +166,10 @@ namespace Game.Editor.Core005
             AssetDatabase.SaveAssets();
             Selection.activeGameObject = controllerObject;
 
-            Debug.Log("CORE-005 verification scene created at " + ScenePath + ".");
+            Debug.Log(
+                "CARD-DEV-001 integrated card runtime verification scene created at "
+                + ScenePath
+                + ".");
         }
 
         private static void EnsureDevelopmentFolder()
