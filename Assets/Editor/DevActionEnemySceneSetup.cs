@@ -2,6 +2,7 @@ using System.Reflection;
 using Game.ActionMode;
 using Game.Battle;
 using Game.Enemies;
+using Game.GameFlow;
 using Game.Infrastructure.Pooling;
 using Game.UI;
 using Game.Weapons;
@@ -16,6 +17,7 @@ namespace Game.EditorTools
 {
     /// <summary>
     /// M2 개발용 데이터 에셋과 Dev_ActionEnemy 씬을 자동 구성한다 (TECH 27.2 — Editor Script 방식).
+    /// 씬 구성: 방 2개 — 시작방(비어 있음)과 전투방(적 2, 입장 시 문 폐쇄 → 섬멸 시 개방, COMBAT_RULES 3.1).
     /// 사용 순서: 메뉴 1 → 메뉴 2. 두 메뉴 모두 멱등(이미 있으면 건너뜀/갱신)이다.
     /// 주의: 에셋 로드는 반드시 NewScene 이후에 한다 — Single 모드 씬 전환이
     /// 참조 없는 로드 에셋을 해제해 이후 대입이 조용히 null이 되는 문제가 있었다.
@@ -30,6 +32,10 @@ namespace Game.EditorTools
         private const string EnemyProjectilePrefabPath = "Assets/Prefabs/Projectiles/EnemyProjectile.prefab";
         private const string ScenePath = "Assets/Scenes/Development/Dev_ActionEnemy.unity";
         private const string InputAssetPath = "Assets/Settings/Input/GameControls.inputactions";
+
+        // 방 배치: Room1 내부 x[-20,20] / 구분벽 x=21 (문 y±2.1) / Room2 내부 x[22,62], 공통 y[-12,12]
+        private const float RoomHalfHeight = 12f;
+        private const float WallThickness = 1f;
 
         [MenuItem("Game/Setup/1. Create M2 Data Assets")]
         public static void CreateDataAssets()
@@ -128,6 +134,7 @@ namespace Game.EditorTools
             camera.transform.position = new Vector3(0f, 0f, -10f);
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.08f, 0.08f, 0.1f);
+            var cameraController = cameraGo.AddComponent<ActionCameraController>();
 
             var lightGo = new GameObject("Global Light 2D");
             var light2D = lightGo.AddComponent<UnityEngine.Rendering.Universal.Light2D>();
@@ -135,17 +142,21 @@ namespace Game.EditorTools
 
             // TECH 6절 계층
             var systemsRoot = new GameObject("SystemsRoot");
+            var worldRoot = new GameObject("WorldRoot");
             var battleRoot = new GameObject("BattleRoot");
             var playerRoot = CreateChild(battleRoot, "PlayerRoot");
             var enemyRoot = CreateChild(battleRoot, "EnemyRoot");
             var poolRoot = CreateChild(battleRoot, "PoolRoot");
             var uiRoot = new GameObject("UIRoot");
 
+            // 던전 지형: 방 2개 + 문
+            GameObject door = CreateDungeonGeometry(worldRoot);
+
             // 탄환 풀 (TECH 17.2: 플레이어 50, 적 150)
             ProjectilePool playerPool = CreatePool(poolRoot, "PlayerProjectilePool", playerProjectilePrefab, 50, 300);
             ProjectilePool enemyPool = CreatePool(poolRoot, "EnemyProjectilePool", enemyProjectilePrefab, 150, 300);
 
-            // 플레이어
+            // 플레이어 — Room1(시작방) 중앙
             GameObject player = CreateChild(playerRoot, "Player");
             var playerBody = player.AddComponent<Rigidbody2D>();
             playerBody.gravityScale = 0f;
@@ -156,16 +167,21 @@ namespace Game.EditorTools
             var playerController = player.AddComponent<PlayerActionController>();
             player.AddComponent<CombatantBinder>();
             SetPrivateField(playerController, "_inputActions", inputAsset);
+            SetPrivateField(cameraController, "_player", playerController);
 
-            // 적 (고정 포탑형)
-            GameObject enemy = CreateChild(enemyRoot, "Enemy_Normal1");
-            enemy.transform.position = new Vector3(4f, 0f, 0f);
-            var enemyCollider = enemy.AddComponent<CircleCollider2D>();
-            enemyCollider.radius = 0.4f;
-            AddSprite(enemy, new Color(0.95f, 0.4f, 0.35f), 0.8f);
-            var enemyController = enemy.AddComponent<EnemyController>();
-            enemy.AddComponent<CombatantBinder>();
-            SetPrivateField(enemyController, "_data", enemyData);
+            // Room2(전투방) 적 2마리 — 고정 포탑형
+            EnemyController enemyA = CreateEnemy(enemyRoot, "Enemy_Normal1_A", new Vector2(48f, 4f), enemyData);
+            EnemyController enemyB = CreateEnemy(enemyRoot, "Enemy_Normal1_B", new Vector2(48f, -4f), enemyData);
+
+            // Room2 컴포넌트: 입장 트리거(내부보다 작게 — 문을 완전히 지나야 발동) + 적·문 연결
+            GameObject room2Go = CreateChild(worldRoot, "Room2");
+            room2Go.transform.position = new Vector3(42f, 0f, 0f);
+            var room2Trigger = room2Go.AddComponent<BoxCollider2D>();
+            room2Trigger.isTrigger = true;
+            room2Trigger.size = new Vector2(36f, 20f);
+            var room2 = room2Go.AddComponent<Room>();
+            SetPrivateField(room2, "_enemies", new[] { enemyA, enemyB });
+            SetPrivateField(room2, "_doors", new[] { door });
 
             // HUD
             ActionHudPresenter hud = CreateHud(uiRoot);
@@ -174,7 +190,7 @@ namespace Game.EditorTools
             GameObject battleControllerGo = CreateChild(systemsRoot, "ActionBattleController");
             var battleController = battleControllerGo.AddComponent<ActionBattleController>();
             SetPrivateField(battleController, "_player", playerController);
-            SetPrivateField(battleController, "_enemies", new[] { enemyController });
+            SetPrivateField(battleController, "_rooms", new[] { room2 });
             SetPrivateField(battleController, "_weaponData", weaponData);
             SetPrivateField(battleController, "_playerProjectilePool", playerPool);
             SetPrivateField(battleController, "_enemyProjectilePool", enemyPool);
@@ -183,10 +199,10 @@ namespace Game.EditorTools
             EnsureFolder("Assets/Scenes/Development");
             EditorSceneManager.SaveScene(scene, ScenePath);
 
-            bool wiringValid = VerifyWiring(playerController, enemyController, battleController, playerPool, enemyPool);
+            bool wiringValid = VerifyWiring(playerController, enemyA, room2, battleController, playerPool, enemyPool, cameraController);
             if (wiringValid)
             {
-                Debug.Log($"[DevActionEnemySceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요");
+                Debug.Log($"[DevActionEnemySceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요 (오른쪽 통로로 이동 → 문 폐쇄 → 적 2 섬멸 → 문 개방)");
             }
             else
             {
@@ -194,14 +210,81 @@ namespace Game.EditorTools
             }
         }
 
+        /// <summary>방 2개 + 구분벽 + 문 지형을 만들고 문 오브젝트를 반환한다 (문은 열린 상태로 시작).</summary>
+        private static GameObject CreateDungeonGeometry(GameObject worldRoot)
+        {
+            var floorColor = new Color(0.13f, 0.14f, 0.18f);
+            var wallColor = new Color(0.35f, 0.37f, 0.45f);
+            var doorColor = new Color(0.75f, 0.45f, 0.25f);
+            float wallY = RoomHalfHeight + WallThickness / 2f;   // 12.5
+
+            // 바닥
+            CreateSpriteRect(worldRoot, "Floor_Room1", new Vector2(0f, 0f), new Vector2(42f, 25f), floorColor, sortingOrder: -10);
+            CreateSpriteRect(worldRoot, "Floor_Room2", new Vector2(42f, 0f), new Vector2(41f, 25f), floorColor, sortingOrder: -10);
+
+            // 외곽 벽
+            GameObject wallsRoot = CreateChild(worldRoot, "WallsRoot");
+            CreateWall(wallsRoot, "Wall_Top", new Vector2(21f, wallY), new Vector2(85f, WallThickness), wallColor);
+            CreateWall(wallsRoot, "Wall_Bottom", new Vector2(21f, -wallY), new Vector2(85f, WallThickness), wallColor);
+            CreateWall(wallsRoot, "Wall_Left", new Vector2(-20.5f, 0f), new Vector2(WallThickness, 26f), wallColor);
+            CreateWall(wallsRoot, "Wall_Right", new Vector2(62.5f, 0f), new Vector2(WallThickness, 26f), wallColor);
+
+            // 방 구분벽 (x=21, 중앙 y±2.1 통로)
+            CreateWall(wallsRoot, "Divider_Upper", new Vector2(21f, 7.3f), new Vector2(WallThickness, 10.4f), wallColor);
+            CreateWall(wallsRoot, "Divider_Lower", new Vector2(21f, -7.3f), new Vector2(WallThickness, 10.4f), wallColor);
+
+            // 문 — Room2가 잠길 때 활성화된다
+            GameObject door = CreateWall(wallsRoot, "Door_Room2", new Vector2(21f, 0f), new Vector2(WallThickness, 4.2f), doorColor);
+            door.SetActive(false);
+            return door;
+        }
+
+        private static GameObject CreateWall(GameObject parent, string name, Vector2 center, Vector2 size, Color color)
+        {
+            GameObject wall = CreateSpriteRect(parent, name, center, size, color, sortingOrder: -5);
+            var collider = wall.AddComponent<BoxCollider2D>();
+            collider.size = size;
+            return wall;
+        }
+
+        private static GameObject CreateSpriteRect(GameObject parent, string name, Vector2 center, Vector2 size, Color color, int sortingOrder)
+        {
+            GameObject go = CreateChild(parent, name);
+            go.transform.position = center;
+            var renderer = go.AddComponent<SpriteRenderer>();
+            renderer.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Background.psd");
+            renderer.drawMode = SpriteDrawMode.Sliced;
+            renderer.size = size;
+            renderer.color = color;
+            renderer.sortingOrder = sortingOrder;
+            return go;
+        }
+
+        private static EnemyController CreateEnemy(GameObject parent, string name, Vector2 position, EnemyData data)
+        {
+            GameObject enemy = CreateChild(parent, name);
+            enemy.transform.position = position;
+            var collider = enemy.AddComponent<CircleCollider2D>();
+            collider.radius = 0.4f;
+            AddSprite(enemy, new Color(0.95f, 0.4f, 0.35f), 0.8f);
+            var controller = enemy.AddComponent<EnemyController>();
+            enemy.AddComponent<CombatantBinder>();
+            SetPrivateField(controller, "_data", data);
+            return controller;
+        }
+
         private static bool VerifyWiring(
-            PlayerActionController player, EnemyController enemy, ActionBattleController battle,
-            ProjectilePool playerPool, ProjectilePool enemyPool)
+            PlayerActionController player, EnemyController enemy, Room room, ActionBattleController battle,
+            ProjectilePool playerPool, ProjectilePool enemyPool, ActionCameraController cameraController)
         {
             bool valid = true;
             valid &= CheckField(player, "_inputActions");
+            valid &= CheckField(cameraController, "_player");
             valid &= CheckField(enemy, "_data");
+            valid &= CheckField(room, "_enemies");
+            valid &= CheckField(room, "_doors");
             valid &= CheckField(battle, "_player");
+            valid &= CheckField(battle, "_rooms");
             valid &= CheckField(battle, "_weaponData");
             valid &= CheckField(battle, "_playerProjectilePool");
             valid &= CheckField(battle, "_enemyProjectilePool");
