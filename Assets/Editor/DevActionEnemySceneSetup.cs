@@ -471,6 +471,11 @@ namespace Game.EditorTools
 
         private static ActionHudPresenter CreateHud(GameObject uiRoot)
         {
+            // UI 클릭(카드·버튼)에 필수 — 없으면 모든 UI 입력이 무시된다
+            GameObject eventSystemGo = CreateChild(uiRoot, "EventSystem");
+            eventSystemGo.AddComponent<UnityEngine.EventSystems.EventSystem>();
+            eventSystemGo.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+
             GameObject canvasGo = CreateChild(uiRoot, "ActionHUD");
             var canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
