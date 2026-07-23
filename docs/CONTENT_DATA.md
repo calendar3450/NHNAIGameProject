@@ -9,8 +9,8 @@
 | 항목     | 내용                                                          |
 | ------ | ----------------------------------------------------------- |
 | 문서 상태  | 초안 (뼈대)                                                     |
-| 버전     | 0.1.1                                                       |
-| 최종 수정일 | 2026-07-22                                                  |
+| 버전     | 0.1.2                                                       |
+| 최종 수정일 | 2026-07-23                                                  |
 | 관련 문서  | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md` |
 | 담당자    | 민정기, 이서영                                                    |
 
@@ -208,12 +208,13 @@
 | `IntentType`        | 공격 / 방어 / 상태부여 |
 | `DamagePerHit`      | 1회 피해          |
 | `HitCount`          | 타격 횟수          |
+| `BlockAmount`       | 방어 행동의 방어도 획득량 |
 | `StatusEffects`     | 부여 상태 이상       |
 | `BulletPatternData` | 액션 모드 탄막 패턴 참조 |
 | `SelectionWeight`   | 행동 선택 가중치      |
 
 
-> **문서 간 불일치(확정 필요):** `COMBAT_RULES.md` 10절은 `actionType`·`blockAmount`·`cardIntentIcon`·`actionPatternId` 등 다른 필드명을 사용한다. 방어도(`blockAmount`)를 적 행동에 둘지 여부를 포함해 **세 문서(TECH·COMBAT·CONTENT)의 필드를 하나로 통일해야 한다.** 현재는 TECH 9.4 기준.
+> 통일 완료(2026-07-23): `COMBAT_RULES.md` 10절을 TECH 9.4 기준으로 정합했다. 방어 행동을 위해 `BlockAmount`를 TECH 9.4에 추가했다.
 
 
 | Id  | 소속 적 | 행동 이름 | 피해 × 횟수 | 상태부여 | 탄막 패턴ID | 상태    |
@@ -387,7 +388,7 @@
 
 ## 12. 미결정 항목 (구현 전 확정 필요)
 
-- [ ] `EnemyActionData` 필드명을 TECH·COMBAT·CONTENT 세 문서에서 하나로 통일
+- [x] `EnemyActionData` 필드명을 TECH·COMBAT·CONTENT 세 문서에서 하나로 통일 (2026-07-23, TECH 9.4 기준 + `BlockAmount` 추가)
 - [ ] `WeaponData` 탄약 모델 필드(`AmmoModel` 등) 추가 여부
 - [ ] `EnemyData` `MoveSpeed`·`ActionSelection` 필드 추가 여부
 - [ ] MVP 상태 이상 종 수 확정 (1종 vs 다종)
@@ -409,5 +410,6 @@
 | ----- | ---------- | -------------------------------------------------- | --- |
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성                                           | 민정기 |
 | 0.1.1 | 2026-07-22 | 필드명을 `TECH_ARCHITECTURE.md` 9절 기준(PascalCase)으로 정합 | 민정기 |
+| 0.1.2 | 2026-07-23 | `EnemyActionData` 세 문서 통일 완료 반영, `BlockAmount` 필드 추가          | 민정기 |
 
 

@@ -8,8 +8,8 @@
 | 항목     | 내용                                                          |
 | ------ | ----------------------------------------------------------- |
 | 문서 상태  | 초안                                                          |
-| 버전     | 0.1.0                                                       |
-| 최종 수정일 | 2026-07-22                                                  |
+| 버전     | 0.2.0                                                       |
+| 최종 수정일 | 2026-07-23                                                  |
 | 관련 문서  | `GAME_DESIGN.md`, `CONTENT_DATA.md`, `TECH_ARCHITECTURE.md` |
 | 담당자    | 민정기, 이서영                                                    |
 
@@ -98,49 +98,71 @@
 
 ### 4.1 플레이어 상태
 
+> 필드명은 `TECH_ARCHITECTURE.md` 8절(런타임 상태)을 단일 기준(SSOT)으로 하며 **PascalCase**를 사용한다.
 
-| 필드              | 타입 예시 | 초기값  | 모드 간 공유 | 비고          |
-| --------------- | ----- | ---- | ------- | ----------- |
-| `currentHp`     | `int` | 100  | 예       | 현재 체력       |
-| `maxHp`         | `int` | 100  | 예       | 최대 체력       |
-| `block`         | `int` | 0    | 예       | 유지 시간 결정 필요 |
-| `energy`        | `int` | 3    | 예       | 카드 모드 자원    |
-| `maxEnergy`     | `int` | 3    | 예       | 임시 확정       |
-| `statusEffects` | 목록    | 빈 목록 | 예       | 버프·디버프      |
-| `equippedGunId` | ID    | 1    | 예       | 장착 총기       |
-| `modeCooldown`  | 수치    | 0    | 예       | 턴 또는 초 단위   |
+`PlayerState` 소유 필드 (TECH 8.3 기준):
+
+
+| 필드                   | 타입 예시  | 초기값     | 모드 간 공유 | 비고             |
+| -------------------- | ------ | ------- | ------- | -------------- |
+| `CurrentHealth`      | `int`  | 100     | 예       | 현재 체력          |
+| `MaxHealth`          | `int`  | 100     | 예       | 최대 체력          |
+| `Block`              | `int`  | 0       | 예       | 방어도, 유지 시간 결정 필요 |
+| `StatusEffects`      | 목록     | 빈 목록    | 예       | 버프·디버프         |
+| `TemporaryModifiers` | 목록     | 빈 목록    | 예       | 일시 능력치 보정      |
+| `IsDead`             | `bool` | `false` | 예       | 사망 여부          |
+
+
+플레이어와 관련되지만 `PlayerState`가 소유하지 않는 상태 (TECH 8절 소유권 기준):
+
+
+| 상태    | 소유 클래스           | 필드                                              | 초기값        | 비고           |
+| ----- | ---------------- | ----------------------------------------------- | ---------- | ------------ |
+| 에너지   | `DeckRuntime`    | `CurrentEnergy` / `MaxEnergy`                   | 3 / 3      | 카드 모드 자원, 임시 확정 |
+| 장착 총기 | `WeaponRuntime`  | `WeaponData`                                    | 기본 총기 (Id 1) | 장착 총기 참조     |
+| 전환 잠금 | `BattleContext`  | `ActionModeElapsedTime` / `CardModeCompletedTurns` | 0 / 0      | 초 / 턴 단위     |
 
 
 
 
 ### 4.2 적 상태
 
+`EnemyState` 소유 필드 (TECH 8.4 기준):
 
-| 필드              | 타입 예시  | 초기값     | 모드 간 공유 | 비고      |
-| --------------- | ------ | ------- | ------- | ------- |
-| `enemyId`       | ID     | TODO    | 예       | 적 식별자   |
-| `currentHp`     | `int`  | 데이터 기준  | 예       | 현재 체력   |
-| `maxHp`         | `int`  | 데이터 기준  | 예       | 최대 체력   |
-| `block`         | `int`  | 0       | 예       | 방어도     |
-| `statusEffects` | 목록     | 빈 목록    | 예       | 버프·디버프  |
-| `nextActionId`  | ID     | TODO    | 예       | 다음 적 의도 |
-| `isDead`        | `bool` | `false` | 예       | 사망 여부   |
+
+| 필드                 | 타입 예시  | 초기값     | 모드 간 공유 | 비고                                  |
+| ------------------ | ------ | ------- | ------- | ----------------------------------- |
+| `EnemyId`          | ID     | 데이터 기준  | 예       | 적 식별자                               |
+| `CurrentHealth`    | `int`  | 데이터 기준  | 예       | 현재 체력                               |
+| `MaxHealth`        | `int`  | 데이터 기준  | 예       | 최대 체력                               |
+| `Block`            | `int`  | 0       | 예       | 방어도                                 |
+| `StatusEffects`    | 목록     | 빈 목록    | 예       | 버프·디버프                              |
+| `CurrentAction`    | 참조     | 데이터 기준  | 예       | 다음에 실행할 행동(의도), `EnemyActionData` 참조 |
+| `IsDead`           | `bool` | `false` | 예       | 사망 여부                               |
+| `RuntimeModifiers` | 목록     | 빈 목록    | 예       | 일시 능력치 보정                           |
 
 
 
 
 ### 4.3 전투 전체 상태
 
+`BattleContext` 소유 필드 (TECH 8.2 기준):
 
-| 필드                  | 설명                                       |
-| ------------------- | ---------------------------------------- |
-| `battleId`          | 현재 전투 식별자                                |
-| `currentMode`       | `Card`, `Action`, `Transition`, `Result` |
-| `battlePhase`       | 현재 전투 진행 단계                              |
-| `turnNumber`        | 카드 턴 번호                                  |
-| `actionElapsedTime` | 현재 액션 구간 경과 시간                           |
-| `rewardGranted`     | 보상 중복 지급 방지                              |
-| `battleResult`      | `None`, `Victory`, `Defeat`              |
+
+| 필드                         | 설명                                        |
+| -------------------------- | ----------------------------------------- |
+| `PlayerState`              | 플레이어 상태 참조                                |
+| `EnemyStates`              | 전투 참여 적 상태 목록                             |
+| `SelectedCardTarget`       | 카드 모드 1:1 대상                              |
+| `IsCardDuelActive`         | 카드 1:1 대결 진행 여부                           |
+| `FrozenNonSelectedEnemies` | 카드 모드 중 정지된 비선택 적 목록                      |
+| `CurrentBattleMode`        | 현재 전투 상태 (5.1의 전투 상태 머신 값)                |
+| `CardModeCompletedTurns`   | 현재 카드 구간에서 완료한 턴 수                        |
+| `ActionModeElapsedTime`    | 현재 액션 구간 경과 시간(초)                         |
+| `BattleResult`             | `None`, `Victory`, `Defeat`               |
+| `RewardGranted`            | 보상 중복 지급 방지                               |
+| `ActiveStatusEffects`      | 전투 전역 상태 이상                               |
+| `BattleStatistics`         | 전투 통계                                     |
 
 
 ---
@@ -165,16 +187,22 @@
 
 ### 5.1 전투 상태 목록
 
+> 상태 이름은 `TECH_ARCHITECTURE.md` 7.1 전투 상태 머신과 `GAME_STATE_FLOW.md`를 기준으로 한다.
 
-| 현재 상태                | 진입 조건     | 허용 행동           | 종료 조건       | 다음 상태            |
-| -------------------- | --------- | --------------- | ----------- | ---------------- |
-| `BattleStart`        | 방 입장      | 입력 불가           | 초기화 완료      | TODO             |
-| `CardPlayerTurn`     | 카드 턴 시작   | 카드 사용, 턴 종료, 전환 | 턴 종료 또는 전환  | TODO             |
-| `CardEnemyTurn`      | 플레이어 턴 종료 | 입력 불가           | 적 행동 완료     | `CardPlayerTurn` |
-| `TransitionToAction` | 액션 전환 선택  | 입력 불가           | 연출 완료       | `ActionCombat`   |
-| `ActionCombat`       | 액션 모드 진입  | 이동, 사격, 대시      | 복귀 또는 승패 결정 | TODO             |
-| `TransitionToCard`   | 카드 전환 선택  | 입력 불가           | 연출 완료       | `CardPlayerTurn` |
-| `BattleResult`       | 승리 또는 패배  | 결과 확인           | 화면 전환       | 보상/게임오버          |
+
+| 현재 상태                  | 진입 조건                       | 허용 행동                     | 종료 조건                     | 다음 상태                                    |
+| ---------------------- | --------------------------- | ------------------------- | ------------------------- | ---------------------------------------- |
+| `BattleInitializing`   | 방 입장                        | 입력 불가                     | 초기화 완료                    | `ActionMode`                             |
+| `ActionMode`           | 전투 시작 또는 카드 복귀              | 이동, 사격, 대시, 카드 진입 요청      | 카드 진입 성공 또는 승패 결정         | `CardTargetSelection` / `BattleResolving` |
+| `CardTargetSelection`  | 액션 20초 경과 후 카드 진입 요청        | 대상 선택, 선택 취소              | 대상 확정 또는 취소               | `ModeTransitionToCard` / `ActionMode`    |
+| `ModeTransitionToCard` | 대상 선택 성공                    | 입력 불가                     | 연출 완료                     | `CardMode`                               |
+| `CardMode`             | 카드 전환 완료                    | 카드 사용, 턴 종료, 3턴 후 액션 전환   | 액션 전환, 대상 사망 또는 승패 결정     | `ModeTransitionToAction` / `BattleResolving` |
+| `ModeTransitionToAction` | 액션 전환 선택(3턴+에너지 3) 또는 대상 사망 자동 복귀 | 입력 불가                     | 연출 완료                     | `ActionMode`                             |
+| `BattleResolving`      | 승리 또는 패배 결정                 | 입력 불가                     | 탄환·효과 정리 완료               | `BattleEnded`                            |
+| `BattleEnded`          | 정리 완료                       | 결과 확인                     | 화면 전환                     | 보상/게임오버                                  |
+
+
+> `CardMode` 내부는 플레이어 턴 → 적 턴을 순환한다. 세부 진행 순서는 6.1을 따른다.
 
 
 ---
@@ -220,7 +248,7 @@
 
 ### 6.3 카드 사용 조건
 
-- 현재 상태가 `CardPlayerTurn`이어야 한다.
+- 현재 상태가 `CardMode`의 플레이어 턴이어야 한다.
 - 카드 비용 이상의 에너지가 있어야 한다.
 - 유효한 대상이 존재해야 한다.
 - 카드 사용이 금지된 상태가 아니어야 한다.
@@ -317,7 +345,7 @@
 → 액션 입력 활성화
 ```
 
-카드에서 액션 처리시 이전에 있던 탄환들의 객체들이 저장되며, 다시 카드모드에서 액션모드로 전환하면 전환전에 있던 탄환 객체들이 이어진다. 각각의 적은 공격패턴을 가지고 있으며, 공격패턴에 따른 탄환 패턴을 가지고 있다.  
+탄환 처리는 `TECH_ARCHITECTURE.md` 16.2의 MVP 확정 규칙을 따른다: 카드 모드 진입 시 활성 적 탄환은 모두 풀로 반환하고, 액션 모드 복귀 시 새 패턴을 시작하며, 패턴 진행 상태는 보존하지 않는다. 각각의 적은 공격패턴을 가지고 있으며, 공격패턴에 따른 탄환 패턴을 가지고 있다.  
 예시: 적이 카드모드에서 5*4인 할퀴기공격의 경우는 5개의 탄환이 4번 공격되며 탄환 하나당 5 데미지를 가지고 있다.
 
 ### 8.3 액션 → 카드 처리 순서
@@ -413,18 +441,20 @@
 
 ### `EnemyActionData` 기본 항목
 
+필드는 `TECH_ARCHITECTURE.md` 9.4를 기준으로 한다.
+
 ```text
-actionId
-displayName
-actionType
-damagePerHit
-hitCount
-blockAmount
-statusEffectId
-statusMagnitude
-cardIntentIcon
-actionPatternId
+Id
+IntentType
+DamagePerHit
+HitCount
+BlockAmount
+StatusEffects
+BulletPatternData
+SelectionWeight
 ```
+
+> 의도 아이콘 등 표시 전용 필드는 구현 시 필요하면 TECH 9.4에 추가한다. 상태 이상의 수치·중첩은 `StatusEffects`가 참조하는 `StatusEffectData` 쪽에서 정의한다.
 
 ---
 
@@ -635,8 +665,9 @@ actionPatternId
 ## 18. 변경 이력
 
 
-| 버전    | 날짜         | 변경 내용    | 작성자 |
-| ----- | ---------- | -------- | --- |
-| 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 민정기 |
+| 버전    | 날짜         | 변경 내용                                                                       | 작성자 |
+| ----- | ---------- | --------------------------------------------------------------------------- | --- |
+| 0.1.0 | 2026-07-22 | 초기 뼈대 작성                                                                    | 민정기 |
+| 0.2.0 | 2026-07-23 | 런타임 상태·전투 상태·`EnemyActionData` 필드명을 `TECH_ARCHITECTURE.md` 기준(PascalCase)으로 통일, 탄환 처리 규칙을 TECH 16.2와 정합 | 민정기 |
 
 

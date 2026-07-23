@@ -498,6 +498,7 @@ BattleContext
 - CardModeCompletedTurns
 - ActionModeElapsedTime
 - BattleResult
+- RewardGranted
 - ActiveStatusEffects
 - BattleStatistics
 ```
@@ -544,6 +545,7 @@ EnemyState
 - EnemyId
 - MaxHealth
 - CurrentHealth
+- Block
 - StatusEffects
 - CurrentAction
 - IsDead
@@ -659,6 +661,7 @@ EnemyActionData
 - IntentType
 - DamagePerHit
 - HitCount
+- BlockAmount
 - StatusEffects
 - BulletPatternData
 - SelectionWeight
@@ -1058,6 +1061,7 @@ EnemyActionData
 ├── Card Intent
 │   ├── DamagePerHit
 │   ├── HitCount
+│   ├── BlockAmount
 │   └── StatusEffect
 └── Action Pattern
     ├── BulletPatternData
