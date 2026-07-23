@@ -1,4 +1,5 @@
 using Game.Development;
+using Game.Infrastructure.Randomness;
 using Game.UI;
 using NUnit.Framework;
 using UnityEngine;
@@ -102,7 +103,8 @@ namespace Game.Tests.PlayMode
             Assert.That(energyText.text, Is.EqualTo("Energy: 3 / 3"));
             Assert.That(
                 pileText.text,
-                Is.EqualTo("Draw 5 | Hand 0 | Discard 0 | Exhaust 0"));
+                Is.EqualTo(
+                    "Total 5 | Draw 5 | Hand 0 | Discard 0 | Exhaust 0"));
         }
 
         [Test]
@@ -114,7 +116,8 @@ namespace Game.Tests.PlayMode
             Assert.That(controller.DeckRuntime.Hand.Count, Is.EqualTo(5));
             Assert.That(
                 pileText.text,
-                Is.EqualTo("Draw 0 | Hand 5 | Discard 0 | Exhaust 0"));
+                Is.EqualTo(
+                    "Total 5 | Draw 0 | Hand 5 | Discard 0 | Exhaust 0"));
 
             playAttackButton.onClick.Invoke();
 
@@ -341,6 +344,54 @@ namespace Game.Tests.PlayMode
             Assert.That(enemyHealthText.text, Is.EqualTo("90 / 100"));
         }
 
+        [Test]
+        public void EnemyIntent_SelectsOneToThreeHitsForEachPlayerTurn()
+        {
+            var random = new SequenceRandomProvider(1, 3, 2);
+            Assert.That(
+                controller.Initialize(
+                    playerHud,
+                    enemyHud,
+                    blockText,
+                    energyText,
+                    pileText,
+                    handText,
+                    resultText,
+                    resetButton,
+                    shuffleButton,
+                    drawButton,
+                    playAttackButton,
+                    playDefenseButton,
+                    discardHandButton,
+                    refreshEnergyButton,
+                    damagePlayerButton,
+                    damageEnemyButton,
+                    battleHud: null,
+                    intentRandomProvider: random),
+                Is.True);
+
+            controller.CardTurnController.StartTurn();
+            Assert.That(
+                controller.CardTurnController.CurrentIntent.DamagePerHit,
+                Is.EqualTo(3));
+            Assert.That(
+                controller.CardTurnController.CurrentIntent.HitCount,
+                Is.EqualTo(1));
+
+            controller.CardTurnController.RequestEndTurn();
+            controller.CardTurnController.CompleteEnemyTurn();
+            Assert.That(
+                controller.CardTurnController.CurrentIntent.HitCount,
+                Is.EqualTo(3));
+
+            controller.CardTurnController.RequestEndTurn();
+            controller.CardTurnController.CompleteEnemyTurn();
+            Assert.That(
+                controller.CardTurnController.CurrentIntent.HitCount,
+                Is.EqualTo(2));
+            Assert.That(random.CallCount, Is.EqualTo(3));
+        }
+
         private HealthHudPresenter CreateHud(string name, out Text text)
         {
             var hudObject = new GameObject(name);
@@ -381,6 +432,28 @@ namespace Game.Tests.PlayMode
                 typeof(Button));
             buttonObject.transform.SetParent(root.transform, false);
             return buttonObject.GetComponent<Button>();
+        }
+
+        private sealed class SequenceRandomProvider : IRandomProvider
+        {
+            private readonly int[] values;
+            private int index;
+
+            public SequenceRandomProvider(params int[] values)
+            {
+                this.values = values;
+            }
+
+            public int CallCount => index;
+
+            public int Range(int minInclusive, int maxExclusive)
+            {
+                int value = values[index++];
+                Assert.That(value, Is.InRange(minInclusive, maxExclusive - 1));
+                return value;
+            }
+
+            public float Value => 0f;
         }
     }
 }

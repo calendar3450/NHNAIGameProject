@@ -376,7 +376,8 @@ namespace Game.UI.Cards
             energyText.text =
                 $"Energy: {deckRuntime.CurrentEnergy} / {deckRuntime.MaxEnergy}";
             pileText.text =
-                $"Draw {deckRuntime.DrawPile.Count} | Hand {deckRuntime.Hand.Count} | "
+                $"Total {GetTotalCardCount()} | Draw {deckRuntime.DrawPile.Count} | "
+                + $"Hand {deckRuntime.Hand.Count} | "
                 + $"Discard {deckRuntime.DiscardPile.Count} | "
                 + $"Exhaust {deckRuntime.ExhaustPile.Count}";
             phaseText.text = $"Phase: {cardTurnController.Phase}";
@@ -385,6 +386,14 @@ namespace Game.UI.Cards
             intentText.text = FormatIntent(cardTurnController.CurrentIntent);
             handPresenter.Refresh();
             RefreshButtons();
+        }
+
+        private int GetTotalCardCount()
+        {
+            return deckRuntime.DrawPile.Count
+                + deckRuntime.Hand.Count
+                + deckRuntime.DiscardPile.Count
+                + deckRuntime.ExhaustPile.Count;
         }
 
         private void RefreshButtons()
@@ -444,7 +453,8 @@ namespace Game.UI.Cards
 
             if (pileText != null)
             {
-                pileText.text = "Draw 0 | Hand 0 | Discard 0 | Exhaust 0";
+                pileText.text =
+                    "Total 0 | Draw 0 | Hand 0 | Discard 0 | Exhaust 0";
             }
 
             if (phaseText != null)

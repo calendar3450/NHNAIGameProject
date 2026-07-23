@@ -89,7 +89,8 @@ namespace Game.Tests.PlayMode
             Assert.That(energyText.text, Is.EqualTo("Energy: 3 / 3"));
             Assert.That(
                 pileText.text,
-                Is.EqualTo("Draw 2 | Hand 5 | Discard 0 | Exhaust 0"));
+                Is.EqualTo(
+                    "Total 12 | Draw 7 | Hand 5 | Discard 0 | Exhaust 0"));
             Assert.That(
                 phaseText.text,
                 Is.EqualTo("Phase: PlayerCardPhase"));
@@ -156,11 +157,37 @@ namespace Game.Tests.PlayMode
             drawView.GetComponent<Button>().onClick.Invoke();
 
             Assert.That(deck.CurrentEnergy, Is.EqualTo(1));
-            Assert.That(deck.DrawPile, Is.Empty);
+            Assert.That(deck.DrawPile, Has.Count.EqualTo(5));
             Assert.That(deck.Hand.Count, Is.EqualTo(5));
             Assert.That(deck.DiscardPile.Count, Is.EqualTo(2));
             Assert.That(hand.VisibleCardCount, Is.EqualTo(5));
             StringAssert.Contains("drew 2 card(s)", resultText.text);
+        }
+
+        [Test]
+        public void CardZones_KeepAllTwelveInstancesAcrossTurnAndRecycle()
+        {
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+            turnController.StartTurn();
+            AssertCardCountConserved(12, draw: 7, handCount: 5, discard: 0);
+
+            FindVisibleView(CardType.Attack)
+                .GetComponent<Button>()
+                .onClick
+                .Invoke();
+            AssertCardCountConserved(12, draw: 7, handCount: 4, discard: 1);
+
+            endTurnButton.onClick.Invoke();
+            AssertCardCountConserved(12, draw: 7, handCount: 0, discard: 5);
+
+            completeEnemyTurnButton.onClick.Invoke();
+            AssertCardCountConserved(12, draw: 2, handCount: 5, discard: 5);
+
+            endTurnButton.onClick.Invoke();
+            completeEnemyTurnButton.onClick.Invoke();
+            AssertCardCountConserved(12, draw: 7, handCount: 5, discard: 0);
+            StringAssert.StartsWith("Total 12 |", pileText.text);
         }
 
         [Test]
@@ -260,7 +287,21 @@ namespace Game.Tests.PlayMode
                 CardTargetRule.Self,
                 2);
             deck = new DeckRuntime(
-                new[] { attack, defense, attack, defense, draw, attack, defense });
+                new[]
+                {
+                    attack,
+                    attack,
+                    attack,
+                    attack,
+                    defense,
+                    defense,
+                    draw,
+                    attack,
+                    defense,
+                    draw,
+                    attack,
+                    defense
+                });
             var damageResolver = new DamageResolver();
             battleController = new CardBattleController(
                 context,
@@ -281,6 +322,24 @@ namespace Game.Tests.PlayMode
                 deck,
                 action,
                 new EnemyCardActionResolver(damageResolver));
+        }
+
+        private void AssertCardCountConserved(
+            int total,
+            int draw,
+            int handCount,
+            int discard)
+        {
+            Assert.That(deck.DrawPile.Count, Is.EqualTo(draw));
+            Assert.That(deck.Hand.Count, Is.EqualTo(handCount));
+            Assert.That(deck.DiscardPile.Count, Is.EqualTo(discard));
+            Assert.That(deck.ExhaustPile, Is.Empty);
+            Assert.That(
+                deck.DrawPile.Count
+                    + deck.Hand.Count
+                    + deck.DiscardPile.Count
+                    + deck.ExhaustPile.Count,
+                Is.EqualTo(total));
         }
 
         private CardData CreateCard(

@@ -84,7 +84,7 @@ namespace Game.Editor.Core005
                 TextAnchor.MiddleRight);
             Text pileText = CreateText(
                 canvas.transform,
-                "Draw 5 | Hand 0 | Discard 0 | Exhaust 0",
+                "Total 12 | Draw 7 | Hand 5 | Discard 0 | Exhaust 0",
                 new Vector2(0f, 225f),
                 new Vector2(650f, 40f),
                 TextAnchor.MiddleCenter);

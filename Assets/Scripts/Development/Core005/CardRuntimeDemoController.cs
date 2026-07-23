@@ -5,6 +5,7 @@ using Game.Cards;
 using Game.Core.Events;
 using Game.Core.Runtime;
 using Game.Enemies;
+using Game.Infrastructure.Randomness;
 using Game.UI;
 using Game.UI.Cards;
 using UnityEngine;
@@ -18,6 +19,8 @@ namespace Game.Development
     /// </summary>
     public sealed class CardRuntimeDemoController : MonoBehaviour
     {
+        public const int VerificationDeckCardCount = 12;
+
         private const int InitialHealth = 100;
         private const int AttackDamage = 5;
         private const int BlockAmount = 5;
@@ -41,10 +44,14 @@ namespace Game.Development
         [SerializeField] private Button damagePlayerButton;
         [SerializeField] private Button damageEnemyButton;
         [SerializeField] private CardBattleHudPresenter cardBattleHud;
+        [SerializeField, Min(1)] private int playerBlockDurationTurns = 1;
 
         private readonly DamageResolver damageResolver = new DamageResolver();
         private readonly List<ScriptableObject> runtimeDefinitions =
             new List<ScriptableObject>();
+        private IRandomProvider enemyIntentRandomProvider =
+            new UnityRandomProvider();
+        private EnemyActionData enemyAttackAction;
         private bool isInitialized;
         private bool areButtonListenersRegistered;
         private bool areStateListenersRegistered;
@@ -74,7 +81,8 @@ namespace Game.Development
             Button refreshEnergy,
             Button damagePlayer,
             Button damageEnemy,
-            CardBattleHudPresenter battleHud = null)
+            CardBattleHudPresenter battleHud = null,
+            IRandomProvider intentRandomProvider = null)
         {
             if (playerHud == null
                 || enemyHud == null
@@ -122,6 +130,10 @@ namespace Game.Development
             damagePlayerButton = damagePlayer;
             damageEnemyButton = damageEnemy;
             cardBattleHud = battleHud;
+            if (intentRandomProvider != null)
+            {
+                enemyIntentRandomProvider = intentRandomProvider;
+            }
 
             isInitialized = true;
             ResetSession();
@@ -182,17 +194,32 @@ namespace Game.Development
                 ? new DeckRuntime(
                     new[] { attack, attack, attack, defense, defense })
                 : new DeckRuntime(
-                    new[] { attack, attack, defense, defense, draw });
+                    new[]
+                    {
+                        attack,
+                        attack,
+                        attack,
+                        attack,
+                        defense,
+                        defense,
+                        draw,
+                        attack,
+                        defense,
+                        draw,
+                        attack,
+                        defense
+                    });
             CardBattleController = new CardBattleController(
                 BattleContext,
                 DeckRuntime,
                 new CardEffectResolver(damageResolver));
-            EnemyActionData enemyAction = CreateEnemyAttackAction();
+            enemyAttackAction = CreateEnemyAttackAction();
             CardTurnController = new CardTurnController(
                 BattleContext,
                 DeckRuntime,
-                enemyAction,
-                new EnemyCardActionResolver(damageResolver));
+                enemyAttackAction,
+                new EnemyCardActionResolver(damageResolver),
+                Mathf.Max(1, playerBlockDurationTurns));
 
             playerHealthHud.Bind(PlayerState);
             enemyHealthHud.Bind(EnemyState);
@@ -336,16 +363,21 @@ namespace Game.Development
 
         private void Awake()
         {
-            if (!HasValidReferences())
+            if (HasValidReferences())
+            {
+                isInitialized = true;
+                ResetSession();
+            }
+        }
+
+        private void Start()
+        {
+            if (!isInitialized)
             {
                 Debug.LogError(
                     "CardRuntimeDemoController could not initialize because one or more legacy verification references are missing.",
                     this);
-                return;
             }
-
-            isInitialized = true;
-            ResetSession();
         }
 
         private void OnEnable()
@@ -424,6 +456,25 @@ namespace Game.Development
             return action;
         }
 
+        private void SelectEnemyAttackIntent()
+        {
+            if (enemyAttackAction == null)
+            {
+                return;
+            }
+
+            int hitCount = enemyIntentRandomProvider.Range(1, 4);
+            if (hitCount < 1 || hitCount > 3)
+            {
+                throw new InvalidOperationException(
+                    $"The enemy intent random provider returned {hitCount}; "
+                    + "expected a value in [1, 4).");
+            }
+
+            enemyAttackAction.DamagePerHit = DamageResolver.MinimumDamage;
+            enemyAttackAction.HitCount = hitCount;
+        }
+
         private CardRuntime FindFirstCardInHand(CardType type)
         {
             if (DeckRuntime == null)
@@ -487,7 +538,8 @@ namespace Game.Development
                 || PlayerState == null
                 || EnemyState == null
                 || DeckRuntime == null
-                || CardBattleController == null)
+                || CardBattleController == null
+                || CardTurnController == null)
             {
                 return;
             }
@@ -498,6 +550,7 @@ namespace Game.Development
             DeckRuntime.OnEnergyChanged += HandleEnergyChanged;
             DeckRuntime.OnCardsChanged += HandleCardsChanged;
             CardBattleController.OnCardPlayed += HandleCardPlayed;
+            CardTurnController.OnPhaseChanged += HandleCardTurnPhaseChanged;
             areStateListenersRegistered = true;
         }
 
@@ -530,7 +583,20 @@ namespace Game.Development
                 CardBattleController.OnCardPlayed -= HandleCardPlayed;
             }
 
+            if (CardTurnController != null)
+            {
+                CardTurnController.OnPhaseChanged -= HandleCardTurnPhaseChanged;
+            }
+
             areStateListenersRegistered = false;
+        }
+
+        private void HandleCardTurnPhaseChanged(CardTurnPhase phase)
+        {
+            if (phase == CardTurnPhase.PlayerCardPhase)
+            {
+                SelectEnemyAttackIntent();
+            }
         }
 
         private void HandleHealthChanged(HealthChangedEventArgs args)
@@ -606,14 +672,17 @@ namespace Game.Development
 
             if (DeckRuntime == null)
             {
-                pileText.text = "Draw 0 | Hand 0 | Discard 0 | Exhaust 0";
+                pileText.text =
+                    "Total 0 | Draw 0 | Hand 0 | Discard 0 | Exhaust 0";
                 handText.text = "Hand: (empty)";
                 return;
             }
 
             pileText.text =
-                $"Draw {DeckRuntime.DrawPile.Count} | Hand {DeckRuntime.Hand.Count} | " +
-                $"Discard {DeckRuntime.DiscardPile.Count} | Exhaust {DeckRuntime.ExhaustPile.Count}";
+                $"Total {GetTotalCardCount()} | Draw {DeckRuntime.DrawPile.Count} | "
+                + $"Hand {DeckRuntime.Hand.Count} | "
+                + $"Discard {DeckRuntime.DiscardPile.Count} | "
+                + $"Exhaust {DeckRuntime.ExhaustPile.Count}";
 
             if (DeckRuntime.Hand.Count == 0)
             {
@@ -637,6 +706,16 @@ namespace Game.Development
             }
 
             handText.text = builder.ToString();
+        }
+
+        private int GetTotalCardCount()
+        {
+            return DeckRuntime == null
+                ? 0
+                : DeckRuntime.DrawPile.Count
+                    + DeckRuntime.Hand.Count
+                    + DeckRuntime.DiscardPile.Count
+                    + DeckRuntime.ExhaustPile.Count;
         }
 
         private void SetResult(string message)
