@@ -1,0 +1,309 @@
+using System;
+using Game.Core.Runtime;
+using Game.Enemies;
+
+namespace Game.Cards
+{
+    /// <summary>
+    /// Owns the explicit player/end-request/enemy-completion card-turn flow.
+    /// </summary>
+    public sealed class CardTurnController
+    {
+        public const int CardsPerTurn = 5;
+
+        private readonly BattleContext _battleContext;
+        private readonly DeckRuntime _deckRuntime;
+        private readonly EnemyActionData _enemyAction;
+        private readonly EnemyCardActionResolver _enemyActionResolver;
+        private EnemyState _intentOwner;
+
+        public CardTurnController(
+            BattleContext battleContext,
+            DeckRuntime deckRuntime,
+            EnemyActionData enemyAction,
+            EnemyCardActionResolver enemyActionResolver)
+        {
+            _battleContext = battleContext
+                ?? throw new ArgumentNullException(nameof(battleContext));
+            _deckRuntime = deckRuntime
+                ?? throw new ArgumentNullException(nameof(deckRuntime));
+            _enemyAction = enemyAction
+                ?? throw new ArgumentNullException(nameof(enemyAction));
+            _enemyActionResolver = enemyActionResolver
+                ?? throw new ArgumentNullException(nameof(enemyActionResolver));
+            Phase = CardTurnPhase.NotStarted;
+        }
+
+        public CardTurnPhase Phase { get; private set; }
+        public EnemyActionData CurrentIntent { get; private set; }
+
+        public event Action<CardTurnPhase> OnPhaseChanged;
+        public event Action<EnemyActionData> OnEnemyIntentChanged;
+        public event Action<CardTurnResult> OnTurnCompleted;
+
+        public CardTurnResult StartTurn()
+        {
+            if (Phase != CardTurnPhase.NotStarted)
+            {
+                return Failure(CardTurnFailureReason.InvalidPhase);
+            }
+
+            CardTurnFailureReason failure = ValidateBattleState();
+            if (failure != CardTurnFailureReason.None)
+            {
+                return Failure(failure);
+            }
+
+            failure = ValidateEnemyAction();
+            if (failure != CardTurnFailureReason.None)
+            {
+                return Failure(failure);
+            }
+
+            return StartTurnCore();
+        }
+
+        public CardTurnResult RequestEndTurn()
+        {
+            if (Phase != CardTurnPhase.PlayerCardPhase)
+            {
+                return Failure(CardTurnFailureReason.InvalidPhase);
+            }
+
+            CardTurnFailureReason failure = ValidateBattleState();
+            if (failure != CardTurnFailureReason.None)
+            {
+                return Failure(failure);
+            }
+
+            failure = ValidateEnemyAction();
+            if (failure != CardTurnFailureReason.None
+                || _battleContext.CardModeCompletedTurns == int.MaxValue)
+            {
+                return Failure(CardTurnFailureReason.InvalidEnemyAction);
+            }
+
+            _battleContext.IsCardTurnResolving = true;
+            SetPhase(CardTurnPhase.EnemyActionPhase);
+            int discarded = _deckRuntime.DiscardHand();
+            return Success(cardsDiscarded: discarded);
+        }
+
+        public CardTurnResult CompleteEnemyTurn()
+        {
+            if (Phase != CardTurnPhase.EnemyActionPhase
+                || !_battleContext.IsCardTurnResolving)
+            {
+                return Failure(CardTurnFailureReason.InvalidPhase);
+            }
+
+            CardTurnFailureReason failure = ValidateBattleState();
+            if (failure != CardTurnFailureReason.None)
+            {
+                return AbortEnemyPhase(failure);
+            }
+
+            failure = ValidateEnemyAction();
+            if (failure != CardTurnFailureReason.None)
+            {
+                // The definition may have been edited after RequestEndTurn.
+                // Preserve the coherent locked phase so the caller can repair it and retry.
+                return Failure(failure);
+            }
+
+            EnemyActionResult actionResult = _enemyActionResolver.Resolve(
+                _enemyAction,
+                _battleContext.SelectedCardTarget,
+                _battleContext.PlayerState);
+            BattleResult battleResult = _battleContext.EvaluateBattleResult();
+            _battleContext.CardModeCompletedTurns++;
+
+            CardTurnResult completion = Success(
+                enemyActionResult: actionResult,
+                battleResult: battleResult);
+            OnTurnCompleted?.Invoke(completion);
+
+            if (battleResult != BattleResult.None)
+            {
+                _battleContext.IsCardTurnResolving = false;
+                ClearIntent();
+                SetPhase(CardTurnPhase.BattleEnded);
+                return completion;
+            }
+
+            StartTurnCore();
+            return completion;
+        }
+
+        private CardTurnResult StartTurnCore()
+        {
+            _battleContext.IsCardTurnResolving = true;
+            try
+            {
+                _deckRuntime.RefreshEnergy();
+                int drawn = _deckRuntime.Draw(CardsPerTurn);
+                SetIntent(_enemyAction, _battleContext.SelectedCardTarget);
+                _battleContext.IsCardTurnResolving = false;
+                SetPhase(CardTurnPhase.PlayerCardPhase);
+                return Success(cardsDrawn: drawn);
+            }
+            catch
+            {
+                _battleContext.IsCardTurnResolving = false;
+                ClearIntent();
+                SetPhase(CardTurnPhase.BattleEnded);
+                throw;
+            }
+        }
+
+        private CardTurnFailureReason ValidateBattleState()
+        {
+            if (_battleContext.BattleResult != BattleResult.None
+                || _battleContext.CurrentBattleMode == BattleMode.BattleResolving
+                || _battleContext.CurrentBattleMode == BattleMode.BattleEnded)
+            {
+                return CardTurnFailureReason.BattleEnded;
+            }
+
+            if (_battleContext.PlayerState.IsDead)
+            {
+                return CardTurnFailureReason.PlayerDead;
+            }
+
+            if (_battleContext.CurrentBattleMode != BattleMode.CardMode)
+            {
+                return CardTurnFailureReason.NotInCardMode;
+            }
+
+            if (!_battleContext.IsCardDuelActive)
+            {
+                return CardTurnFailureReason.CardDuelInactive;
+            }
+
+            EnemyState target = _battleContext.SelectedCardTarget;
+            if (target == null)
+            {
+                return CardTurnFailureReason.TargetMissing;
+            }
+
+            if (!ContainsReference(_battleContext.EnemyStates, target))
+            {
+                return CardTurnFailureReason.TargetNotSelected;
+            }
+
+            if (target.IsDead)
+            {
+                return CardTurnFailureReason.TargetDead;
+            }
+
+            return CardTurnFailureReason.None;
+        }
+
+        private CardTurnFailureReason ValidateEnemyAction()
+        {
+            try
+            {
+                _enemyActionResolver.Validate(
+                    _enemyAction,
+                    _battleContext.SelectedCardTarget);
+                return CardTurnFailureReason.None;
+            }
+            catch (ArgumentException)
+            {
+                return CardTurnFailureReason.InvalidEnemyAction;
+            }
+            catch (InvalidOperationException)
+            {
+                return CardTurnFailureReason.InvalidEnemyAction;
+            }
+            catch (NotSupportedException)
+            {
+                return CardTurnFailureReason.InvalidEnemyAction;
+            }
+        }
+
+        private void SetPhase(CardTurnPhase phase)
+        {
+            if (Phase == phase)
+            {
+                return;
+            }
+
+            Phase = phase;
+            OnPhaseChanged?.Invoke(phase);
+        }
+
+        private CardTurnResult AbortEnemyPhase(CardTurnFailureReason reason)
+        {
+            _battleContext.IsCardTurnResolving = false;
+            _battleContext.EvaluateBattleResult();
+            ClearIntent();
+            SetPhase(CardTurnPhase.BattleEnded);
+            return Failure(reason);
+        }
+
+        private void SetIntent(EnemyActionData intent, EnemyState owner)
+        {
+            if (_intentOwner != null && !ReferenceEquals(_intentOwner, owner))
+            {
+                _intentOwner.CurrentActionId = null;
+            }
+
+            _intentOwner = owner;
+            CurrentIntent = intent;
+            owner.CurrentActionId = intent.Id;
+            OnEnemyIntentChanged?.Invoke(intent);
+        }
+
+        private void ClearIntent()
+        {
+            if (_intentOwner != null)
+            {
+                _intentOwner.CurrentActionId = null;
+                _intentOwner = null;
+            }
+
+            CurrentIntent = null;
+            OnEnemyIntentChanged?.Invoke(null);
+        }
+
+        private CardTurnResult Success(
+            int cardsDrawn = 0,
+            int cardsDiscarded = 0,
+            EnemyActionResult enemyActionResult = null,
+            BattleResult battleResult = BattleResult.None)
+        {
+            return new CardTurnResult(
+                CardTurnFailureReason.None,
+                cardsDrawn,
+                cardsDiscarded,
+                enemyActionResult,
+                _battleContext.CardModeCompletedTurns,
+                battleResult);
+        }
+
+        private CardTurnResult Failure(CardTurnFailureReason reason)
+        {
+            return new CardTurnResult(
+                reason,
+                completedTurns: _battleContext.CardModeCompletedTurns,
+                battleResult: _battleContext.BattleResult);
+        }
+
+        private static bool ContainsReference<T>(
+            System.Collections.Generic.IReadOnlyList<T> items,
+            T item)
+            where T : class
+        {
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (ReferenceEquals(items[i], item))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+}

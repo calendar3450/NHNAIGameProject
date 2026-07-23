@@ -184,6 +184,15 @@ namespace Game.Cards
         /// </summary>
         public int Draw(int count)
         {
+            return Draw(count, beforeCommit: null);
+        }
+
+        /// <summary>
+        /// Prepares the complete draw operation before invoking a prerequisite mutation.
+        /// This lets composed card operations preserve energy when shuffle preparation fails.
+        /// </summary>
+        internal int Draw(int count, Action beforeCommit)
+        {
             if (count < 0)
             {
                 throw new ArgumentOutOfRangeException(
@@ -229,9 +238,11 @@ namespace Game.Cards
 
             if (drawnCount == 0)
             {
+                beforeCommit?.Invoke();
                 return 0;
             }
 
+            beforeCommit?.Invoke();
             ReplaceContents(_drawPile, nextDrawPile);
             ReplaceContents(_hand, nextHand);
             ReplaceContents(_discardPile, nextDiscardPile);

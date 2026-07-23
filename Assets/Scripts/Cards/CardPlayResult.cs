@@ -17,13 +17,15 @@ namespace Game.Cards
             CardRuntime card,
             EnemyState target,
             IReadOnlyList<DamageResult> damageResults = null,
-            int blockGained = 0)
+            int blockGained = 0,
+            int cardsDrawn = 0)
         {
             FailureReason = failureReason;
             Card = card;
             Target = target;
             DamageResults = damageResults ?? EmptyDamageResults;
             BlockGained = blockGained;
+            CardsDrawn = cardsDrawn;
         }
 
         public bool Succeeded => FailureReason == CardPlayFailureReason.None;
@@ -37,5 +39,7 @@ namespace Game.Cards
         public IReadOnlyList<DamageResult> DamageResults { get; }
 
         public int BlockGained { get; }
+
+        public int CardsDrawn { get; }
     }
 }

@@ -128,6 +128,54 @@ namespace Game.Cards
             return result;
         }
 
+        /// <summary>
+        /// Validates and resolves a supported self-target draw card.
+        /// </summary>
+        public CardPlayResult TryPlayDrawCard(CardRuntime card)
+        {
+            CardPlayFailureReason failureReason = ValidateCommon(card);
+            if (failureReason != CardPlayFailureReason.None)
+            {
+                return new CardPlayResult(failureReason, card, target: null);
+            }
+
+            failureReason = ValidateDrawCard(card, out int requestedDraws);
+            if (failureReason != CardPlayFailureReason.None)
+            {
+                return new CardPlayResult(failureReason, card, target: null);
+            }
+
+            failureReason = ValidateEnergy(card);
+            if (failureReason != CardPlayFailureReason.None)
+            {
+                return new CardPlayResult(failureReason, card, target: null);
+            }
+
+            int cardsDrawn = _deckRuntime.Draw(
+                requestedDraws,
+                () =>
+                {
+                    if (!_deckRuntime.TrySpendEnergy(card.Data.Cost))
+                    {
+                        throw new InvalidOperationException(
+                            "Energy became unavailable after the card play request was validated.");
+                    }
+                });
+            if (!_deckRuntime.TryDiscardFromHand(card))
+            {
+                throw new InvalidOperationException(
+                    "The played card left the hand before it could be discarded.");
+            }
+
+            CardPlayResult result = new CardPlayResult(
+                CardPlayFailureReason.None,
+                card,
+                target: null,
+                cardsDrawn: cardsDrawn);
+            OnCardPlayed?.Invoke(result);
+            return result;
+        }
+
         private CardPlayFailureReason ValidateCommon(CardRuntime card)
         {
             if (_battleContext.BattleResult != BattleResult.None
@@ -150,6 +198,11 @@ namespace Game.Cards
             if (!_battleContext.IsCardDuelActive)
             {
                 return CardPlayFailureReason.CardDuelInactive;
+            }
+
+            if (_battleContext.IsCardTurnResolving)
+            {
+                return CardPlayFailureReason.CardTurnLocked;
             }
 
             if (card == null)
@@ -233,6 +286,40 @@ namespace Game.Cards
                 }
             }
 
+            return CardPlayFailureReason.None;
+        }
+
+        private static CardPlayFailureReason ValidateDrawCard(
+            CardRuntime card,
+            out int requestedDraws)
+        {
+            requestedDraws = 0;
+            CardData data = card.Data;
+            if (data.CardType != CardType.Utility
+                || data.TargetType != CardTargetType.Self)
+            {
+                return CardPlayFailureReason.UnsupportedCard;
+            }
+
+            long total = 0;
+            for (int i = 0; i < data.Effects.Length; i++)
+            {
+                CardEffectData effect = data.Effects[i];
+                if (effect.EffectType != CardEffectType.Draw
+                    || effect.TargetRule != CardTargetRule.Self
+                    || effect.BaseValue <= 0)
+                {
+                    return CardPlayFailureReason.UnsupportedEffect;
+                }
+
+                total += effect.BaseValue;
+                if (total > int.MaxValue)
+                {
+                    return CardPlayFailureReason.UnsupportedEffect;
+                }
+            }
+
+            requestedDraws = (int)total;
             return CardPlayFailureReason.None;
         }
 
