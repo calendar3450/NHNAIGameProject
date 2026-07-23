@@ -1,0 +1,157 @@
+using System.Collections;
+using System.Collections.Generic;
+using Game.ActionMode;
+using Game.Core.Runtime;
+using Game.Infrastructure.Pooling;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Game.Tests.PlayMode
+{
+    public sealed class ProjectileCollisionTests
+    {
+        /// <summary>ActionBattleController의 HandleHit 경로를 재현하는 테스트 싱크 — 실제 DamageResolver 사용.</summary>
+        private sealed class ResolvingHitSink : IProjectileHitSink
+        {
+            private readonly DamageResolver _resolver = new DamageResolver();
+
+            public int HitCount { get; private set; }
+
+            public void HandleHit(Projectile projectile, CombatantBinder target)
+            {
+                HitCount++;
+                var request = new DamageRequest(projectile.SourceId, target.CombatantId, projectile.Damage);
+                _resolver.Resolve(request, target.State);
+            }
+        }
+
+        private readonly List<GameObject> _spawned = new List<GameObject>();
+
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            foreach (GameObject go in _spawned)
+            {
+                if (go != null)
+                {
+                    Object.Destroy(go);
+                }
+            }
+
+            _spawned.Clear();
+            yield return null;
+        }
+
+        private ProjectilePool CreatePool()
+        {
+            var templateGo = new GameObject("ProjectileTemplate");
+            _spawned.Add(templateGo);
+            templateGo.SetActive(false);
+            templateGo.AddComponent<Rigidbody2D>();
+            templateGo.AddComponent<CircleCollider2D>().radius = 0.1f;
+            Projectile template = templateGo.AddComponent<Projectile>();
+
+            var poolGo = new GameObject("Pool");
+            _spawned.Add(poolGo);
+            ProjectilePool pool = poolGo.AddComponent<ProjectilePool>();
+            pool.Configure(template, 10, 20);
+            return pool;
+        }
+
+        private CombatantBinder CreateCombatant(string id, CombatantState state, ProjectileTeam team, Vector2 position)
+        {
+            var go = new GameObject($"Combatant_{id}");
+            _spawned.Add(go);
+            go.transform.position = position;
+            go.AddComponent<CircleCollider2D>().radius = 0.3f;
+            CombatantBinder binder = go.AddComponent<CombatantBinder>();
+            binder.Bind(id, state, team);
+            return binder;
+        }
+
+        private static void Launch(
+            ProjectilePool pool, IProjectileHitSink sink, Vector2 origin, Vector2 direction,
+            ProjectileTeam team, int damage, float speed = 10f, float lifetime = 3f)
+        {
+            Projectile projectile = pool.Get();
+            projectile.Launch(
+                new ProjectileLaunchData(origin, direction, speed, damage, team, "test-source", lifetime),
+                pool, sink);
+        }
+
+        [UnityTest]
+        public IEnumerator Projectile_HitsEnemyBinder_AppliesDamageThroughResolver()
+        {
+            ProjectilePool pool = CreatePool();
+            var sink = new ResolvingHitSink();
+            var enemyState = new EnemyState("e1", 30);
+            CreateCombatant("e1", enemyState, ProjectileTeam.Enemy, new Vector2(2f, 0f));
+
+            Launch(pool, sink, Vector2.zero, Vector2.right, ProjectileTeam.Player, damage: 5);
+
+            for (int i = 0; i < 60 && sink.HitCount == 0; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(sink.HitCount, Is.EqualTo(1));
+            Assert.That(enemyState.CurrentHealth, Is.EqualTo(25), "피해 5가 DamageResolver 경로로 적용되어야 한다");
+            Assert.That(pool.ActiveCount, Is.Zero, "피격 후 탄환은 풀로 반환되어야 한다");
+        }
+
+        [UnityTest]
+        public IEnumerator Projectile_PassesThroughSameTeam()
+        {
+            ProjectilePool pool = CreatePool();
+            var sink = new ResolvingHitSink();
+            var playerState = new PlayerState();
+            CreateCombatant("player", playerState, ProjectileTeam.Player, new Vector2(1f, 0f));
+
+            Launch(pool, sink, Vector2.zero, Vector2.right, ProjectileTeam.Player, damage: 5, lifetime: 0.5f);
+
+            for (int i = 0; i < 30; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(sink.HitCount, Is.Zero, "아군 탄환은 통과해야 한다");
+            Assert.That(playerState.CurrentHealth, Is.EqualTo(100));
+        }
+
+        [UnityTest]
+        public IEnumerator Projectile_ReturnsToPool_AfterLifetime()
+        {
+            ProjectilePool pool = CreatePool();
+            var sink = new ResolvingHitSink();
+
+            Launch(pool, sink, Vector2.zero, Vector2.up, ProjectileTeam.Player, damage: 5, lifetime: 0.1f);
+            Assert.That(pool.ActiveCount, Is.EqualTo(1));
+
+            for (int i = 0; i < 20 && pool.ActiveCount > 0; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(pool.ActiveCount, Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator Projectile_ReturnsToPool_WhenOutOfBounds()
+        {
+            ProjectilePool pool = CreatePool();
+            var sink = new ResolvingHitSink();
+
+            // 경계(±30) 바로 앞에서 바깥쪽으로 발사
+            Launch(pool, sink, new Vector2(29.5f, 0f), Vector2.right, ProjectileTeam.Player,
+                damage: 5, speed: 20f, lifetime: 10f);
+
+            for (int i = 0; i < 30 && pool.ActiveCount > 0; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(pool.ActiveCount, Is.Zero, "전투 경계를 벗어난 탄환은 반환되어야 한다");
+        }
+    }
+}
