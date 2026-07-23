@@ -46,6 +46,9 @@ namespace Game.ActionMode
 
         public DashPolicy Dash { get; private set; } = new DashPolicy();
 
+        /// <summary>마우스 조준점의 월드 좌표. 카메라 치우침(ActionCameraController)이 사용한다.</summary>
+        public Vector2 AimWorldPoint { get; private set; }
+
         private void Awake()
         {
             _rigidbody = GetComponent<Rigidbody2D>();
@@ -152,6 +155,7 @@ namespace Game.ActionMode
 
             Vector2 mouseScreen = _aimAction.ReadValue<Vector2>();
             Vector2 mouseWorld = _camera.ScreenToWorldPoint(mouseScreen);
+            AimWorldPoint = mouseWorld;
             _aimDirection = AimMath.GetAimDirection(_rigidbody.position, mouseWorld);
         }
 

@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using Game.ActionMode;
+using Game.Core.Runtime;
+using Game.Enemies;
+using Game.Infrastructure.Pooling;
+using UnityEngine;
+
+namespace Game.GameFlow
+{
+    /// <summary>
+    /// 전투 방 (COMBAT_RULES 3.1): 클리어하지 않은 방에 들어가면 문이 닫히고,
+    /// 방의 모든 적을 섬멸해야 문이 열린다. 적이 없는 방은 시작부터 클리어 상태다.
+    /// 입장 감지는 이 오브젝트의 BoxCollider2D 트리거가 담당한다 (방 내부보다 약간 작게).
+    /// </summary>
+    [RequireComponent(typeof(BoxCollider2D))]
+    public sealed class Room : MonoBehaviour
+    {
+        [SerializeField] private EnemyController[] _enemies;
+
+        [Tooltip("방이 잠길 때 활성화되는 문 오브젝트(솔리드 콜라이더 포함)")]
+        [SerializeField] private GameObject[] _doors;
+
+        public bool IsCleared { get; private set; }
+
+        public bool IsActivated { get; private set; }
+
+        /// <summary>미클리어 방에 플레이어가 진입했을 때 1회 발생.</summary>
+        public event Action<Room> OnPlayerEntered;
+
+        private void Awake()
+        {
+            GetComponent<BoxCollider2D>().isTrigger = true;
+
+            if (_enemies == null || _enemies.Length == 0)
+            {
+                IsCleared = true;
+            }
+
+            SetDoorsActive(false);   // 시작 상태: 문 열림
+        }
+
+        private void OnTriggerEnter2D(Collider2D other)
+        {
+            if (IsCleared || IsActivated)
+            {
+                return;
+            }
+
+            if (!other.TryGetComponent<CombatantBinder>(out CombatantBinder binder) ||
+                binder.Team != ProjectileTeam.Player)
+            {
+                return;
+            }
+
+            OnPlayerEntered?.Invoke(this);
+        }
+
+        /// <summary>
+        /// 방 전투를 시작한다: 문을 닫고, 소속 적들의 상태를 생성·바인딩해 반환한다.
+        /// ActionBattleController가 반환된 상태로 BattleContext를 구성한다.
+        /// </summary>
+        public IReadOnlyList<EnemyState> Activate(
+            Transform playerTransform,
+            ProjectilePool enemyProjectilePool,
+            IProjectileHitSink hitSink)
+        {
+            IsActivated = true;
+            SetDoorsActive(true);
+
+            var states = new List<EnemyState>(_enemies.Length);
+            for (int i = 0; i < _enemies.Length; i++)
+            {
+                EnemyData data = _enemies[i].Data;
+                string enemyId = $"{name}:{data.Id}#{i}";   // 방·인스턴스별 고유 ID
+                var state = new EnemyState(enemyId, data.MaxHealth);
+                states.Add(state);
+                _enemies[i].Initialize(state, playerTransform, enemyProjectilePool, hitSink);
+
+                if (_enemies[i].TryGetComponent<CombatantBinder>(out CombatantBinder binder))
+                {
+                    binder.Bind(enemyId, state, ProjectileTeam.Enemy);
+                }
+            }
+
+            return states;
+        }
+
+        /// <summary>방을 클리어 처리하고 문을 연다. 클리어된 방은 다시 잠기지 않는다.</summary>
+        public void MarkCleared()
+        {
+            IsCleared = true;
+            SetDoorsActive(false);
+        }
+
+        private void SetDoorsActive(bool active)
+        {
+            if (_doors == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _doors.Length; i++)
+            {
+                if (_doors[i] != null)
+                {
+                    _doors[i].SetActive(active);
+                }
+            }
+        }
+    }
+}

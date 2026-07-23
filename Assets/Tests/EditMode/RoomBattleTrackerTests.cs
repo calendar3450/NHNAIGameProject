@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+using Game.Battle;
+using Game.Core.Runtime;
+using NUnit.Framework;
+
+namespace Game.Tests.EditMode
+{
+    public sealed class RoomBattleTrackerTests
+    {
+        private static void Kill(EnemyState enemy)
+        {
+            enemy.ApplyDamage(enemy.MaxHealth);
+        }
+
+        [Test]
+        public void Constructor_NullOrEmpty_Throws()
+        {
+            Assert.Throws<ArgumentException>(() => new RoomBattleTracker(null));
+            Assert.Throws<ArgumentException>(() => new RoomBattleTracker(new List<EnemyState>()));
+        }
+
+        [Test]
+        public void AllDead_FalseWhileAnyAlive()
+        {
+            var enemies = new List<EnemyState> { new EnemyState("e1", 30), new EnemyState("e2", 30) };
+            using var tracker = new RoomBattleTracker(enemies);
+            int fired = 0;
+            tracker.OnAllEnemiesDead += () => fired++;
+
+            Kill(enemies[0]);
+
+            Assert.That(tracker.AllDead, Is.False);
+            Assert.That(fired, Is.Zero);
+        }
+
+        [Test]
+        public void LastEnemyDeath_FiresEventOnce()
+        {
+            var enemies = new List<EnemyState> { new EnemyState("e1", 30), new EnemyState("e2", 30) };
+            using var tracker = new RoomBattleTracker(enemies);
+            int fired = 0;
+            tracker.OnAllEnemiesDead += () => fired++;
+
+            Kill(enemies[0]);
+            Kill(enemies[1]);
+
+            Assert.That(tracker.AllDead, Is.True);
+            Assert.That(fired, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AlreadyDeadEnemies_AreNotCounted()
+        {
+            var deadEnemy = new EnemyState("dead", 30);
+            Kill(deadEnemy);
+            var enemies = new List<EnemyState> { deadEnemy, new EnemyState("alive", 30) };
+            using var tracker = new RoomBattleTracker(enemies);
+            int fired = 0;
+            tracker.OnAllEnemiesDead += () => fired++;
+
+            Kill(enemies[1]);
+
+            Assert.That(fired, Is.EqualTo(1), "생성 시점에 이미 죽은 적은 남은 생존 수에 포함되지 않는다");
+        }
+
+        [Test]
+        public void AllAlreadyDead_AllDeadTrue_NoEvent()
+        {
+            var enemy = new EnemyState("e1", 30);
+            Kill(enemy);
+            using var tracker = new RoomBattleTracker(new List<EnemyState> { enemy });
+            int fired = 0;
+            tracker.OnAllEnemiesDead += () => fired++;
+
+            Assert.That(tracker.AllDead, Is.True, "호출자가 생성 직후 AllDead를 직접 확인해야 한다");
+            Assert.That(fired, Is.Zero);
+        }
+
+        [Test]
+        public void Dispose_StopsTracking()
+        {
+            var enemies = new List<EnemyState> { new EnemyState("e1", 30) };
+            var tracker = new RoomBattleTracker(enemies);
+            int fired = 0;
+            tracker.OnAllEnemiesDead += () => fired++;
+
+            tracker.Dispose();
+            Kill(enemies[0]);
+
+            Assert.That(fired, Is.Zero);
+        }
+    }
+}

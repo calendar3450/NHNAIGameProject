@@ -120,6 +120,27 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Projectile_StoppedBySolidWall()
+        {
+            ProjectilePool pool = CreatePool();
+            var sink = new ResolvingHitSink();
+            var wall = new GameObject("Wall");
+            _spawned.Add(wall);
+            wall.transform.position = new Vector2(2f, 0f);
+            wall.AddComponent<BoxCollider2D>().size = new Vector2(1f, 4f);   // 솔리드(비트리거), Binder 없음
+
+            Launch(pool, sink, Vector2.zero, Vector2.right, ProjectileTeam.Player, damage: 5, lifetime: 3f);
+
+            for (int i = 0; i < 60 && pool.ActiveCount > 0; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(pool.ActiveCount, Is.Zero, "벽(솔리드 콜라이더)에 막힌 탄환은 풀로 반환되어야 한다");
+            Assert.That(sink.HitCount, Is.Zero, "벽 충돌은 피해 요청을 만들지 않는다");
+        }
+
+        [UnityTest]
         public IEnumerator Projectile_ReturnsToPool_AfterLifetime()
         {
             ProjectilePool pool = CreatePool();
@@ -137,21 +158,21 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator Projectile_ReturnsToPool_WhenOutOfBounds()
+        public IEnumerator Projectile_ReturnsToPool_AfterMaxTravelDistance()
         {
             ProjectilePool pool = CreatePool();
             var sink = new ResolvingHitSink();
 
-            // 경계(±30) 바로 앞에서 바깥쪽으로 발사
-            Launch(pool, sink, new Vector2(29.5f, 0f), Vector2.right, ProjectileTeam.Player,
-                damage: 5, speed: 20f, lifetime: 10f);
+            // 최대 비행 거리(기본 60유닛) 초과 시 반환 — 속도 40 × 2초 = 80유닛 비행 시도
+            Launch(pool, sink, Vector2.zero, Vector2.up, ProjectileTeam.Player,
+                damage: 5, speed: 40f, lifetime: 10f);
 
-            for (int i = 0; i < 30 && pool.ActiveCount > 0; i++)
+            for (int i = 0; i < 120 && pool.ActiveCount > 0; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(pool.ActiveCount, Is.Zero, "전투 경계를 벗어난 탄환은 반환되어야 한다");
+            Assert.That(pool.ActiveCount, Is.Zero, "발사 지점에서 최대 비행 거리를 초과한 탄환은 반환되어야 한다");
         }
     }
 }

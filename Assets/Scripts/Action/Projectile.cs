@@ -11,13 +11,14 @@ namespace Game.ActionMode
     [RequireComponent(typeof(CircleCollider2D))]
     public sealed class Projectile : MonoBehaviour, IPoolable
     {
-        [Tooltip("전투 경계 (원점 기준 ±값). 초과 시 풀로 반환")]
-        [SerializeField] private float _boundsExtent = 30f;
+        [Tooltip("발사 지점 기준 최대 비행 거리. 초과 시 풀로 반환 (방이 여러 개라 절대 좌표 경계는 쓰지 않는다)")]
+        [SerializeField] private float _maxTravelDistance = 60f;
 
         private Rigidbody2D _rigidbody;
         private ProjectilePool _ownerPool;
         private IProjectileHitSink _hitSink;
         private Vector2 _direction;
+        private Vector2 _origin;
         private float _speed;
         private float _lifetimeRemaining;
 
@@ -37,6 +38,7 @@ namespace Game.ActionMode
         public void Launch(in ProjectileLaunchData data, ProjectilePool ownerPool, IProjectileHitSink hitSink)
         {
             transform.position = data.Origin;
+            _origin = data.Origin;
             _direction = data.Direction.sqrMagnitude < 1e-6f ? Vector2.right : data.Direction.normalized;
             _speed = data.Speed;
             Damage = data.Damage;
@@ -54,8 +56,7 @@ namespace Game.ActionMode
             _lifetimeRemaining -= Time.fixedDeltaTime;
             Vector2 position = _rigidbody.position;
             if (_lifetimeRemaining <= 0f ||
-                Mathf.Abs(position.x) > _boundsExtent ||
-                Mathf.Abs(position.y) > _boundsExtent)
+                (position - _origin).sqrMagnitude > _maxTravelDistance * _maxTravelDistance)
             {
                 ReturnToPool();
             }
@@ -65,7 +66,13 @@ namespace Game.ActionMode
         {
             if (!other.TryGetComponent<CombatantBinder>(out CombatantBinder binder))
             {
-                return;   // 탄환끼리 또는 장애물 외 오브젝트 — M2에서는 무시
+                // 전투원이 아닌 대상: 솔리드 콜라이더(벽·장애물)면 탄환 소멸, 트리거(다른 탄환 등)면 통과
+                if (!other.isTrigger)
+                {
+                    ReturnToPool();
+                }
+
+                return;
             }
 
             if (binder.Team == Team)
