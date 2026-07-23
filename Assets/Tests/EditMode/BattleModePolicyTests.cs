@@ -39,12 +39,23 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void CanReturnToActionMode_OnlyBlockedByTransition()
+        public void CanReturnToActionMode_RequiresThreeTurnsAndThreeEnergy()
         {
+            var policy = new BattleModePolicy(20f, cardTurnsBeforeActionMode: 3, actionModeEnergyCost: 3);
+
+            Assert.That(policy.CanReturnToActionMode(completedTurns: 3, currentEnergy: 3, isTransitioning: false), Is.True);
+            Assert.That(policy.CanReturnToActionMode(completedTurns: 2, currentEnergy: 3, isTransitioning: false), Is.False, "3턴 미만이면 복귀 불가");
+            Assert.That(policy.CanReturnToActionMode(completedTurns: 3, currentEnergy: 2, isTransitioning: false), Is.False, "에너지 3 미만이면 복귀 불가");
+            Assert.That(policy.CanReturnToActionMode(completedTurns: 4, currentEnergy: 3, isTransitioning: false), Is.True, "3턴 초과는 허용");
+        }
+
+        [Test]
+        public void CanReturnToActionMode_BlockedWhileEnemyActionResolving()
+        {
+            // COMBAT_RULES 8.4: 적 행동 처리 중 전환 불가
             var policy = new BattleModePolicy(20f);
 
-            Assert.That(policy.CanReturnToActionMode(isTransitioning: false), Is.True);
-            Assert.That(policy.CanReturnToActionMode(isTransitioning: true), Is.False);
+            Assert.That(policy.CanReturnToActionMode(completedTurns: 3, currentEnergy: 3, isTransitioning: true), Is.False);
         }
 
         [Test]
