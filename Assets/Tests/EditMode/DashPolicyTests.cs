@@ -66,6 +66,20 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void Cooldown_CountsFromDashStart_NotDashEnd()
+        {
+            // 쿨다운 1.5초는 대시 시작 시점부터 계산된다 — 대시 종료(0.25초) 후 1.5초가 아니다.
+            DashPolicy dash = Default();
+            dash.TryStartDash(Vector2.right);
+
+            dash.Tick(0.25f);   // 대시 종료 시점
+            Assert.That(dash.CanDash, Is.False);
+            dash.Tick(1.25f);   // 시작 기준 총 1.5초
+
+            Assert.That(dash.CanDash, Is.True, "대시 시작 1.5초 후에는 재사용 가능해야 한다");
+        }
+
+        [Test]
         public void TryStartDash_AfterExactCooldown_Succeeds()
         {
             DashPolicy dash = Default();

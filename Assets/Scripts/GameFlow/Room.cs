@@ -21,6 +21,9 @@ namespace Game.GameFlow
         [Tooltip("방이 잠길 때 활성화되는 문 오브젝트(솔리드 콜라이더 포함)")]
         [SerializeField] private GameObject[] _doors;
 
+        /// <summary>방 소속 적 컨트롤러 목록 — 대상 선택(BattleModeController)이 후보 수집에 사용한다.</summary>
+        public IReadOnlyList<EnemyController> Enemies => _enemies;
+
         public bool IsCleared { get; private set; }
 
         public bool IsActivated { get; private set; }

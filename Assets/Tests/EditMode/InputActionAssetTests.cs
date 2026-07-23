@@ -27,20 +27,32 @@ namespace Game.Tests.EditMode
             Assert.That(asset.FindActionMap("GameplayAction"), Is.Not.Null);
         }
 
-        [TestCase("Move", InputActionType.Value, "Vector2")]
-        [TestCase("Aim", InputActionType.Value, "Vector2")]
-        [TestCase("Fire", InputActionType.Button, "Button")]
-        [TestCase("Dash", InputActionType.Button, "Button")]
-        [TestCase("Reload", InputActionType.Button, "Button")]
-        [TestCase("RequestCardMode", InputActionType.Button, "Button")]
-        public void Asset_HasAction_WithExpectedType(string actionName, InputActionType expectedType, string expectedControlType)
+        [Test]
+        public void Asset_HasGameplayCardMap()
         {
             InputActionAsset asset = LoadAsset();
-            InputActionMap map = asset.FindActionMap("GameplayAction");
+
+            Assert.That(asset.FindActionMap("GameplayCard"), Is.Not.Null);
+        }
+
+        [TestCase("GameplayAction", "Move", InputActionType.Value, "Vector2")]
+        [TestCase("GameplayAction", "Aim", InputActionType.Value, "Vector2")]
+        [TestCase("GameplayAction", "Fire", InputActionType.Button, "Button")]
+        [TestCase("GameplayAction", "Dash", InputActionType.Button, "Button")]
+        [TestCase("GameplayAction", "Reload", InputActionType.Button, "Button")]
+        [TestCase("GameplayAction", "RequestCardMode", InputActionType.Button, "Button")]
+        [TestCase("GameplayCard", "ConfirmTarget", InputActionType.Button, "Button")]
+        [TestCase("GameplayCard", "Cancel", InputActionType.Button, "Button")]
+        [TestCase("GameplayCard", "RequestActionMode", InputActionType.Button, "Button")]
+        [TestCase("GameplayCard", "Point", InputActionType.Value, "Vector2")]
+        public void Asset_HasAction_WithExpectedType(string mapName, string actionName, InputActionType expectedType, string expectedControlType)
+        {
+            InputActionAsset asset = LoadAsset();
+            InputActionMap map = asset.FindActionMap(mapName);
 
             InputAction action = map.FindAction(actionName);
 
-            Assert.That(action, Is.Not.Null, $"{actionName} 액션 누락");
+            Assert.That(action, Is.Not.Null, $"{mapName}/{actionName} 액션 누락");
             Assert.That(action.type, Is.EqualTo(expectedType));
             Assert.That(action.expectedControlType, Is.EqualTo(expectedControlType));
             Assert.That(action.bindings.Count, Is.GreaterThan(0), $"{actionName} 바인딩 누락");

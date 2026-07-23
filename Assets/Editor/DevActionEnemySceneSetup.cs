@@ -3,6 +3,7 @@ using Game.ActionMode;
 using Game.Battle;
 using Game.Enemies;
 using Game.GameFlow;
+using Game.Infrastructure;
 using Game.Infrastructure.Pooling;
 using Game.UI;
 using Game.Weapons;
@@ -32,6 +33,9 @@ namespace Game.EditorTools
         private const string EnemyProjectilePrefabPath = "Assets/Prefabs/Projectiles/EnemyProjectile.prefab";
         private const string ScenePath = "Assets/Scenes/Development/Dev_ActionEnemy.unity";
         private const string InputAssetPath = "Assets/Settings/Input/GameControls.inputactions";
+        private const string KoreanFontTtfPath = "Assets/Art/Fonts/NanumGothic-Regular.ttf";
+        private const string KoreanFontAssetPath = "Assets/Art/Fonts/NanumGothic SDF.asset";
+        private const string TmpSettingsPath = "Assets/TextMesh Pro/Resources/TMP Settings.asset";
 
         // 방 배치: Room1 내부 x[-20,20] / 구분벽 x=21 (문 y±2.1) / Room2 내부 x[22,62], 공통 y[-12,12]
         private const float RoomHalfHeight = 12f;
@@ -40,6 +44,8 @@ namespace Game.EditorTools
         [MenuItem("Game/Setup/1. Create M2 Data Assets")]
         public static void CreateDataAssets()
         {
+            EnsureKoreanFontAsset();
+
             EnsureFolder("Assets/ScriptableObjects");
             EnsureFolder("Assets/ScriptableObjects/Weapons");
             EnsureFolder("Assets/ScriptableObjects/Enemies");
@@ -183,8 +189,11 @@ namespace Game.EditorTools
             SetPrivateField(room2, "_enemies", new[] { enemyA, enemyB });
             SetPrivateField(room2, "_doors", new[] { door });
 
-            // HUD
+            // HUD + 모드 전환 UI
             ActionHudPresenter hud = CreateHud(uiRoot);
+            GameObject hudCanvas = hud.gameObject;
+            TMP_Text hintText = CreateHudText(hudCanvas, "ModeHintText", new Vector2(0.5f, 0f), new Vector2(0f, 60f), TextAlignmentOptions.Bottom, "");
+            GameObject cardModePanel = CreateCardModePanel(hudCanvas);
 
             // 전투 조립자
             GameObject battleControllerGo = CreateChild(systemsRoot, "ActionBattleController");
@@ -196,13 +205,34 @@ namespace Game.EditorTools
             SetPrivateField(battleController, "_enemyProjectilePool", enemyPool);
             SetPrivateField(battleController, "_hud", hud);
 
+            // 시간 배율 + 모드 전환
+            GameObject timeScaleGo = CreateChild(systemsRoot, "TimeScaleController");
+            var timeScale = timeScaleGo.AddComponent<TimeScaleController>();
+
+            GameObject modeControllerGo = CreateChild(systemsRoot, "BattleModeController");
+            var modeController = modeControllerGo.AddComponent<BattleModeController>();
+            SetPrivateField(modeController, "_battle", battleController);
+            SetPrivateField(modeController, "_player", playerController);
+            SetPrivateField(modeController, "_cameraController", cameraController);
+            SetPrivateField(modeController, "_inputActions", inputAsset);
+            SetPrivateField(modeController, "_timeScale", timeScale);
+            SetPrivateField(modeController, "_cardModePanel", cardModePanel);
+            SetPrivateField(modeController, "_hintText", hintText);
+            // 개발용 씬은 대기 5초 — 실제 규칙 20초는 통합 씬에서 사용 (COMBAT_RULES 16)
+            SetPrivateField(modeController, "_actionSecondsBeforeCardMode", 5f);
+
             EnsureFolder("Assets/Scenes/Development");
             EditorSceneManager.SaveScene(scene, ScenePath);
 
-            bool wiringValid = VerifyWiring(playerController, enemyA, room2, battleController, playerPool, enemyPool, cameraController);
+            bool wiringValid = VerifyWiring(playerController, enemyA, room2, battleController, playerPool, enemyPool, cameraController)
+                & CheckField(modeController, "_battle")
+                & CheckField(modeController, "_inputActions")
+                & CheckField(modeController, "_timeScale")
+                & CheckField(modeController, "_cardModePanel")
+                & CheckField(modeController, "_hintText");
             if (wiringValid)
             {
-                Debug.Log($"[DevActionEnemySceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요 (오른쪽 통로로 이동 → 문 폐쇄 → 적 2 섬멸 → 문 개방)");
+                Debug.Log($"[DevActionEnemySceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요 (전투 시작 5초 후 TAB → 적 클릭 → 카드 화면 → TAB 복귀)");
             }
             else
             {
@@ -385,10 +415,83 @@ namespace Game.EditorTools
             return presenter;
         }
 
+        /// <summary>
+        /// 한글 TMP 폰트 에셋 생성 (나눔고딕, OFL 라이선스 — Assets/Art/Fonts/OFL.txt).
+        /// 동적 아틀라스라 사용된 글자만 런타임에 렌더링되며 WebGL에서도 동작한다.
+        /// 생성 후 TMP 기본 폰트로 설정해 모든 텍스트가 한글을 지원하게 한다.
+        /// </summary>
+        private static TMP_FontAsset EnsureKoreanFontAsset()
+        {
+            var fontAsset = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(KoreanFontAssetPath);
+            if (fontAsset == null)
+            {
+                var sourceFont = AssetDatabase.LoadAssetAtPath<Font>(KoreanFontTtfPath);
+                if (sourceFont == null)
+                {
+                    Debug.LogWarning($"[DevActionEnemySceneSetup] {KoreanFontTtfPath} 없음 — 한글 폰트 생성을 건너뜁니다.");
+                    return null;
+                }
+
+                fontAsset = TMP_FontAsset.CreateFontAsset(
+                    sourceFont, 50, 6,
+                    UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA,
+                    1024, 1024,
+                    AtlasPopulationMode.Dynamic);
+                fontAsset.name = "NanumGothic SDF";
+                fontAsset.isMultiAtlasTexturesEnabled = true;
+
+                AssetDatabase.CreateAsset(fontAsset, KoreanFontAssetPath);
+                fontAsset.material.name = fontAsset.name + " Material";
+                fontAsset.atlasTexture.name = fontAsset.name + " Atlas";
+                AssetDatabase.AddObjectToAsset(fontAsset.material, fontAsset);
+                AssetDatabase.AddObjectToAsset(fontAsset.atlasTexture, fontAsset);
+                AssetDatabase.SaveAssets();
+                Debug.Log("[DevActionEnemySceneSetup] NanumGothic SDF 폰트 에셋 생성 완료");
+            }
+
+            var settings = AssetDatabase.LoadAssetAtPath<TMP_Settings>(TmpSettingsPath);
+            if (settings != null)
+            {
+                var serialized = new SerializedObject(settings);
+                serialized.FindProperty("m_defaultFontAsset").objectReferenceValue = fontAsset;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                AssetDatabase.SaveAssets();
+            }
+
+            return fontAsset;
+        }
+
+        /// <summary>카드 모드 자리 표시 패널 — M3에서 실제 카드 UI(CardHUD)로 교체된다.</summary>
+        private static GameObject CreateCardModePanel(GameObject canvasGo)
+        {
+            GameObject panel = CreateChild(canvasGo, "CardModePanel");
+            var image = panel.AddComponent<UnityEngine.UI.Image>();
+            image.color = new Color(0.05f, 0.05f, 0.12f, 0.92f);
+            var rect = panel.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            TMP_Text label = CreateHudText(panel, "CardModeLabel", new Vector2(0.5f, 0.5f), Vector2.zero, TextAlignmentOptions.Center,
+                "카드 모드\n\n(카드 전투는 M3에서 구현됩니다)\n\nTAB — 액션 모드 복귀");
+            label.rectTransform.sizeDelta = new Vector2(800f, 400f);
+            label.fontSize = 40f;
+
+            panel.SetActive(false);
+            return panel;
+        }
+
         private static TMP_Text CreateHudText(GameObject parent, string name, Vector2 anchor, Vector2 offset, TextAlignmentOptions alignment, string initialText)
         {
             GameObject go = CreateChild(parent, name);
             var text = go.AddComponent<TextMeshProUGUI>();
+            var koreanFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(KoreanFontAssetPath);
+            if (koreanFont != null)
+            {
+                text.font = koreanFont;   // 한글 지원 폰트 명시 지정
+            }
+
             text.text = initialText;
             text.fontSize = 32f;
             text.alignment = alignment;

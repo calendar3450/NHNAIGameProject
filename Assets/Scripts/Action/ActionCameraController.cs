@@ -24,6 +24,18 @@ namespace Game.ActionMode
         [SerializeField] private float _smoothTime = 0.2f;
 
         private Vector2 _velocity;
+        private Vector2? _focusOverride;
+
+        /// <summary>카드 모드 등에서 특정 지점을 비추도록 고정한다 (BattleModeController가 사용).</summary>
+        public void SetFocusOverride(Vector2 worldPoint)
+        {
+            _focusOverride = worldPoint;
+        }
+
+        public void ClearFocusOverride()
+        {
+            _focusOverride = null;
+        }
 
         private void LateUpdate()
         {
@@ -32,11 +44,13 @@ namespace Game.ActionMode
                 return;
             }
 
-            Vector2 target = CameraFollowMath.ComputeTargetPosition(
+            Vector2 target = _focusOverride ?? CameraFollowMath.ComputeTargetPosition(
                 _player.transform.position, _player.AimWorldPoint, _aimWeight, _maxAimOffset);
 
+            // unscaled 시간 사용 — 불릿 타임·카드 모드(timeScale 0)에서도 카메라 연출은 진행된다 (TECH 21.1)
             Vector2 current = transform.position;
-            Vector2 smoothed = Vector2.SmoothDamp(current, target, ref _velocity, _smoothTime);
+            Vector2 smoothed = Vector2.SmoothDamp(
+                current, target, ref _velocity, _smoothTime, float.PositiveInfinity, Time.unscaledDeltaTime);
             transform.position = new Vector3(smoothed.x, smoothed.y, transform.position.z);
         }
     }
