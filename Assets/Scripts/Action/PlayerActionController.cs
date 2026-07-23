@@ -1,0 +1,180 @@
+using Game.Core.Runtime;
+using Game.Infrastructure.Pooling;
+using Game.Weapons;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Game.ActionMode
+{
+    /// <summary>
+    /// 플레이어 액션 조작 (ACT-001~003, 006): 입력 수집 + 순수 정책 호출 + 물리 반영만 담당한다.
+    /// 판정 로직은 WeaponRuntime·DashPolicy가 소유하며, 상태·의존성은 ActionBattleController가 주입한다.
+    /// </summary>
+    [RequireComponent(typeof(Rigidbody2D))]
+    public sealed class PlayerActionController : MonoBehaviour
+    {
+        [SerializeField] private InputActionAsset _inputActions;
+
+        [Min(0.1f)]
+        [SerializeField] private float _moveSpeed = 5f;   // 임시 확정 — CONTENT_DATA 미정 수치
+
+        [Tooltip("탄환 발사 위치. 비우면 자기 위치 사용")]
+        [SerializeField] private Transform _firePoint;
+
+        [Min(0.1f)]
+        [SerializeField] private float _projectileLifetimeSeconds = 3f;
+
+        private Rigidbody2D _rigidbody;
+        private Camera _camera;
+        private InputActionMap _gameplayMap;
+        private InputAction _moveAction;
+        private InputAction _aimAction;
+        private InputAction _fireAction;
+        private InputAction _dashAction;
+        private InputAction _reloadAction;
+
+        private PlayerState _playerState;
+        private WeaponRuntime _weapon;
+        private ProjectilePool _projectilePool;
+        private IProjectileHitSink _hitSink;
+        private Vector2 _moveInput;
+        private Vector2 _aimDirection = Vector2.right;
+
+        public PlayerState PlayerState => _playerState;
+
+        public WeaponRuntime Weapon => _weapon;
+
+        public DashPolicy Dash { get; private set; } = new DashPolicy();
+
+        private void Awake()
+        {
+            _rigidbody = GetComponent<Rigidbody2D>();
+            _rigidbody.gravityScale = 0f;
+            _camera = Camera.main;   // Update에서 Find 계열 호출 금지 (TECH 22.1) — 여기서 1회 캐싱
+
+            if (_inputActions != null)
+            {
+                _gameplayMap = _inputActions.FindActionMap("GameplayAction", throwIfNotFound: true);
+                _moveAction = _gameplayMap.FindAction("Move", throwIfNotFound: true);
+                _aimAction = _gameplayMap.FindAction("Aim", throwIfNotFound: true);
+                _fireAction = _gameplayMap.FindAction("Fire", throwIfNotFound: true);
+                _dashAction = _gameplayMap.FindAction("Dash", throwIfNotFound: true);
+                _reloadAction = _gameplayMap.FindAction("Reload", throwIfNotFound: true);
+            }
+            else
+            {
+                Debug.LogError("[PlayerActionController] InputActionAsset 미연결", this);
+            }
+        }
+
+        /// <summary>ActionBattleController가 전투 시작 시 호출한다.</summary>
+        public void Initialize(
+            PlayerState playerState,
+            WeaponRuntime weapon,
+            ProjectilePool projectilePool,
+            IProjectileHitSink hitSink)
+        {
+            _playerState = playerState;
+            _weapon = weapon;
+            _projectilePool = projectilePool;
+            _hitSink = hitSink;
+        }
+
+        private void OnEnable()
+        {
+            _gameplayMap?.Enable();
+        }
+
+        private void OnDisable()
+        {
+            _gameplayMap?.Disable();
+        }
+
+        private void Update()
+        {
+            if (_playerState == null || _playerState.IsDead || _gameplayMap == null)
+            {
+                _moveInput = Vector2.zero;
+                return;
+            }
+
+            float deltaTime = Time.deltaTime;
+            _weapon.Tick(deltaTime);
+            Dash.Tick(deltaTime);
+            _playerState.IsInvincible = Dash.IsInvincible;   // 무적 소유권: DashPolicy → 상태 반영은 Controller
+
+            _moveInput = _moveAction.ReadValue<Vector2>();
+            UpdateAimDirection();
+
+            if (_fireAction.IsPressed())
+            {
+                if (_weapon.TryFire())
+                {
+                    SpawnProjectile();
+                }
+                else if (_weapon.CurrentMagazineAmmo == 0)
+                {
+                    _weapon.TryStartReload();   // 빈 탄창 자동 재장전 (임시 확정)
+                }
+            }
+
+            if (_reloadAction.WasPressedThisFrame())
+            {
+                _weapon.TryStartReload();
+            }
+
+            if (_dashAction.WasPressedThisFrame())
+            {
+                Vector2 dashDirection = _moveInput.sqrMagnitude > 1e-4f ? _moveInput : _aimDirection;
+                Dash.TryStartDash(dashDirection);
+            }
+        }
+
+        private void FixedUpdate()
+        {
+            if (_playerState == null || _playerState.IsDead)
+            {
+                _rigidbody.linearVelocity = Vector2.zero;
+                return;
+            }
+
+            _rigidbody.linearVelocity = Dash.IsDashing
+                ? Dash.DashDirection * Dash.DashSpeed
+                : _moveInput * _moveSpeed;
+        }
+
+        private void UpdateAimDirection()
+        {
+            if (_camera == null)
+            {
+                return;
+            }
+
+            Vector2 mouseScreen = _aimAction.ReadValue<Vector2>();
+            Vector2 mouseWorld = _camera.ScreenToWorldPoint(mouseScreen);
+            _aimDirection = AimMath.GetAimDirection(_rigidbody.position, mouseWorld);
+        }
+
+        private void SpawnProjectile()
+        {
+            if (_projectilePool == null)
+            {
+                return;
+            }
+
+            Projectile projectile = _projectilePool.Get();
+            if (projectile == null)
+            {
+                return;   // 풀 고갈 — 풀이 이미 오류 로그를 남김
+            }
+
+            Vector2 origin = _firePoint != null ? (Vector2)_firePoint.position : _rigidbody.position;
+            Vector2 direction = AimMath.ApplySpreadDegrees(_aimDirection, _weapon.Stats.Spread, Random.value);
+            projectile.Launch(
+                new ProjectileLaunchData(
+                    origin, direction, _weapon.Stats.ProjectileSpeed, _weapon.Stats.Damage,
+                    ProjectileTeam.Player, "player", _projectileLifetimeSeconds),
+                _projectilePool, _hitSink);
+        }
+    }
+}
