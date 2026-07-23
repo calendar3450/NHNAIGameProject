@@ -1,11 +1,13 @@
 using System.Reflection;
 using Game.ActionMode;
 using Game.Battle;
+using Game.Cards;
 using Game.Enemies;
 using Game.GameFlow;
 using Game.Infrastructure;
 using Game.Infrastructure.Pooling;
 using Game.UI;
+using Game.UI.Cards;
 using Game.Weapons;
 using TMPro;
 using UnityEditor;
@@ -13,6 +15,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace Game.EditorTools
 {
@@ -36,6 +39,8 @@ namespace Game.EditorTools
         private const string KoreanFontTtfPath = "Assets/Art/Fonts/NanumGothic-Regular.ttf";
         private const string KoreanFontAssetPath = "Assets/Art/Fonts/NanumGothic SDF.asset";
         private const string TmpSettingsPath = "Assets/TextMesh Pro/Resources/TMP Settings.asset";
+        private const string CardsFolder = "Assets/ScriptableObjects/Cards";
+        private const string CardViewPrefabPath = "Assets/Prefabs/UI/CardView.prefab";
 
         // 방 배치: Room1 내부 x[-20,20] / 구분벽 x=21 (문 y±2.1) / Room2 내부 x[22,62], 공통 y[-12,12]
         private const float RoomHalfHeight = 12f;
@@ -95,8 +100,62 @@ namespace Game.EditorTools
                 created.ReloadTime = 1.2f;
             });
 
+            CreateCardAssets();
+
             AssetDatabase.SaveAssets();
-            Debug.Log("[DevActionEnemySceneSetup] M2 데이터 에셋 준비 완료");
+            Debug.Log("[DevActionEnemySceneSetup] 데이터 에셋 준비 완료 (총기·적·탄막·카드)");
+        }
+
+        /// <summary>MVP 기본 카드 3종 생성 (CONTENT_DATA 3.2 — CONTENT-004의 지원 가능 범위).</summary>
+        private static void CreateCardAssets()
+        {
+            EnsureFolder(CardsFolder);
+
+            CardEffectData damageEffect = LoadOrCreate<CardEffectData>($"{CardsFolder}/Effect_Damage5.asset", created =>
+            {
+                created.EffectType = CardEffectType.Damage;
+                created.BaseValue = 5;
+                created.TargetRule = CardTargetRule.SelectedTarget;
+            });
+
+            CardEffectData blockEffect = LoadOrCreate<CardEffectData>($"{CardsFolder}/Effect_Block5.asset", created =>
+            {
+                created.EffectType = CardEffectType.GainBlock;
+                created.BaseValue = 5;
+                created.TargetRule = CardTargetRule.Self;
+            });
+
+            CardEffectData drawEffect = LoadOrCreate<CardEffectData>($"{CardsFolder}/Effect_Draw2.asset", created =>
+            {
+                created.EffectType = CardEffectType.Draw;
+                created.BaseValue = 2;
+                created.TargetRule = CardTargetRule.Self;
+            });
+
+            CreateCard("Card_BasicAttack", "기본 공격", "적에게 피해 5", CardType.Attack, CardTargetType.SingleEnemy, damageEffect);
+            CreateCard("Card_BasicDefense", "기본 방어", "방어도 5 획득", CardType.Defense, CardTargetType.Self, blockEffect);
+            CreateCard("Card_ExtraDraw", "추가 드로우", "카드 2장 드로우", CardType.Utility, CardTargetType.Self, drawEffect);
+        }
+
+        private static void CreateCard(
+            string assetName, string displayName, string description,
+            CardType cardType, CardTargetType targetType, CardEffectData effect)
+        {
+            CardData card = LoadOrCreate<CardData>($"{CardsFolder}/{assetName}.asset", created =>
+            {
+                created.Id = assetName.ToLowerInvariant().Replace('_', '-');
+                created.DisplayName = displayName;
+                created.Description = description;
+                created.Cost = 1;   // CONTENT_DATA 3.2: MVP 카드 전부 비용 1
+                created.CardType = cardType;
+                created.TargetType = targetType;
+                created.Effects = new[] { effect };
+            });
+
+            if (!card.TryValidate(out string error))
+            {
+                Debug.LogError($"[DevActionEnemySceneSetup] {assetName} 검증 실패: {error}", card);
+            }
         }
 
         [MenuItem("Game/Setup/2. Create Dev_ActionEnemy Scene")]
@@ -189,11 +248,11 @@ namespace Game.EditorTools
             SetPrivateField(room2, "_enemies", new[] { enemyA, enemyB });
             SetPrivateField(room2, "_doors", new[] { door });
 
-            // HUD + 모드 전환 UI
+            // HUD + 모드 전환 UI (패널을 먼저 만들어 힌트 텍스트가 패널 위에 그려지게 한다)
             ActionHudPresenter hud = CreateHud(uiRoot);
             GameObject hudCanvas = hud.gameObject;
+            GameObject cardModePanel = CreateCardModePanel(hudCanvas, out CardBattleHudPresenter cardHud);
             TMP_Text hintText = CreateHudText(hudCanvas, "ModeHintText", new Vector2(0.5f, 0f), new Vector2(0f, 60f), TextAlignmentOptions.Bottom, "");
-            GameObject cardModePanel = CreateCardModePanel(hudCanvas);
 
             // 전투 조립자
             GameObject battleControllerGo = CreateChild(systemsRoot, "ActionBattleController");
@@ -221,6 +280,13 @@ namespace Game.EditorTools
             // 개발용 씬은 대기 5초 — 실제 규칙 20초는 통합 씬에서 사용 (COMBAT_RULES 16)
             SetPrivateField(modeController, "_actionSecondsBeforeCardMode", 5f);
 
+            // 카드 대결 세션 (MODE-005 배선)
+            GameObject cardDuelGo = CreateChild(systemsRoot, "CardDuelRunner");
+            var cardDuel = cardDuelGo.AddComponent<CardDuelRunner>();
+            SetPrivateField(cardDuel, "_hud", cardHud);
+            SetPrivateField(cardDuel, "_deckComposition", BuildDeckComposition());
+            SetPrivateField(modeController, "_cardDuel", cardDuel);
+
             EnsureFolder("Assets/Scenes/Development");
             EditorSceneManager.SaveScene(scene, ScenePath);
 
@@ -229,10 +295,15 @@ namespace Game.EditorTools
                 & CheckField(modeController, "_inputActions")
                 & CheckField(modeController, "_timeScale")
                 & CheckField(modeController, "_cardModePanel")
-                & CheckField(modeController, "_hintText");
+                & CheckField(modeController, "_hintText")
+                & CheckField(modeController, "_cardDuel")
+                & CheckField(cardDuel, "_hud")
+                & CheckField(cardDuel, "_deckComposition")
+                & CheckField(cardHud, "handPresenter")
+                & CheckField(cardHud, "endTurnButton");
             if (wiringValid)
             {
-                Debug.Log($"[DevActionEnemySceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요 (전투 시작 5초 후 TAB → 적 클릭 → 카드 화면 → TAB 복귀)");
+                Debug.Log($"[DevActionEnemySceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요 (5초 후 TAB → 적 클릭 → 카드 전투 → 3턴 후 TAB 복귀)");
             }
             else
             {
@@ -461,11 +532,14 @@ namespace Game.EditorTools
             return fontAsset;
         }
 
-        /// <summary>카드 모드 자리 표시 패널 — M3에서 실제 카드 UI(CardHUD)로 교체된다.</summary>
-        private static GameObject CreateCardModePanel(GameObject canvasGo)
+        /// <summary>
+        /// 카드 모드 UI: 어두운 배경 + 카드 전투 HUD (CardBattleHudPresenter, 이서영 님 CARD-008 구성 재사용).
+        /// 카드 상태 텍스트는 CardBattleHudPresenter가 레거시 Text를 요구하므로 레거시 UI로 만든다.
+        /// </summary>
+        private static GameObject CreateCardModePanel(GameObject canvasGo, out CardBattleHudPresenter cardHud)
         {
             GameObject panel = CreateChild(canvasGo, "CardModePanel");
-            var image = panel.AddComponent<UnityEngine.UI.Image>();
+            var image = panel.AddComponent<Image>();
             image.color = new Color(0.05f, 0.05f, 0.12f, 0.92f);
             var rect = panel.GetComponent<RectTransform>();
             rect.anchorMin = Vector2.zero;
@@ -473,13 +547,137 @@ namespace Game.EditorTools
             rect.offsetMin = Vector2.zero;
             rect.offsetMax = Vector2.zero;
 
-            TMP_Text label = CreateHudText(panel, "CardModeLabel", new Vector2(0.5f, 0.5f), Vector2.zero, TextAlignmentOptions.Center,
-                "카드 모드\n\n(카드 전투는 M3에서 구현됩니다)\n\nTAB — 액션 모드 복귀");
-            label.rectTransform.sizeDelta = new Vector2(800f, 400f);
-            label.fontSize = 40f;
+            TMP_Text title = CreateHudText(panel, "CardModeTitle", new Vector2(0.5f, 1f), new Vector2(0f, -24f), TextAlignmentOptions.Top,
+                "카드 모드 — TAB: 액션 복귀 (3턴 완료 + 에너지 3)");
+            title.rectTransform.sizeDelta = new Vector2(1000f, 40f);
+            title.fontSize = 26f;
+
+            // 카드 상태 텍스트 (좌상단 묶음)
+            Text phaseText = CreateLegacyText(panel.transform, "PhaseText", new Vector2(-560f, 300f), new Vector2(460f, 30f), TextAnchor.MiddleLeft, "-");
+            Text turnsText = CreateLegacyText(panel.transform, "TurnsText", new Vector2(-560f, 268f), new Vector2(460f, 30f), TextAnchor.MiddleLeft, "-");
+            Text energyText = CreateLegacyText(panel.transform, "EnergyText", new Vector2(-560f, 236f), new Vector2(460f, 30f), TextAnchor.MiddleLeft, "-");
+            Text pileText = CreateLegacyText(panel.transform, "PileText", new Vector2(-560f, 204f), new Vector2(460f, 30f), TextAnchor.MiddleLeft, "-");
+
+            // 적 의도(상단 중앙)와 결과(그 아래)
+            Text intentText = CreateLegacyText(panel.transform, "IntentText", new Vector2(0f, 270f), new Vector2(900f, 36f), TextAnchor.MiddleCenter, "-");
+            intentText.fontSize = 24;
+            Text resultText = CreateLegacyText(panel.transform, "ResultText", new Vector2(0f, 226f), new Vector2(1100f, 32f), TextAnchor.MiddleCenter, "");
+
+            // 턴 버튼 (우측)
+            Button endTurnButton = CreateLegacyButton(panel.transform, "턴 종료", new Vector2(540f, -40f));
+            Button completeEnemyTurnButton = CreateLegacyButton(panel.transform, "적 행동 진행", new Vector2(540f, -104f));
+
+            // 손패 (하단) — 저장소의 CardView 프리팹 재사용
+            Text emptyHandText = CreateLegacyText(panel.transform, "EmptyHandText", new Vector2(0f, -230f), new Vector2(400f, 30f), TextAnchor.MiddleCenter, "손패 없음");
+            CardHandPresenter handPresenter = CreateCardHand(panel.transform, emptyHandText, new Vector2(0f, -230f));
+
+            // HUD 조율자
+            GameObject hudGo = CreateChild(panel, "CardBattleHudPresenter");
+            cardHud = hudGo.AddComponent<CardBattleHudPresenter>();
+            SetPrivateField(cardHud, "handPresenter", handPresenter);
+            SetPrivateField(cardHud, "energyText", energyText);
+            SetPrivateField(cardHud, "pileText", pileText);
+            SetPrivateField(cardHud, "phaseText", phaseText);
+            SetPrivateField(cardHud, "completedTurnsText", turnsText);
+            SetPrivateField(cardHud, "intentText", intentText);
+            SetPrivateField(cardHud, "resultText", resultText);
+            SetPrivateField(cardHud, "endTurnButton", endTurnButton);
+            SetPrivateField(cardHud, "completeEnemyTurnButton", completeEnemyTurnButton);
 
             panel.SetActive(false);
             return panel;
+        }
+
+        /// <summary>MVP 검증 덱 12장: 공격 5 · 방어 4 · 드로우 3 (구성 비율은 임시 확정).</summary>
+        private static CardData[] BuildDeckComposition()
+        {
+            var attack = AssetDatabase.LoadAssetAtPath<CardData>($"{CardsFolder}/Card_BasicAttack.asset");
+            var defense = AssetDatabase.LoadAssetAtPath<CardData>($"{CardsFolder}/Card_BasicDefense.asset");
+            var draw = AssetDatabase.LoadAssetAtPath<CardData>($"{CardsFolder}/Card_ExtraDraw.asset");
+
+            if (attack == null || defense == null || draw == null)
+            {
+                Debug.LogError("[DevActionEnemySceneSetup] 카드 에셋이 없습니다 — 메뉴 1을 먼저 실행하세요.");
+                return new CardData[0];
+            }
+
+            return new[]
+            {
+                attack, attack, attack, attack, attack,
+                defense, defense, defense, defense,
+                draw, draw, draw
+            };
+        }
+
+        private static CardHandPresenter CreateCardHand(Transform parent, Text emptyHandText, Vector2 anchoredPosition)
+        {
+            var cardViewPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(CardViewPrefabPath);
+            if (cardViewPrefab == null || cardViewPrefab.GetComponent<CardView>() == null)
+            {
+                Debug.LogError($"[DevActionEnemySceneSetup] {CardViewPrefabPath} 프리팹을 찾을 수 없습니다 (CARD-008 산출물 필요)");
+            }
+
+            var handGo = new GameObject("CardHand", typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(CardHandPresenter));
+            handGo.transform.SetParent(parent, false);
+            var handRect = handGo.GetComponent<RectTransform>();
+            handRect.anchoredPosition = anchoredPosition;
+            handRect.sizeDelta = new Vector2(1280f, 225f);
+
+            var background = handGo.GetComponent<Image>();
+            background.color = new Color(0.11f, 0.13f, 0.20f, 0.98f);
+            background.raycastTarget = false;
+
+            var layout = handGo.GetComponent<HorizontalLayoutGroup>();
+            layout.spacing = 14f;
+            layout.padding = new RectOffset(24, 24, 8, 8);
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+
+            var presenter = handGo.GetComponent<CardHandPresenter>();
+            SetPrivateField(presenter, "cardContainer", handRect);
+            SetPrivateField(presenter, "cardViewPrefab", cardViewPrefab);
+            SetPrivateField(presenter, "emptyHandText", emptyHandText);
+            return presenter;
+        }
+
+        private static Text CreateLegacyText(Transform parent, string name, Vector2 anchoredPosition, Vector2 size, TextAnchor alignment, string value)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var rect = go.GetComponent<RectTransform>();
+            rect.anchoredPosition = anchoredPosition;
+            rect.sizeDelta = size;
+
+            var text = go.GetComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.fontSize = 20;
+            text.text = value;
+            text.alignment = alignment;
+            text.color = Color.white;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
+            return text;
+        }
+
+        private static Button CreateLegacyButton(Transform parent, string caption, Vector2 anchoredPosition)
+        {
+            var go = new GameObject(caption.Replace(" ", string.Empty) + "Button", typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(parent, false);
+            var rect = go.GetComponent<RectTransform>();
+            rect.anchoredPosition = anchoredPosition;
+            rect.sizeDelta = new Vector2(220f, 52f);
+
+            var image = go.GetComponent<Image>();
+            image.color = new Color(0.20f, 0.34f, 0.58f, 1f);
+            var button = go.GetComponent<Button>();
+            button.targetGraphic = image;
+
+            Text label = CreateLegacyText(go.transform, "Label", Vector2.zero, new Vector2(210f, 48f), TextAnchor.MiddleCenter, caption);
+            label.raycastTarget = false;
+            return button;
         }
 
         private static TMP_Text CreateHudText(GameObject parent, string name, Vector2 anchor, Vector2 offset, TextAlignmentOptions alignment, string initialText)
