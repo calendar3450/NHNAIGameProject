@@ -10,7 +10,7 @@ namespace Game.Core.Runtime
     /// 변경 이벤트 발행 규칙을 이 클래스 한 곳에서만 관리한다.
     /// 카드 모드와 액션 모드는 별도 체력 필드 없이 이 상태를 공유한다.
     /// </summary>
-    public abstract class CombatantState
+    public abstract class CombatantState : IHealthState
     {
         protected CombatantState(int maxHealth)
         {
