@@ -30,8 +30,9 @@ namespace Game.Battle
         [SerializeField] private ActionCameraController _cameraController;
         [SerializeField] private InputActionAsset _inputActions;
         [SerializeField] private TimeScaleController _timeScale;
+        [SerializeField] private CardDuelRunner _cardDuel;
 
-        [Tooltip("카드 모드 자리 표시 패널 (M3에서 실제 카드 UI로 교체)")]
+        [Tooltip("카드 모드 UI 컨테이너 (배경 + 카드 HUD)")]
         [SerializeField] private GameObject _cardModePanel;
 
         [SerializeField] private TMP_Text _hintText;
@@ -39,6 +40,14 @@ namespace Game.Battle
         [Tooltip("액션 모드에서 카드 진입까지 필요한 경과 시간 (COMBAT_RULES 16: 20초)")]
         [Min(0f)]
         [SerializeField] private float _actionSecondsBeforeCardMode = 20f;
+
+        [Tooltip("액션 복귀에 필요한 완료 턴 수 (COMBAT_RULES 16: 3턴)")]
+        [Min(0)]
+        [SerializeField] private int _cardTurnsBeforeActionMode = 3;
+
+        [Tooltip("액션 복귀 에너지 비용 (COMBAT_RULES 16: 3)")]
+        [Min(0)]
+        [SerializeField] private int _actionModeEnergyCost = 3;
 
         [Tooltip("카드 대상 검색 반경 — 임시 확정")]
         [Min(0.5f)]
@@ -62,10 +71,12 @@ namespace Game.Battle
         private InputAction _point;
         private ModePhase _phase = ModePhase.Action;
         private string _currentHint;
+        private EnemyState _cardTargetState;
+        private bool _pendingAutoReturn;
 
         private void Awake()
         {
-            _policy = new BattleModePolicy(_actionSecondsBeforeCardMode);
+            _policy = new BattleModePolicy(_actionSecondsBeforeCardMode, _cardTurnsBeforeActionMode, _actionModeEnergyCost);
             _camera = Camera.main;
 
             if (_inputActions == null)
@@ -95,6 +106,12 @@ namespace Game.Battle
         {
             // 어떤 경로로 파괴되든 시간 배율은 복구된다 (TimeScaleController.OnDestroy가 보강)
             _cardMap?.Disable();
+
+            if (_cardTargetState != null)
+            {
+                _cardTargetState.OnDied -= HandleCardTargetDied;
+                _cardTargetState = null;
+            }
         }
 
         private void Update()
@@ -159,8 +176,40 @@ namespace Game.Battle
 
         private void UpdateCardPhase()
         {
-            if (_requestActionMode.WasPressedThisFrame() &&
-                _policy.CanReturnToActionMode(isTransitioning: false))
+            // MODE-011: 카드 대상 사망 → 다음 프레임에 자동 복귀 (카드 사용 콜백 안에서 UI를 해제하지 않기 위해 지연)
+            if (_pendingAutoReturn)
+            {
+                _pendingAutoReturn = false;
+                Debug.Log("[BattleModeController] 카드 대상 사망 — 액션 모드 자동 복귀");
+                ReturnToActionMode();
+                return;
+            }
+
+            if (!_requestActionMode.WasPressedThisFrame())
+            {
+                return;
+            }
+
+            BattleContext context = _battle.Context;
+
+            // 승패가 이미 결정됐으면 조건·비용 없이 복귀 허용 (게임오버/승리 화면은 M7)
+            if (context == null || context.BattleResult != BattleResult.None)
+            {
+                ReturnToActionMode();
+                return;
+            }
+
+            int currentEnergy = _cardDuel != null && _cardDuel.Deck != null ? _cardDuel.Deck.CurrentEnergy : 0;
+            bool canReturn = _policy.CanReturnToActionMode(
+                context.CardModeCompletedTurns, currentEnergy, context.IsCardTurnResolving);
+
+            if (!canReturn)
+            {
+                SetHint($"복귀 불가 — 완료 턴 {context.CardModeCompletedTurns}/{_policy.CardTurnsBeforeActionMode}, 에너지 {currentEnergy}/{_policy.ActionModeEnergyCost}");
+                return;
+            }
+
+            if (_cardDuel.TrySpendReturnCost(_policy.ActionModeEnergyCost))
             {
                 ReturnToActionMode();
             }
@@ -218,9 +267,42 @@ namespace Game.Battle
                 _cardModePanel.SetActive(true);
             }
 
+            // 카드 세션 시작 (CARD-009: 진입마다 덱 재구성). 적 의도는 대상의 EnemyActionData를 그대로 사용 —
+            // 카드 의도와 액션 탄막이 같은 에셋을 공유하는 설계 (TECH 16.1).
+            EnemyActionData cardIntent = GetCardIntent(target);
+            bool duelStarted = _cardDuel != null && cardIntent != null && _cardDuel.StartDuel(context, cardIntent);
+            if (!duelStarted)
+            {
+                Debug.LogError("[BattleModeController] 카드 세션 시작 실패 — 액션 모드로 복구", this);
+                ReturnToActionMode();
+                return;
+            }
+
+            // MODE-011: 대상 사망 감지
+            _cardTargetState = target.State;
+            _cardTargetState.OnDied += HandleCardTargetDied;
+
             SetHint(null);
             Debug.Log($"[BattleModeController] 카드 모드 진입 — 대상: {target.State.EnemyId}");
-            // M3 접점: 여기서 CardBattleController.EnterCardMode(context.SelectedCardTarget)를 호출한다.
+        }
+
+        private static EnemyActionData GetCardIntent(EnemyController target)
+        {
+            EnemyData data = target.Data;
+            if (data == null || data.ActionList == null || data.ActionList.Length == 0)
+            {
+                return null;
+            }
+
+            return data.ActionList[0];
+        }
+
+        private void HandleCardTargetDied()
+        {
+            if (_phase == ModePhase.Card)
+            {
+                _pendingAutoReturn = true;
+            }
         }
 
         private void ReturnToActionMode()
@@ -240,6 +322,15 @@ namespace Game.Battle
                 _cardModePanel.SetActive(false);
             }
 
+            if (_cardTargetState != null)
+            {
+                _cardTargetState.OnDied -= HandleCardTargetDied;
+                _cardTargetState = null;
+            }
+
+            _pendingAutoReturn = false;
+            _cardDuel?.EndDuel();
+
             _player.SuppressCombatInput = false;
             _cameraController.ClearFocusOverride();
             _cardMap.Disable();
@@ -247,7 +338,6 @@ namespace Game.Battle
             _timeScale.RequestNormalTime();
             SetHint(null);
             Debug.Log("[BattleModeController] 액션 모드 복귀 — 탄환·패턴 재개");
-            // M3 접점: 여기서 CardBattleController.ExitCardMode()를 호출한다.
         }
 
         /// <summary>검색 반경 내 생존 적 후보를 수집하고 수를 반환한다.</summary>
