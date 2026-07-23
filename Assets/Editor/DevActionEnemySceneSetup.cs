@@ -1,3 +1,4 @@
+using System.Reflection;
 using Game.ActionMode;
 using Game.Battle;
 using Game.Enemies;
@@ -16,6 +17,8 @@ namespace Game.EditorTools
     /// <summary>
     /// M2 개발용 데이터 에셋과 Dev_ActionEnemy 씬을 자동 구성한다 (TECH 27.2 — Editor Script 방식).
     /// 사용 순서: 메뉴 1 → 메뉴 2. 두 메뉴 모두 멱등(이미 있으면 건너뜀/갱신)이다.
+    /// 주의: 에셋 로드는 반드시 NewScene 이후에 한다 — Single 모드 씬 전환이
+    /// 참조 없는 로드 에셋을 해제해 이후 대입이 조용히 null이 되는 문제가 있었다.
     /// </summary>
     public static class DevActionEnemySceneSetup
     {
@@ -87,19 +90,11 @@ namespace Game.EditorTools
         [MenuItem("Game/Setup/2. Create Dev_ActionEnemy Scene")]
         public static void CreateDevScene()
         {
-            var weaponData = AssetDatabase.LoadAssetAtPath<WeaponData>(WeaponAssetPath);
-            var enemyData = AssetDatabase.LoadAssetAtPath<EnemyData>(EnemyAssetPath);
-            var inputAsset = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputAssetPath);
-
-            if (weaponData == null || enemyData == null)
+            // 파일 존재만 미리 검사 (로드는 NewScene 이후에)
+            if (AssetDatabase.LoadAssetAtPath<WeaponData>(WeaponAssetPath) == null ||
+                AssetDatabase.LoadAssetAtPath<EnemyData>(EnemyAssetPath) == null)
             {
                 Debug.LogError("[DevActionEnemySceneSetup] 데이터 에셋이 없습니다. 먼저 'Game/Setup/1. Create M2 Data Assets'를 실행하세요.");
-                return;
-            }
-
-            if (inputAsset == null)
-            {
-                Debug.LogError($"[DevActionEnemySceneSetup] {InputAssetPath} 를 찾을 수 없습니다.");
                 return;
             }
 
@@ -108,10 +103,21 @@ namespace Game.EditorTools
                 return;
             }
 
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            // ── 씬 전환이 끝난 뒤에 에셋을 로드/생성한다 ──
+            var weaponData = AssetDatabase.LoadAssetAtPath<WeaponData>(WeaponAssetPath);
+            var enemyData = AssetDatabase.LoadAssetAtPath<EnemyData>(EnemyAssetPath);
+            var inputAsset = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputAssetPath);
             Projectile playerProjectilePrefab = EnsureProjectilePrefab(PlayerProjectilePrefabPath, new Color(1f, 0.9f, 0.3f));
             Projectile enemyProjectilePrefab = EnsureProjectilePrefab(EnemyProjectilePrefabPath, new Color(1f, 0.35f, 0.3f));
 
-            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            if (weaponData == null || enemyData == null || inputAsset == null ||
+                playerProjectilePrefab == null || enemyProjectilePrefab == null)
+            {
+                Debug.LogError("[DevActionEnemySceneSetup] 에셋 로드 실패 — 씬 구성을 중단합니다.");
+                return;
+            }
 
             // 카메라 + 2D 전역 조명
             var cameraGo = new GameObject("Main Camera");
@@ -149,7 +155,7 @@ namespace Game.EditorTools
             AddSprite(player, Color.white, 0.6f);
             var playerController = player.AddComponent<PlayerActionController>();
             player.AddComponent<CombatantBinder>();
-            SetSerializedReference(playerController, "_inputActions", inputAsset);
+            SetPrivateField(playerController, "_inputActions", inputAsset);
 
             // 적 (고정 포탑형)
             GameObject enemy = CreateChild(enemyRoot, "Enemy_Normal1");
@@ -159,7 +165,7 @@ namespace Game.EditorTools
             AddSprite(enemy, new Color(0.95f, 0.4f, 0.35f), 0.8f);
             var enemyController = enemy.AddComponent<EnemyController>();
             enemy.AddComponent<CombatantBinder>();
-            SetSerializedReference(enemyController, "_data", enemyData);
+            SetPrivateField(enemyController, "_data", enemyData);
 
             // HUD
             ActionHudPresenter hud = CreateHud(uiRoot);
@@ -167,20 +173,54 @@ namespace Game.EditorTools
             // 전투 조립자
             GameObject battleControllerGo = CreateChild(systemsRoot, "ActionBattleController");
             var battleController = battleControllerGo.AddComponent<ActionBattleController>();
-            var serialized = new SerializedObject(battleController);
-            serialized.FindProperty("_player").objectReferenceValue = playerController;
-            SerializedProperty enemiesProperty = serialized.FindProperty("_enemies");
-            enemiesProperty.arraySize = 1;
-            enemiesProperty.GetArrayElementAtIndex(0).objectReferenceValue = enemyController;
-            serialized.FindProperty("_weaponData").objectReferenceValue = weaponData;
-            serialized.FindProperty("_playerProjectilePool").objectReferenceValue = playerPool;
-            serialized.FindProperty("_enemyProjectilePool").objectReferenceValue = enemyPool;
-            serialized.FindProperty("_hud").objectReferenceValue = hud;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
+            SetPrivateField(battleController, "_player", playerController);
+            SetPrivateField(battleController, "_enemies", new[] { enemyController });
+            SetPrivateField(battleController, "_weaponData", weaponData);
+            SetPrivateField(battleController, "_playerProjectilePool", playerPool);
+            SetPrivateField(battleController, "_enemyProjectilePool", enemyPool);
+            SetPrivateField(battleController, "_hud", hud);
 
             EnsureFolder("Assets/Scenes/Development");
             EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log($"[DevActionEnemySceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요");
+
+            bool wiringValid = VerifyWiring(playerController, enemyController, battleController, playerPool, enemyPool);
+            if (wiringValid)
+            {
+                Debug.Log($"[DevActionEnemySceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요");
+            }
+            else
+            {
+                Debug.LogError("[DevActionEnemySceneSetup] 참조 연결 검증 실패 — 위 오류를 확인하세요.");
+            }
+        }
+
+        private static bool VerifyWiring(
+            PlayerActionController player, EnemyController enemy, ActionBattleController battle,
+            ProjectilePool playerPool, ProjectilePool enemyPool)
+        {
+            bool valid = true;
+            valid &= CheckField(player, "_inputActions");
+            valid &= CheckField(enemy, "_data");
+            valid &= CheckField(battle, "_player");
+            valid &= CheckField(battle, "_weaponData");
+            valid &= CheckField(battle, "_playerProjectilePool");
+            valid &= CheckField(battle, "_enemyProjectilePool");
+            valid &= CheckField(playerPool, "_prefab");
+            valid &= CheckField(enemyPool, "_prefab");
+            return valid;
+        }
+
+        private static bool CheckField(Component component, string fieldName)
+        {
+            FieldInfo field = GetField(component, fieldName);
+            object value = field?.GetValue(component);
+            bool assigned = value is Object unityObject ? unityObject != null : value != null;
+            if (!assigned)
+            {
+                Debug.LogError($"[DevActionEnemySceneSetup] {component.GetType().Name}.{fieldName} 연결 실패", component);
+            }
+
+            return assigned;
         }
 
         private static void EnsureFolder(string path)
@@ -239,11 +279,9 @@ namespace Game.EditorTools
         {
             GameObject go = CreateChild(parent, name);
             var pool = go.AddComponent<ProjectilePool>();
-            var serialized = new SerializedObject(pool);
-            serialized.FindProperty("_prefab").objectReferenceValue = prefab;
-            serialized.FindProperty("_initialSize").intValue = initialSize;
-            serialized.FindProperty("_maxSize").intValue = maxSize;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
+            SetPrivateField(pool, "_prefab", prefab);
+            SetPrivateField(pool, "_initialSize", initialSize);
+            SetPrivateField(pool, "_maxSize", maxSize);
             return pool;
         }
 
@@ -259,10 +297,8 @@ namespace Game.EditorTools
             TMP_Text ammoText = CreateHudText(canvasGo, "AmmoText", new Vector2(1f, 0f), new Vector2(-20f, 20f), TextAlignmentOptions.BottomRight, "12 / 999");
 
             var presenter = canvasGo.AddComponent<ActionHudPresenter>();
-            var serialized = new SerializedObject(presenter);
-            serialized.FindProperty("_healthText").objectReferenceValue = healthText;
-            serialized.FindProperty("_ammoText").objectReferenceValue = ammoText;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
+            SetPrivateField(presenter, "_healthText", healthText);
+            SetPrivateField(presenter, "_ammoText", ammoText);
             return presenter;
         }
 
@@ -302,11 +338,38 @@ namespace Game.EditorTools
             return child;
         }
 
-        private static void SetSerializedReference(Component component, string propertyName, Object value)
+        /// <summary>
+        /// [SerializeField] private 필드에 직접 대입하고 dirty 표시한다.
+        /// SerializedObject 방식은 씬 전환 직후 에셋 참조가 조용히 null로 저장되는 문제가 있어 사용하지 않는다.
+        /// </summary>
+        private static void SetPrivateField(Component component, string fieldName, object value)
         {
-            var serialized = new SerializedObject(component);
-            serialized.FindProperty(propertyName).objectReferenceValue = value;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
+            FieldInfo field = GetField(component, fieldName);
+            if (field == null)
+            {
+                Debug.LogError($"[DevActionEnemySceneSetup] {component.GetType().Name}에 {fieldName} 필드가 없습니다", component);
+                return;
+            }
+
+            field.SetValue(component, value);
+            EditorUtility.SetDirty(component);
+        }
+
+        private static FieldInfo GetField(Component component, string fieldName)
+        {
+            System.Type type = component.GetType();
+            while (type != null)
+            {
+                FieldInfo field = type.GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                if (field != null)
+                {
+                    return field;
+                }
+
+                type = type.BaseType;
+            }
+
+            return null;
         }
     }
 }
