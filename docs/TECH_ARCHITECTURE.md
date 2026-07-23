@@ -1,8 +1,16 @@
 # TECH_ARCHITECTURE.md
 
-> 최종 수정: 2026-07-22 15:22 KST
-> 문서 상태: Active
+## 0. 문서 정보
 
+| 항목 | 내용 |
+|---|---|
+| 문서 상태 | 초안 |
+| 버전 | 0.1.1 |
+| 최종 수정일 | 2026-07-23 |
+| 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md` |
+| 담당자 | 이서영 |
+
+---
 
 ## 1. 문서 목적
 
@@ -109,6 +117,37 @@ MVP에서는 다음을 결합한 구조를 사용한다.
 
 `BattleContext`, `RunState`는 해당 런과 전투를 소유하는 상위 Controller가 생성하고 참조를 전달한다.
 
+### 3.4 메인 게임 Scene 보호 및 개발용 Scene 분리
+
+2인 병렬 개발을 위해 실제 통합 게임 Scene과 기능 개발용 Scene을 분리한다.
+
+```text
+Assets/Scenes/
+├── Bootstrap.unity
+├── MainMenu.unity
+├── Game.unity                 # 메인 통합 Scene
+└── Development/
+    ├── Dev_CoreCard.unity     # 코어·카드·전환 개발용
+    ├── Dev_ActionEnemy.unity  # 액션·적·탄막 개발용
+    └── Dev_Integration.unity  # 병합 전 통합 검증용
+```
+
+`Game.unity`는 브랜치의 `main`과 같은 **보호 대상 통합 Scene**으로 취급한다.
+
+확정 규칙:
+
+- 별도의 통합 작업 명령이 없는 동안 개발자는 `Game.unity`를 수정하지 않는다.
+- 각 기능은 담당 개발용 Scene에서 구현하고 PlayMode 테스트까지 완료한다.
+- 개발용 Scene에는 해당 기능 검증에 필요한 최소 오브젝트와 테스트 Fixture만 둔다.
+- 공용 Runtime 코드, ScriptableObject 데이터, Prefab은 개발용 Scene과 `Game.unity`가 함께 사용한다.
+- 개발용 Scene의 임시 배치, 테스트 전용 오브젝트, 디버그 UI를 `Game.unity`에 그대로 복사하지 않는다.
+- `Game.unity` 반영은 통합 담당자 또는 명시적으로 지정된 작업에서만 수행한다.
+- 통합 시에는 검증된 Prefab, 설정값, Controller 연결만 선별하여 반영한다.
+- 통합 작업 직전에는 `Game.unity` 수정 담당자를 한 명으로 고정한다.
+- 통합 완료 후 핵심 PlayMode 회귀 테스트와 Web 빌드 Smoke Test를 수행한다.
+
+이 구조는 Git 브랜치를 대체하는 것이 아니다. 기능 브랜치 분리와 Scene 분리를 함께 적용한다.
+
 ---
 
 ## 4. 상위 계층 구조
@@ -194,7 +233,11 @@ Assets/Scenes/
 ├── Bootstrap.unity
 ├── MainMenu.unity
 ├── Game.unity
-└── Result.unity
+├── Result.unity
+└── Development/
+    ├── Dev_CoreCard.unity
+    ├── Dev_ActionEnemy.unity
+    └── Dev_Integration.unity
 ```
 
 ### `Bootstrap.unity`
@@ -540,20 +583,17 @@ DeckRuntime
 ```text
 WeaponRuntime
 - WeaponData
-- CurrentAmmo
+- CurrentMagazineAmmo
+- MagazineCapacity
+- CurrentReserveAmmo
+- MaxReserveAmmo
 - ReloadState
+- ReloadElapsedTime
 - FireCooldown
 - TemporaryModifiers
 ```
 
-총기 탄약과 재장전 규칙이 확정되지 않은 경우, 초기 MVP에서는 다음 최소 구조를 사용한다.
-
-```text
-WeaponRuntime
-- WeaponData
-- FireCooldown
-- TemporaryModifiers
-```
+예비 탄약은 유한하다. 테스트용 `WeaponData`는 `MaxReserveAmmo`를 충분히 크게 설정하여 일반 기능 테스트 중 탄약 고갈이 핵심 흐름을 방해하지 않게 한다. 카드 모드 중에도 재장전과 발사 쿨다운은 진행하며, Pause와 모드 전환 연출 중에는 정지한다.
 
 ---
 
@@ -657,7 +697,7 @@ StatusEffectData
 - Icon
 ```
 
-MVP 상태 이상은 피격 횟수 기반 취약으로 구현한다. 다음 3회의 피격 피해를 25% 증가시키며 카드와 총알 피해가 같은 남은 발동 횟수를 소비한다.
+MVP 상태 이상은 중첩과 단위 시간 기반으로 구현한다. 중첩 1개는 카드 1턴 또는 기본 액션 3초에 대응하며, 액션 단위 시간은 설정값으로 조절한다.
 
 ---
 
@@ -979,7 +1019,7 @@ DamageResult
 StatusEffectRuntime
 - Data
 - StackCount
-- RemainingTriggers
+- UnitProgressSeconds
 - SourceId
 ```
 
@@ -995,12 +1035,15 @@ MVP 권장:
 
 ### 15.3 MVP 처리 정책
 
-MVP 상태 이상은 피격 횟수 기반으로만 처리한다.
+MVP 상태 이상은 단위 시간과 중첩 기반으로 처리한다.
 
-- 취약은 다음 3회의 피격 피해를 25% 증가시킨다.
-- 카드와 총알 피해가 동일한 `RemainingTriggers`를 소비한다.
-- 카드·액션 모드 전환 시 남은 횟수는 유지한다.
-- 턴과 초 사이의 지속 시간 환산은 MVP에서 구현하지 않는다.
+- 기본 단위는 카드 모드 1턴, 액션 모드 3초이다.
+- 액션 단위 시간은 `StatusTimingConfig.ActionSecondsPerUnit` 같은 설정값으로 조절 가능해야 한다.
+- 중첩 1개가 지속 단위 1개를 의미한다.
+- 화상은 단위 완료 시 피해를 주고 중첩을 1 감소시킨다.
+- 둔화와 약화는 중첩이 남아 있는 동안 효과를 유지하고 단위 완료 시 중첩을 1 감소시킨다.
+- 모드 전환 시 `StackCount`와 현재 단위 진행률을 유지한다.
+- Pause와 모드 전환 연출 중에는 단위 진행률이 증가하지 않는다.
 
 ---
 
@@ -1034,9 +1077,10 @@ EnemyActionData
 
 탄막 처리는 다음 MVP 확정 규칙을 사용한다:
 
-- 카드 모드 진입 시 활성 적 탄환 모두 풀로 반환
-- 액션 모드 재진입 시 새 패턴 시작
-- 패턴 진행 상태는 보존하지 않음
+- 카드 모드 진입 시 활성 탄환과 적 패턴 실행 상태를 보존하고 정지
+- 카드 모드와 전환 연출 중 탄환 위치, 속도, 수명, 패턴 타이머 정지
+- 액션 모드 재진입 시 보존된 탄환과 패턴을 중단 지점부터 재개
+- 전투 종료 시에만 활성 탄환을 풀로 반환
 
 ---
 
@@ -1080,7 +1124,6 @@ public interface IPoolable
 - 충돌
 - 수명 종료
 - 화면 또는 전투 범위 이탈
-- 모드 전환 정책상 탄환 제거
 - 전투 종료
 - Scene 종료
 
@@ -1626,6 +1669,13 @@ Scene 구성이 필요한 경우:
 2. `Assets/Editor/`에 설정용 Editor Script 작성
 3. 기존 Scene 참조를 깨지 않는 범위에서 작업
 
+추가 Scene 작업 규칙:
+
+- 별도 통합 명령이 없으면 `Assets/Scenes/Game.unity`를 수정하지 않는다.
+- 기능 구현과 Inspector 연결은 지정된 `Assets/Scenes/Development/Dev_*.unity`에서 수행한다.
+- 개발용 Scene을 새로 만들거나 변경한 경우 어떤 Scene에서 검증했는지 작업 결과에 기록한다.
+- `Game.unity` 반영은 독립된 통합 작업으로 수행하며, 기능 구현 커밋과 혼합하지 않는다.
+
 ### 27.3 변경 단위
 
 - 한 번에 하나의 기능
@@ -1788,8 +1838,9 @@ EnemyState IsDead
 ### 30.2 카드 모드 진입 시 탄환
 
 ```text
-활성 적 탄환을 모두 풀로 반환하고,
-액션 복귀 시 새 패턴을 시작한다.
+활성 탄환과 적 패턴 상태를 보존한 채 정지하고,
+액션 복귀 시 중단 지점부터 이어서 진행한다.
+전투 종료 시에만 탄환을 풀로 반환한다.
 ```
 
 ### 30.3 카드 모드 중 월드 상태
@@ -1807,15 +1858,17 @@ EnemyState IsDead
 
 ### 30.5 상태 이상
 
-MVP에서는 피격 횟수 기반 취약을 사용하여 턴과 초 환산을 하지 않는다.
+- 기본 단위는 카드 1턴과 액션 3초이며 액션 단위 시간은 설정값으로 조절한다.
+- 중첩 수가 곧 남은 지속 단위 수다.
+- 화상은 단위마다 피해를 주고, 둔화와 약화는 중첩이 존재하는 동안 효과를 유지한다.
 
 ### 30.6 총기 탄약
 
-- 무한 탄약
-- 탄창과 재장전
-- 총기 교체 방식
-
-MVP 일정에 따라 무한 탄약과 발사 쿨다운만 적용하는 방향을 우선 검토한다.
+- 유한한 예비 탄약과 탄창을 사용한다.
+- 테스트 데이터는 예비 탄약 최대치를 높게 설정한다.
+- 카드 모드 중 재장전과 발사 쿨다운은 진행한다.
+- Pause와 전환 연출 중에는 관련 타이머를 정지한다.
+- 총기 교체 방식은 별도 콘텐츠 결정으로 남긴다.
 
 ### 30.7 Scene 지속 상태
 
@@ -1930,12 +1983,68 @@ Game.unity 로드
 - UI는 상태 표시와 요청 전달만 담당
 - 카드 모드는 선택 적과 1:1로 진행하고 비선택 적은 정지
 - 선택 적 사망 시 남은 적이 있으면 액션 모드 자동 복귀
-- 카드 모드 진입 시 활성 적 탄환 전부 풀 반환
-- MVP 상태 이상은 피격 횟수 기반 취약
+- 카드 모드 진입 시 활성 탄환과 적 패턴 상태 보존 및 정지
+- 액션 복귀 시 보존된 탄환과 패턴 이어서 진행
+- 상태 이상은 조절 가능한 단위 시간과 중첩 기반으로 처리
+- 유한 예비 탄약, 탄창, 재장전 사용
+- 카드 모드 재진입 시 전투 덱을 재구성하고 새 손패 드로우
 
 현재 미확정인 핵심 기술 항목:
 
-- 총기 탄약과 재장전
+- 총기 교체 방식과 실제 탄약 밸런스 수치
+- 화상 피해량, 둔화율, 약화율
 - 복수 층 확장 시 Scene 관리 방식
 
 본 문서는 MVP 기술 초안이며, `COMBAT_RULES.md`, `CONTENT_DATA.md`, `DEVELOPMENT_PLAN.md` 확정 후 갱신한다.
+
+---
+
+
+## 34. 확정 규칙 구현 보강
+
+### 34.1 `StatusTimingConfig`
+
+```text
+StatusTimingConfig
+- ActionSecondsPerUnit = 3.0
+- PauseDuringTransition = true
+- PauseDuringGamePause = true
+```
+
+상태 이상, 방어도 유지 시간, 카드·액션 모드 시간 환산은 이 설정을 단일 기준으로 사용한다. 도메인 로직에 `3f`를 직접 하드코딩하지 않는다.
+
+### 34.2 방어도 런타임
+
+```text
+BlockRuntime
+- CurrentAmount
+- RemainingUnits
+- UnitProgressSeconds
+```
+
+방어도 유지 시간이 끝나면 남은 수치를 즉시 0으로 만들고 `OnBlockChanged`를 한 번 발행한다.
+
+### 34.3 카드 모드 세션 초기화
+
+`CardBattleController.EnterCardMode()`는 다음 순서를 보장한다.
+
+```text
+이전 손패 정리
+→ 전투 덱 재구성
+→ 셔플
+→ 기본 손패 드로우
+→ 에너지 초기화
+→ 완료 턴 0 설정
+→ 적 의도 준비
+```
+
+이를 `CardModeSessionInitializer` 같은 순수 C# 서비스로 분리해 EditMode 테스트가 가능하도록 한다.
+
+---
+
+## 35. 변경 이력
+
+| 버전 | 날짜 | 변경 내용 | 작성자 |
+|---|---|---|---|
+| 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |
+| 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |

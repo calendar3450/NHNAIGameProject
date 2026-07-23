@@ -1,8 +1,16 @@
 # DEVELOPMENT_PLAN.md
 
-> 최종 수정: 2026-07-22 15:22 KST
-> 문서 상태: Active
+## 0. 문서 정보
 
+| 항목 | 내용 |
+|---|---|
+| 문서 상태 | 초안 |
+| 버전 | 0.1.1 |
+| 최종 수정일 | 2026-07-23 |
+| 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md` |
+| 담당자 | 이서영 |
+
+---
 
 ## 1. 문서 목적
 
@@ -180,6 +188,38 @@ Assets/Prefabs/
 
 공유 파일을 수정할 때는 작업 시작 전에 담당자를 지정한다.
 
+### 4.4.1 Scene 분리 운영
+
+실제 게임 통합 Scene과 개발용 Scene을 분리한다.
+
+```text
+Game.unity
+- 실제 데모와 Web 빌드에 사용하는 메인 통합 Scene
+- 별도 통합 명령 전까지 수정 금지
+
+Development/Dev_CoreCard.unity
+- 개발자 A의 코어·카드·모드 전환 기능 작업
+
+Development/Dev_ActionEnemy.unity
+- 개발자 B의 이동·총기·적·탄막 기능 작업
+
+Development/Dev_Integration.unity
+- Game.unity 반영 전 기능 간 연결과 회귀 검증
+```
+
+운영 규칙:
+
+1. 각 개발자는 자신의 개발용 Scene에서 기능을 구현한다.
+2. 기능 브랜치에서는 원칙적으로 `Game.unity` 변경을 포함하지 않는다.
+3. 개발용 Scene에서 기능 테스트와 관련 자동화 테스트를 통과시킨다.
+4. 공용 Prefab과 데이터에 반영할 내용을 정리한다.
+5. `Dev_Integration.unity`에서 두 기능의 연결을 검증한다.
+6. 별도 통합 작업이 승인되면 통합 담당자 한 명이 `Game.unity`에 반영한다.
+7. 통합 커밋에는 기능 개발 변경을 섞지 않고 Scene 연결 변경만 포함한다.
+8. 통합 후 Smoke Test와 PC Web 빌드를 수행한다.
+
+`Game.unity`는 `main` 브랜치처럼 안정 상태를 유지하는 보호 대상으로 취급한다. 개발용 Scene은 기능 브랜치처럼 실험과 반복 구현에 사용한다.
+
 ---
 
 ## 5. 브랜치 및 Git 작업 규칙
@@ -250,7 +290,7 @@ docs: update battle state flow
 - 피해 처리
 - 사망 판정
 - 카드·액션 체력 공유
-- 상태 이상 1종
+- 상태 이상 3종의 공통 구조 및 MVP 적용 대상 최소 1종
 
 ### 액션 모드
 
@@ -345,6 +385,8 @@ docs: update battle state flow
 - 폴더 구조 생성
 - Input System 설정
 - `Bootstrap`, `MainMenu`, `Game` Scene 생성
+- `Development/Dev_CoreCard`, `Dev_ActionEnemy`, `Dev_Integration` Scene 생성
+- `Game.unity` 보호 및 통합 담당 규칙 확정
 - 최초 빈 Web 빌드
 - Chrome과 Edge 실행 확인
 
@@ -657,7 +699,7 @@ docs: update battle state flow
 - 카드 최소 5장
 - 기본 총기 1종
 - 일반 적 2종
-- 상태 이상 1종
+- 상태 이상 3종의 공통 구조 및 MVP 적용 대상 최소 1종
 - 일반 탄막 2~3종
 - 보스 1종
 - 보스 패턴 2~3종
@@ -867,6 +909,8 @@ docs: update battle state flow
 | SETUP-003 | 폴더 및 Scene 기반 구성 | A | SETUP-001 |
 | SETUP-004 | Input System 액션 맵 생성 | B | SETUP-001 |
 | SETUP-005 | 최초 PC Web 빌드 | A | SETUP-003 |
+| SETUP-006 | 개발자별 Development Scene 구성 | 공동 | SETUP-003 |
+| SETUP-007 | Game.unity 보호 및 통합 절차 문서화 | A | SETUP-006 |
 
 ## 11.2 공통 상태
 
@@ -885,6 +929,8 @@ docs: update battle state flow
 | ACT-001 | 플레이어 이동 | B | SETUP-004 |
 | ACT-002 | 마우스 조준 | B | ACT-001 |
 | ACT-003 | 기본 총기 발사 | B | ACT-002 |
+| ACT-003A | 탄창·유한 예비 탄약·재장전 | B | ACT-003 |
+| ACT-003B | 카드 모드 중 재장전·쿨다운 진행 | B | ACT-003A, MODE-001 |
 | ACT-004 | 탄환 풀 | B | ACT-003 |
 | ACT-005 | 적 피격 연결 | B | CORE-004 |
 | ACT-006 | 대시 | B | ACT-001 |
@@ -934,7 +980,11 @@ docs: update battle state flow
 | CONTENT-003 | 보스 | 공동 | CONTENT-002 |
 | CONTENT-004 | 카드 최소 5장 | A | CARD-005 |
 | CONTENT-005 | 총기 추가 | B | ACT-003 |
-| CONTENT-006 | 상태 이상 1종 | A | CORE-003 |
+| CONTENT-006 | 상태 타이밍 공통 구조 | A | CORE-003 |
+| CONTENT-006A | 화상 구현 | A | CONTENT-006 |
+| CONTENT-006B | 둔화 구현 | A | CONTENT-006 |
+| CONTENT-006C | 약화 구현 | A | CONTENT-006 |
+| CONTENT-007 | 시간 만료형 방어도 | A | CONTENT-006 |
 
 ---
 
@@ -1065,10 +1115,10 @@ docs: update battle state flow
 | Web 성능 문제 | 제출 실패 | 첫날부터 Web 빌드, 탄환 풀링 |
 | 콘텐츠 제작 과다 | 핵심 기능 지연 | 카드 5장·적 2종 우선 |
 | 전투 규칙 변경 | 재작업 | Decision Log와 미확정 규칙 격리 |
-| Scene/Prefab 충돌 | Git 병합 문제 | Scene 편집 담당 시간 분리 |
+| Scene/Prefab 충돌 | Git 병합 문제 | 개발자별 Dev Scene 분리, Game.unity 보호, 통합 담당자 단일화 |
 | UI 과투자 | 일정 초과 | 기능 가독성만 우선 |
-| 상태 이상 복잡도 | 통합 버그 | MVP 1종만 구현 |
-| 총기 시스템 확장 | 일정 초과 | 무한 탄약 또는 단순 탄창 우선 |
+| 상태 이상 복잡도 | 통합 버그 | 공통 단위 시간·중첩 엔진을 먼저 만들고 실제 효과는 우선순위대로 적용 |
+| 총기 시스템 확장 | 일정 초과 | 유한 예비 탄약과 단순 재장전만 구현하고 테스트 데이터는 예비 탄약을 크게 설정 |
 
 ---
 
@@ -1226,4 +1276,46 @@ URL 접속
 - 아트·사운드 에셋 확보 방식
 - 배포 플랫폼
 - 정확한 Unity 버전
-- 총기 탄약과 재장전 범위
+- 총기 교체 방식과 실제 탄약 밸런스 수치
+
+---
+
+
+## 21. 신규 확정 규칙 작업 반영
+
+### 21.1 추가 필수 작업
+
+```text
+WEAPON-001 WeaponRuntime 탄창·예비 탄약
+WEAPON-002 ReloadPolicy 및 카드 모드 타이머 진행
+STATUS-001 StatusTimingConfig
+STATUS-002 중첩 기반 StatusEffectRuntime
+STATUS-003 화상
+STATUS-004 둔화
+STATUS-005 약화
+BLOCK-001 시간 만료형 방어도
+CARD-009 카드 모드 세션 재초기화
+```
+
+### 21.2 담당 권장
+
+- 개발자 A: 상태 타이밍, 화상·둔화·약화, 방어도, 카드 세션 초기화
+- 개발자 B: 탄창, 예비 탄약, 재장전, 총기 UI
+- 공동: 카드 모드 중 타이머 진행과 전환/Pause 정지 통합
+
+### 21.3 일정 처리
+
+기존 M2와 M3에 포함해 병렬 구현한다. 신규 기능으로 별도 후순위 처리하지 않는다.
+
+- M2: 총기 탄약 및 재장전
+- M3: 카드 세션 재초기화, 방어도, 상태 이상 공통 구조
+- M6: 모드 전환 중 지속 상태 및 재장전 통합 검증
+
+---
+
+## 22. 변경 이력
+
+| 버전 | 날짜 | 변경 내용 | 작성자 |
+|---|---|---|---|
+| 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |
+| 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
