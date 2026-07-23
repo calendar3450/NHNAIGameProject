@@ -11,6 +11,8 @@ namespace Game.Cards
     /// </summary>
     public sealed class DeckRuntime
     {
+        public const int DefaultMaxEnergy = 3;
+
         private readonly List<CardRuntime> _drawPile;
         private readonly List<CardRuntime> _hand;
         private readonly List<CardRuntime> _discardPile;
@@ -21,28 +23,60 @@ namespace Game.Cards
         public IReadOnlyList<CardRuntime> Hand { get; }
         public IReadOnlyList<CardRuntime> DiscardPile { get; }
         public IReadOnlyList<CardRuntime> ExhaustPile { get; }
+        public int MaxEnergy { get; }
+        public int CurrentEnergy { get; private set; }
 
         /// <summary>
         /// Raised once after each successful public operation that changes card zones or order.
         /// </summary>
         public event Action OnCardsChanged;
 
+        /// <summary>
+        /// Raised once after a successful operation changes the current energy.
+        /// </summary>
+        public event Action<EnergyChangedEventArgs> OnEnergyChanged;
+
         public DeckRuntime(IEnumerable<CardData> cards)
-            : this(cards, new UnityRandomProvider())
+            : this(cards, new UnityRandomProvider(), DefaultMaxEnergy)
         {
         }
 
         public DeckRuntime(
             IEnumerable<CardData> cards,
             IRandomProvider randomProvider)
+            : this(cards, randomProvider, DefaultMaxEnergy)
+        {
+        }
+
+        public DeckRuntime(
+            IEnumerable<CardData> cards,
+            int maxEnergy)
+            : this(cards, new UnityRandomProvider(), maxEnergy)
+        {
+        }
+
+        public DeckRuntime(
+            IEnumerable<CardData> cards,
+            IRandomProvider randomProvider,
+            int maxEnergy)
         {
             if (cards == null)
             {
                 throw new ArgumentNullException(nameof(cards));
             }
 
+            if (maxEnergy < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(maxEnergy),
+                    maxEnergy,
+                    "Maximum energy cannot be negative.");
+            }
+
             _randomProvider = randomProvider
                 ?? throw new ArgumentNullException(nameof(randomProvider));
+            MaxEnergy = maxEnergy;
+            CurrentEnergy = maxEnergy;
             _drawPile = new List<CardRuntime>();
             _hand = new List<CardRuntime>();
             _discardPile = new List<CardRuntime>();
@@ -78,6 +112,52 @@ namespace Game.Cards
             Hand = new ReadOnlyCollection<CardRuntime>(_hand);
             DiscardPile = new ReadOnlyCollection<CardRuntime>(_discardPile);
             ExhaustPile = new ReadOnlyCollection<CardRuntime>(_exhaustPile);
+        }
+
+        /// <summary>
+        /// Restores current energy to the configured maximum.
+        /// </summary>
+        public void RefreshEnergy()
+        {
+            if (CurrentEnergy == MaxEnergy)
+            {
+                return;
+            }
+
+            int previousEnergy = CurrentEnergy;
+            CurrentEnergy = MaxEnergy;
+            OnEnergyChanged?.Invoke(
+                new EnergyChangedEventArgs(previousEnergy, CurrentEnergy, MaxEnergy));
+        }
+
+        /// <summary>
+        /// Atomically spends energy when the requested amount is available.
+        /// </summary>
+        public bool TrySpendEnergy(int amount)
+        {
+            if (amount < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(amount),
+                    amount,
+                    "Energy cost cannot be negative.");
+            }
+
+            if (amount == 0)
+            {
+                return true;
+            }
+
+            if (amount > CurrentEnergy)
+            {
+                return false;
+            }
+
+            int previousEnergy = CurrentEnergy;
+            CurrentEnergy -= amount;
+            OnEnergyChanged?.Invoke(
+                new EnergyChangedEventArgs(previousEnergy, CurrentEnergy, MaxEnergy));
+            return true;
         }
 
         /// <summary>
