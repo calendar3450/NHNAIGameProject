@@ -1,0 +1,2057 @@
+# TECH_ARCHITECTURE.md
+
+## 0. 문서 정보
+
+| 항목 | 내용 |
+|---|---|
+| 문서 상태 | 초안 |
+| 버전 | 0.1.1 |
+| 최종 수정일 | 2026-07-23 |
+| 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md` |
+| 담당자 | 이서영 |
+
+---
+
+## 1. 문서 목적
+
+이 문서는 하이브리드 덱빌딩 액션 로그라이크의 Unity 기술 구조를 정의한다.
+
+주요 목적은 다음과 같다.
+
+- 카드 모드와 액션 모드가 하나의 전투 상태를 안전하게 공유하도록 한다.
+- 각 시스템의 책임과 상태 소유권을 명확히 한다.
+- Scene, Controller, Runtime State, Data의 관계를 정의한다.
+- AI 코딩 도구와 개발자가 동일한 구조를 기준으로 기능을 구현하도록 한다.
+- Unity Web 빌드에서 안정적으로 동작하는 구조를 유지한다.
+- MVP 범위에서 과도한 추상화와 복잡한 디자인 패턴을 피한다.
+
+구체적인 전투 규칙은 `COMBAT_RULES.md`에서 정의한다.  
+게임 상태의 전환 조건은 `GAME_STATE_FLOW.md`에서 정의한다.  
+실제 카드, 총기, 적 수치는 `CONTENT_DATA.md`에서 정의한다.
+
+---
+
+## 2. 기술 목표
+
+### 2.1 핵심 기술 목표
+
+1. 카드 모드와 액션 모드가 동일한 전투 상태를 공유한다.
+2. 전투 모드 전환 시 Scene을 다시 로드하지 않는다.
+3. 게임 상태와 표시 UI를 분리한다.
+4. 정적 데이터와 런타임 상태를 분리한다.
+5. 전투 규칙은 Unity 오브젝트 의존성을 최소화한다.
+6. 탄환과 반복 생성 오브젝트는 풀링한다.
+7. Web 빌드에서 불필요한 메모리 할당과 GC를 최소화한다.
+8. 기능 단위로 독립적인 테스트가 가능해야 한다.
+9. AI 에이전트가 작은 변경 단위로 안전하게 수정할 수 있어야 한다.
+
+### 2.2 MVP 우선 원칙
+
+다음보다 단순하고 검증 가능한 구조를 우선한다.
+
+- 범용 프레임워크
+- 복잡한 서비스 로케이터
+- 대규모 의존성 주입 프레임워크
+- 지나치게 세분화된 인터페이스
+- 모든 콘텐츠를 포괄하는 범용 효과 그래프
+- 필요하지 않은 네트워크 동기화
+- 저장 및 직렬화 호환 구조
+
+---
+
+## 3. 확정된 기술 결정
+
+### 3.1 단일 전투 Scene
+
+카드 모드와 액션 모드는 하나의 `Game.unity` Scene 안에서 전환한다.
+
+```text
+Game.unity
+├── WorldRoot
+├── BattleRoot
+├── PlayerRoot
+├── EnemyRoot
+├── ProjectileRoot
+├── CardModeRoot
+├── ActionModeRoot
+├── UIRoot
+├── CameraRoot
+└── SystemsRoot
+```
+
+전환 시 Scene을 교체하지 않고 다음을 변경한다.
+
+- 활성 입력 맵
+- HUD와 카드 UI 활성 상태
+- 카메라 구도
+- 적과 탄환의 시간 진행 상태
+- 카드 전투 Controller 활성 상태
+- 액션 전투 Controller 활성 상태
+- 전환 연출
+
+### 3.2 권장 아키텍처 패턴
+
+MVP에서는 다음을 결합한 구조를 사용한다.
+
+- 계층형 구조
+- 상태 머신
+- 이벤트 기반 UI 갱신
+- 데이터와 런타임 상태 분리
+- Controller 중심 조정
+- 순수 C# 로직 우선
+- Unity `MonoBehaviour`는 Scene과 생명주기 연결 담당
+
+이를 본 문서에서는 **계층형 이벤트 기반 상태 머신 구조**라고 부른다.
+
+### 3.3 전역 Singleton 최소화
+
+전역 Singleton은 최소화한다.
+
+허용 가능한 후보:
+
+- `GameBootstrap`
+- `AudioManager`
+- 필요 시 `SceneLoader`
+
+전투 상태와 런 상태는 전역 Singleton으로 직접 노출하지 않는다.
+
+`BattleContext`, `RunState`는 해당 런과 전투를 소유하는 상위 Controller가 생성하고 참조를 전달한다.
+
+### 3.4 메인 게임 Scene 보호 및 개발용 Scene 분리
+
+2인 병렬 개발을 위해 실제 통합 게임 Scene과 기능 개발용 Scene을 분리한다.
+
+```text
+Assets/Scenes/
+├── Bootstrap.unity
+├── MainMenu.unity
+├── Game.unity                 # 메인 통합 Scene
+└── Development/
+    ├── Dev_CoreCard.unity     # 코어·카드·전환 개발용
+    ├── Dev_ActionEnemy.unity  # 액션·적·탄막 개발용
+    └── Dev_Integration.unity  # 병합 전 통합 검증용
+```
+
+`Game.unity`는 브랜치의 `main`과 같은 **보호 대상 통합 Scene**으로 취급한다.
+
+확정 규칙:
+
+- 별도의 통합 작업 명령이 없는 동안 개발자는 `Game.unity`를 수정하지 않는다.
+- 각 기능은 담당 개발용 Scene에서 구현하고 PlayMode 테스트까지 완료한다.
+- 개발용 Scene에는 해당 기능 검증에 필요한 최소 오브젝트와 테스트 Fixture만 둔다.
+- 공용 Runtime 코드, ScriptableObject 데이터, Prefab은 개발용 Scene과 `Game.unity`가 함께 사용한다.
+- 개발용 Scene의 임시 배치, 테스트 전용 오브젝트, 디버그 UI를 `Game.unity`에 그대로 복사하지 않는다.
+- `Game.unity` 반영은 통합 담당자 또는 명시적으로 지정된 작업에서만 수행한다.
+- 통합 시에는 검증된 Prefab, 설정값, Controller 연결만 선별하여 반영한다.
+- 통합 작업 직전에는 `Game.unity` 수정 담당자를 한 명으로 고정한다.
+- 통합 완료 후 핵심 PlayMode 회귀 테스트와 Web 빌드 Smoke Test를 수행한다.
+
+이 구조는 Git 브랜치를 대체하는 것이 아니다. 기능 브랜치 분리와 Scene 분리를 함께 적용한다.
+
+---
+
+## 4. 상위 계층 구조
+
+```text
+Presentation Layer
+- UI
+- Camera
+- Animation
+- Audio
+- VFX
+
+Gameplay Controller Layer
+- GameFlowController
+- RunController
+- BattleController
+- BattleModeController
+- CardBattleController
+- ActionBattleController
+- RewardController
+
+Domain / Runtime Layer
+- RunState
+- BattleContext
+- PlayerState
+- EnemyState
+- DeckRuntime
+- WeaponRuntime
+- StatusEffectRuntime
+- BattleStateMachine
+
+Static Data Layer
+- CardData
+- EnemyData
+- EnemyActionData
+- WeaponData
+- StatusEffectData
+- RewardTableData
+- BulletPatternData
+
+Infrastructure Layer
+- Input
+- Object Pool
+- Scene Loading
+- Save Stub
+- Logging
+- Web Platform Handling
+```
+
+### 4.1 의존 방향
+
+권장 의존 방향:
+
+```text
+Presentation
+↓
+Controller
+↓
+Runtime / Domain
+↓
+Static Data
+```
+
+Infrastructure는 Controller와 Presentation에서 필요에 따라 사용한다.
+
+금지되는 의존:
+
+- `PlayerState`가 UI를 직접 참조
+- `EnemyState`가 `EnemyView`를 직접 참조
+- `CardData`가 Scene 오브젝트를 참조
+- 탄환이 카드 UI를 직접 갱신
+- 카드 효과가 카메라 Controller를 직접 호출
+- UI가 체력이나 에너지를 직접 수정
+
+---
+
+## 5. Scene 구조
+
+## 5.1 권장 Scene 목록
+
+```text
+Assets/Scenes/
+├── Bootstrap.unity
+├── MainMenu.unity
+├── Game.unity
+├── Result.unity
+└── Development/
+    ├── Dev_CoreCard.unity
+    ├── Dev_ActionEnemy.unity
+    └── Dev_Integration.unity
+```
+
+### `Bootstrap.unity`
+
+책임:
+
+- 전역 시스템 초기화
+- 필수 데이터 검증
+- 플랫폼 설정
+- 메인 메뉴로 이동
+
+포함 후보:
+
+- `GameBootstrap`
+- `AudioManager`
+- `SceneLoader`
+- `PlatformService`
+
+### `MainMenu.unity`
+
+책임:
+
+- 게임 시작
+- 설정
+- 종료
+- Web 빌드 환경에서 지원 가능한 메뉴 처리
+
+### `Game.unity`
+
+책임:
+
+- 방 탐색
+- 액션 전투
+- 카드 전투
+- 모드 전환
+- 보상 선택
+- 일반 전투와 보스 전투
+- MVP 런 진행
+
+### `Result.unity`
+
+선택 사항이다.
+
+MVP에서는 `Game.unity` 내 결과 UI로 대체할 수 있다.
+
+별도 Scene으로 둘 경우:
+
+- 게임오버
+- 클리어
+- 런 결과
+
+를 표시한다.
+
+---
+
+## 6. `Game.unity` Hierarchy 권장안
+
+```text
+Game
+├── SystemsRoot
+│   ├── GameFlowController
+│   ├── RunController
+│   ├── BattleController
+│   ├── BattleModeController
+│   ├── CardBattleController
+│   ├── ActionBattleController
+│   ├── RewardController
+│   ├── InputRouter
+│   └── PauseController
+│
+├── WorldRoot
+│   ├── RoomRoot
+│   ├── ObstaclesRoot
+│   ├── InteractionRoot
+│   └── SpawnPoints
+│
+├── BattleRoot
+│   ├── PlayerRoot
+│   ├── EnemyRoot
+│   ├── ProjectileRoot
+│   ├── PoolRoot
+│   └── EffectsRoot
+│
+├── CardModeRoot
+│   ├── CardModeCameraAnchor
+│   ├── CardPresentationRoot
+│   └── CardTargetPresentation
+│
+├── ActionModeRoot
+│   ├── ActionCameraAnchor
+│   └── ActionPresentationRoot
+│
+├── CameraRoot
+│   ├── MainCamera
+│   ├── CameraController
+│   └── TransitionCameraController
+│
+└── UIRoot
+    ├── CommonHUD
+    ├── ActionHUD
+    ├── CardHUD
+    ├── CardTargetSelectionUI
+    ├── RewardUI
+    ├── PauseUI
+    ├── GameOverUI
+    └── ClearUI
+```
+
+### 6.1 활성화 원칙
+
+`GameObject.SetActive`를 무분별하게 중첩 호출하지 않는다.
+
+상위 Controller가 상태 진입 시 필요한 View와 Controller의 활성 상태를 일괄 관리한다.
+
+예:
+
+```text
+ActionMode 진입
+- ActionHUD 활성
+- CardHUD 비활성
+- PlayerActionController 활성
+- CardInputController 비활성
+- ActionCamera 활성
+```
+
+```text
+CardMode 진입
+- ActionHUD 비활성 또는 축소
+- CardHUD 활성
+- PlayerActionController 비활성
+- CardInputController 활성
+- CardCamera 활성
+```
+
+---
+
+## 7. 상태 머신 구조
+
+## 7.1 상태 계층
+
+상태 머신은 두 단계로 분리한다.
+
+### 상위 게임 상태 머신
+
+```text
+Boot
+MainMenu
+Run
+Pause
+GameOver
+GameClear
+```
+
+### 전투 상태 머신
+
+```text
+BattleInitializing
+ActionMode
+CardTargetSelection
+ModeTransitionToCard
+CardMode
+ModeTransitionToAction
+BattleResolving
+BattleEnded
+```
+
+### 7.2 상태 인터페이스 권장안
+
+```csharp
+public interface IGameState
+{
+    void Enter();
+    void Tick(float deltaTime);
+    void Exit();
+}
+```
+
+필요 시 다음을 추가할 수 있다.
+
+```csharp
+public interface IFixedTickableState
+{
+    void FixedTick(float fixedDeltaTime);
+}
+```
+
+### 7.3 상태 전환 책임
+
+상태 객체는 다음 상태를 직접 생성하지 않는다.
+
+상태 전환은 `StateMachine` 또는 해당 상위 Controller가 담당한다.
+
+```text
+State
+→ 전환 요청
+→ StateMachine 조건 검증
+→ 현재 State.Exit()
+→ 다음 State.Enter()
+```
+
+### 7.4 전환 재진입 방지
+
+모드 전환 요청에는 잠금 상태를 둔다.
+
+```text
+IsTransitioning == true
+→ 추가 전환 요청 거부
+```
+
+상태 전환 중 오류가 발생하더라도 입력 잠금이 영구적으로 유지되지 않도록 `finally` 또는 안전 복구 경로를 둔다.
+
+---
+
+## 8. 핵심 Runtime 상태
+
+## 8.1 `RunState`
+
+런 전체에서 유지되는 상태를 소유한다.
+
+```text
+RunState
+- CurrentFloor
+- CurrentRoom
+- PlayerState
+- DeckRuntime
+- WeaponInventory
+- AcquiredRewards
+- RunStatistics
+- IsRunCompleted
+```
+
+책임:
+
+- 전투 사이에 유지되는 데이터 보관
+- 현재 방과 층 진행 정보 관리
+- 덱과 장비의 영속 상태 관리
+- 전투 결과 반영
+
+소유하지 않는 것:
+
+- Scene 오브젝트 참조
+- UI 참조
+- 활성 탄환
+- 카메라 상태
+
+## 8.2 `BattleContext`
+
+현재 전투의 공유 상태를 소유한다.
+
+```text
+BattleContext
+- PlayerState reference
+- EnemyStates
+- SelectedCardTarget
+- IsCardDuelActive
+- FrozenNonSelectedEnemies
+- CurrentBattleMode
+- CardModeCompletedTurns
+- ActionModeElapsedTime
+- BattleResult
+- RewardGranted
+- ActiveStatusEffects
+- BattleStatistics
+```
+
+책임:
+
+- 카드와 액션 모드에서 공유되는 전투 상태 제공
+- 현재 전투 대상과 참여 적 관리
+- 전투 종료 판정에 필요한 상태 제공
+- 모드 전환 상태 기록
+
+## 8.3 `PlayerState`
+
+```text
+PlayerState
+- MaxHealth
+- CurrentHealth
+- Block
+- StatusEffects
+- TemporaryModifiers
+- IsDead
+```
+
+책임:
+
+- 체력
+- 방어도
+- 상태 이상
+- 공통 전투 능력치
+- 사망 판정
+
+소유하지 않는 것:
+
+- Transform
+- Animator
+- 입력
+- Sprite
+- UI
+
+## 8.4 `EnemyState`
+
+```text
+EnemyState
+- EnemyId
+- MaxHealth
+- CurrentHealth
+- Block
+- StatusEffects
+- CurrentAction
+- IsDead
+- RuntimeModifiers
+```
+
+책임:
+
+- 적 공통 전투 상태
+- 카드 모드와 액션 모드의 체력 공유
+- 현재 행동 데이터 참조
+- 상태 이상 관리
+
+## 8.5 `DeckRuntime`
+
+```text
+DeckRuntime
+- DrawPile
+- Hand
+- DiscardPile
+- ExhaustPile
+- CurrentEnergy
+- MaxEnergy
+```
+
+책임:
+
+- 드로우
+- 셔플
+- 손패
+- 버린 카드
+- 에너지
+- 카드 인스턴스의 전투 중 상태
+
+## 8.6 `WeaponRuntime`
+
+```text
+WeaponRuntime
+- WeaponData
+- CurrentMagazineAmmo
+- MagazineCapacity
+- CurrentReserveAmmo
+- MaxReserveAmmo
+- ReloadState
+- ReloadElapsedTime
+- FireCooldown
+- TemporaryModifiers
+```
+
+예비 탄약은 유한하다. 테스트용 `WeaponData`는 `MaxReserveAmmo`를 충분히 크게 설정하여 일반 기능 테스트 중 탄약 고갈이 핵심 흐름을 방해하지 않게 한다. 카드 모드 중에도 재장전과 발사 쿨다운은 진행하며, Pause와 모드 전환 연출 중에는 정지한다.
+
+---
+
+## 9. Static Data 구조
+
+정적 콘텐츠 데이터는 `ScriptableObject`로 관리한다.
+
+## 9.1 `CardData`
+
+```text
+CardData
+- Id
+- DisplayName
+- Description
+- Cost
+- CardType
+- TargetType
+- Effects
+- Rarity
+- Tags
+- Artwork
+```
+
+## 9.2 `CardEffectData`
+
+```text
+CardEffectData
+- EffectType
+- BaseValue
+- Duration
+- StackCount
+- StatusEffectData
+- TargetRule
+```
+
+MVP에서는 `EffectType` 기반의 단순 Resolver를 사용한다.
+
+초기 지원 후보:
+
+- Damage
+- GainBlock
+- Draw
+- ApplyStatus
+- ModifyActionMode
+
+## 9.3 `EnemyData`
+
+```text
+EnemyData
+- Id
+- DisplayName
+- MaxHealth
+- ActionList
+- RewardTier
+- ViewPrefab
+```
+
+## 9.4 `EnemyActionData`
+
+```text
+EnemyActionData
+- Id
+- IntentType
+- DamagePerHit
+- HitCount
+- BlockAmount
+- StatusEffects
+- BulletPatternData
+- SelectionWeight
+```
+
+카드 모드에서는 수치와 Intent로 표현한다.
+
+액션 모드에서는 `BulletPatternData`를 통해 실시간 패턴으로 표현한다.
+
+## 9.5 `WeaponData`
+
+```text
+WeaponData
+- Id
+- DisplayName
+- Damage
+- FireRate
+- ProjectileSpeed
+- Spread
+- MagazineCapacity
+- MaxReserveAmmo
+- ReloadTime
+- ProjectilePrefab
+- StatusEffect
+- ActionTags
+```
+
+## 9.6 `StatusEffectData`
+
+```text
+StatusEffectData
+- Id
+- DisplayName
+- DurationType
+- BaseDuration
+- StackRule
+- CardModeBehavior
+- ActionModeBehavior
+- Icon
+```
+
+MVP 상태 이상은 중첩과 단위 시간 기반으로 구현한다. 중첩 1개는 카드 1턴 또는 기본 액션 3초에 대응하며, 액션 단위 시간은 설정값으로 조절한다.
+
+---
+
+## 10. Runtime과 View 분리
+
+각 게임플레이 엔티티는 상태와 표시를 분리한다.
+
+### 플레이어
+
+```text
+PlayerState
+- 체력과 상태
+
+PlayerActionController
+- 이동, 조준, 사격, 대시
+
+PlayerView
+- 애니메이션, 스프라이트, 피격 연출
+
+PlayerPresenter 또는 PlayerBinder
+- State 이벤트를 View에 반영
+```
+
+### 적
+
+```text
+EnemyState
+- 체력과 상태
+
+EnemyController
+- 액션 AI와 행동 실행
+
+EnemyView
+- 애니메이션, 피격, 사망 연출
+
+EnemyPresenter 또는 EnemyBinder
+- State와 View 연결
+```
+
+### 카드
+
+```text
+CardData
+- 정적 정의
+
+CardRuntime
+- 전투 중 카드 인스턴스
+
+CardView
+- UI 표시
+
+CardBattleController
+- 카드 사용 요청과 효과 처리
+```
+
+---
+
+## 11. Controller 책임
+
+## 11.1 `GameFlowController`
+
+책임:
+
+- 게임 전체 상태 전환
+- MainMenu, Run, GameOver, GameClear 연결
+- Scene 전환 요청
+- Pause 진입과 복귀
+
+## 11.2 `RunController`
+
+책임:
+
+- `RunState` 생성과 종료
+- 방 진행
+- 일반 전투와 보스 전투 순서
+- 전투 결과를 런 상태에 반영
+- 다음 방과 최종 클리어 판정
+
+## 11.3 `BattleController`
+
+책임:
+
+- `BattleContext` 생성
+- 전투 참여자 초기화
+- 전투 상태 머신 소유
+- 전투 종료 판정
+- 카드와 액션 Controller 조정
+- 보상 상태로 전환 요청
+
+소유하지 않는 것:
+
+- 카드 UI 세부 렌더링
+- 플레이어 이동 구현
+- 탄환 이동
+- 카드 효과별 세부 계산
+
+## 11.4 `BattleModeController`
+
+책임:
+
+- 현재 모드 관리
+- 카드 진입 가능 여부 확인
+- 액션 진입 가능 여부 확인
+- 전환 쿨다운과 턴 제한 확인
+- 전환 중 입력 잠금
+- 카메라와 UI 전환 조정
+- `GAME_STATE_FLOW.md`의 전환 상태 실행
+
+## 11.5 `CardBattleController`
+
+책임:
+
+- 카드 턴 진행
+- 에너지 회복
+- 드로우
+- 카드 사용
+- 턴 종료
+- 적 의도 표시
+- 선택 적과의 1:1 대결 관리
+- 비선택 적 정지 요청
+- 선택 적 사망 시 자동 액션 복귀 요청
+- 카드 모드 턴 카운트
+- 카드 효과 Resolver 호출
+
+## 11.6 `ActionBattleController`
+
+책임:
+
+- 액션 전투 활성화와 정지
+- 액션 모드 경과 시간 측정
+- 적 AI 활성화
+- 탄막 활성화
+- 카드 진입 대상 검색 요청
+- 액션 모드 관련 상태 이벤트 발행
+
+## 11.7 `RewardController`
+
+책임:
+
+- 보상 후보 생성
+- 보상 선택 검증
+- 선택 결과 적용
+- 중복 선택 차단
+- 일반 전투 슬롯별 카드 75%·총기 25% 후보 생성
+- 보스용 높은 등급 보상 풀 적용
+- 다음 방 또는 게임 클리어 진행 요청
+
+---
+
+## 12. 입력 구조
+
+## 12.1 입력 시스템
+
+Unity Input System 사용을 권장한다.
+
+입력 맵 후보:
+
+```text
+GameplayAction
+- Move
+- Aim
+- Fire
+- Dash
+- RequestCardMode
+- Pause
+
+GameplayCard
+- SelectCard
+- ConfirmTarget
+- EndTurn
+- RequestActionMode
+- Cancel
+
+UI
+- Navigate
+- Submit
+- Cancel
+- Point
+- Click
+```
+
+## 12.2 `InputRouter`
+
+`InputRouter`가 현재 상태에 따라 활성 입력 맵을 전환한다.
+
+```text
+ActionMode
+→ GameplayAction 활성
+→ GameplayCard 비활성
+
+CardMode
+→ GameplayAction 비활성
+→ GameplayCard 활성
+
+Transition
+→ 양쪽 Gameplay 입력 비활성
+→ UI 입력만 제한적으로 활성
+```
+
+UI는 입력 이벤트를 Controller 요청으로 변환한다.
+
+UI에서 상태를 직접 변경하지 않는다.
+
+---
+
+## 13. 카드 대상 선택 구조
+
+## 13.1 대상 검색
+
+카드 진입 요청 시 플레이어 위치를 기준으로 반경 검색을 수행한다.
+
+권장 방식:
+
+```text
+Physics.OverlapSphereNonAlloc
+또는
+등록된 활성 적 목록의 거리 계산
+```
+
+적 수가 적은 MVP에서는 `BattleContext.EnemyStates`와 View 위치를 순회하는 방식도 허용한다.
+
+매 프레임 전체 검색은 피하고, 카드 진입 요청 시점에만 실행한다.
+
+## 13.2 대상 선택 데이터
+
+```text
+CardTargetSelectionContext
+- CandidateEnemies
+- CurrentHoveredTarget
+- SelectedTarget
+- SelectionRadius
+```
+
+## 13.3 불릿 타임
+
+불릿 타임은 전역 `Time.timeScale`에만 의존하지 않는 방향을 권장한다.
+
+이유:
+
+- UI 입력은 정상 속도로 유지해야 함
+- Web 환경에서 일시정지와 혼동 가능
+- 카드 대상 선택 취소 시 복구 안정성 필요
+
+MVP 구현안:
+
+```text
+Time.timeScale 감소
++ UI는 unscaled time 사용
++ 전환 종료 시 원래 값 복구
+```
+
+추후 필요하면 적과 탄환 전용 시간 배율 시스템으로 확장한다.
+
+필수 안전 규칙:
+
+- 대상 선택 취소
+- 전환 성공
+- Pause
+- GameOver
+- Exception
+
+어떤 경로에서도 `Time.timeScale`이 원래 값으로 복구되어야 한다.
+
+---
+
+## 14. 피해 처리 구조
+
+## 14.1 공통 피해 요청
+
+카드와 액션은 동일한 피해 처리 경로를 사용한다.
+
+```text
+CardEffect / ProjectileHit
+→ DamageRequest
+→ DamageResolver
+→ Target State
+→ HealthChanged
+→ DeathCheck
+```
+
+### `DamageRequest`
+
+```text
+DamageRequest
+- SourceId
+- TargetId
+- BaseDamage
+- DamageType
+- HitIndex
+- Tags
+- AppliedStatusEffects
+```
+
+### `DamageResult`
+
+```text
+DamageResult
+- RequestedDamage
+- FinalDamage
+- BlockedDamage
+- RemainingHealth
+- IsKilled
+```
+
+## 14.2 피해 처리 원칙
+
+- 카드와 총알이 별도의 체력 시스템을 사용하지 않는다.
+- View 충돌은 피해 요청을 만들 뿐 체력을 직접 수정하지 않는다.
+- 모든 사망 판정은 상태 변경 이후 한 경로로 처리한다.
+- UI는 `HealthChanged` 이벤트를 받아 표시만 갱신한다.
+
+---
+
+## 15. 상태 이상 구조
+
+## 15.1 `StatusEffectRuntime`
+
+```text
+StatusEffectRuntime
+- Data
+- StackCount
+- UnitProgressSeconds
+- SourceId
+```
+
+### 15.2 처리 Controller
+
+`StatusEffectController` 또는 각 State 내부 컨테이너가 상태 이상을 처리한다.
+
+MVP 권장:
+
+- `PlayerState`와 `EnemyState`가 상태 이상 목록 소유
+- `StatusEffectService`가 적용, 제거, 틱 처리
+- UI는 상태 변경 이벤트 구독
+
+### 15.3 MVP 처리 정책
+
+MVP 상태 이상은 단위 시간과 중첩 기반으로 처리한다.
+
+- 기본 단위는 카드 모드 1턴, 액션 모드 3초이다.
+- 액션 단위 시간은 `StatusTimingConfig.ActionSecondsPerUnit` 같은 설정값으로 조절 가능해야 한다.
+- 중첩 1개가 지속 단위 1개를 의미한다.
+- 화상은 단위 완료 시 피해를 주고 중첩을 1 감소시킨다.
+- 둔화와 약화는 중첩이 남아 있는 동안 효과를 유지하고 단위 완료 시 중첩을 1 감소시킨다.
+- 모드 전환 시 `StackCount`와 현재 단위 진행률을 유지한다.
+- Pause와 모드 전환 연출 중에는 단위 진행률이 증가하지 않는다.
+
+---
+
+## 16. 적 행동과 탄막 구조
+
+## 16.1 공통 행동 데이터
+
+`EnemyActionData`가 카드 의도와 액션 패턴을 함께 정의한다.
+
+```text
+EnemyActionData
+├── Card Intent
+│   ├── DamagePerHit
+│   ├── HitCount
+│   ├── BlockAmount
+│   └── StatusEffect
+└── Action Pattern
+    ├── BulletPatternData
+    ├── PatternDuration
+    └── Telegraph
+```
+
+## 16.2 `EnemyPatternController`
+
+책임:
+
+- 현재 `EnemyActionData` 참조
+- 탄막 패턴 실행
+- 패턴 중단
+- 카드 모드 진입 시 정지
+- 액션 모드 복귀 시 새 패턴 또는 기존 패턴 처리
+
+탄막 처리는 다음 MVP 확정 규칙을 사용한다:
+
+- 카드 모드 진입 시 활성 탄환과 적 패턴 실행 상태를 보존하고 정지
+- 카드 모드와 전환 연출 중 탄환 위치, 속도, 수명, 패턴 타이머 정지
+- 액션 모드 재진입 시 보존된 탄환과 패턴을 중단 지점부터 재개
+- 전투 종료 시에만 활성 탄환을 풀로 반환
+
+---
+
+## 17. 오브젝트 풀링
+
+## 17.1 풀링 대상
+
+필수:
+
+- 플레이어 탄환
+- 적 탄환
+
+권장:
+
+- 피격 이펙트
+- 사망 이펙트
+- 데미지 숫자
+- 반복 생성되는 간단한 VFX
+
+## 17.2 풀 구조
+
+```text
+PoolService
+├── PlayerProjectilePool
+├── EnemyProjectilePool
+└── VfxPool
+```
+
+### 인터페이스 예시
+
+```csharp
+public interface IPoolable
+{
+    void OnSpawned();
+    void OnDespawned();
+}
+```
+
+### 반환 조건
+
+- 충돌
+- 수명 종료
+- 화면 또는 전투 범위 이탈
+- 전투 종료
+- Scene 종료
+
+### 확장 정책
+
+초기 풀 크기:
+
+```text
+플레이어 탄환: 50~100
+적 탄환: 150~300
+```
+
+정확한 값은 성능 테스트 후 조정한다.
+
+풀이 부족하면 제한적으로 확장하되, 확장 횟수를 로그로 기록한다.
+
+---
+
+## 18. 이벤트 구조
+
+## 18.1 이벤트 사용 원칙
+
+이벤트는 상태 변경 알림과 Presentation 갱신에 사용한다.
+
+이벤트를 시스템 간 무제한 호출 경로로 사용하지 않는다.
+
+### 권장 이벤트
+
+```text
+OnHealthChanged
+OnBlockChanged
+OnStatusEffectsChanged
+OnEnergyChanged
+OnHandChanged
+OnEnemyIntentChanged
+OnBattleModeChanged
+OnCardModeAvailabilityChanged
+OnActionModeAvailabilityChanged
+OnBattleEnded
+OnRewardGenerated
+OnRewardSelected
+```
+
+## 18.2 Command와 Event 구분
+
+Command:
+
+```text
+RequestEnterCardMode
+RequestEnterActionMode
+RequestPlayCard
+RequestEndTurn
+RequestSelectReward
+```
+
+Event:
+
+```text
+BattleModeChanged
+CardPlayed
+HealthChanged
+EnemyDied
+BattleEnded
+```
+
+Command는 행동 요청이다.  
+Event는 이미 발생한 사실의 통지다.
+
+---
+
+## 19. UI 연결 구조
+
+## 19.1 UI 책임
+
+UI는 다음만 담당한다.
+
+- 상태 표시
+- 입력 수집
+- Controller에 요청 전달
+- 연출
+- 오류와 불가 사유 표시
+
+UI가 직접 수행하지 않는 것:
+
+- 체력 감소
+- 카드 비용 차감
+- 턴 증가
+- 상태 전환
+- 보상 적용
+
+## 19.2 UI Presenter 후보
+
+```text
+CommonHudPresenter
+ActionHudPresenter
+CardHudPresenter
+CardTargetSelectionPresenter
+RewardPresenter
+GameResultPresenter
+```
+
+각 Presenter는 필요한 Runtime 상태와 이벤트를 구독한다.
+
+---
+
+## 20. 카메라 구조
+
+## 20.1 단일 Main Camera 권장
+
+MVP에서는 하나의 Main Camera를 유지하고 카메라 파라미터와 앵커를 전환한다.
+
+```text
+ActionMode
+- 플레이어 추적
+- 직교 탑다운 구도
+
+CardMode
+- 선택 대상과 플레이어 중심 구도
+- 카드 UI 가독성 확보
+
+Transition
+- 보간 이동
+- 줌 또는 연출
+```
+
+Cinemachine 사용 여부는 프로젝트 패키지 상황에 따라 결정한다.
+
+이미 패키지가 포함되어 있다면 사용 가능하다.  
+새 패키지 추가가 필요하다면 MVP에서는 자체 보간 Controller를 우선 검토한다.
+
+---
+
+## 21. 시간 제어
+
+## 21.1 시간 종류
+
+```text
+Scaled Time
+- 액션 전투
+- 적 이동
+- 탄환
+
+Unscaled Time
+- UI
+- 전환 연출 일부
+- 불릿 타임 선택 UI
+- Pause UI
+```
+
+## 21.2 시간 제어 책임
+
+`TimeController` 또는 `BattleModeController`가 시간 배율을 중앙 관리한다.
+
+여러 시스템이 `Time.timeScale`을 직접 수정하지 않는다.
+
+```text
+RequestBulletTime
+RequestPause
+RequestResume
+RequestNormalTime
+```
+
+우선순위 예:
+
+```text
+GameOver > Pause > ModeTransition > BulletTime > Normal
+```
+
+---
+
+## 22. Web 빌드 고려사항
+
+## 22.1 필수 원칙
+
+- 탄환 풀링
+- 반복적인 `Instantiate`와 `Destroy` 최소화
+- `Update`에서 `Find` 계열 호출 금지
+- 매 프레임 LINQ 금지
+- 매 프레임 문자열 생성 최소화
+- 반복적인 `GetComponent` 최소화
+- 단순 Collider 사용
+- 실시간 그림자 최소화
+- 파티클 수 제한
+- 텍스처와 오디오 크기 제한
+
+## 22.2 브라우저 포커스
+
+포커스 상실 시:
+
+```text
+OnApplicationFocus(false)
+→ Pause 요청
+→ 액션과 탄환 정지
+→ 입력 비활성화
+```
+
+포커스 복귀 시 자동 재개하지 않고, 사용자가 명시적으로 재개하도록 하는 것을 권장한다.
+
+## 22.3 비동기 처리
+
+Web 환경에서 별도 스레드에 의존하는 구조를 피한다.
+
+Unity Coroutine 또는 Unity가 지원하는 비동기 흐름을 제한적으로 사용한다.
+
+## 22.4 로깅
+
+개발 빌드에서는 다음을 로깅한다.
+
+- 상태 전환
+- 잘못된 전환 요청
+- 풀 확장
+- 데이터 ID 중복
+- 필수 참조 누락
+- 예상하지 못한 상태 진입
+
+릴리스 빌드에서는 로그 양을 줄인다.
+
+---
+
+## 23. 폴더 구조
+
+```text
+Assets/
+├── Art/
+├── Audio/
+├── Materials/
+├── Prefabs/
+│   ├── Characters/
+│   ├── Enemies/
+│   ├── Projectiles/
+│   ├── Cards/
+│   ├── UI/
+│   └── VFX/
+│
+├── Scenes/
+│   ├── Bootstrap.unity
+│   ├── MainMenu.unity
+│   └── Game.unity
+│
+├── ScriptableObjects/
+│   ├── Cards/
+│   ├── Enemies/
+│   ├── EnemyActions/
+│   ├── Weapons/
+│   ├── StatusEffects/
+│   ├── BulletPatterns/
+│   └── Rewards/
+│
+├── Scripts/
+│   ├── Core/
+│   │   ├── StateMachine/
+│   │   ├── Runtime/
+│   │   ├── Events/
+│   │   └── Time/
+│   │
+│   ├── GameFlow/
+│   ├── Battle/
+│   ├── Cards/
+│   ├── Action/
+│   ├── Enemies/
+│   ├── Weapons/
+│   ├── StatusEffects/
+│   ├── Rewards/
+│   ├── UI/
+│   ├── Infrastructure/
+│   └── Utilities/
+│
+├── Editor/
+└── Tests/
+    ├── EditMode/
+    └── PlayMode/
+```
+
+---
+
+## 24. Assembly Definition 권장안
+
+프로젝트 규모가 작을 경우 초기에는 Assembly Definition을 최소화한다.
+
+MVP 권장:
+
+```text
+Game.Core
+Game.Runtime
+Game.Presentation
+Game.Tests.EditMode
+Game.Tests.PlayMode
+```
+
+더 단순하게 시작해야 한다면:
+
+```text
+Game
+Game.Tests.EditMode
+Game.Tests.PlayMode
+```
+
+컴파일 경계가 개발 속도를 방해하면 세분화하지 않는다.
+
+---
+
+## 25. 테스트 가능성 설계
+
+## 25.1 EditMode 대상
+
+- `PlayerState`
+- `EnemyState`
+- `DeckRuntime`
+- 피해 계산
+- 카드 비용
+- 전환 조건
+- 턴 카운트
+- 액션 모드 시간 조건
+- 보상 확률 로직
+- 상태 머신 전환 조건
+
+## 25.2 PlayMode 대상
+
+- Scene 연결
+- UI 활성 상태
+- 입력 맵 전환
+- 카메라 전환
+- 탄환 충돌
+- 오브젝트 풀
+- 전환 연출
+- Pause와 포커스 복구
+
+## 25.3 순수 C# 우선
+
+가능한 로직은 `MonoBehaviour`에서 분리한다.
+
+예:
+
+```text
+BattleModeController MonoBehaviour
+→ BattleModePolicy 순수 C#
+```
+
+`BattleModePolicy`:
+
+```text
+CanEnterCardMode(elapsedTime, candidateCount, isTransitioning)
+CanEnterActionMode(completedTurns, currentEnergy, isResolving)
+```
+
+이렇게 하면 EditMode에서 쉽게 테스트할 수 있다.
+
+---
+
+
+## 25.4 시간 의존성의 테스트 가능성
+
+게임 규칙 클래스는 `Time.time`, `Time.deltaTime`, `Time.unscaledDeltaTime`을 직접 읽지 않는 것을 원칙으로 한다.
+
+권장 방식:
+
+1. Controller가 현재 경과 시간을 계산해 순수 로직에 값으로 전달한다.
+2. Unity 시간 접근이 필요한 경우 `ITimeProvider`를 주입한다.
+3. 테스트에서는 `FakeTimeProvider`로 원하는 시간을 즉시 설정한다.
+
+```csharp
+public interface ITimeProvider
+{
+    float DeltaTime { get; }
+    float UnscaledDeltaTime { get; }
+}
+```
+
+```csharp
+public sealed class UnityTimeProvider : ITimeProvider
+{
+    public float DeltaTime => Time.deltaTime;
+    public float UnscaledDeltaTime => Time.unscaledDeltaTime;
+}
+```
+
+다음 방식은 피한다.
+
+```csharp
+if (Time.time - _enteredAt >= 20f)
+{
+    // 카드 모드 허용
+}
+```
+
+대신 전환 정책에는 계산된 값을 전달한다.
+
+```csharp
+bool canEnter = _battleModePolicy.CanEnterCardMode(
+    elapsedSeconds,
+    candidateCount,
+    isTransitioning);
+```
+
+이를 통해 액션 모드의 20초 조건을 실제 20초 대기 없이 EditMode에서 검증할 수 있다.
+
+## 25.5 랜덤 의존성의 테스트 가능성
+
+보상 생성, 적 행동 선택, 카드 셔플처럼 결과가 랜덤한 기능은 재현 가능한 난수 공급자를 사용한다.
+
+```csharp
+public interface IRandomProvider
+{
+    int Range(int minInclusive, int maxExclusive);
+    float Value { get; }
+}
+```
+
+런타임에서는 Unity 난수를 감싼 구현을 사용하고, 테스트에서는 고정값 또는 고정 Seed 구현을 사용한다.
+
+원칙:
+
+- Domain 로직이 `UnityEngine.Random`을 직접 호출하지 않는다.
+- 랜덤 결과를 만드는 Service 또는 Controller에 `IRandomProvider`를 전달한다.
+- 자동화 테스트는 고정 Seed로 동일한 결과를 재현한다.
+- 확률 분포 테스트는 충분한 반복 횟수와 허용 오차를 사용한다.
+- 테스트 실행 순서에 따라 전역 랜덤 상태가 달라지지 않아야 한다.
+
+## 25.6 입력 의존성의 테스트 가능성
+
+게임 규칙과 상태 머신은 키보드, 마우스, Input Action을 직접 읽지 않는다.
+
+입력 흐름:
+
+```text
+Unity Input System
+→ InputRouter
+→ Command 또는 Request
+→ Gameplay Controller
+→ Domain Policy 및 StateMachine
+```
+
+예:
+
+```text
+Space 입력
+→ RequestEnterCardMode
+→ BattleModeController
+→ BattleModePolicy.CanEnterCardMode(...)
+```
+
+원칙:
+
+- `PlayerState`, `BattleContext`, `BattleModePolicy`는 Input System을 참조하지 않는다.
+- UI 버튼과 키 입력은 동일한 Command 경로를 사용한다.
+- 테스트는 실제 키를 누르지 않고 Command를 직접 전달해 규칙을 검증할 수 있어야 한다.
+- 실제 Input Action 연결과 입력 맵 활성화 여부만 PlayMode 테스트에서 확인한다.
+- 모드 전환 중에는 `InputRouter`가 Gameplay 입력을 차단하고, 이 상태를 PlayMode 테스트로 검증한다.
+
+## 25.7 테스트 대역 사용 범위
+
+Fake, Stub, Mock은 다음과 같이 외부 상태를 제어해야 할 때만 사용한다.
+
+- 시간
+- 랜덤
+- 입력 Command
+- 오브젝트 풀
+- Scene 전환
+- 오디오 재생
+- 저장 또는 플랫폼 서비스
+
+모든 클래스에 인터페이스를 추가하지 않는다. 단순 값 객체나 직접 생성 가능한 순수 클래스는 실제 구현을 사용한다.
+
+## 25.8 테스트 코드와 런타임 코드의 경계
+
+- 테스트 전용 코드는 `Assets/Tests/` 아래에 둔다.
+- 런타임 Assembly가 테스트 Assembly를 참조해서는 안 된다.
+- `SetStateForTest`, `SetEnergyForTest` 같은 테스트 전용 공개 API는 가능한 한 만들지 않는다.
+- 필요한 상태는 생성자, Builder, 정상적인 공개 메서드로 준비한다.
+- 테스트 편의를 위해 런타임 캡슐화를 무너뜨리지 않는다.
+- 테스트 Fixture와 Builder는 테스트 Assembly 안에 둔다.
+
+
+## 26. 에러 처리와 검증
+
+## 26.1 런타임 검증
+
+필수 참조는 `Awake` 또는 초기화 시점에 검증한다.
+
+예:
+
+- `BattleController`
+- `BattleModeController`
+- `PlayerActionController`
+- HUD 참조
+- 카메라 참조
+- 풀 참조
+
+참조가 없으면 명확한 오류를 출력하고 해당 기능을 중단한다.
+
+## 26.2 데이터 검증
+
+Editor Validator 후보:
+
+- ID 중복
+- 카드 비용 음수
+- 적 최대 체력 0 이하
+- 탄막 데이터 누락
+- 카드 효과 배열 비어 있음
+- Prefab 참조 누락
+- 상태 이상 순환 참조
+
+## 26.3 Null 방어
+
+무조건적인 null 무시는 피한다.
+
+선택적 참조와 필수 참조를 구분한다.
+
+---
+
+## 27. AI 에이전트 작업 규칙
+
+### 27.1 주 수정 경로
+
+```text
+Assets/Scripts/
+Assets/Editor/
+Assets/Tests/
+```
+
+### 27.2 직접 수정 금지
+
+```text
+Library/
+Temp/
+Logs/
+obj/
+Build/
+Builds/
+```
+
+다음 파일은 YAML로 직접 수정하지 않는다.
+
+```text
+*.unity
+*.prefab
+*.meta
+```
+
+Scene 구성이 필요한 경우:
+
+1. 사용자에게 Inspector 연결 절차 설명
+2. `Assets/Editor/`에 설정용 Editor Script 작성
+3. 기존 Scene 참조를 깨지 않는 범위에서 작업
+
+추가 Scene 작업 규칙:
+
+- 별도 통합 명령이 없으면 `Assets/Scenes/Game.unity`를 수정하지 않는다.
+- 기능 구현과 Inspector 연결은 지정된 `Assets/Scenes/Development/Dev_*.unity`에서 수행한다.
+- 개발용 Scene을 새로 만들거나 변경한 경우 어떤 Scene에서 검증했는지 작업 결과에 기록한다.
+- `Game.unity` 반영은 독립된 통합 작업으로 수행하며, 기능 구현 커밋과 혼합하지 않는다.
+
+### 27.3 변경 단위
+
+- 한 번에 하나의 기능
+- 관련 파일만 수정
+- 요청하지 않은 대규모 리팩터링 금지
+- 기존 `[SerializeField]` 이름 임의 변경 금지
+- 패키지 버전 무단 변경 금지
+- 컴파일 가능한 상태로 종료
+- 테스트 절차와 Inspector 연결 방법 설명
+
+---
+
+## 28. 권장 핵심 클래스 목록
+
+```text
+GameBootstrap
+GameFlowController
+RunController
+BattleController
+BattleModeController
+BattleStateMachine
+CardBattleController
+ActionBattleController
+RewardController
+PauseController
+InputRouter
+TimeController
+
+RunState
+BattleContext
+PlayerState
+EnemyState
+DeckRuntime
+CardRuntime
+WeaponRuntime
+StatusEffectRuntime
+
+CardData
+CardEffectData
+EnemyData
+EnemyActionData
+WeaponData
+StatusEffectData
+BulletPatternData
+RewardTableData
+
+DamageResolver
+CardEffectResolver
+StatusEffectService
+TargetSelectionService
+CardDuelIsolationService
+RewardGenerationService
+
+PlayerActionController
+EnemyController
+EnemyPatternController
+Projectile
+ProjectilePool
+PoolService
+
+CommonHudPresenter
+ActionHudPresenter
+CardHudPresenter
+RewardPresenter
+CameraController
+```
+
+모든 클래스를 처음부터 만들 필요는 없다.
+
+MVP 구현 순서에 따라 필요한 클래스부터 추가한다.
+
+---
+
+## 29. 핵심 이벤트 흐름
+
+## 29.1 카드 피해
+
+```text
+CardView
+→ RequestPlayCard
+→ CardBattleController
+→ CardEffectResolver
+→ DamageResolver
+→ EnemyState.ApplyDamage
+→ OnHealthChanged
+→ EnemyPresenter / HUD 갱신
+→ DeathCheck
+```
+
+## 29.2 총알 피해
+
+```text
+Projectile Collision
+→ DamageRequest
+→ DamageResolver
+→ EnemyState.ApplyDamage
+→ OnHealthChanged
+→ EnemyPresenter / HUD 갱신
+→ DeathCheck
+```
+
+## 29.3 액션에서 카드 전환
+
+```text
+RequestEnterCardMode
+→ BattleModeController
+→ 20초 조건 확인
+→ TargetSelectionService
+→ CardTargetSelection
+→ ModeTransitionToCard
+→ InputRouter 전환
+→ TimeController 복구
+→ CardBattleController 활성화
+→ CardMode
+```
+
+## 29.4 카드에서 액션 전환
+
+```text
+RequestEnterActionMode
+→ BattleModeController
+→ 3턴 조건 확인
+→ 에너지 3 확인
+→ 에너지 차감
+→ ModeTransitionToAction
+→ CardBattleController 비활성화
+→ ActionBattleController 활성화
+→ InputRouter 전환
+→ ActionMode
+```
+
+## 29.5 전투 종료
+
+```text
+EnemyState IsDead
+→ BattleController VictoryCheck
+→ 모든 적 사망
+→ BattleResolving
+→ ProjectilePool Clear
+→ 입력 비활성화
+→ BattleEnded
+→ RewardController
+```
+
+---
+
+## 30. 기술적 오픈 이슈
+
+다음 항목은 후속 문서 또는 구현 전 결정이 필요하다.
+
+### 30.1 카드 모드 중 적 범위
+
+```text
+선택한 적 한 명만 카드 모드에 참여한다.
+비선택 생존 적은 이동, 공격, AI, 탄막 생성을 모두 중지한다.
+선택 적 사망 시 다른 적이 남아 있으면 액션 모드로 자동 복귀한다.
+모든 적 사망 시에만 전투를 종료한다.
+```
+
+### 30.2 카드 모드 진입 시 탄환
+
+```text
+활성 탄환과 적 패턴 상태를 보존한 채 정지하고,
+액션 복귀 시 중단 지점부터 이어서 진행한다.
+전투 종료 시에만 탄환을 풀로 반환한다.
+```
+
+### 30.3 카드 모드 중 월드 상태
+
+- 적 Transform 위치 정지
+- 플레이어 Transform 위치 정지
+- 물리 시뮬레이션 정지 또는 관련 Rigidbody Sleep
+- 카드 복귀 시 같은 위치에서 재개
+
+### 30.4 카드 모드 첫 턴
+
+- 진입 즉시 손패 5장과 에너지 3 준비
+- 카드 모드 경과 턴은 0부터 시작
+- 플레이어와 적 행동이 모두 끝나면 1턴 증가
+
+### 30.5 상태 이상
+
+- 기본 단위는 카드 1턴과 액션 3초이며 액션 단위 시간은 설정값으로 조절한다.
+- 중첩 수가 곧 남은 지속 단위 수다.
+- 화상은 단위마다 피해를 주고, 둔화와 약화는 중첩이 존재하는 동안 효과를 유지한다.
+
+### 30.6 총기 탄약
+
+- 유한한 예비 탄약과 탄창을 사용한다.
+- 테스트 데이터는 예비 탄약 최대치를 높게 설정한다.
+- 카드 모드 중 재장전과 발사 쿨다운은 진행한다.
+- Pause와 전환 연출 중에는 관련 타이머를 정지한다.
+- 총기 교체 방식은 별도 콘텐츠 결정으로 남긴다.
+
+### 30.7 Scene 지속 상태
+
+현재 단일 `Game.unity`에서 MVP 전체 런을 수행하는 것으로 가정한다.
+
+여러 층으로 확장할 경우:
+
+- 같은 Scene에서 방 재구성
+- Additive Scene
+- 방 Scene 로드
+
+중 하나를 추후 결정한다.
+
+---
+
+## 31. MVP 최소 아키텍처
+
+최초 수직 슬라이스에 필요한 최소 구성은 다음과 같다.
+
+```text
+BattleController
+BattleModeController
+CardBattleController
+ActionBattleController
+InputRouter
+
+BattleContext
+PlayerState
+EnemyState
+DeckRuntime
+
+CardData
+EnemyData
+EnemyActionData
+WeaponData
+
+DamageResolver
+CardEffectResolver
+
+PlayerActionController
+EnemyController
+ProjectilePool
+
+CommonHUD
+ActionHUD
+CardHUD
+```
+
+최초 검증 흐름:
+
+```text
+Game.unity 로드
+→ BattleContext 생성
+→ ActionMode
+→ 20초 경과
+→ 주변 적 선택
+→ CardMode
+→ 카드 피해
+→ 3턴 경과
+→ 에너지 3 소비
+→ ActionMode
+→ 총알 피해
+→ 적 사망
+→ 보상
+```
+
+이 흐름이 안정적으로 동작하기 전에는 다음을 추가하지 않는다.
+
+- 복잡한 유물 시스템
+- 여러 층
+- 절차 생성
+- 복합 상태 이상
+- 범용 능력 그래프
+- 저장 및 이어하기
+- 복잡한 총기 인벤토리
+
+---
+
+## 32. 완료 기준
+
+기술 구조가 MVP 기준으로 완료되었다고 판단하려면 다음을 만족해야 한다.
+
+- 카드와 액션이 동일한 `PlayerState`, `EnemyState`를 사용한다.
+- 모드 전환 시 Scene을 다시 로드하지 않는다.
+- 체력과 상태가 모드 전환 후 유지된다.
+- 전환 중 중복 입력이 차단된다.
+- UI가 Runtime State를 직접 수정하지 않는다.
+- 카드와 탄환 피해가 동일한 피해 처리 경로를 사용한다.
+- 탄환이 풀링된다.
+- 카드 진입 20초 조건이 중앙에서 검증된다.
+- 액션 진입 3턴 및 에너지 3 조건이 중앙에서 검증된다.
+- 상태 전환 로그를 통해 흐름을 추적할 수 있다.
+- EditMode 및 PlayMode 테스트가 가능한 구조다.
+- Chrome과 Edge Web 빌드에서 동작한다.
+- Unity Console에 신규 오류가 없다.
+
+---
+
+## 33. 초안 상태
+
+현재 확정된 기술 결정:
+
+- 카드와 액션은 하나의 `Game.unity` Scene에서 전환
+- 전투 상태는 `BattleContext`를 중심으로 공유
+- 플레이어와 적 상태를 View와 분리
+- ScriptableObject는 정적 콘텐츠 데이터에 사용
+- 계층형 이벤트 기반 상태 머신 구조 적용
+- 전역 Singleton 최소화
+- 카드와 총알 피해 처리 경로 통합
+- 탄환 오브젝트 풀링
+- Unity Input System 기반 입력 맵 분리 권장
+- UI는 상태 표시와 요청 전달만 담당
+- 카드 모드는 선택 적과 1:1로 진행하고 비선택 적은 정지
+- 선택 적 사망 시 남은 적이 있으면 액션 모드 자동 복귀
+- 카드 모드 진입 시 활성 탄환과 적 패턴 상태 보존 및 정지
+- 액션 복귀 시 보존된 탄환과 패턴 이어서 진행
+- 상태 이상은 조절 가능한 단위 시간과 중첩 기반으로 처리
+- 유한 예비 탄약, 탄창, 재장전 사용
+- 카드 모드 재진입 시 전투 덱을 재구성하고 새 손패 드로우
+
+현재 미확정인 핵심 기술 항목:
+
+- 총기 교체 방식과 실제 탄약 밸런스 수치
+- 화상 피해량, 둔화율, 약화율
+- 복수 층 확장 시 Scene 관리 방식
+
+본 문서는 MVP 기술 초안이며, `COMBAT_RULES.md`, `CONTENT_DATA.md`, `DEVELOPMENT_PLAN.md` 확정 후 갱신한다.
+
+---
+
+
+## 34. 확정 규칙 구현 보강
+
+### 34.1 `StatusTimingConfig`
+
+```text
+StatusTimingConfig
+- ActionSecondsPerUnit = 3.0
+- PauseDuringTransition = true
+- PauseDuringGamePause = true
+```
+
+상태 이상, 방어도 유지 시간, 카드·액션 모드 시간 환산은 이 설정을 단일 기준으로 사용한다. 도메인 로직에 `3f`를 직접 하드코딩하지 않는다.
+
+### 34.2 방어도 런타임
+
+```text
+BlockRuntime
+- CurrentAmount
+- RemainingUnits
+- UnitProgressSeconds
+```
+
+방어도 유지 시간이 끝나면 남은 수치를 즉시 0으로 만들고 `OnBlockChanged`를 한 번 발행한다.
+
+### 34.3 카드 모드 세션 초기화
+
+`CardBattleController.EnterCardMode()`는 다음 순서를 보장한다.
+
+```text
+이전 손패 정리
+→ 전투 덱 재구성
+→ 셔플
+→ 기본 손패 드로우
+→ 에너지 초기화
+→ 완료 턴 0 설정
+→ 적 의도 준비
+```
+
+이를 `CardModeSessionInitializer` 같은 순수 C# 서비스로 분리해 EditMode 테스트가 가능하도록 한다.
+
+---
+
+## 35. 변경 이력
+
+| 버전 | 날짜 | 변경 내용 | 작성자 |
+|---|---|---|---|
+| 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |
+| 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
