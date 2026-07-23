@@ -33,6 +33,9 @@ namespace Game.EditorTools
         private const string EnemyProjectilePrefabPath = "Assets/Prefabs/Projectiles/EnemyProjectile.prefab";
         private const string ScenePath = "Assets/Scenes/Development/Dev_ActionEnemy.unity";
         private const string InputAssetPath = "Assets/Settings/Input/GameControls.inputactions";
+        private const string KoreanFontTtfPath = "Assets/Art/Fonts/NanumGothic-Regular.ttf";
+        private const string KoreanFontAssetPath = "Assets/Art/Fonts/NanumGothic SDF.asset";
+        private const string TmpSettingsPath = "Assets/TextMesh Pro/Resources/TMP Settings.asset";
 
         // 방 배치: Room1 내부 x[-20,20] / 구분벽 x=21 (문 y±2.1) / Room2 내부 x[22,62], 공통 y[-12,12]
         private const float RoomHalfHeight = 12f;
@@ -41,6 +44,8 @@ namespace Game.EditorTools
         [MenuItem("Game/Setup/1. Create M2 Data Assets")]
         public static void CreateDataAssets()
         {
+            EnsureKoreanFontAsset();
+
             EnsureFolder("Assets/ScriptableObjects");
             EnsureFolder("Assets/ScriptableObjects/Weapons");
             EnsureFolder("Assets/ScriptableObjects/Enemies");
@@ -410,6 +415,52 @@ namespace Game.EditorTools
             return presenter;
         }
 
+        /// <summary>
+        /// 한글 TMP 폰트 에셋 생성 (나눔고딕, OFL 라이선스 — Assets/Art/Fonts/OFL.txt).
+        /// 동적 아틀라스라 사용된 글자만 런타임에 렌더링되며 WebGL에서도 동작한다.
+        /// 생성 후 TMP 기본 폰트로 설정해 모든 텍스트가 한글을 지원하게 한다.
+        /// </summary>
+        private static TMP_FontAsset EnsureKoreanFontAsset()
+        {
+            var fontAsset = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(KoreanFontAssetPath);
+            if (fontAsset == null)
+            {
+                var sourceFont = AssetDatabase.LoadAssetAtPath<Font>(KoreanFontTtfPath);
+                if (sourceFont == null)
+                {
+                    Debug.LogWarning($"[DevActionEnemySceneSetup] {KoreanFontTtfPath} 없음 — 한글 폰트 생성을 건너뜁니다.");
+                    return null;
+                }
+
+                fontAsset = TMP_FontAsset.CreateFontAsset(
+                    sourceFont, 50, 6,
+                    UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA,
+                    1024, 1024,
+                    AtlasPopulationMode.Dynamic);
+                fontAsset.name = "NanumGothic SDF";
+                fontAsset.isMultiAtlasTexturesEnabled = true;
+
+                AssetDatabase.CreateAsset(fontAsset, KoreanFontAssetPath);
+                fontAsset.material.name = fontAsset.name + " Material";
+                fontAsset.atlasTexture.name = fontAsset.name + " Atlas";
+                AssetDatabase.AddObjectToAsset(fontAsset.material, fontAsset);
+                AssetDatabase.AddObjectToAsset(fontAsset.atlasTexture, fontAsset);
+                AssetDatabase.SaveAssets();
+                Debug.Log("[DevActionEnemySceneSetup] NanumGothic SDF 폰트 에셋 생성 완료");
+            }
+
+            var settings = AssetDatabase.LoadAssetAtPath<TMP_Settings>(TmpSettingsPath);
+            if (settings != null)
+            {
+                var serialized = new SerializedObject(settings);
+                serialized.FindProperty("m_defaultFontAsset").objectReferenceValue = fontAsset;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                AssetDatabase.SaveAssets();
+            }
+
+            return fontAsset;
+        }
+
         /// <summary>카드 모드 자리 표시 패널 — M3에서 실제 카드 UI(CardHUD)로 교체된다.</summary>
         private static GameObject CreateCardModePanel(GameObject canvasGo)
         {
@@ -435,6 +486,12 @@ namespace Game.EditorTools
         {
             GameObject go = CreateChild(parent, name);
             var text = go.AddComponent<TextMeshProUGUI>();
+            var koreanFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(KoreanFontAssetPath);
+            if (koreanFont != null)
+            {
+                text.font = koreanFont;   // 한글 지원 폰트 명시 지정
+            }
+
             text.text = initialText;
             text.fontSize = 32f;
             text.alignment = alignment;
