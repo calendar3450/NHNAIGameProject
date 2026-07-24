@@ -21,7 +21,7 @@
 | 미완료 | 구현 또는 요구 테스트의 근거가 없음 |
 | 보류 | 문서에서 MVP 제외 시 보류를 허용한 항목 |
 
-문서 충돌 시 [COMBAT_RULES.md](COMBAT_RULES.md), [GAME_STATE_FLOW.md](GAME_STATE_FLOW.md), [TECH_ARCHITECTURE.md](TECH_ARCHITECTURE.md), [CONTENT_DATA.md](CONTENT_DATA.md), [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md), [TEST_PLAN.md](TEST_PLAN.md) 순서를 적용했다.
+문서 충돌 시 [COMBAT_RULES.md](../COMBAT_RULES.md), [GAME_STATE_FLOW.md](../GAME_STATE_FLOW.md), [TECH_ARCHITECTURE.md](../TECH_ARCHITECTURE.md), [CONTENT_DATA.md](../CONTENT_DATA.md), [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md), [TEST_PLAN.md](../TEST_PLAN.md) 순서를 적용했다.
 
 ---
 
@@ -134,7 +134,7 @@ UI와 Scene 연결은 PlayMode 테스트로 별도 검증했다.
 ### 5.1 정량 구분
 
 - `CARD-001`~`CARD-009`: **9/9 구현 완료**
-- [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)의 M3 핵심 기능 목록: **17/17 구현 완료**
+- [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md)의 M3 핵심 기능 목록: **17/17 구현 완료**
 - M3 Playable Integration 핵심 구현 및 자동화 회귀: **완료**
 - M3 Playable Integration 엄격한 인수 Gate: **부분 완료**
 - 상태 이상 시간 환산과 액션 시간 기반 방어도 만료를 포함한 M3 전체 Gate: **부분 완료**
@@ -173,7 +173,7 @@ CONTENT-004 완료 근거는 메모리 테스트 데이터가 아니라 `Assets/
 - 피해로 방어도가 모두 소진되면 만료 처리 종료
 - 추가 방어도 획득 시 전체 방어도 풀의 유지 시간을 다시 최대값으로 갱신
 
-따라서 CARD-006과 카드 턴에서 필요한 방어도 만료는 구현되었다. 그러나 [TECH_ARCHITECTURE.md](TECH_ARCHITECTURE.md)의 전체 `BlockRuntime` 계약과 비교하면 다음이 남아 있다.
+따라서 CARD-006과 카드 턴에서 필요한 방어도 만료는 구현되었다. 그러나 [TECH_ARCHITECTURE.md](../TECH_ARCHITECTURE.md)의 전체 `BlockRuntime` 계약과 비교하면 다음이 남아 있다.
 
 - `StatusTimingConfig` 단일 시간 설정
 - `UnitProgressSeconds`

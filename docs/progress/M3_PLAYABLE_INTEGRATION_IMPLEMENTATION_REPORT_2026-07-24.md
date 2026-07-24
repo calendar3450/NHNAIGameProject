@@ -1,4 +1,4 @@
-# M3 Playable Integration 구현 보고서
+# M3 Playable Integration 구현 진행 보고서
 
 ## 1. 작업 개요
 
