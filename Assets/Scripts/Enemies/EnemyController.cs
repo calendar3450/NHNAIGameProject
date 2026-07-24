@@ -1,4 +1,6 @@
+using System;
 using Game.ActionMode;
+using Game.Battle;
 using Game.Core.Runtime;
 using Game.Infrastructure.Pooling;
 using UnityEngine;
@@ -20,7 +22,7 @@ namespace Game.Enemies
         [Min(0.1f)]
         [SerializeField] private float _projectileLifetimeSeconds = 5f;
 
-        private BurstFireSchedule _schedule;
+        private EnemySimulationClock _simulationClock;
         private Transform _playerTransform;
         private ProjectilePool _projectilePool;
         private IProjectileHitSink _hitSink;
@@ -29,6 +31,12 @@ namespace Game.Enemies
         public EnemyData Data => _data;
 
         public EnemyState State { get; private set; }
+
+        public bool IsSimulationSuppressed =>
+            _simulationClock != null && _simulationClock.IsSuppressed;
+
+        public int SimulationSuppressionCount =>
+            _simulationClock != null ? _simulationClock.SuppressionCount : 0;
 
         /// <summary>ActionBattleController가 전투 시작 시 호출한다.</summary>
         public void Initialize(
@@ -54,7 +62,11 @@ namespace Game.Enemies
             BulletPatternData pattern = _currentAction.BulletPattern;
             float actionInterval = pattern != null ? pattern.ActionIntervalSeconds : 2f;
             float intraShotInterval = pattern != null ? pattern.IntraShotIntervalSeconds : 0.15f;
-            _schedule = new BurstFireSchedule(actionInterval, _currentAction.HitCount, intraShotInterval);
+            _simulationClock = new EnemySimulationClock(
+                new BurstFireSchedule(
+                    actionInterval,
+                    _currentAction.HitCount,
+                    intraShotInterval));
 
             State.OnDied += HandleDied;
         }
@@ -69,12 +81,16 @@ namespace Game.Enemies
 
         private void Update()
         {
-            if (State == null || State.IsDead || _schedule == null || _playerTransform == null)
+            if (State == null
+                || State.IsDead
+                || _simulationClock == null
+                || _playerTransform == null
+                || IsTerminalSimulationLatched())
             {
                 return;
             }
 
-            int shots = _schedule.Tick(Time.deltaTime);
+            int shots = _simulationClock.Tick(Time.deltaTime);
             for (int i = 0; i < shots; i++)
             {
                 FireAtPlayer();
@@ -103,6 +119,27 @@ namespace Game.Enemies
                     origin, direction, speed, _currentAction.DamagePerHit,
                     ProjectileTeam.Enemy, State.EnemyId, _projectileLifetimeSeconds),
                 _projectilePool, _hitSink);
+        }
+
+        /// <summary>
+        /// Pauses this enemy without disabling its component or resetting its
+        /// schedule. Disposing the returned lease is idempotent.
+        /// </summary>
+        public IDisposable AcquireSimulationSuppression()
+        {
+            if (_simulationClock == null)
+            {
+                throw new InvalidOperationException(
+                    "EnemyController must be initialized before simulation can be suppressed.");
+            }
+
+            return _simulationClock.AcquireSuppression();
+        }
+
+        private bool IsTerminalSimulationLatched()
+        {
+            return _hitSink is ActionBattleController battle
+                && battle.IsTerminalSimulationLatched;
         }
 
         private void HandleDied()

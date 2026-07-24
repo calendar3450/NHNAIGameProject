@@ -1,9 +1,13 @@
+using System;
 using System.Collections.Generic;
 using Game.ActionMode;
+using Game.Cards;
 using Game.Core.Runtime;
 using Game.Enemies;
 using Game.GameFlow;
 using Game.Infrastructure;
+using Game.Infrastructure.Randomness;
+using Game.UI.Cards;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -11,10 +15,8 @@ using UnityEngine.InputSystem;
 namespace Game.Battle
 {
     /// <summary>
-    /// 모드 전환 관리 (MODE-001~005, TECH 11.4): 액션 → 대상 선택(불릿 타임) → 카드 모드 → 액션 복귀.
-    /// 판정은 BattleModePolicy(순수), 거리 계산은 TargetSelectionMath(순수)가 담당한다.
-    /// 카드 모드는 M3 전까지 자리 표시 화면이며, 월드는 timeScale 0으로 보존 정지된다 (TECH 16.2).
-    /// 복귀 조건(3턴 + 에너지 3)은 M5에서 BattleModePolicy.CanReturnToActionMode에 연결한다.
+    /// Owns action/card input, time, camera, card-session, and enemy-suppression
+    /// transitions for one active room battle.
     /// </summary>
     public sealed class BattleModeController : MonoBehaviour
     {
@@ -22,7 +24,8 @@ namespace Game.Battle
         {
             Action,
             TargetSelection,
-            Card
+            Card,
+            Terminal
         }
 
         [SerializeField] private ActionBattleController _battle;
@@ -30,26 +33,26 @@ namespace Game.Battle
         [SerializeField] private ActionCameraController _cameraController;
         [SerializeField] private InputActionAsset _inputActions;
         [SerializeField] private TimeScaleController _timeScale;
-
-        [Tooltip("카드 모드 자리 표시 패널 (M3에서 실제 카드 UI로 교체)")]
         [SerializeField] private GameObject _cardModePanel;
-
+        [SerializeField] private CardBattleHudPresenter _cardBattleHud;
+        [SerializeField] private CardData[] _starterDeck;
         [SerializeField] private TMP_Text _hintText;
 
-        [Tooltip("액션 모드에서 카드 진입까지 필요한 경과 시간 (COMBAT_RULES 16: 20초)")]
         [Min(0f)]
         [SerializeField] private float _actionSecondsBeforeCardMode = 20f;
 
-        [Tooltip("카드 대상 검색 반경 — 임시 확정")]
         [Min(0.5f)]
         [SerializeField] private float _targetSearchRadius = 8f;
 
-        [Tooltip("클릭 판정 반경 — 임시 확정")]
         [Min(0.1f)]
         [SerializeField] private float _targetPickRadius = 1.5f;
 
-        private readonly List<EnemyController> _candidates = new List<EnemyController>();
-        private readonly List<Vector2> _candidatePositions = new List<Vector2>();
+        private readonly List<EnemyController> _candidates =
+            new List<EnemyController>();
+        private readonly List<Vector2> _candidatePositions =
+            new List<Vector2>();
+        private readonly List<IDisposable> _suppressionLeases =
+            new List<IDisposable>();
 
         private BattleModePolicy _policy;
         private Camera _camera;
@@ -62,6 +65,20 @@ namespace Game.Battle
         private InputAction _point;
         private ModePhase _phase = ModePhase.Action;
         private string _currentHint;
+        private CardModeSession _cardSession;
+        private CardModeTransitionCommit _exitCommit;
+        private EnemyState _subscribedTarget;
+        private Action _targetDiedHandler;
+        private int _nextSessionGeneration;
+        private int _activeSessionGeneration;
+        private int _pendingDeathGeneration;
+        private bool _hasPendingTargetDeath;
+        private bool _isTransitioning;
+        private bool _isShuttingDown;
+
+        public bool HasActiveCardSession => _cardSession != null;
+        public bool IsTransitioning => _isTransitioning;
+        public int SuppressionLeaseCount => _suppressionLeases.Count;
 
         private void Awake()
         {
@@ -70,35 +87,67 @@ namespace Game.Battle
 
             if (_inputActions == null)
             {
-                Debug.LogError("[BattleModeController] InputActionAsset 미연결", this);
+                Debug.LogError(
+                    "[BattleModeController] InputActionAsset is not assigned.",
+                    this);
                 enabled = false;
                 return;
             }
 
-            _actionMap = _inputActions.FindActionMap("GameplayAction", throwIfNotFound: true);
-            _cardMap = _inputActions.FindActionMap("GameplayCard", throwIfNotFound: true);
-            _requestCardMode = _actionMap.FindAction("RequestCardMode", throwIfNotFound: true);
-            _confirmTarget = _cardMap.FindAction("ConfirmTarget", throwIfNotFound: true);
-            _cancel = _cardMap.FindAction("Cancel", throwIfNotFound: true);
-            _requestActionMode = _cardMap.FindAction("RequestActionMode", throwIfNotFound: true);
-            _point = _cardMap.FindAction("Point", throwIfNotFound: true);
+            _actionMap = _inputActions.FindActionMap(
+                "GameplayAction", throwIfNotFound: true);
+            _cardMap = _inputActions.FindActionMap(
+                "GameplayCard", throwIfNotFound: true);
+            _requestCardMode = _actionMap.FindAction(
+                "RequestCardMode", throwIfNotFound: true);
+            _confirmTarget = _cardMap.FindAction(
+                "ConfirmTarget", throwIfNotFound: true);
+            _cancel = _cardMap.FindAction(
+                "Cancel", throwIfNotFound: true);
+            _requestActionMode = _cardMap.FindAction(
+                "RequestActionMode", throwIfNotFound: true);
+            _point = _cardMap.FindAction(
+                "Point", throwIfNotFound: true);
 
-            if (_cardModePanel != null)
-            {
-                _cardModePanel.SetActive(false);
-            }
-
+            _cardModePanel?.SetActive(false);
             SetHint(null);
+        }
+
+        private void OnDisable()
+        {
+            if (!_isShuttingDown && (_cardSession != null || _phase != ModePhase.Action))
+            {
+                CleanupForComponentShutdown();
+            }
         }
 
         private void OnDestroy()
         {
-            // 어떤 경로로 파괴되든 시간 배율은 복구된다 (TimeScaleController.OnDestroy가 보강)
+            _isShuttingDown = true;
+            CleanupForComponentShutdown();
             _cardMap?.Disable();
         }
 
         private void Update()
         {
+            if (_phase == ModePhase.Terminal && IsInActiveBattle)
+            {
+                ResetForNewBattle();
+            }
+
+            if (_phase != ModePhase.Terminal
+                && _battle != null
+                && _battle.IsTerminalSimulationLatched)
+            {
+                CleanupCardMode(returnToAction: false, terminal: true);
+                return;
+            }
+
+            if (_phase == ModePhase.Card && ProcessCardTerminalOrTargetDeath())
+            {
+                return;
+            }
+
             switch (_phase)
             {
                 case ModePhase.Action:
@@ -114,26 +163,72 @@ namespace Game.Battle
         }
 
         private bool IsInActiveBattle =>
-            _battle.ActiveRoom != null &&
-            _battle.Context != null &&
-            _battle.Context.BattleResult == BattleResult.None;
+            _battle != null
+            && _battle.ActiveRoom != null
+            && _battle.Context != null
+            && _battle.Context.BattleResult == BattleResult.None
+            && !_battle.IsTerminalSimulationLatched;
 
         private void UpdateActionPhase()
         {
-            bool canEnter = IsInActiveBattle &&
-                _policy.CanEnterCardMode(_battle.Context.ActionModeElapsedTime, CollectCandidates(), isTransitioning: false);
+            if (!IsInActiveBattle)
+            {
+                SetHint(null);
+                return;
+            }
 
-            SetHint(canEnter ? "TAB — 카드 모드 진입 가능" : null);
+            float elapsedSeconds = _battle.Context.ActionModeElapsedTime;
+            int candidateCount = CollectCandidates();
+            bool canEnter = _policy.CanEnterCardMode(
+                elapsedSeconds,
+                candidateCount,
+                _isTransitioning);
 
+            SetHint(BuildActionPhaseHint(
+                elapsedSeconds,
+                _policy.ActionSecondsBeforeCardMode,
+                candidateCount,
+                _isTransitioning,
+                _targetSearchRadius));
             if (canEnter && _requestCardMode.WasPressedThisFrame())
             {
                 BeginTargetSelection();
             }
         }
 
+        private static string BuildActionPhaseHint(
+            float elapsedSeconds,
+            float requiredSeconds,
+            int candidateCount,
+            bool isTransitioning,
+            float targetSearchRadius)
+        {
+            if (isTransitioning)
+            {
+                return "Card mode: switching...";
+            }
+
+            bool timerReady = elapsedSeconds >= requiredSeconds;
+            bool enemyReady = candidateCount > 0;
+            if (timerReady && enemyReady)
+            {
+                return "TAB: enter card mode";
+            }
+
+            int remainingSeconds = Mathf.CeilToInt(
+                Mathf.Max(0f, requiredSeconds - elapsedSeconds));
+            string timerStatus = timerReady
+                ? "ready"
+                : $"{remainingSeconds}s remaining";
+            string enemyStatus = enemyReady
+                ? "detected"
+                : FormattableString.Invariant(
+                    $"required (within {targetSearchRadius:0.#}m)");
+            return $"Card mode: {timerStatus} | Nearby enemy: {enemyStatus}";
+        }
+
         private void UpdateTargetSelectionPhase()
         {
-            // 선택 중 전투 종료·후보 소멸(적 전멸)·플레이어 사망 시 자동 취소 (M4 예외 조건)
             if (!IsInActiveBattle || CollectCandidates() == 0)
             {
                 CancelTargetSelection();
@@ -146,44 +241,62 @@ namespace Game.Battle
                 return;
             }
 
-            if (_confirmTarget.WasPressedThisFrame())
+            if (!_confirmTarget.WasPressedThisFrame())
             {
-                Vector2 mouseWorld = _camera.ScreenToWorldPoint(_point.ReadValue<Vector2>());
-                int index = TargetSelectionMath.FindNearestIndex(mouseWorld, _candidatePositions, _targetPickRadius);
-                if (index >= 0)
-                {
-                    EnterCardMode(_candidates[index]);
-                }
+                return;
+            }
+
+            Vector2 mouseWorld =
+                _camera.ScreenToWorldPoint(_point.ReadValue<Vector2>());
+            int index = TargetSelectionMath.FindNearestIndex(
+                mouseWorld, _candidatePositions, _targetPickRadius);
+            if (index >= 0)
+            {
+                EnterCardMode(_candidates[index]);
             }
         }
 
         private void UpdateCardPhase()
         {
-            if (_requestActionMode.WasPressedThisFrame() &&
-                _policy.CanReturnToActionMode(isTransitioning: false))
+            if (_cardSession == null || !_requestActionMode.WasPressedThisFrame())
             {
-                ReturnToActionMode();
+                return;
             }
+
+            TryReturnToActionMode();
+        }
+
+        public bool TryReturnToActionMode()
+        {
+            if (_phase != ModePhase.Card || _cardSession == null)
+            {
+                return false;
+            }
+
+            if (!_exitCommit.TryCommitManual(_isTransitioning))
+            {
+                return false;
+            }
+
+            _isTransitioning = true;
+            CleanupCardMode(returnToAction: true, terminal: false);
+            return true;
         }
 
         private void BeginTargetSelection()
         {
             _phase = ModePhase.TargetSelection;
             _battle.Context.CurrentBattleMode = BattleMode.CardTargetSelection;
-
-            // 액션 입력은 유지하되(이동·대시로 회피 가능) 사격만 차단 — 좌클릭이 대상 선택과 겹치기 때문.
-            // 플레이어를 포함한 전체가 같은 배율로 느려진다 (균일 슬로우).
             _player.SuppressCombatInput = true;
             _cardMap.Enable();
             _timeScale.RequestBulletTime();
-            SetHint("적 클릭 — 대상 선택 / ESC — 취소 (이동·대시로 회피 가능)");
-            Debug.Log("[BattleModeController] 대상 선택 시작 (불릿 타임)");
+            SetHint("Click an enemy to select it / ESC: cancel");
         }
 
         private void CancelTargetSelection()
         {
             _phase = ModePhase.Action;
-            if (_battle.Context != null)
+            if (_battle != null && _battle.Context != null)
             {
                 _battle.Context.CurrentBattleMode = BattleMode.ActionMode;
             }
@@ -193,64 +306,292 @@ namespace Game.Battle
             _actionMap.Enable();
             _timeScale.RequestNormalTime();
             SetHint(null);
-            Debug.Log("[BattleModeController] 대상 선택 취소 — 액션 모드 복귀");
         }
 
         private void EnterCardMode(EnemyController target)
         {
-            _phase = ModePhase.Card;
+            if (_isTransitioning || !CanCreateSession(target))
+            {
+                return;
+            }
+
+            _isTransitioning = true;
             BattleContext context = _battle.Context;
+            int previousCompletedTurns = context.CardModeCompletedTurns;
+            bool previousResolving = context.IsCardTurnResolving;
+            float previousActionElapsedTime = context.ActionModeElapsedTime;
             context.CurrentBattleMode = BattleMode.CardMode;
             context.SelectedCardTarget = target.State;
             context.IsCardDuelActive = true;
 
-            _player.SuppressCombatInput = false;
-            _actionMap.Disable();   // 카드 모드에서는 액션 입력 완전 차단
-
-            // 탄환·적 패턴은 timeScale 0으로 보존 정지 — 복귀 시 중단 지점부터 재개 (TECH 16.2)
-            _timeScale.RequestWorldFreeze();
-
-            Vector2 focus = ((Vector2)_player.transform.position + (Vector2)target.transform.position) / 2f;
-            _cameraController.SetFocusOverride(focus);
-
-            if (_cardModePanel != null)
+            try
             {
-                _cardModePanel.SetActive(true);
-            }
+                EnemyActionData enemyAction = target.Data.ActionList[0];
+                var initializer = new CardModeSessionInitializer();
+                CardModeSession session = initializer.Create(
+                    context,
+                    _starterDeck,
+                    target.State,
+                    enemyAction,
+                    new UnityRandomProvider());
 
-            SetHint(null);
-            Debug.Log($"[BattleModeController] 카드 모드 진입 — 대상: {target.State.EnemyId}");
-            // M3 접점: 여기서 CardBattleController.EnterCardMode(context.SelectedCardTarget)를 호출한다.
+                if (!_cardBattleHud.Bind(
+                        context,
+                        session.DeckRuntime,
+                        session.CardBattleController,
+                        session.CardTurnController))
+                {
+                    session.Dispose();
+                    throw new InvalidOperationException(
+                        "Card battle HUD could not bind to the new session.");
+                }
+
+                _cardSession = session;
+                _exitCommit = new CardModeTransitionCommit(
+                    context,
+                    session.DeckRuntime,
+                    session.CardTurnController,
+                    _policy);
+                _activeSessionGeneration = ++_nextSessionGeneration;
+                SubscribeToTargetDeath(target.State, _activeSessionGeneration);
+                AcquireNonSelectedSuppression(target);
+
+                _phase = ModePhase.Card;
+                _player.SuppressCombatInput = false;
+                _actionMap.Disable();
+                _timeScale.RequestWorldFreeze();
+                Vector2 focus =
+                    ((Vector2)_player.transform.position
+                    + (Vector2)target.transform.position) / 2f;
+                _cameraController.SetFocusOverride(focus);
+                _cardModePanel?.SetActive(true);
+                SetHint(null);
+                _isTransitioning = false;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+                CleanupCardMode(returnToAction: true, terminal: false);
+                context.CardModeCompletedTurns = previousCompletedTurns;
+                context.IsCardTurnResolving = previousResolving;
+                context.ActionModeElapsedTime = previousActionElapsedTime;
+            }
         }
 
-        private void ReturnToActionMode()
+        private bool CanCreateSession(EnemyController target)
         {
-            _phase = ModePhase.Action;
+            return target != null
+                && target.State != null
+                && !target.State.IsDead
+                && target.Data != null
+                && target.Data.ActionList != null
+                && target.Data.ActionList.Length > 0
+                && target.Data.ActionList[0] != null
+                && _starterDeck != null
+                && _starterDeck.Length >= CardTurnController.CardsPerTurn
+                && _cardBattleHud != null;
+        }
+
+        private void SubscribeToTargetDeath(EnemyState target, int generation)
+        {
+            _subscribedTarget = target;
+            _targetDiedHandler = () =>
+            {
+                _hasPendingTargetDeath = true;
+                _pendingDeathGeneration = generation;
+            };
+            target.OnDied += _targetDiedHandler;
+        }
+
+        private bool ProcessCardTerminalOrTargetDeath()
+        {
             BattleContext context = _battle.Context;
+            if (context == null)
+            {
+                CleanupCardMode(returnToAction: false, terminal: true);
+                return true;
+            }
+
+            if (context.BattleResult != BattleResult.None
+                || context.PlayerState.IsDead)
+            {
+                context.EvaluateBattleResult();
+                CleanupCardMode(returnToAction: false, terminal: true);
+                return true;
+            }
+
+            if (!_hasPendingTargetDeath)
+            {
+                return false;
+            }
+
+            int pendingGeneration = _pendingDeathGeneration;
+            _hasPendingTargetDeath = false;
+            _pendingDeathGeneration = 0;
+            if (pendingGeneration != _activeSessionGeneration
+                || _subscribedTarget == null
+                || !_subscribedTarget.IsDead)
+            {
+                return false;
+            }
+
+            BattleResult result = context.EvaluateBattleResult();
+            if (result != BattleResult.None)
+            {
+                CleanupCardMode(returnToAction: false, terminal: true);
+            }
+            else
+            {
+                _exitCommit.TryCommitAutomatic();
+                _isTransitioning = true;
+                CleanupCardMode(returnToAction: true, terminal: false);
+            }
+
+            return true;
+        }
+
+        private void AcquireNonSelectedSuppression(EnemyController selected)
+        {
+            Room room = _battle.ActiveRoom;
+            IReadOnlyList<EnemyController> enemies = room.Enemies;
+            BattleContext context = _battle.Context;
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                EnemyController enemy = enemies[i];
+                if (enemy == null
+                    || ReferenceEquals(enemy, selected)
+                    || enemy.State == null
+                    || enemy.State.IsDead)
+                {
+                    continue;
+                }
+
+                _suppressionLeases.Add(enemy.AcquireSimulationSuppression());
+                context.FrozenNonSelectedEnemies.Add(enemy.State);
+            }
+        }
+
+        private void CleanupCardMode(bool returnToAction, bool terminal)
+        {
+            if (terminal)
+            {
+                _battle?.LatchTerminalSimulation();
+            }
+
+            UnsubscribeFromTargetDeath();
+            if (_cardBattleHud != null)
+            {
+                _cardBattleHud.Unbind();
+            }
+            _cardSession?.Dispose();
+            _cardSession = null;
+            _exitCommit = null;
+            ReleaseSuppression();
+
+            BattleContext context = _battle != null ? _battle.Context : null;
             if (context != null)
             {
-                context.CurrentBattleMode = BattleMode.ActionMode;
                 context.SelectedCardTarget = null;
                 context.IsCardDuelActive = false;
-                context.ActionModeElapsedTime = 0f;   // 액션 모드 시간 초기화 (M5 요구사항)
+                context.IsCardTurnResolving = false;
+                if (terminal)
+                {
+                    context.CurrentBattleMode = BattleMode.BattleResolving;
+                }
+                else if (returnToAction)
+                {
+                    context.CurrentBattleMode = BattleMode.ActionMode;
+                    context.ActionModeElapsedTime = 0f;
+                }
             }
 
             if (_cardModePanel != null)
             {
                 _cardModePanel.SetActive(false);
             }
+            if (_cameraController != null)
+            {
+                _cameraController.ClearFocusOverride();
+            }
+            _cardMap?.Disable();
+            SetHint(null);
+            ResetPendingSessionState();
+            if (_timeScale != null)
+            {
+                _timeScale.RequestNormalTime();
+            }
 
+            if (terminal)
+            {
+                _phase = ModePhase.Terminal;
+                if (_player != null)
+                {
+                    _player.SuppressCombatInput = true;
+                }
+                _actionMap?.Disable();
+                return;
+            }
+
+            _phase = ModePhase.Action;
+            if (_player != null)
+            {
+                _player.SuppressCombatInput = false;
+            }
+            _actionMap?.Enable();
+            _isTransitioning = false;
+        }
+
+        private void ResetForNewBattle()
+        {
+            _phase = ModePhase.Action;
+            _isTransitioning = false;
             _player.SuppressCombatInput = false;
-            _cameraController.ClearFocusOverride();
             _cardMap.Disable();
             _actionMap.Enable();
             _timeScale.RequestNormalTime();
             SetHint(null);
-            Debug.Log("[BattleModeController] 액션 모드 복귀 — 탄환·패턴 재개");
-            // M3 접점: 여기서 CardBattleController.ExitCardMode()를 호출한다.
         }
 
-        /// <summary>검색 반경 내 생존 적 후보를 수집하고 수를 반환한다.</summary>
+        private void CleanupForComponentShutdown()
+        {
+            bool terminal = _battle != null
+                && _battle.Context != null
+                && _battle.Context.BattleResult != BattleResult.None;
+            CleanupCardMode(returnToAction: !terminal, terminal: terminal);
+        }
+
+        private void UnsubscribeFromTargetDeath()
+        {
+            if (_subscribedTarget != null && _targetDiedHandler != null)
+            {
+                _subscribedTarget.OnDied -= _targetDiedHandler;
+            }
+
+            _subscribedTarget = null;
+            _targetDiedHandler = null;
+        }
+
+        private void ReleaseSuppression()
+        {
+            for (int i = _suppressionLeases.Count - 1; i >= 0; i--)
+            {
+                _suppressionLeases[i]?.Dispose();
+            }
+            _suppressionLeases.Clear();
+
+            if (_battle != null && _battle.Context != null)
+            {
+                _battle.Context.FrozenNonSelectedEnemies.Clear();
+            }
+        }
+
+        private void ResetPendingSessionState()
+        {
+            _hasPendingTargetDeath = false;
+            _pendingDeathGeneration = 0;
+            _activeSessionGeneration = 0;
+        }
+
         private int CollectCandidates()
         {
             _candidates.Clear();
@@ -273,7 +614,8 @@ namespace Game.Battle
                 }
 
                 Vector2 enemyPosition = enemy.transform.position;
-                if (TargetSelectionMath.IsWithinRadius(playerPosition, enemyPosition, _targetSearchRadius))
+                if (TargetSelectionMath.IsWithinRadius(
+                        playerPosition, enemyPosition, _targetSearchRadius))
                 {
                     _candidates.Add(enemy);
                     _candidatePositions.Add(enemyPosition);

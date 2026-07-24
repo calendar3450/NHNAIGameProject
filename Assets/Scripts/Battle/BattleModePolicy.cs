@@ -1,4 +1,6 @@
 using System;
+using Game.Cards;
+using Game.Core.Runtime;
 
 namespace Game.Battle
 {
@@ -29,9 +31,77 @@ namespace Game.Battle
         }
 
         /// <summary>M5에서 (완료 턴 ≥ 3, 에너지 ≥ 3) 조건으로 교체될 자리.</summary>
-        public bool CanReturnToActionMode(bool isTransitioning)
+        public bool CanReturnToActionMode(
+            int completedTurns,
+            int currentEnergy,
+            CardTurnPhase phase,
+            bool isCardTurnResolving,
+            bool isTransitioning)
         {
-            return !isTransitioning;
+            return completedTurns >= 3
+                && currentEnergy >= DeckRuntime.DefaultMaxEnergy
+                && phase == CardTurnPhase.PlayerCardPhase
+                && !isCardTurnResolving
+                && !isTransitioning;
+        }
+    }
+
+    /// <summary>
+    /// Commits one exit decision for a card-mode session. The commit is
+    /// idempotent and spends manual-return energy only after policy validation.
+    /// </summary>
+    public sealed class CardModeTransitionCommit
+    {
+        private readonly BattleContext _context;
+        private readonly DeckRuntime _deckRuntime;
+        private readonly CardTurnController _turnController;
+        private readonly BattleModePolicy _policy;
+
+        public CardModeTransitionCommit(
+            BattleContext context,
+            DeckRuntime deckRuntime,
+            CardTurnController turnController,
+            BattleModePolicy policy)
+        {
+            _context = context ?? throw new ArgumentNullException(nameof(context));
+            _deckRuntime = deckRuntime ?? throw new ArgumentNullException(nameof(deckRuntime));
+            _turnController = turnController ?? throw new ArgumentNullException(nameof(turnController));
+            _policy = policy ?? throw new ArgumentNullException(nameof(policy));
+        }
+
+        public bool IsCommitted { get; private set; }
+
+        public bool TryCommitManual(bool isTransitioning)
+        {
+            if (IsCommitted
+                || !_policy.CanReturnToActionMode(
+                    _context.CardModeCompletedTurns,
+                    _deckRuntime.CurrentEnergy,
+                    _turnController.Phase,
+                    _context.IsCardTurnResolving,
+                    isTransitioning))
+            {
+                return false;
+            }
+
+            if (!_deckRuntime.TrySpendEnergy(DeckRuntime.DefaultMaxEnergy))
+            {
+                return false;
+            }
+
+            IsCommitted = true;
+            return true;
+        }
+
+        public bool TryCommitAutomatic()
+        {
+            if (IsCommitted)
+            {
+                return false;
+            }
+
+            IsCommitted = true;
+            return true;
         }
     }
 }
