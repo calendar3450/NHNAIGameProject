@@ -131,10 +131,8 @@ namespace Game.Battle
             _tracker?.Dispose();
             _tracker = null;
 
-            // 전투 종료 시에만 활성 탄환을 풀로 반환한다 (TECH 16.2 / 17.2)
-            _playerProjectilePool.ReleaseAll();
-            _enemyProjectilePool.ReleaseAll();
-
+            // 클리어 시 활성 탄환은 즉시 회수하지 않는다 — 수명·비행 거리·벽 충돌로 자연 소멸시켜
+            // 마지막 적 처치 순간 탄막이 뚝 끊기는 어색함을 없앤다 (일괄 회수는 패배 시에만).
             Room cleared = _activeRoom;
             _activeRoom = null;
             cleared.MarkCleared();
