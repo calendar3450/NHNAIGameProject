@@ -2,6 +2,7 @@ using System;
 using Game.Cards;
 using Game.Core.Runtime;
 using Game.Enemies;
+using Game.GameFlow;
 using Game.Infrastructure.Randomness;
 using Game.UI.Cards;
 using UnityEngine;
@@ -36,7 +37,12 @@ namespace Game.Battle
 
         private void Awake()
         {
-            _playerDeck = new PlayerDeck(_deckComposition ?? Array.Empty<CardData>());
+            // 층 이동(씬 재로드) 시 RunProgress에 실려 온 덱이 있으면 이어받는다 — 없으면 시작 덱 시드 (M7)
+            System.Collections.Generic.IReadOnlyList<CardData> carried =
+                RunProgress.ConsumeCarriedDeck();
+            _playerDeck = carried != null
+                ? new PlayerDeck(carried)
+                : new PlayerDeck(_deckComposition ?? Array.Empty<CardData>());
         }
 
         public bool StartDuel(
