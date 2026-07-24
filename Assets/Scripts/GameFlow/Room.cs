@@ -31,6 +31,9 @@ namespace Game.GameFlow
         /// <summary>미클리어 방에 플레이어가 진입했을 때 1회 발생.</summary>
         public event Action<Room> OnPlayerEntered;
 
+        /// <summary>방이 클리어 처리될 때 발생 — 층 포탈(FloorPortal) 등 진행 요소가 구독한다.</summary>
+        public event Action<Room> OnCleared;
+
         private void Awake()
         {
             GetComponent<BoxCollider2D>().isTrigger = true;
@@ -97,6 +100,7 @@ namespace Game.GameFlow
         {
             IsCleared = true;
             SetDoorsActive(false);
+            OnCleared?.Invoke(this);
         }
 
         private void SetDoorsActive(bool active)

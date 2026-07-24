@@ -435,6 +435,9 @@ namespace Game.EditorTools
             SetPrivateField(rewardFlow, "_rewardTable", rewardTable);
             SetPrivateField(rewardFlow, "_panel", rewardPanel);
 
+            // 다음 층 포탈 — 보스 방(Room3) 클리어 시 개방 (GAME_STATE_FLOW 22: NextFloor)
+            FloorPortal portal = CreateFloorPortal(worldRoot, new Vector2(100f, 0f), room3, cardDuel);
+
             EnsureFolder("Assets/Scenes/Development");
             EditorSceneManager.SaveScene(scene, ScenePath);
 
@@ -460,7 +463,9 @@ namespace Game.EditorTools
                 & CheckField(rewardFlow, "_rewardTable")
                 & CheckField(rewardFlow, "_panel")
                 & CheckField(rewardPanel, "_slots")
-                & CheckField(rewardPanel, "_skipButton");
+                & CheckField(rewardPanel, "_skipButton")
+                & CheckField(portal, "_bossRoom")
+                & CheckField(portal, "_cardDuel");
             if (wiringValid)
             {
                 Debug.Log($"[DevActionEnemySceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요 (5초 후 TAB → 적 클릭 → 카드 전투 → 3턴 후 TAB 복귀)");
@@ -469,6 +474,31 @@ namespace Game.EditorTools
             {
                 Debug.LogError("[DevActionEnemySceneSetup] 참조 연결 검증 실패 — 위 오류를 확인하세요.");
             }
+        }
+
+        /// <summary>
+        /// 다음 층 포탈: 보스 방 클리어 시 열리는 트리거 (FloorPortal이 스프라이트·콜라이더를 개방 전까지 꺼 둔다).
+        /// 스프라이트와 콜라이더는 FloorPortal의 RequireComponent 구조상 같은 오브젝트에 둔다.
+        /// </summary>
+        private static FloorPortal CreateFloorPortal(GameObject worldRoot, Vector2 position, Room bossRoom, CardDuelRunner cardDuel)
+        {
+            GameObject portalGo = CreateChild(worldRoot, "FloorPortal");
+            portalGo.transform.position = position;
+            portalGo.transform.localScale = new Vector3(4f, 4f, 1f);
+
+            var renderer = portalGo.AddComponent<SpriteRenderer>();
+            renderer.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+            renderer.color = new Color(0.35f, 0.9f, 1f);
+            renderer.sortingOrder = 1;
+
+            var trigger = portalGo.AddComponent<CircleCollider2D>();
+            trigger.isTrigger = true;
+            trigger.radius = 0.25f;   // 스케일 4 적용 시 월드 반경 ~1
+
+            var portal = portalGo.AddComponent<FloorPortal>();
+            SetPrivateField(portal, "_bossRoom", bossRoom);
+            SetPrivateField(portal, "_cardDuel", cardDuel);
+            return portal;
         }
 
         /// <summary>방 3개 + 구분벽 + 문 지형을 만들고 각 전투방의 문 오브젝트를 반환한다 (문은 열린 상태로 시작).</summary>
