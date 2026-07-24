@@ -50,7 +50,10 @@ namespace Game.GameFlow
                 return;
             }
 
+            // State가 null이면 아직 바인딩 전 — 방 안에 서 있는 이동형 적(Rigidbody2D 보유)이
+            // 시작 시 자기 방 트리거를 발동시키는 오입장을 막는다. 플레이어는 Start에서 바인딩된다.
             if (!other.TryGetComponent<CombatantBinder>(out CombatantBinder binder) ||
+                binder.State == null ||
                 binder.Team != ProjectileTeam.Player)
             {
                 return;
