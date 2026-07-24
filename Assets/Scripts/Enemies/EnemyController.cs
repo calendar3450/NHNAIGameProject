@@ -150,6 +150,10 @@ namespace Game.Enemies
             float speed = _currentAction.BulletPattern != null
                 ? _currentAction.BulletPattern.ProjectileSpeed
                 : 6f;
+            if (StatusEffects.HasSlow(State))
+            {
+                speed *= StatusEffects.SlowMultiplier;
+            }
 
             _shotDirections.Clear();
             _bulletPattern.GetShotDirections(toPlayer, _shotDirections);

@@ -176,6 +176,44 @@ namespace Game.Cards
             return result;
         }
 
+        /// <summary>Applies a supported selected-enemy status card.</summary>
+        public CardPlayResult TryPlayStatusCard(CardRuntime card, EnemyState requestedTarget)
+        {
+            CardPlayFailureReason failureReason = ValidateCommon(card);
+            if (failureReason != CardPlayFailureReason.None)
+                return new CardPlayResult(failureReason, card, requestedTarget);
+
+            if (card.Data.CardType != CardType.Debuff
+                || card.Data.TargetType != CardTargetType.SingleEnemy
+                || requestedTarget == null
+                || !ReferenceEquals(_battleContext.SelectedCardTarget, requestedTarget)
+                || requestedTarget.IsDead)
+                return new CardPlayResult(CardPlayFailureReason.UnsupportedCard, card, requestedTarget);
+
+            foreach (CardEffectData effect in card.Data.Effects)
+            {
+                if (effect.EffectType != CardEffectType.ApplyStatus
+                    || effect.TargetRule != CardTargetRule.SelectedTarget
+                    || effect.StatusEffectId != StatusEffects.SlowId
+                    || effect.Duration <= 0f)
+                    return new CardPlayResult(CardPlayFailureReason.UnsupportedEffect, card, requestedTarget);
+            }
+
+            failureReason = ValidateEnergy(card);
+            if (failureReason != CardPlayFailureReason.None)
+                return new CardPlayResult(failureReason, card, requestedTarget);
+            if (!_deckRuntime.TrySpendEnergy(card.Data.Cost))
+                throw new InvalidOperationException("Energy became unavailable after the card play request was validated.");
+
+            _effectResolver.ResolveStatusEffects(card, requestedTarget);
+            if (!_deckRuntime.TryDiscardFromHand(card))
+                throw new InvalidOperationException("The played card left the hand before it could be discarded.");
+
+            CardPlayResult result = new CardPlayResult(CardPlayFailureReason.None, card, requestedTarget);
+            OnCardPlayed?.Invoke(result);
+            return result;
+        }
+
         private CardPlayFailureReason ValidateCommon(CardRuntime card)
         {
             if (_battleContext.BattleResult != BattleResult.None

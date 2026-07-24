@@ -87,6 +87,25 @@ namespace Game.Cards
             return blockGained;
         }
 
+        public void ResolveStatusEffects(CardRuntime card, EnemyState target)
+        {
+            if (card == null) throw new ArgumentNullException(nameof(card));
+            if (target == null) throw new ArgumentNullException(nameof(target));
+
+            foreach (CardEffectData effect in card.Data.Effects)
+            {
+                if (effect.EffectType != CardEffectType.ApplyStatus
+                    || effect.TargetRule != CardTargetRule.SelectedTarget
+                    || effect.StatusEffectId != StatusEffects.SlowId
+                    || effect.Duration <= 0f)
+                {
+                    throw new InvalidOperationException("Unsupported status card effect.");
+                }
+
+                StatusEffects.ApplySlow(target, (int)Math.Ceiling(effect.Duration), card.Data.Id);
+            }
+        }
+
         internal void ValidateBlockEffects(CardRuntime card, PlayerState target)
         {
             if (card == null)

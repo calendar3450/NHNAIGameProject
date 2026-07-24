@@ -10,10 +10,11 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 9d1ed0719c93fd5429688ea831996b98, type: 3}
-  m_Name: card.heavy_defense Effect
+  m_Name: card.slow Effect
   m_EditorClassIdentifier: Game::Game.Cards.CardEffectData
-  EffectType: 1
-  BaseValue: 10
-  Duration: 0
+  EffectType: 3
+  BaseValue: 0
+  Duration: 2
   StackCount: 1
-  TargetRule: 1
+  StatusEffectId: status.slow
+  TargetRule: 0
