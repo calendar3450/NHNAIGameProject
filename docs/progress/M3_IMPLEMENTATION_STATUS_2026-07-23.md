@@ -1,8 +1,9 @@
-# M3 카드 전투 구현 현황 비교 보고서
+# M3 카드 전투 구현 현황 및 2026-07-24 통합 결과
 
 ## 1. 보고 기준
 
-- 작성일: 2026-07-23 (KST)
+- 최초 작성일: 2026-07-23 (KST)
+- 최종 갱신일: 2026-07-24 (KST)
 - 범위: M3 카드 전투를 중심으로 한 `CARD-001`~`CARD-008`, 관련 테스트, 개발 검증 Scene, 방어도 수명주기
 - 병합 기준:
   - PR #8: `CARD-001` 카드 정적 데이터
@@ -20,7 +21,7 @@
 | 미완료 | 구현 또는 요구 테스트의 근거가 없음 |
 | 보류 | 문서에서 MVP 제외 시 보류를 허용한 항목 |
 
-문서 충돌 시 [COMBAT_RULES.md](COMBAT_RULES.md), [GAME_STATE_FLOW.md](GAME_STATE_FLOW.md), [TECH_ARCHITECTURE.md](TECH_ARCHITECTURE.md), [CONTENT_DATA.md](CONTENT_DATA.md), [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md), [TEST_PLAN.md](TEST_PLAN.md) 순서를 적용했다.
+문서 충돌 시 [COMBAT_RULES.md](../COMBAT_RULES.md), [GAME_STATE_FLOW.md](../GAME_STATE_FLOW.md), [TECH_ARCHITECTURE.md](../TECH_ARCHITECTURE.md), [CONTENT_DATA.md](../CONTENT_DATA.md), [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md), [TEST_PLAN.md](../TEST_PLAN.md) 순서를 적용했다.
 
 ---
 
@@ -92,7 +93,7 @@
 | 테스트 ID | 상태 | 근거 또는 남은 내용 |
 |---|---|---|
 | CARD-E-020~025 | 완료 | 턴 시작 회복, 비용 0·1·3, 부족·실패 시 상태 불변 |
-| CARD-E-026~027 | 미완료 | 에너지 3을 사용하는 액션 모드 전환은 MODE-007 범위 |
+| CARD-E-026~027 | 완료 | 완료 턴 3회 이후 에너지 3을 정확히 한 번 소비하는 MODE-007 전환 검증 |
 
 ### 4.3 카드 효과
 
@@ -109,7 +110,7 @@
 | 테스트 ID | 상태 | 근거 또는 남은 내용 |
 |---|---|---|
 | CARD-E-040~045 | 완료 | 초기 완료 턴 0, 첫째~셋째 턴 카운트, 적 행동 전후 증가 시점 |
-| CARD-E-046 | 미완료 | 카드 모드 재진입 시 덱·손패·에너지·턴을 재구성하는 CARD-009 미구현 |
+| CARD-E-046 | 완료 | 카드 모드 재진입마다 새 세션으로 덱·손패·에너지·턴·적 의도를 초기화 |
 
 ### 4.5 테스트 자동화 작업
 
@@ -124,6 +125,7 @@ UI와 Scene 연결은 PlayMode 테스트로 별도 검증했다.
 - 12개 카드 인스턴스의 영역 간 총합 보존
 - Reset과 재초기화 시 이전 상태 구독 해제
 - 카드와 탄환이 동일한 적 체력을 사용하는 통합 경로
+- `Dev_Integration`의 3턴/에너지 복귀, 생존 적 자동 복귀, Victory/Defeat 및 cleanup
 
 ---
 
@@ -131,28 +133,32 @@ UI와 Scene 연결은 PlayMode 테스트로 별도 검증했다.
 
 ### 5.1 정량 구분
 
-- `CARD-001`~`CARD-008` 작업표: **8/8 완료**
-- [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)의 M3 핵심 기능 목록: **17개 중 15개 구현**
-  - 미구현: 비선택 생존 적 정지
-  - 미구현: 선택 대상 사망 후 액션 모드 자동 복귀
-- M3 전체 Gate: **부분 완료**
+- `CARD-001`~`CARD-009`: **9/9 구현 완료**
+- [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md)의 M3 핵심 기능 목록: **17/17 구현 완료**
+- M3 Playable Integration 핵심 구현 및 자동화 회귀: **완료**
+- M3 Playable Integration 엄격한 인수 Gate: **부분 완료**
+- 상태 이상 시간 환산과 액션 시간 기반 방어도 만료를 포함한 M3 전체 Gate: **부분 완료**
 
-개별 CARD 작업 완료와 M3 전체 완료를 동일하게 취급하면 안 된다. 카드 런타임 최소 루프는 개발 Scene에서 검증 가능하지만 실제 전투 모드 전환 및 콘텐츠 연결이 남아 있다.
+카드 런타임, 실제 카드 콘텐츠, 액션↔카드 전환, 비선택 적 정지, 대상 사망 복귀 및 승패 cleanup의
+상태 전이는 `Dev_Integration.unity` 기반 자동화로 검증했다. 실제 입력 E2E, terminal 경로별 10-frame
+불변성, 실패 주입 및 수명주기 cleanup은 엄격한 인수 Gate의 후속 검증이다. 상태 이상과 방어도 시간
+환산은 별도의 기능 후속 범위다.
 
 ### 5.2 M3 완료를 막는 항목
 
 | 후속 ID | 상태 | 필요한 작업 |
 |---|---|---|
-| CONTENT-004 | 미완료 | 실제 `CardData`·`CardEffectData` 에셋 최소 5장 생성 및 콘텐츠 수치 확정 |
-| MODE-006 | 부분 완료 | 완료 턴 카운트는 존재하지만 3턴 이후 액션 전환 허용 정책과 연결되지 않음 |
-| MODE-007 | 미완료 | 에너지 3 확인·차감 후 액션 모드 전환 |
-| MODE-010 | 미완료 | 카드 모드 동안 비선택 생존 적의 이동·공격·AI·탄환 생성 정지 |
-| MODE-011 | 미완료 | 선택 적 사망 후 남은 적이 있으면 액션 모드 자동 복귀 |
-| CARD-009 | 미완료 | 카드 모드 재진입 시 덱 재구성·셔플·첫 손패·에너지·완료 턴·적 의도 초기화 |
+| CONTENT-004 | 완료 | 실제 `CardData`·`CardEffectData` 에셋 5종 생성 및 `M3IntegrationContentTests` 검증 |
+| MODE-006 | 완료 | 완료 턴 3회와 플레이어 카드 단계 조건을 전환 정책에 연결 |
+| MODE-007 | 완료 | 에너지 3 확인 및 원자적 1회 차감 후 액션 모드 전환 |
+| MODE-010 | 완료 | 비선택 생존 적의 발사 스케줄·탄환 생성을 suppression lease로 정지하고 cleanup에서 복구 |
+| MODE-011 | 완료 | 선택 적 사망 후 생존 적이 있으면 무비용 액션 복귀, 전멸이면 승리 우선 |
+| CARD-009 | 완료 | 매 진입 새 세션으로 덱·손패·에너지·완료 턴·적 의도 초기화 |
 | 상태 이상 카드 | 미완료 | CONTENT-006/STATUS 계약과 연계한 `ApplyStatus` 효과 실행 |
 | 소멸 카드 | 보류 | MVP 포함 여부 확정 후 Exhaust 이동 API와 CARD-E-009 구현 |
 
-검증 Scene에서 메모리로 생성하는 카드와 적 행동은 테스트 데이터이므로 CONTENT-004 완료 근거로 사용하지 않는다.
+CONTENT-004 완료 근거는 메모리 테스트 데이터가 아니라 `Assets/ScriptableObjects/Cards/`와
+`Assets/ScriptableObjects/CardEffects/`의 실제 에셋이다.
 
 ---
 
@@ -167,7 +173,7 @@ UI와 Scene 연결은 PlayMode 테스트로 별도 검증했다.
 - 피해로 방어도가 모두 소진되면 만료 처리 종료
 - 추가 방어도 획득 시 전체 방어도 풀의 유지 시간을 다시 최대값으로 갱신
 
-따라서 CARD-006과 카드 턴에서 필요한 방어도 만료는 구현되었다. 그러나 [TECH_ARCHITECTURE.md](TECH_ARCHITECTURE.md)의 전체 `BlockRuntime` 계약과 비교하면 다음이 남아 있다.
+따라서 CARD-006과 카드 턴에서 필요한 방어도 만료는 구현되었다. 그러나 [TECH_ARCHITECTURE.md](../TECH_ARCHITECTURE.md)의 전체 `BlockRuntime` 계약과 비교하면 다음이 남아 있다.
 
 - `StatusTimingConfig` 단일 시간 설정
 - `UnitProgressSeconds`
@@ -236,16 +242,54 @@ UI의 중복 입력과 이전 상태 잔존 구독을 방지하기 위해 다음
 
 ## 8. 결론과 다음 권장 순서
 
-현재 버전은 `Dev_CoreCard.unity`에서 카드 데이터 → 덱 → 드로우 → 에너지 → 공격·방어·드로우 카드 → 턴 종료 → 적 행동 → 다음 턴으로 이어지는 M3 카드 런타임 최소 루프를 검증할 수 있다.
+현재 버전은 `Dev_Integration.unity`에서 액션 전투 → 카드 대상 선택 → 실제 카드 5종 사용 →
+3턴 진행 → 에너지 3 기반 액션 복귀 → 재진입, 대상 사망 자동 복귀, Victory/Defeat cleanup을
+검증할 수 있다.
 
-다만 실제 게임 기준 M3는 아직 완료가 아니다. 다음 순서를 권장한다.
+다음 후속 순서를 권장한다.
 
-1. CARD-009 카드 모드 세션 재초기화
-2. CONTENT-004 실제 카드 에셋 최소 5장
-3. MODE-006/007 카드 3턴 및 에너지 기반 액션 전환
-4. MODE-010 비선택 적 정지
-5. MODE-011 대상 사망 후 액션 자동 복귀
-6. STATUS/CONTENT-006 이후 상태 이상 카드
-7. BLOCK-001의 액션 시간·Pause·전환 통합
+1. `FOLLOWUP-M3-ACCEPTANCE` 실제 입력 E2E, terminal 10-frame, 실패 주입·수명주기 cleanup
+2. STATUS/CONTENT-006 상태 이상 카드와 카드 턴↔액션 시간 환산
+3. BLOCK-001의 액션 시간 3초 만료·Pause·전환 통합
+4. 운영 Scene 승격 및 Web 빌드 smoke
 
-기준 문서는 이번 보고서에서 수정하지 않았다. 위 “기존 문서에 없던 확정·추가 사항”을 검토한 뒤 별도 문서 정합성 작업으로 반영해야 한다.
+---
+
+## 9. 2026-07-24 Playable Integration Tranche
+
+`codex/feat/m3-playable-integration` 브랜치에서 다음 M3 통합 핵심 기능을 구현했다.
+
+- `CARD-009`: 카드 모드 진입마다 새 `CardModeSession`을 생성해 완료 턴 0, 에너지 3, 첫 손패 5장, 새 적 의도로 초기화
+- `CONTENT-004`: 실제 `CardData`·`CardEffectData` 에셋 5종 추가
+- `MODE-006/007`: 완료 턴 3회, 에너지 3, 플레이어 카드 단계, 처리·전환 잠금 조건과 원자적 비용 차감 연결
+- `MODE-010`: 비선택 적의 발사 스케줄과 탄환 생성을 suppression lease로 정지하고 복귀 시 진행점 복원
+- `MODE-011`: 선택 대상 사망을 카드 처리 이후로 지연하고, 생존 적 존재 시 무비용 액션 복귀·전멸 시 승리 판정 우선
+- `Dev_Integration.unity`: 실제 액션 전투, 적 2기, 카드 HUD, 실제 카드 에셋을 연결한 전용 개발 검증 Scene
+
+검증 Scene은 `Game.unity`와 분리했다. `Assets/Scenes/Development/Dev_Integration.unity`가 통합 검증 대상이며,
+`Game.unity`는 이 tranche에서 생성하거나 수정하지 않는다.
+
+Unity MCP Test Runner 전체 검증 결과:
+
+```text
+EditMode: 309 passed, 0 failed, 0 skipped
+PlayMode: 61 passed, 0 failed, 0 skipped
+```
+
+`Dev_Integration.unity` Scene 검증 결과(이번 Unity MCP 작업 세션 관찰):
+
+- Scene validation: missing script 0, broken prefab 0, issue 0
+- Play/Stop smoke: `ActionBattleController`와 `BattleModeController` 활성, `Time.timeScale == 1`
+- 카드 모드 smoke: 실제 적 2기, 카드 세션 활성, 플레이어·적 체력바와 Block 표시, 실제 손패 5장·Draw 7장·총 12장 HUD 표시
+- 액션 모드 hint: 카드 진입까지 남은 초와 반경 8 내 적 감지 여부 표시
+- 생존 적 자동 복귀, 마지막 적 Victory, 플레이어 Defeat, 3턴/에너지 수동 복귀 PlayMode 테스트 통과
+- 프로젝트 Play/Stop Console error 및 warning 0
+- Game View 합성 캡처에서 발생한 MCP 패키지 자체 PlayerLoop 오류는 프로젝트 검증에서 제외하고
+  Console을 초기화한 뒤 스크린샷 없는 Play/Stop으로 재검증
+
+다음 항목은 후속 작업이며, `FOLLOWUP-M3-ACCEPTANCE` 완료 전까지 Playable Integration Tranche를
+완전 완료로 선언하지 않는다. 나머지 두 기능 후속 작업 완료 전까지 M3 전체 Gate도 부분 완료로 유지한다.
+
+- `FOLLOWUP-M3-ACCEPTANCE`: 실제 입력 E2E, Victory/Defeat별 10-frame 불변성, 실패 주입 및 Disable/Destroy/Scene unload cleanup
+- `FOLLOWUP-M3-STATUS`: 취약·강화 등 상태 이상 적용과 카드 턴↔액션 시간 환산
+- `FOLLOWUP-M3-BLOCK`: 카드 방어도의 액션 모드 3초 만료, Pause 및 전환 시간 처리

@@ -35,6 +35,11 @@ namespace Game.Battle
         /// <summary>전투가 진행 중인 방. 전투 중이 아니면 null.</summary>
         public Room ActiveRoom => _activeRoom;
 
+        /// <summary>
+        /// Once set, action simulation remains stopped for the rest of this battle.
+        /// </summary>
+        public bool IsTerminalSimulationLatched { get; private set; }
+
         private void Start()
         {
             if (_player == null || _rooms == null || _rooms.Length == 0 || _weaponData == null)
@@ -88,6 +93,11 @@ namespace Game.Battle
 
         private void Update()
         {
+            if (IsTerminalSimulationLatched)
+            {
+                return;
+            }
+
             // 액션 경과 시간 기록 — 20초 전환 조건(M4)이 이 값을 사용한다.
             if (_activeRoom != null && Context != null && Context.BattleResult == BattleResult.None)
             {
@@ -97,7 +107,7 @@ namespace Game.Battle
 
         public void HandleHit(Projectile projectile, CombatantBinder target)
         {
-            if (target.State == null)
+            if (IsTerminalSimulationLatched || target.State == null)
             {
                 return;
             }
@@ -114,6 +124,7 @@ namespace Game.Battle
                 return;
             }
 
+            IsTerminalSimulationLatched = false;
             _activeRoom = room;
             var enemyStates = room.Activate(_player.transform, _enemyProjectilePool, this);
 
@@ -128,6 +139,7 @@ namespace Game.Battle
         private void HandleRoomCleared()
         {
             Context?.EvaluateBattleResult();
+            LatchTerminalSimulation(releaseProjectiles: false);
             _tracker?.Dispose();
             _tracker = null;
 
@@ -141,6 +153,30 @@ namespace Game.Battle
             Debug.Log($"[ActionBattleController] {cleared.name} 클리어 — 문 개방");
         }
 
+        /// <summary>
+        /// Atomically stops action simulation and optionally clears live projectiles.
+        /// Repeated calls are harmless.
+        /// </summary>
+        public void LatchTerminalSimulation(bool releaseProjectiles = true)
+        {
+            if (IsTerminalSimulationLatched)
+            {
+                return;
+            }
+
+            IsTerminalSimulationLatched = true;
+            if (Context != null)
+            {
+                Context.CurrentBattleMode = BattleMode.BattleResolving;
+            }
+
+            if (releaseProjectiles)
+            {
+                _playerProjectilePool?.ReleaseAll();
+                _enemyProjectilePool?.ReleaseAll();
+            }
+        }
+
         private void HandlePlayerDied()
         {
             if (_defeatAnnounced)
@@ -150,8 +186,7 @@ namespace Game.Battle
 
             _defeatAnnounced = true;
             Context?.EvaluateBattleResult();
-            _playerProjectilePool.ReleaseAll();
-            _enemyProjectilePool.ReleaseAll();
+            LatchTerminalSimulation();
 
             // 게임오버 화면은 M7 — 지금은 로그
             Debug.Log("[ActionBattleController] 게임 오버 (Defeat)");

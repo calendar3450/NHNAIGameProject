@@ -91,8 +91,8 @@ namespace Game.Tests.PlayMode
             Assert.That(controller.EnemyState.CurrentHealth, Is.EqualTo(100));
             Assert.That(controller.PlayerState.Block, Is.Zero);
             Assert.That(controller.DeckRuntime.CurrentEnergy, Is.EqualTo(3));
-            Assert.That(controller.DeckRuntime.DrawPile.Count, Is.EqualTo(5));
-            Assert.That(controller.DeckRuntime.Hand, Is.Empty);
+            Assert.That(controller.DeckRuntime.DrawPile, Is.Empty);
+            Assert.That(controller.DeckRuntime.Hand, Has.Count.EqualTo(5));
             Assert.That(controller.BattleContext.PlayerState, Is.SameAs(controller.PlayerState));
             Assert.That(
                 controller.BattleContext.SelectedCardTarget,
@@ -104,7 +104,7 @@ namespace Game.Tests.PlayMode
             Assert.That(
                 pileText.text,
                 Is.EqualTo(
-                    "Total 5 | Draw 5 | Hand 0 | Discard 0 | Exhaust 0"));
+                    "Total 5 | Draw 0 | Hand 5 | Discard 0 | Exhaust 0"));
         }
 
         [Test]
@@ -237,7 +237,8 @@ namespace Game.Tests.PlayMode
             Assert.That(controller.PlayerState.CurrentHealth, Is.EqualTo(100));
             Assert.That(controller.PlayerState.Block, Is.Zero);
             Assert.That(controller.DeckRuntime.CurrentEnergy, Is.EqualTo(3));
-            Assert.That(controller.DeckRuntime.DrawPile.Count, Is.EqualTo(5));
+            Assert.That(controller.DeckRuntime.DrawPile, Is.Empty);
+            Assert.That(controller.DeckRuntime.Hand, Has.Count.EqualTo(5));
             Assert.That(playerHealthText.text, Is.EqualTo("100 / 100"));
             Assert.That(blockText.text, Is.EqualTo("Block: 0"));
         }

@@ -16,6 +16,11 @@ namespace Game.Tests.PlayMode
         private GameObject root;
         private CardBattleHudPresenter hud;
         private CardHandPresenter hand;
+        private Text playerHealthText;
+        private Slider playerHealthBar;
+        private Text blockText;
+        private Text enemyHealthText;
+        private Slider enemyHealthBar;
         private Text energyText;
         private Text pileText;
         private Text phaseText;
@@ -37,6 +42,11 @@ namespace Game.Tests.PlayMode
             root = new GameObject("CardBattleHudPresenterTestRoot");
             createdObjects.Add(root);
             hand = CreateHandPresenter();
+            playerHealthText = CreateText("PlayerHealth");
+            playerHealthBar = CreateSlider("PlayerHealthBar");
+            blockText = CreateText("Block");
+            enemyHealthText = CreateText("EnemyHealth");
+            enemyHealthBar = CreateSlider("EnemyHealthBar");
             energyText = CreateText("Energy");
             pileText = CreateText("Piles");
             phaseText = CreateText("Phase");
@@ -49,6 +59,11 @@ namespace Game.Tests.PlayMode
             Assert.That(
                 hud.Initialize(
                     hand,
+                    playerHealthText,
+                    playerHealthBar,
+                    blockText,
+                    enemyHealthText,
+                    enemyHealthBar,
                     energyText,
                     pileText,
                     phaseText,
@@ -97,11 +112,18 @@ namespace Game.Tests.PlayMode
             Assert.That(intentText.text, Is.EqualTo("Intent: Attack 3 x 1"));
             Assert.That(endTurnButton.interactable, Is.True);
             Assert.That(completeEnemyTurnButton.interactable, Is.False);
+            Assert.That(playerHealthText.text, Is.EqualTo("Player HP: 100 / 100"));
+            Assert.That(playerHealthBar.value, Is.EqualTo(100));
+            Assert.That(blockText.text, Is.EqualTo("Block: 0"));
+            Assert.That(enemyHealthText.text, Is.EqualTo("Enemy HP: 100 / 100"));
+            Assert.That(enemyHealthBar.value, Is.EqualTo(100));
 
             CardView attackView = FindVisibleView(CardType.Attack);
             attackView.GetComponent<Button>().onClick.Invoke();
 
             Assert.That(enemy.CurrentHealth, Is.EqualTo(95));
+            Assert.That(enemyHealthText.text, Is.EqualTo("Enemy HP: 95 / 100"));
+            Assert.That(enemyHealthBar.value, Is.EqualTo(95));
             Assert.That(deck.CurrentEnergy, Is.EqualTo(2));
             Assert.That(hand.VisibleCardCount, Is.EqualTo(4));
             Assert.That(deck.DiscardPile.Count, Is.EqualTo(1));
@@ -149,6 +171,7 @@ namespace Game.Tests.PlayMode
             defenseView.GetComponent<Button>().onClick.Invoke();
 
             Assert.That(player.Block, Is.EqualTo(5));
+            Assert.That(blockText.text, Is.EqualTo("Block: 5"));
             Assert.That(deck.CurrentEnergy, Is.EqualTo(2));
             Assert.That(deck.Hand.Count, Is.EqualTo(4));
             Assert.That(deck.DiscardPile.Count, Is.EqualTo(1));
@@ -162,6 +185,73 @@ namespace Game.Tests.PlayMode
             Assert.That(deck.DiscardPile.Count, Is.EqualTo(2));
             Assert.That(hand.VisibleCardCount, Is.EqualTo(5));
             StringAssert.Contains("drew 2 card(s)", resultText.text);
+        }
+
+        [Test]
+        public void CombatantEvents_RefreshHealthAndBlockImmediately()
+        {
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+
+            player.GainBlock(7);
+            player.ApplyDamage(10);
+            enemy.ApplyDamage(12);
+
+            Assert.That(blockText.text, Is.EqualTo("Block: 0"));
+            Assert.That(playerHealthText.text, Is.EqualTo("Player HP: 97 / 100"));
+            Assert.That(playerHealthBar.value, Is.EqualTo(97));
+            Assert.That(enemyHealthText.text, Is.EqualTo("Enemy HP: 88 / 100"));
+            Assert.That(enemyHealthBar.value, Is.EqualTo(88));
+        }
+
+        [Test]
+        public void DisableAndUnbind_StopUpdatesAndReenableRefreshesCurrentState()
+        {
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+
+            root.SetActive(false);
+            player.ApplyDamage(10);
+            enemy.ApplyDamage(20);
+
+            Assert.That(playerHealthText.text, Is.EqualTo("Player HP: 100 / 100"));
+            Assert.That(enemyHealthText.text, Is.EqualTo("Enemy HP: 100 / 100"));
+
+            root.SetActive(true);
+            Assert.That(playerHealthText.text, Is.EqualTo("Player HP: 90 / 100"));
+            Assert.That(enemyHealthText.text, Is.EqualTo("Enemy HP: 80 / 100"));
+
+            hud.Unbind();
+            player.ApplyDamage(10);
+            enemy.ApplyDamage(10);
+            Assert.That(playerHealthText.text, Is.EqualTo("Player HP: -"));
+            Assert.That(enemyHealthText.text, Is.EqualTo("Enemy HP: -"));
+            Assert.That(blockText.text, Is.EqualTo("Block: 0"));
+        }
+
+        [Test]
+        public void Destroy_UnregistersCombatantAndHandListenersSafely()
+        {
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+            turnController.StartTurn();
+            Button previouslyVisibleCardButton =
+                hand.GetVisibleCardView(0).GetComponent<Button>();
+
+            Object.DestroyImmediate(hud);
+
+            Assert.That(hand.VisibleCardCount, Is.Zero);
+            Assert.That(previouslyVisibleCardButton.gameObject.activeSelf, Is.False);
+            Assert.DoesNotThrow(() =>
+            {
+                player.GainBlock(3);
+                player.ApplyDamage(2);
+                enemy.ApplyDamage(2);
+                deck.DiscardHand();
+                deck.Draw(1);
+                previouslyVisibleCardButton.onClick.Invoke();
+            });
+            Assert.That(hand.VisibleCardCount, Is.Zero);
         }
 
         [Test]
@@ -441,6 +531,16 @@ namespace Game.Tests.PlayMode
                 typeof(Button));
             target.transform.SetParent(root.transform, false);
             return target.GetComponent<Button>();
+        }
+
+        private Slider CreateSlider(string objectName)
+        {
+            var target = new GameObject(
+                objectName,
+                typeof(RectTransform),
+                typeof(Slider));
+            target.transform.SetParent(root.transform, false);
+            return target.GetComponent<Slider>();
         }
 
         private static T CreateChild<T>(Transform parent, string objectName)

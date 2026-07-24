@@ -1297,13 +1297,25 @@ BLOCK-001 시간 만료형 방어도
 CARD-009 카드 모드 세션 재초기화
 ```
 
-### 21.2 담당 권장
+### 21.2 M3 Playable Integration Tranche 진행 상태 (2026-07-24)
+
+- 완료: `CARD-009`, `CONTENT-004`, `MODE-006`, `MODE-007`, `MODE-010`, `MODE-011`
+- 통합 검증 Scene: `Assets/Scenes/Development/Dev_Integration.unity`
+- 검증 Scene은 `Game.unity`와 분리하며, 운영 Scene 승격은 별도 통합 작업으로 수행
+- Unity MCP Test Runner: EditMode 309/309, PlayMode 61/61 통과
+- `Dev_Integration.unity` 작업 세션 관찰: missing script 0, broken prefab 0, Console error/warning 0
+- 수동 플레이 UX 보강: 카드 진입 20초 countdown·적 감지 hint, 카드 HUD Block·플레이어/선택 적 체력바, 12장 데모 덱
+- 엄격한 인수 Gate: 부분 완료 — 실제 입력 E2E, Victory/Defeat별 10-frame 불변성, 실패 주입·수명주기 cleanup이 남음
+- 후속: 인수 검증(`FOLLOWUP-M3-ACCEPTANCE`), 상태 이상 시간 환산(`FOLLOWUP-M3-STATUS`), 방어도 액션 3초 만료(`FOLLOWUP-M3-BLOCK`)
+- 위 후속 항목 완료 전까지 M3 전체 Gate는 부분 완료로 유지
+
+### 21.3 담당 권장
 
 - 개발자 A: 상태 타이밍, 화상·둔화·약화, 방어도, 카드 세션 초기화
 - 개발자 B: 탄창, 예비 탄약, 재장전, 총기 UI
 - 공동: 카드 모드 중 타이머 진행과 전환/Pause 정지 통합
 
-### 21.3 일정 처리
+### 21.4 일정 처리
 
 기존 M2와 M3에 포함해 병렬 구현한다. 신규 기능으로 별도 후순위 처리하지 않는다.
 
