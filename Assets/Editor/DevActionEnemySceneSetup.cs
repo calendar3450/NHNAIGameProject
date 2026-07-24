@@ -21,7 +21,8 @@ namespace Game.EditorTools
 {
     /// <summary>
     /// M2 개발용 데이터 에셋과 Dev_ActionEnemy 씬을 자동 구성한다 (TECH 27.2 — Editor Script 방식).
-    /// 씬 구성: 방 2개 — 시작방(비어 있음)과 전투방(적 2, 입장 시 문 폐쇄 → 섬멸 시 개방, COMBAT_RULES 3.1).
+    /// 씬 구성: 방 3개 — 시작방(비어 있음), 전투방1(포탑 2 + 영역형 1·부채꼴), 전투방2(보스: 추적 + 전방위 탄막).
+    /// 각 전투방은 입장 시 문 폐쇄 → 섬멸 시 개방 (COMBAT_RULES 3.1).
     /// 사용 순서: 메뉴 1 → 메뉴 2. 두 메뉴 모두 멱등(이미 있으면 건너뜀/갱신)이다.
     /// 주의: 에셋 로드는 반드시 NewScene 이후에 한다 — Single 모드 씬 전환이
     /// 참조 없는 로드 에셋을 해제해 이후 대입이 조용히 null이 되는 문제가 있었다.
@@ -30,8 +31,14 @@ namespace Game.EditorTools
     {
         private const string WeaponAssetPath = "Assets/ScriptableObjects/Weapons/Weapon_Basic.asset";
         private const string EnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Normal1.asset";
+        private const string ChaserEnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Chaser1.asset";
+        private const string TerritoryEnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Territory1.asset";
         private const string ActionAssetPath = "Assets/ScriptableObjects/EnemyActions/EnemyAction_BasicShot.asset";
+        private const string FanActionAssetPath = "Assets/ScriptableObjects/EnemyActions/EnemyAction_FanShot.asset";
+        private const string RingActionAssetPath = "Assets/ScriptableObjects/EnemyActions/EnemyAction_RingShot.asset";
         private const string PatternAssetPath = "Assets/ScriptableObjects/BulletPatterns/Pattern_AimedShot.asset";
+        private const string FanPatternAssetPath = "Assets/ScriptableObjects/BulletPatterns/Pattern_FanShot.asset";
+        private const string RingPatternAssetPath = "Assets/ScriptableObjects/BulletPatterns/Pattern_RingShot.asset";
         private const string PlayerProjectilePrefabPath = "Assets/Prefabs/Projectiles/PlayerProjectile.prefab";
         private const string EnemyProjectilePrefabPath = "Assets/Prefabs/Projectiles/EnemyProjectile.prefab";
         private const string ScenePath = "Assets/Scenes/Development/Dev_ActionEnemy.unity";
@@ -42,7 +49,8 @@ namespace Game.EditorTools
         private const string CardsFolder = "Assets/ScriptableObjects/Cards";
         private const string CardViewPrefabPath = "Assets/Prefabs/UI/CardView.prefab";
 
-        // 방 배치: Room1 내부 x[-20,20] / 구분벽 x=21 (문 y±2.1) / Room2 내부 x[22,62], 공통 y[-12,12]
+        // 방 배치: Room1 내부 x[-20,20] / 구분벽 x=21 / Room2 내부 x[22,62] / 구분벽 x=63 / Room3 내부 x[64,104]
+        // 구분벽 문은 y±2.1 통로, 공통 y[-12,12]
         private const float RoomHalfHeight = 12f;
         private const float WallThickness = 1f;
 
@@ -66,6 +74,29 @@ namespace Game.EditorTools
                 created.ProjectileSpeed = 6f;
             });
 
+            // 부채꼴 3발 — 영역형 일반 적용 (수치는 임시 확정)
+            BulletPatternData fanPattern = LoadOrCreate<BulletPatternData>(FanPatternAssetPath, created =>
+            {
+                created.Id = "pattern-fan-shot";
+                created.Shape = BulletPatternShape.Fan;
+                created.BulletsPerShot = 3;
+                created.SpreadAngleDegrees = 40f;
+                created.ActionIntervalSeconds = 2.5f;
+                created.IntraShotIntervalSeconds = 0.15f;
+                created.ProjectileSpeed = 5.5f;
+            });
+
+            // 전방위 8발 — 보스용 (수치는 임시 확정)
+            BulletPatternData ringPattern = LoadOrCreate<BulletPatternData>(RingPatternAssetPath, created =>
+            {
+                created.Id = "pattern-ring-shot";
+                created.Shape = BulletPatternShape.Ring;
+                created.BulletsPerShot = 8;
+                created.ActionIntervalSeconds = 3f;
+                created.IntraShotIntervalSeconds = 0.15f;
+                created.ProjectileSpeed = 4.5f;
+            });
+
             // CONTENT_DATA 5.3: 행동 Id 1 — 일반 공격 3×1
             EnemyActionData action = LoadOrCreate<EnemyActionData>(ActionAssetPath, created =>
             {
@@ -77,7 +108,27 @@ namespace Game.EditorTools
                 created.SelectionWeight = 1f;
             });
 
-            // CONTENT_DATA 5.2: 일반 적1 — 체력 30
+            EnemyActionData fanAction = LoadOrCreate<EnemyActionData>(FanActionAssetPath, created =>
+            {
+                created.Id = "enemy-action-fan-shot";
+                created.IntentType = IntentType.Attack;
+                created.DamagePerHit = 3;
+                created.HitCount = 1;
+                created.BulletPattern = fanPattern;
+                created.SelectionWeight = 1f;
+            });
+
+            EnemyActionData ringAction = LoadOrCreate<EnemyActionData>(RingActionAssetPath, created =>
+            {
+                created.Id = "enemy-action-ring-shot";
+                created.IntentType = IntentType.Attack;
+                created.DamagePerHit = 2;
+                created.HitCount = 1;
+                created.BulletPattern = ringPattern;
+                created.SelectionWeight = 1f;
+            });
+
+            // CONTENT_DATA 5.2: 일반 적1 — 체력 30, 고정 포탑형
             LoadOrCreate<EnemyData>(EnemyAssetPath, created =>
             {
                 created.Id = "enemy-normal-1";
@@ -85,6 +136,34 @@ namespace Game.EditorTools
                 created.MaxHealth = 30;
                 created.ActionList = new[] { action };
             });
+
+            // 보스형 적 — 거리 유지 추적 + 전방위 탄막 (수치는 임시 확정)
+            EnemyData chaser = LoadOrCreate<EnemyData>(ChaserEnemyAssetPath, created =>
+            {
+                created.Id = "enemy-chaser-1";
+                created.DisplayName = "추적 적1";
+                created.MaxHealth = 30;
+                created.MoveSpeed = 3.5f;
+            });
+
+            // 기존 에셋도 최신 구성으로 갱신한다 (LoadOrCreate는 생성 시에만 초기화하므로)
+            chaser.MovePattern = MovePatternType.Chase;
+            chaser.ActionList = new[] { ringAction };
+            EditorUtility.SetDirty(chaser);
+
+            // 영역형 일반 적 — 스폰 반경 안에서만 활동, 부채꼴 사격 (수치는 임시 확정)
+            EnemyData territory = LoadOrCreate<EnemyData>(TerritoryEnemyAssetPath, created =>
+            {
+                created.Id = "enemy-territory-1";
+                created.DisplayName = "영역 적1";
+                created.MaxHealth = 25;
+                created.MoveSpeed = 2.5f;
+            });
+
+            territory.MovePattern = MovePatternType.Territory;
+            territory.TerritoryRadius = 5f;
+            territory.ActionList = new[] { fanAction };
+            EditorUtility.SetDirty(territory);
 
             // CONTENT_DATA 4.2: 기본 총기 — 피해 5, 연사 3/s. 탄창 12·예비 999·재장전 1.2s는 임시 확정
             LoadOrCreate<WeaponData>(WeaponAssetPath, created =>
@@ -163,7 +242,9 @@ namespace Game.EditorTools
         {
             // 파일 존재만 미리 검사 (로드는 NewScene 이후에)
             if (AssetDatabase.LoadAssetAtPath<WeaponData>(WeaponAssetPath) == null ||
-                AssetDatabase.LoadAssetAtPath<EnemyData>(EnemyAssetPath) == null)
+                AssetDatabase.LoadAssetAtPath<EnemyData>(EnemyAssetPath) == null ||
+                AssetDatabase.LoadAssetAtPath<EnemyData>(ChaserEnemyAssetPath) == null ||
+                AssetDatabase.LoadAssetAtPath<EnemyData>(TerritoryEnemyAssetPath) == null)
             {
                 Debug.LogError("[DevActionEnemySceneSetup] 데이터 에셋이 없습니다. 먼저 'Game/Setup/1. Create M2 Data Assets'를 실행하세요.");
                 return;
@@ -179,12 +260,14 @@ namespace Game.EditorTools
             // ── 씬 전환이 끝난 뒤에 에셋을 로드/생성한다 ──
             var weaponData = AssetDatabase.LoadAssetAtPath<WeaponData>(WeaponAssetPath);
             var enemyData = AssetDatabase.LoadAssetAtPath<EnemyData>(EnemyAssetPath);
+            var chaserData = AssetDatabase.LoadAssetAtPath<EnemyData>(ChaserEnemyAssetPath);
+            var territoryData = AssetDatabase.LoadAssetAtPath<EnemyData>(TerritoryEnemyAssetPath);
             var inputAsset = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputAssetPath);
             Projectile playerProjectilePrefab = EnsureProjectilePrefab(PlayerProjectilePrefabPath, new Color(1f, 0.9f, 0.3f));
             Projectile enemyProjectilePrefab = EnsureProjectilePrefab(EnemyProjectilePrefabPath, new Color(1f, 0.35f, 0.3f));
 
-            if (weaponData == null || enemyData == null || inputAsset == null ||
-                playerProjectilePrefab == null || enemyProjectilePrefab == null)
+            if (weaponData == null || enemyData == null || chaserData == null || territoryData == null ||
+                inputAsset == null || playerProjectilePrefab == null || enemyProjectilePrefab == null)
             {
                 Debug.LogError("[DevActionEnemySceneSetup] 에셋 로드 실패 — 씬 구성을 중단합니다.");
                 return;
@@ -214,8 +297,8 @@ namespace Game.EditorTools
             var poolRoot = CreateChild(battleRoot, "PoolRoot");
             var uiRoot = new GameObject("UIRoot");
 
-            // 던전 지형: 방 2개 + 문
-            GameObject door = CreateDungeonGeometry(worldRoot);
+            // 던전 지형: 방 3개 + 문 2개
+            GameObject door = CreateDungeonGeometry(worldRoot, out GameObject room3Door);
 
             // 탄환 풀 (TECH 17.2: 플레이어 50, 적 150)
             ProjectilePool playerPool = CreatePool(poolRoot, "PlayerProjectilePool", playerProjectilePrefab, 50, 300);
@@ -234,9 +317,13 @@ namespace Game.EditorTools
             SetPrivateField(playerController, "_inputActions", inputAsset);
             SetPrivateField(cameraController, "_player", playerController);
 
-            // Room2(전투방) 적 2마리 — 고정 포탑형
-            EnemyController enemyA = CreateEnemy(enemyRoot, "Enemy_Normal1_A", new Vector2(48f, 4f), enemyData);
-            EnemyController enemyB = CreateEnemy(enemyRoot, "Enemy_Normal1_B", new Vector2(48f, -4f), enemyData);
+            // Room2(전투방) — 고정 포탑 2 + 영역형 1 (영역형은 스폰 반경 5 안에서만 활동)
+            var turretColor = new Color(0.95f, 0.4f, 0.35f);
+            var territoryColor = new Color(0.95f, 0.72f, 0.3f);
+            var bossColor = new Color(0.72f, 0.4f, 0.95f);
+            EnemyController enemyA = CreateEnemy(enemyRoot, "Enemy_Normal1_A", new Vector2(48f, 4f), enemyData, turretColor);
+            EnemyController enemyB = CreateEnemy(enemyRoot, "Enemy_Normal1_B", new Vector2(48f, -4f), enemyData, turretColor);
+            EnemyController enemyT = CreateEnemy(enemyRoot, "Enemy_Territory1_A", new Vector2(34f, 6f), territoryData, territoryColor);
 
             // Room2 컴포넌트: 입장 트리거(내부보다 작게 — 문을 완전히 지나야 발동) + 적·문 연결
             GameObject room2Go = CreateChild(worldRoot, "Room2");
@@ -245,8 +332,20 @@ namespace Game.EditorTools
             room2Trigger.isTrigger = true;
             room2Trigger.size = new Vector2(36f, 20f);
             var room2 = room2Go.AddComponent<Room>();
-            SetPrivateField(room2, "_enemies", new[] { enemyA, enemyB });
+            SetPrivateField(room2, "_enemies", new[] { enemyA, enemyB, enemyT });
             SetPrivateField(room2, "_doors", new[] { door });
+
+            // Room3(전투방2) 보스 1마리 — 거리 유지 추적 + 전방위 탄막
+            EnemyController enemyC = CreateEnemy(enemyRoot, "Enemy_Chaser1_A", new Vector2(90f, 0f), chaserData, bossColor);
+
+            GameObject room3Go = CreateChild(worldRoot, "Room3");
+            room3Go.transform.position = new Vector3(84f, 0f, 0f);
+            var room3Trigger = room3Go.AddComponent<BoxCollider2D>();
+            room3Trigger.isTrigger = true;
+            room3Trigger.size = new Vector2(36f, 20f);
+            var room3 = room3Go.AddComponent<Room>();
+            SetPrivateField(room3, "_enemies", new[] { enemyC });
+            SetPrivateField(room3, "_doors", new[] { room3Door });
 
             // HUD + 모드 전환 UI (패널을 먼저 만들어 힌트 텍스트가 패널 위에 그려지게 한다)
             ActionHudPresenter hud = CreateHud(uiRoot);
@@ -258,7 +357,7 @@ namespace Game.EditorTools
             GameObject battleControllerGo = CreateChild(systemsRoot, "ActionBattleController");
             var battleController = battleControllerGo.AddComponent<ActionBattleController>();
             SetPrivateField(battleController, "_player", playerController);
-            SetPrivateField(battleController, "_rooms", new[] { room2 });
+            SetPrivateField(battleController, "_rooms", new[] { room2, room3 });
             SetPrivateField(battleController, "_weaponData", weaponData);
             SetPrivateField(battleController, "_playerProjectilePool", playerPool);
             SetPrivateField(battleController, "_enemyProjectilePool", enemyPool);
@@ -291,6 +390,10 @@ namespace Game.EditorTools
             EditorSceneManager.SaveScene(scene, ScenePath);
 
             bool wiringValid = VerifyWiring(playerController, enemyA, room2, battleController, playerPool, enemyPool, cameraController)
+                & CheckField(enemyC, "_data")
+                & CheckField(enemyT, "_data")
+                & CheckField(room3, "_enemies")
+                & CheckField(room3, "_doors")
                 & CheckField(modeController, "_battle")
                 & CheckField(modeController, "_inputActions")
                 & CheckField(modeController, "_timeScale")
@@ -311,8 +414,8 @@ namespace Game.EditorTools
             }
         }
 
-        /// <summary>방 2개 + 구분벽 + 문 지형을 만들고 문 오브젝트를 반환한다 (문은 열린 상태로 시작).</summary>
-        private static GameObject CreateDungeonGeometry(GameObject worldRoot)
+        /// <summary>방 3개 + 구분벽 + 문 지형을 만들고 각 전투방의 문 오브젝트를 반환한다 (문은 열린 상태로 시작).</summary>
+        private static GameObject CreateDungeonGeometry(GameObject worldRoot, out GameObject room3Door)
         {
             var floorColor = new Color(0.13f, 0.14f, 0.18f);
             var wallColor = new Color(0.35f, 0.37f, 0.45f);
@@ -322,21 +425,28 @@ namespace Game.EditorTools
             // 바닥
             CreateSpriteRect(worldRoot, "Floor_Room1", new Vector2(0f, 0f), new Vector2(42f, 25f), floorColor, sortingOrder: -10);
             CreateSpriteRect(worldRoot, "Floor_Room2", new Vector2(42f, 0f), new Vector2(41f, 25f), floorColor, sortingOrder: -10);
+            CreateSpriteRect(worldRoot, "Floor_Room3", new Vector2(84f, 0f), new Vector2(41f, 25f), floorColor, sortingOrder: -10);
 
             // 외곽 벽
             GameObject wallsRoot = CreateChild(worldRoot, "WallsRoot");
-            CreateWall(wallsRoot, "Wall_Top", new Vector2(21f, wallY), new Vector2(85f, WallThickness), wallColor);
-            CreateWall(wallsRoot, "Wall_Bottom", new Vector2(21f, -wallY), new Vector2(85f, WallThickness), wallColor);
+            CreateWall(wallsRoot, "Wall_Top", new Vector2(42f, wallY), new Vector2(127f, WallThickness), wallColor);
+            CreateWall(wallsRoot, "Wall_Bottom", new Vector2(42f, -wallY), new Vector2(127f, WallThickness), wallColor);
             CreateWall(wallsRoot, "Wall_Left", new Vector2(-20.5f, 0f), new Vector2(WallThickness, 26f), wallColor);
-            CreateWall(wallsRoot, "Wall_Right", new Vector2(62.5f, 0f), new Vector2(WallThickness, 26f), wallColor);
+            CreateWall(wallsRoot, "Wall_Right", new Vector2(104.5f, 0f), new Vector2(WallThickness, 26f), wallColor);
 
-            // 방 구분벽 (x=21, 중앙 y±2.1 통로)
+            // 방 구분벽 1 (x=21, 중앙 y±2.1 통로)
             CreateWall(wallsRoot, "Divider_Upper", new Vector2(21f, 7.3f), new Vector2(WallThickness, 10.4f), wallColor);
             CreateWall(wallsRoot, "Divider_Lower", new Vector2(21f, -7.3f), new Vector2(WallThickness, 10.4f), wallColor);
 
-            // 문 — Room2가 잠길 때 활성화된다
+            // 방 구분벽 2 (x=63, 중앙 y±2.1 통로)
+            CreateWall(wallsRoot, "Divider2_Upper", new Vector2(63f, 7.3f), new Vector2(WallThickness, 10.4f), wallColor);
+            CreateWall(wallsRoot, "Divider2_Lower", new Vector2(63f, -7.3f), new Vector2(WallThickness, 10.4f), wallColor);
+
+            // 문 — 각 방이 잠길 때 활성화된다
             GameObject door = CreateWall(wallsRoot, "Door_Room2", new Vector2(21f, 0f), new Vector2(WallThickness, 4.2f), doorColor);
             door.SetActive(false);
+            room3Door = CreateWall(wallsRoot, "Door_Room3", new Vector2(63f, 0f), new Vector2(WallThickness, 4.2f), doorColor);
+            room3Door.SetActive(false);
             return door;
         }
 
@@ -361,13 +471,22 @@ namespace Game.EditorTools
             return go;
         }
 
-        private static EnemyController CreateEnemy(GameObject parent, string name, Vector2 position, EnemyData data)
+        private static EnemyController CreateEnemy(GameObject parent, string name, Vector2 position, EnemyData data, Color color)
         {
             GameObject enemy = CreateChild(parent, name);
             enemy.transform.position = position;
+
+            // 이동형 적만 물리 이동용 Rigidbody2D — 포탑형은 밀리지 않게 콜라이더만 둔다
+            if (data.MovePattern != MovePatternType.Stationary)
+            {
+                var body = enemy.AddComponent<Rigidbody2D>();
+                body.gravityScale = 0f;
+                body.freezeRotation = true;
+            }
+
             var collider = enemy.AddComponent<CircleCollider2D>();
             collider.radius = 0.4f;
-            AddSprite(enemy, new Color(0.95f, 0.4f, 0.35f), 0.8f);
+            AddSprite(enemy, color, 0.8f);
             var controller = enemy.AddComponent<EnemyController>();
             enemy.AddComponent<CombatantBinder>();
             SetPrivateField(controller, "_data", data);
@@ -449,9 +568,9 @@ namespace Game.EditorTools
             var body = temp.AddComponent<Rigidbody2D>();
             body.bodyType = RigidbodyType2D.Kinematic;
             var collider = temp.AddComponent<CircleCollider2D>();
-            collider.radius = 0.1f;
+            collider.radius = 0.2f;
             collider.isTrigger = true;
-            AddSprite(temp, color, 0.25f);
+            AddSprite(temp, color, 0.5f);
             temp.AddComponent<Projectile>();
 
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(temp, path);
