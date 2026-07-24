@@ -57,6 +57,43 @@ namespace Game.Tests.EditMode
             Assert.That(result.DamageResults, Is.Empty);
         }
 
+        [Test]
+        public void Resolve_SlowedAttacker_ReducesEachHitDamageByTwentyFivePercent()
+        {
+            PlayerState player = new PlayerState(100);
+            EnemyState enemy = new EnemyState("enemy", 100);
+            StatusEffects.ApplySlow(enemy, 2, "card.slow");
+            EnemyActionData action = CreateAction(IntentType.Attack, damage: 8, hits: 2);
+            EnemyCardActionResolver resolver =
+                new EnemyCardActionResolver(new DamageResolver());
+
+            EnemyActionResult result = resolver.Resolve(action, enemy, player);
+
+            Assert.That(result.DamageResults, Has.Count.EqualTo(2));
+            Assert.That(result.DamageResults[0].RequestedDamage, Is.EqualTo(8));
+            Assert.That(result.DamageResults[0].FinalDamage, Is.EqualTo(6));
+            Assert.That(result.DamageResults[1].RequestedDamage, Is.EqualTo(8));
+            Assert.That(result.DamageResults[1].FinalDamage, Is.EqualTo(6));
+            Assert.That(player.CurrentHealth, Is.EqualTo(88));
+        }
+
+        [Test]
+        public void Resolve_SlowedOneDamageAttack_AppliesSlowAfterMinimumBaseDamage()
+        {
+            PlayerState player = new PlayerState(100);
+            EnemyState enemy = new EnemyState("enemy", 100);
+            StatusEffects.ApplySlow(enemy, 1, "card.slow");
+            EnemyActionData action = CreateAction(IntentType.Attack, damage: 1);
+            EnemyCardActionResolver resolver =
+                new EnemyCardActionResolver(new DamageResolver());
+
+            EnemyActionResult result = resolver.Resolve(action, enemy, player);
+
+            Assert.That(result.DamageResults[0].RequestedDamage, Is.EqualTo(1));
+            Assert.That(result.DamageResults[0].FinalDamage, Is.EqualTo(2));
+            Assert.That(player.CurrentHealth, Is.EqualTo(98));
+        }
+
         [TestCase(IntentType.ApplyStatus)]
         [TestCase((IntentType)999)]
         public void Validate_UnsupportedIntent_DoesNotMutate(IntentType intent)

@@ -10,16 +10,16 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2002116d81ccaa44f8355786703ef249, type: 3}
-  m_Name: card.heavy_attack
+  m_Name: card.slow
   m_EditorClassIdentifier: Game::Game.Cards.CardData
-  Id: card.heavy_attack
-  DisplayName: Heavy Attack
-  Description: Deal 10 damage.
-  Cost: 2
-  CardType: 0
+  Id: card.slow
+  DisplayName: Slow
+  Description: Weaken enemy attacks and bullets by 25% for 2 turns.
+  Cost: 1
+  CardType: 3
   TargetType: 0
   Effects:
-  - {fileID: 11400000, guid: 601e9909d81e4ed2865f889d12a6d004, type: 2}
+  - {fileID: 11400000, guid: 8d1a5209a9a5428a8af48e9d8a6bc2f1, type: 2}
   Rarity: 0
   Tags: []
   Artwork: {fileID: 0}

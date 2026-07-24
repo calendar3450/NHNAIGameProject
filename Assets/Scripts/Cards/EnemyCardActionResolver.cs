@@ -83,11 +83,15 @@ namespace Game.Cards
                  hitIndex < action.HitCount && !player.IsDead;
                  hitIndex++)
             {
+                float damageMultiplier = StatusEffects.HasSlow(actor)
+                    ? StatusEffects.SlowMultiplier
+                    : 1f;
                 DamageRequest request = new DamageRequest(
                     action.Id,
                     "player",
                     action.DamagePerHit,
-                    hitIndex: hitIndex);
+                    hitIndex: hitIndex,
+                    attackerDamageMultiplier: damageMultiplier);
                 results.Add(_damageResolver.Resolve(in request, player));
             }
 

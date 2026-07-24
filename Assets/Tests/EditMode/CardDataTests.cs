@@ -206,6 +206,11 @@ namespace Game.Tests.EditMode
             foreach (CardEffectType effectType in Enum.GetValues(typeof(CardEffectType)))
             {
                 CardEffectData source = CreateEffect(effectType);
+                if (effectType == CardEffectType.ApplyStatus)
+                {
+                    source.StatusEffectId = "status.slow";
+                    source.Duration = 2f;
+                }
                 CardEffectData destination = Create<CardEffectData>();
 
                 string json = JsonUtility.ToJson(source);

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 using Game.Battle;
 using Game.Cards;
@@ -10,6 +11,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 namespace Game.Tests.PlayMode
 {
@@ -34,14 +36,16 @@ namespace Game.Tests.PlayMode
                 Is.Not.Null);
 
             yield return WaitForBattleContext(battle);
-            EnemyController[] enemies = Object.FindObjectsByType<EnemyController>(
-                FindObjectsInactive.Exclude,
-                FindObjectsSortMode.None);
-            Assert.That(enemies, Has.Length.GreaterThanOrEqualTo(2));
+            IReadOnlyList<EnemyController> enemies = battle.ActiveRoom.Enemies;
+            Assert.That(enemies.Count, Is.EqualTo(3));
+            Assert.That(battle.Context.EnemyStates.Count, Is.EqualTo(enemies.Count));
 
             EnterCardMode(mode, enemies[0]);
             Assert.That(mode.HasActiveCardSession, Is.True);
-            Assert.That(mode.SuppressionLeaseCount, Is.EqualTo(enemies.Length - 1));
+            AssertVisibleCardHudIsBound();
+            Assert.That(
+                mode.SuppressionLeaseCount,
+                Is.EqualTo(battle.Context.EnemyStates.Count - 1));
 
             enemies[0].State.ApplyDamage(enemies[0].State.CurrentHealth);
             yield return null;
@@ -53,21 +57,31 @@ namespace Game.Tests.PlayMode
             Assert.That(mode.HasActiveCardSession, Is.False);
             Assert.That(mode.SuppressionLeaseCount, Is.Zero);
 
-            EnemyController survivor = null;
-            for (int index = 0; index < enemies.Length; index++)
+            Assert.That(CountLivingEnemies(enemies), Is.EqualTo(2));
+            for (int index = 0; index < enemies.Count; index++)
             {
-                if (!enemies[index].State.IsDead)
+                EnemyController survivor = enemies[index];
+                if (survivor.State.IsDead)
                 {
-                    survivor = enemies[index];
-                    break;
+                    continue;
+                }
+
+                EnterCardMode(mode, survivor);
+                Assert.That(
+                    mode.SuppressionLeaseCount,
+                    Is.EqualTo(CountLivingEnemies(enemies) - 1));
+                survivor.State.ApplyDamage(survivor.State.CurrentHealth);
+                yield return null;
+                yield return null;
+
+                if (CountLivingEnemies(enemies) > 0)
+                {
+                    Assert.That(battle.Context.BattleResult, Is.EqualTo(BattleResult.None));
+                    Assert.That(
+                        battle.Context.CurrentBattleMode,
+                        Is.EqualTo(BattleMode.ActionMode));
                 }
             }
-
-            Assert.That(survivor, Is.Not.Null);
-            EnterCardMode(mode, survivor);
-            survivor.State.ApplyDamage(survivor.State.CurrentHealth);
-            yield return null;
-            yield return null;
 
             Assert.That(battle.Context.BattleResult, Is.EqualTo(BattleResult.Victory));
             Assert.That(
@@ -92,8 +106,7 @@ namespace Game.Tests.PlayMode
                     FindObjectsInactive.Include);
             Assert.That(mode, Is.Not.Null, "Dev_Integration has no BattleModeController.");
             yield return WaitForBattleContext(battle);
-            EnemyController target =
-                Object.FindFirstObjectByType<EnemyController>();
+            EnemyController target = battle.ActiveRoom.Enemies[0];
             Assert.That(target, Is.Not.Null, "Dev_Integration has no active enemy.");
 
             EnterCardMode(mode, target);
@@ -125,8 +138,7 @@ namespace Game.Tests.PlayMode
                     FindObjectsInactive.Include);
             Assert.That(mode, Is.Not.Null, "Dev_Integration has no BattleModeController.");
             yield return WaitForBattleContext(battle);
-            EnemyController target =
-                Object.FindFirstObjectByType<EnemyController>();
+            EnemyController target = battle.ActiveRoom.Enemies[0];
             Assert.That(target, Is.Not.Null, "Dev_Integration has no active enemy.");
 
             EnterCardMode(mode, target);
@@ -234,6 +246,52 @@ namespace Game.Tests.PlayMode
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(field, Is.Not.Null, "BattleModeController._cardSession was not found.");
             return field.GetValue(mode) as CardModeSession;
+        }
+
+        private static void AssertVisibleCardHudIsBound()
+        {
+            GameObject panel = GameObject.Find("M3CardBattlePanel");
+            Assert.That(panel, Is.Not.Null, "The visible M3 card panel was not activated.");
+            CardBattleHudPresenter hud = panel.GetComponent<CardBattleHudPresenter>();
+            Assert.That(hud, Is.Not.Null);
+
+            CardHandPresenter hand = ReadPrivateField<CardHandPresenter>(
+                hud,
+                "handPresenter");
+            Text playerHealth = ReadPrivateField<Text>(hud, "playerHealthText");
+            Text enemyHealth = ReadPrivateField<Text>(hud, "enemyHealthText");
+            Text phase = ReadPrivateField<Text>(hud, "phaseText");
+
+            Assert.That(hand.VisibleCardCount, Is.EqualTo(5));
+            Assert.That(playerHealth.text, Does.Not.Contain("-"));
+            Assert.That(enemyHealth.text, Does.Not.Contain("-"));
+            Assert.That(phase.text, Does.Not.Contain("NotStarted"));
+        }
+
+        private static T ReadPrivateField<T>(object target, string fieldName)
+            where T : class
+        {
+            FieldInfo field = target.GetType().GetField(
+                fieldName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null, target.GetType().Name + "." + fieldName + " was not found.");
+            return field.GetValue(target) as T;
+        }
+
+        private static int CountLivingEnemies(IReadOnlyList<EnemyController> enemies)
+        {
+            int count = 0;
+            for (int index = 0; index < enemies.Count; index++)
+            {
+                if (enemies[index] != null
+                    && enemies[index].State != null
+                    && !enemies[index].State.IsDead)
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
     }
 }

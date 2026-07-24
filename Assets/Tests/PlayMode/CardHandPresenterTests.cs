@@ -12,6 +12,7 @@ namespace Game.Tests.PlayMode
     {
         private readonly List<Object> createdObjects = new List<Object>();
         private GameObject root;
+        private RectTransform container;
         private CardHandPresenter presenter;
         private CardView prefab;
 
@@ -20,10 +21,18 @@ namespace Game.Tests.PlayMode
         {
             root = new GameObject("CardHandPresenterTestRoot");
             createdObjects.Add(root);
-            RectTransform container = new GameObject(
+            container = new GameObject(
                 "Container",
                 typeof(RectTransform)).GetComponent<RectTransform>();
             container.transform.SetParent(root.transform, false);
+            container.sizeDelta = new Vector2(800f, 220f);
+            HorizontalLayoutGroup layout = container.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 12f;
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
             prefab = CreateCardViewPrefab();
             prefab.gameObject.SetActive(false);
 
@@ -114,6 +123,53 @@ namespace Game.Tests.PlayMode
             Assert.That(clicks, Is.EqualTo(1));
         }
 
+        [Test]
+        public void FiveCards_NarrowContainer_ScalesTheCenteredHandToFit()
+        {
+            CardData shared = CreateAttackData("shared");
+            var deck = new DeckRuntime(new[] { shared, shared, shared, shared, shared });
+            deck.Draw(5);
+
+            Assert.That(presenter.Bind(deck, _ => { }, _ => true), Is.True);
+            Assert.That(presenter.VisibleCardCount, Is.EqualTo(5));
+            Assert.That(
+                presenter.CurrentCardScale,
+                Is.EqualTo((800f - 4f * 12f) / (5f * 230f)).Within(0.001f));
+
+            for (int index = 0; index < presenter.VisibleCardCount; index++)
+            {
+                Assert.That(
+                    presenter.GetVisibleCardView(index).transform.localScale.x,
+                    Is.EqualTo(presenter.CurrentCardScale).Within(0.001f));
+            }
+
+            RectTransform first = presenter.GetVisibleCardView(0).GetComponent<RectTransform>();
+            RectTransform last = presenter.GetVisibleCardView(presenter.VisibleCardCount - 1).GetComponent<RectTransform>();
+            float firstLeft = first.anchoredPosition.x - first.rect.width * first.pivot.x * presenter.CurrentCardScale;
+            float lastRight = last.anchoredPosition.x + last.rect.width * (1f - last.pivot.x) * presenter.CurrentCardScale;
+            Assert.That(firstLeft, Is.GreaterThanOrEqualTo(container.rect.xMin - 0.01f));
+            Assert.That(lastRight, Is.LessThanOrEqualTo(container.rect.xMax + 0.01f));
+            Assert.That(
+                firstLeft - container.rect.xMin,
+                Is.EqualTo(container.rect.xMax - lastRight).Within(0.01f));
+        }
+
+        [Test]
+        public void ContainerWidthChanges_RecalculatesTheHandScale()
+        {
+            CardData shared = CreateAttackData("shared");
+            var deck = new DeckRuntime(new[] { shared, shared, shared, shared, shared });
+            deck.Draw(5);
+            Assert.That(presenter.Bind(deck, _ => { }, _ => true), Is.True);
+
+            container.sizeDelta = new Vector2(600f, 220f);
+            presenter.SendMessage("LateUpdate", SendMessageOptions.RequireReceiver);
+
+            Assert.That(
+                presenter.CurrentCardScale,
+                Is.EqualTo((600f - 4f * 12f) / (5f * 230f)).Within(0.001f));
+        }
+
         private CardData CreateAttackData(string id)
         {
             CardEffectData effect =
@@ -149,6 +205,7 @@ namespace Game.Tests.PlayMode
                 typeof(CardView));
             createdObjects.Add(viewObject);
             viewObject.transform.SetParent(root.transform, false);
+            viewObject.GetComponent<RectTransform>().sizeDelta = new Vector2(230f, 200f);
             CardView cardView = viewObject.GetComponent<CardView>();
 
             Image artwork = CreateChild<Image>(viewObject.transform, "Artwork");

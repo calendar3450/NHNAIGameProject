@@ -16,12 +16,16 @@ namespace Game.UI.Cards
         [SerializeField] private Text emptyHandText;
 
         private readonly List<CardView> viewPool = new List<CardView>();
+        private readonly List<RectTransform> viewRectPool = new List<RectTransform>();
         private DeckRuntime deckRuntime;
         private Action<CardRuntime> cardClicked;
         private Func<CardRuntime, bool> interactionEvaluator;
+        private HorizontalLayoutGroup cachedLayout;
         private bool isSubscribed;
+        private float lastLayoutWidth = -1f;
 
         public int VisibleCardCount { get; private set; }
+        public float CurrentCardScale { get; private set; } = 1f;
 
         public bool Initialize(
             RectTransform container,
@@ -39,12 +43,19 @@ namespace Game.UI.Cards
             cardContainer = container;
             cardViewPrefab = viewPrefab.gameObject;
             emptyHandText = emptyText;
+            cachedLayout = cardContainer.GetComponent<HorizontalLayoutGroup>();
+            viewRectPool.Clear();
             for (int index = 0; index < viewPool.Count; index++)
             {
                 CardView view = viewPool[index];
                 if (view != null)
                 {
                     view.transform.SetParent(cardContainer, false);
+                    viewRectPool.Add(view.GetComponent<RectTransform>());
+                }
+                else
+                {
+                    viewRectPool.Add(null);
                 }
             }
 
@@ -149,6 +160,8 @@ namespace Game.UI.Cards
 
                 view.SetInteractable(interactionEvaluator(card));
             }
+
+            RefreshHandLayout();
         }
 
         public CardView GetVisibleCardView(int index)
@@ -235,6 +248,7 @@ namespace Game.UI.Cards
                 view.name = $"CardView_{viewPool.Count}";
                 view.gameObject.SetActive(false);
                 viewPool.Add(view);
+                viewRectPool.Add(instance.GetComponent<RectTransform>());
             }
         }
 
@@ -243,6 +257,135 @@ namespace Game.UI.Cards
             if (emptyHandText != null)
             {
                 emptyHandText.gameObject.SetActive(VisibleCardCount == 0);
+            }
+        }
+
+        private void RefreshHandLayout()
+        {
+            if (cardContainer == null)
+            {
+                return;
+            }
+
+            HorizontalLayoutGroup layout = cachedLayout;
+            if (VisibleCardCount == 0)
+            {
+                SetVisibleCardScale(1f);
+                return;
+            }
+
+            float spacing = layout != null ? layout.spacing : 0f;
+            int paddingLeft = layout != null ? layout.padding.left : 0;
+            int paddingRight = layout != null ? layout.padding.right : 0;
+            float availableWidth = cardContainer.rect.width - paddingLeft - paddingRight;
+            float cardWidth = GetCardWidth();
+            if (availableWidth <= 0f || cardWidth <= 0f)
+            {
+                SetVisibleCardScale(1f);
+                return;
+            }
+
+            float totalSpacing = spacing * (VisibleCardCount - 1);
+            float availableCardWidth = availableWidth - totalSpacing;
+            float scale = availableCardWidth >= cardWidth * VisibleCardCount
+                ? 1f
+                : Mathf.Clamp01(availableCardWidth / (cardWidth * VisibleCardCount));
+
+            // HorizontalLayoutGroup uses a different calculation for child width
+            // and position. Place the scaled card roots ourselves so those values
+            // always describe one centered, bounded hand.
+            if (layout != null)
+            {
+                layout.enabled = false;
+            }
+
+            SetVisibleCardScale(scale);
+            float scaledCardWidth = cardWidth * scale;
+            float totalWidth = scaledCardWidth * VisibleCardCount + totalSpacing;
+            float firstCenter = cardContainer.rect.xMin + paddingLeft
+                + (availableWidth - totalWidth) * 0.5f
+                + scaledCardWidth * 0.5f;
+            for (int index = 0; index < VisibleCardCount; index++)
+            {
+                RectTransform cardRect = viewRectPool[index];
+                if (cardRect == null)
+                {
+                    continue;
+                }
+
+                cardRect.anchorMin = new Vector2(0.5f, 0.5f);
+                cardRect.anchorMax = new Vector2(0.5f, 0.5f);
+                cardRect.pivot = new Vector2(0.5f, 0.5f);
+                cardRect.anchoredPosition = new Vector2(
+                    firstCenter + index * (scaledCardWidth + spacing),
+                    0f);
+            }
+
+            lastLayoutWidth = cardContainer.rect.width;
+        }
+
+        private void OnRectTransformDimensionsChange()
+        {
+            RefreshLayoutWhenContainerWidthChanges();
+        }
+
+        private void LateUpdate()
+        {
+            // Initialize also supports a container on another GameObject, whose
+            // RectTransform change does not invoke this component's callback.
+            RefreshLayoutWhenContainerWidthChanges();
+        }
+
+        private void RefreshLayoutWhenContainerWidthChanges()
+        {
+            if (!isActiveAndEnabled || cardContainer == null || VisibleCardCount == 0)
+            {
+                return;
+            }
+
+            if (!Mathf.Approximately(cardContainer.rect.width, lastLayoutWidth))
+            {
+                RefreshHandLayout();
+            }
+        }
+
+        private float GetCardWidth()
+        {
+            for (int index = 0; index < VisibleCardCount; index++)
+            {
+                RectTransform rect = viewRectPool[index];
+                if (rect == null)
+                {
+                    continue;
+                }
+
+                float preferredWidth = LayoutUtility.GetPreferredWidth(rect);
+                if (preferredWidth > 0f)
+                {
+                    return preferredWidth;
+                }
+
+                if (rect.sizeDelta.x > 0f)
+                {
+                    return rect.sizeDelta.x;
+                }
+
+                return rect.rect.width;
+            }
+
+            return 0f;
+        }
+
+        private void SetVisibleCardScale(float scale)
+        {
+            CurrentCardScale = scale;
+            for (int index = 0; index < viewPool.Count; index++)
+            {
+                CardView view = viewPool[index];
+                if (view != null && view.gameObject.activeSelf)
+                {
+                    view.transform.localScale = Vector3.one * scale;
+                }
             }
         }
     }

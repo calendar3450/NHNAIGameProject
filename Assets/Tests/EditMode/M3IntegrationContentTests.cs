@@ -5,6 +5,7 @@ using Game.Battle;
 using Game.Cards;
 using Game.Development;
 using Game.Enemies;
+using Game.GameFlow;
 using Game.UI.Cards;
 using NUnit.Framework;
 using UnityEditor;
@@ -20,18 +21,19 @@ namespace Game.Tests.EditMode
         private const string ScenePath = "Assets/Scenes/Development/Dev_Integration.unity";
         private const string CardsFolder = "Assets/ScriptableObjects/Cards/";
         private const string EffectsFolder = "Assets/ScriptableObjects/CardEffects/";
+        private const string BasicEnemyActionPath =
+            "Assets/ScriptableObjects/EnemyActions/EnemyAction_BasicShot.asset";
 
         private static readonly ExpectedCard[] ExpectedCards =
         {
             new ExpectedCard("card.basic_attack", 1, CardType.Attack, CardTargetType.SingleEnemy, CardEffectType.Damage, CardTargetRule.SelectedTarget, 5),
             new ExpectedCard("card.basic_defense", 1, CardType.Defense, CardTargetType.Self, CardEffectType.GainBlock, CardTargetRule.Self, 5),
             new ExpectedCard("card.extra_draw", 1, CardType.Utility, CardTargetType.Self, CardEffectType.Draw, CardTargetRule.Self, 2),
-            new ExpectedCard("card.heavy_attack", 2, CardType.Attack, CardTargetType.SingleEnemy, CardEffectType.Damage, CardTargetRule.SelectedTarget, 10),
-            new ExpectedCard("card.heavy_defense", 2, CardType.Defense, CardTargetType.Self, CardEffectType.GainBlock, CardTargetRule.Self, 10)
+            new ExpectedCard("card.slow", 1, CardType.Debuff, CardTargetType.SingleEnemy, CardEffectType.ApplyStatus, CardTargetRule.SelectedTarget, 0)
         };
 
         [Test]
-        public void PersistentStarterDeck_ContainsFiveValidUniqueCardsWithPersistentEffects()
+        public void PersistentStarterDeck_ContainsFourValidUniqueCardsWithPersistentEffects()
         {
             var ids = new HashSet<string>();
             for (int index = 0; index < ExpectedCards.Length; index++)
@@ -58,17 +60,31 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void PersistentBasicEnemyAction_MatchesThreeByOneContentSpec()
+        {
+            EnemyActionData action =
+                AssetDatabase.LoadAssetAtPath<EnemyActionData>(BasicEnemyActionPath);
+
+            Assert.That(action, Is.Not.Null);
+            Assert.That(action.IntentType, Is.EqualTo(IntentType.Attack));
+            Assert.That(action.DamagePerHit, Is.EqualTo(3));
+            Assert.That(action.HitCount, Is.EqualTo(1));
+        }
+
+        [Test]
         public void DevIntegration_UsesPersistentContentAndRealActionCardComposition()
         {
             Scene scene = EditorSceneManager.OpenPreviewScene(ScenePath);
             try
             {
                 Assert.That(FindComponent<BattleModeController>(scene), Is.Not.Null);
-                CardBattleHudPresenter hud =
-                    FindComponent<CardBattleHudPresenter>(scene);
+                GameObject panel = FindGameObject(scene, "M3CardBattlePanel");
+                CardBattleHudPresenter hud = panel == null
+                    ? null
+                    : panel.GetComponent<CardBattleHudPresenter>();
                 Assert.That(hud, Is.Not.Null);
                 Assert.That(FindComponent<EventSystem>(scene), Is.Not.Null);
-                Assert.That(FindComponents<EnemyController>(scene), Has.Count.GreaterThanOrEqualTo(2));
+                Assert.That(FindComponents<EnemyController>(scene), Has.Count.EqualTo(4));
                 Assert.That(FindComponent<CardRuntimeDemoController>(scene), Is.Null,
                     "Integration scene must not use the runtime-created CARD-008 fixture.");
 
@@ -76,13 +92,21 @@ namespace Game.Tests.EditMode
                 CardData[] starterDeck =
                     ReadPrivateField<CardData[]>(mode, "_starterDeck");
                 Assert.That(starterDeck, Has.Length.EqualTo(12));
-                Assert.That(CountCards(starterDeck, "card.basic_attack"), Is.EqualTo(3));
-                Assert.That(CountCards(starterDeck, "card.basic_defense"), Is.EqualTo(2));
+                Assert.That(CountCards(starterDeck, "card.basic_attack"), Is.EqualTo(4));
+                Assert.That(CountCards(starterDeck, "card.basic_defense"), Is.EqualTo(4));
                 Assert.That(CountCards(starterDeck, "card.extra_draw"), Is.EqualTo(2));
-                Assert.That(CountCards(starterDeck, "card.heavy_attack"), Is.EqualTo(3));
-                Assert.That(CountCards(starterDeck, "card.heavy_defense"), Is.EqualTo(2));
-                Assert.That(ReadPrivateField<CardBattleHudPresenter>(mode, "_cardBattleHud"), Is.Not.Null);
+                Assert.That(CountCards(starterDeck, "card.slow"), Is.EqualTo(2));
+                Assert.That(ReadPrivateField<CardBattleHudPresenter>(mode, "_cardBattleHud"), Is.SameAs(hud));
                 Assert.That(ReadPrivateField<float>(mode, "_actionSecondsBeforeCardMode"), Is.EqualTo(20f));
+                CardDuelRunner cardDuel = FindComponent<CardDuelRunner>(scene);
+                Assert.That(cardDuel, Is.Not.Null);
+                Assert.That(
+                    ReadPrivateField<CardBattleHudPresenter>(cardDuel, "_hud"),
+                    Is.SameAs(hud),
+                    "CardDuelRunner must bind the same HUD panel that BattleModeController displays.");
+                CardData[] duelDeck =
+                    ReadPrivateField<CardData[]>(cardDuel, "_deckComposition");
+                Assert.That(duelDeck, Is.EqualTo(starterDeck));
                 Assert.That(FindGameObject(scene, "M3CardBattlePanel"), Is.Not.Null);
                 Assert.That(FindGameObject(scene, "PlayerHealth"), Is.Not.Null);
                 Assert.That(FindGameObject(scene, "PlayerHealthBar"), Is.Not.Null);
@@ -91,6 +115,20 @@ namespace Game.Tests.EditMode
                 Assert.That(FindGameObject(scene, "EnemyHealthBar"), Is.Not.Null);
                 Assert.That(FindGameObject(scene, "EndTurnButton"), Is.Not.Null);
                 Assert.That(FindGameObject(scene, "CompleteEnemyTurnButton"), Is.Not.Null);
+
+                Room room2 = FindGameObject(scene, "Room2").GetComponent<Room>();
+                Room room3 = FindGameObject(scene, "Room3").GetComponent<Room>();
+                Assert.That(room2, Is.Not.Null);
+                Assert.That(room3, Is.Not.Null);
+                Assert.That(room2.Enemies.Count, Is.EqualTo(3));
+                Assert.That(room3.Enemies.Count, Is.EqualTo(1));
+                Assert.That(CountEnemyId(room2.Enemies, "enemy-normal-1"), Is.EqualTo(2));
+                Assert.That(CountEnemyId(room2.Enemies, "enemy-territory-1"), Is.EqualTo(1));
+                Assert.That(CountEnemyId(room3.Enemies, "enemy-chaser-1"), Is.EqualTo(1));
+
+                ActionBattleController actionBattle = FindComponent<ActionBattleController>(scene);
+                Room[] rooms = ReadPrivateField<Room[]>(actionBattle, "_rooms");
+                Assert.That(rooms, Is.EqualTo(new[] { room2, room3 }));
 
                 var serializedHud = new SerializedObject(hud);
                 Assert.That(
@@ -136,6 +174,20 @@ namespace Game.Tests.EditMode
             for (int index = 0; index < cards.Count; index++)
             {
                 if (cards[index] != null && cards[index].Id == id)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static int CountEnemyId(IReadOnlyList<EnemyController> enemies, string id)
+        {
+            int count = 0;
+            for (int index = 0; index < enemies.Count; index++)
+            {
+                if (enemies[index] != null && enemies[index].Data != null && enemies[index].Data.Id == id)
                 {
                     count++;
                 }

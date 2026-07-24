@@ -140,6 +140,7 @@ namespace Game.Cards
                 _enemyAction,
                 _battleContext.SelectedCardTarget,
                 _battleContext.PlayerState);
+            StatusEffects.AdvanceCardTurn(_battleContext.SelectedCardTarget);
             BattleResult battleResult = _battleContext.EvaluateBattleResult();
             _battleContext.CardModeCompletedTurns++;
 

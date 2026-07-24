@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.1.1 |
-| 최종 수정일 | 2026-07-23 |
+| 버전 | 0.2.0 |
+| 최종 수정일 | 2026-07-24 |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md` |
 | 담당자 | 이서영 |
 
@@ -995,6 +995,7 @@ DamageRequest
 - HitIndex
 - Tags
 - AppliedStatusEffects
+- AttackerDamageMultiplier
 ```
 
 ### `DamageResult`
@@ -1011,6 +1012,8 @@ DamageResult
 ## 14.2 피해 처리 원칙
 
 - 카드와 총알이 별도의 체력 시스템을 사용하지 않는다.
+- 최소 기본 피해를 보정한 뒤 `AttackerDamageMultiplier`를 적용한다. 따라서
+  둔화된 기본 공격 3은 최종 피해 2가 된다.
 - View 충돌은 피해 요청을 만들 뿐 체력을 직접 수정하지 않는다.
 - 모든 사망 판정은 상태 변경 이후 한 경로로 처리한다.
 - UI는 `HealthChanged` 이벤트를 받아 표시만 갱신한다.
@@ -2031,6 +2034,10 @@ BlockRuntime
 
 방어도 유지 시간이 끝나면 남은 수치를 즉시 0으로 만들고 `OnBlockChanged`를 한 번 발행한다.
 
+`보호막`은 액션 모드에서 사용하는 표시 용어이며 별도 Runtime이나
+`StatusEffectData`를 만들지 않는다. 두 모드는 동일한
+`PlayerState.Block`과 `BlockRuntime`을 사용한다.
+
 ### 34.3 카드 모드 세션 초기화
 
 `CardBattleController.EnterCardMode()`는 다음 순서를 보장한다.
@@ -2055,3 +2062,4 @@ BlockRuntime
 |---|---|---|---|
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
+| 0.2.0 | 2026-07-24 | 공격자 피해 배율과 방어도·보호막의 공유 Block 계약 명시 | Codex |

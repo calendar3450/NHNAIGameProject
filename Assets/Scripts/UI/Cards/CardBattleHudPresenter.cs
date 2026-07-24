@@ -334,6 +334,11 @@ namespace Game.UI.Cards
                 case CardType.Utility:
                     result = cardBattleController.TryPlayDrawCard(card);
                     break;
+                case CardType.Debuff:
+                    result = cardBattleController.TryPlayStatusCard(
+                        card,
+                        battleContext.SelectedCardTarget);
+                    break;
                 default:
                     SetResult(
                         $"Play {card.Data.DisplayName} failed: unsupported card type.");
@@ -489,7 +494,9 @@ namespace Game.UI.Cards
             phaseText.text = $"Phase: {cardTurnController.Phase}";
             completedTurnsText.text =
                 $"Completed Turns: {battleContext.CardModeCompletedTurns}";
-            intentText.text = FormatIntent(cardTurnController.CurrentIntent);
+            intentText.text = FormatIntent(
+                cardTurnController.CurrentIntent,
+                battleContext.SelectedCardTarget);
             handPresenter.Refresh();
             RefreshButtons();
         }
@@ -547,7 +554,8 @@ namespace Game.UI.Cards
             {
                 enemyHealthText.text = enemy == null
                     ? "Enemy HP: -"
-                    : $"Enemy HP: {enemy.CurrentHealth} / {enemy.MaxHealth}";
+                    : $"Enemy HP: {enemy.CurrentHealth} / {enemy.MaxHealth}"
+                        + FormatStatusSummary(enemy);
             }
 
             if (enemyHealthBar != null)
@@ -595,7 +603,7 @@ namespace Game.UI.Cards
                 && cardTurnController.Phase == CardTurnPhase.EnemyActionPhase;
         }
 
-        private static string FormatIntent(EnemyActionData intent)
+        private static string FormatIntent(EnemyActionData intent, EnemyState owner)
         {
             if (intent == null)
             {
@@ -605,6 +613,15 @@ namespace Game.UI.Cards
             switch (intent.IntentType)
             {
                 case IntentType.Attack:
+                    if (StatusEffects.HasSlow(owner))
+                    {
+                        int reducedDamage =
+                            DamageResolver.CalculateDamageAfterAttackerMultiplier(
+                                intent.DamagePerHit,
+                                StatusEffects.SlowMultiplier);
+                        return $"Intent: Attack {intent.DamagePerHit} x {intent.HitCount} "
+                            + $"→ Slow {reducedDamage} x {intent.HitCount}";
+                    }
                     return $"Intent: Attack {intent.DamagePerHit} x {intent.HitCount}";
                 case IntentType.Defend:
                     return $"Intent: Defend +{intent.BlockAmount}";
@@ -613,6 +630,20 @@ namespace Game.UI.Cards
                 default:
                     return "Intent: Unknown";
             }
+        }
+
+        private static string FormatStatusSummary(EnemyState enemy)
+        {
+            for (int index = 0; index < enemy.StatusEffects.Count; index++)
+            {
+                StatusEffectRuntime effect = enemy.StatusEffects[index];
+                if (effect.StatusEffectId == StatusEffects.SlowId)
+                {
+                    return $" | Slow: {effect.StackCount} turn(s), -25% damage / projectile speed";
+                }
+            }
+
+            return string.Empty;
         }
 
         private void SetResult(string message)

@@ -21,6 +21,9 @@ namespace Game.Cards
         [Min(1)]
         public int StackCount = 1;
 
+        [Tooltip("ApplyStatus 효과가 적용할 상태 이상 ID.")]
+        public string StatusEffectId;
+
         public CardTargetRule TargetRule;
 
         /// <summary>
@@ -56,6 +59,13 @@ namespace Game.Cards
             if (!Enum.IsDefined(typeof(CardTargetRule), TargetRule))
             {
                 error = $"TargetRule 값이 정의되지 않았습니다: {(int)TargetRule}.";
+                return false;
+            }
+
+            if (EffectType == CardEffectType.ApplyStatus
+                && (string.IsNullOrWhiteSpace(StatusEffectId) || Duration <= 0f))
+            {
+                error = "ApplyStatus에는 StatusEffectId와 양수 Duration이 필요합니다.";
                 return false;
             }
 

@@ -188,6 +188,34 @@ namespace Game.Tests.PlayMode
         }
 
         [Test]
+        public void SlowCardClick_AppliesStatusAndRefreshesStatusAndIntent()
+        {
+            hud.Unbind();
+            CreateRuntime(enemyDamage: 3, includeSlow: true);
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+            turnController.StartTurn();
+
+            CardView slowView = FindVisibleView(CardType.Debuff);
+            slowView.GetComponent<Button>().onClick.Invoke();
+
+            Assert.That(StatusEffects.HasSlow(enemy), Is.True);
+            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(2));
+            Assert.That(deck.CurrentEnergy, Is.EqualTo(2));
+            Assert.That(deck.Hand.Count, Is.EqualTo(4));
+            Assert.That(deck.DiscardPile.Count, Is.EqualTo(1));
+            StringAssert.Contains(
+                "Slow: 2 turn(s), -25% damage / projectile speed",
+                enemyHealthText.text);
+            StringAssert.Contains("Attack 3 x 1", intentText.text);
+            StringAssert.Contains("Slow 2 x 1", intentText.text);
+
+            endTurnButton.onClick.Invoke();
+            completeEnemyTurnButton.onClick.Invoke();
+            Assert.That(player.CurrentHealth, Is.EqualTo(98));
+        }
+
+        [Test]
         public void CombatantEvents_RefreshHealthAndBlockImmediately()
         {
             Assert.That(hud.Bind(
@@ -344,7 +372,7 @@ namespace Game.Tests.PlayMode
             Assert.That(intentText.text, Is.EqualTo("Intent: -"));
         }
 
-        private void CreateRuntime(int enemyDamage)
+        private void CreateRuntime(int enemyDamage, bool includeSlow = false)
         {
             player = new PlayerState(100);
             enemy = new EnemyState("ui-enemy", 100);
@@ -376,6 +404,7 @@ namespace Game.Tests.PlayMode
                 CardEffectType.Draw,
                 CardTargetRule.Self,
                 2);
+            CardData lastCard = includeSlow ? CreateSlowCard() : defense;
             deck = new DeckRuntime(
                 new[]
                 {
@@ -390,7 +419,7 @@ namespace Game.Tests.PlayMode
                     defense,
                     draw,
                     attack,
-                    defense
+                    lastCard
                 });
             var damageResolver = new DamageResolver();
             battleController = new CardBattleController(
@@ -412,6 +441,20 @@ namespace Game.Tests.PlayMode
                 deck,
                 action,
                 new EnemyCardActionResolver(damageResolver));
+        }
+
+        private CardData CreateSlowCard()
+        {
+            CardData card = CreateCard(
+                "slow",
+                CardType.Debuff,
+                CardTargetType.SingleEnemy,
+                CardEffectType.ApplyStatus,
+                CardTargetRule.SelectedTarget,
+                0);
+            card.Effects[0].Duration = 2f;
+            card.Effects[0].StatusEffectId = StatusEffects.SlowId;
+            return card;
         }
 
         private void AssertCardCountConserved(
