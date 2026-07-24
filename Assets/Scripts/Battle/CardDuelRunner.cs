@@ -1,3 +1,4 @@
+using System;
 using Game.Cards;
 using Game.Core.Runtime;
 using Game.Enemies;
@@ -16,10 +17,11 @@ namespace Game.Battle
     {
         [SerializeField] private CardBattleHudPresenter _hud;
 
-        [Tooltip("카드 모드 진입마다 이 구성으로 새 덱을 만든다 (중복 참조 = 같은 카드 여러 장)")]
+        [Tooltip("시작 덱 구성 — 런 시작 시 PlayerDeck의 시드가 되며, 이후 보상 카드가 누적된다 (중복 참조 = 같은 카드 여러 장)")]
         [SerializeField] private CardData[] _deckComposition;
 
         private readonly DamageResolver _damageResolver = new DamageResolver();
+        private PlayerDeck _playerDeck;
         private DeckRuntime _deck;
         private CardBattleController _cardBattle;
         private CardTurnController _turn;
@@ -28,6 +30,14 @@ namespace Game.Battle
 
         /// <summary>현재 세션의 덱. 세션 밖에서는 null — 에너지 조회(복귀 조건)에 사용된다.</summary>
         public DeckRuntime Deck => _deck;
+
+        /// <summary>런 전체에서 유지되는 보유 카드 목록. 보상 카드는 여기에 추가된다 (M7).</summary>
+        public PlayerDeck PlayerDeck => _playerDeck;
+
+        private void Awake()
+        {
+            _playerDeck = new PlayerDeck(_deckComposition ?? Array.Empty<CardData>());
+        }
 
         /// <summary>
         /// 카드 대결을 시작한다. 호출 전에 context.CurrentBattleMode == CardMode,
@@ -41,14 +51,14 @@ namespace Game.Battle
                 return false;
             }
 
-            if (_hud == null || _deckComposition == null || _deckComposition.Length == 0)
+            if (_hud == null || _playerDeck == null || _playerDeck.Cards.Count == 0)
             {
                 Debug.LogError("[CardDuelRunner] HUD 또는 덱 구성 미설정 — 씬 셋업 메뉴를 다시 실행하세요", this);
                 return false;
             }
 
             // CARD-009: 재구성 → 셔플 → 완료 턴 0 (첫 손패 드로우·에너지는 StartTurn이 수행)
-            _deck = new DeckRuntime(_deckComposition);
+            _deck = new DeckRuntime(_playerDeck.Cards);
             _deck.ShuffleDrawPile();
             context.CardModeCompletedTurns = 0;
 

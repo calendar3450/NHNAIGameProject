@@ -1,3 +1,4 @@
+using System;
 using Game.ActionMode;
 using Game.Core.Runtime;
 using Game.GameFlow;
@@ -12,7 +13,8 @@ namespace Game.Battle
     /// 방 기반 액션 전투 조립자: 플레이어 상태는 방 사이에 유지되고 (COMBAT_RULES 3),
     /// 미클리어 방 입장 시 그 방의 적들로 BattleContext를 구성해 전투를 시작한다.
     /// <see cref="IProjectileHitSink"/> 구현이 이 씬에서 DamageRequest를 만드는 유일한 지점이다 (TECH 14.2).
-    /// 전투 상태 머신·모드 전환은 M4, 보상 흐름은 M7에서 확장한다.
+    /// 전투 상태 머신·모드 전환은 M4에서 확장한다. 방 클리어 시 <see cref="OnRoomCleared"/>를
+    /// 발행하며, 보상 선택 흐름(M7)은 RewardFlowController가 이를 구독해 담당한다.
     /// </summary>
     public sealed class ActionBattleController : MonoBehaviour, IProjectileHitSink
     {
@@ -34,6 +36,9 @@ namespace Game.Battle
 
         /// <summary>전투가 진행 중인 방. 전투 중이 아니면 null.</summary>
         public Room ActiveRoom => _activeRoom;
+
+        /// <summary>방 클리어(적 전멸) 시 발행 — 보상 흐름(M7)이 구독한다. 인자는 클리어된 전투의 컨텍스트.</summary>
+        public event Action<BattleContext> OnRoomCleared;
 
         private void Start()
         {
@@ -137,8 +142,8 @@ namespace Game.Battle
             _activeRoom = null;
             cleared.MarkCleared();
 
-            // 보상 선택 흐름은 M7 — M2.5에서는 문 개방과 로그까지
             Debug.Log($"[ActionBattleController] {cleared.name} 클리어 — 문 개방");
+            OnRoomCleared?.Invoke(Context);
         }
 
         private void HandlePlayerDied()
