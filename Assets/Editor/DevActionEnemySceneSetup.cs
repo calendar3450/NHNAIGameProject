@@ -102,7 +102,7 @@ namespace Game.EditorTools
             {
                 created.Id = "enemy-action-basic-shot";
                 created.IntentType = IntentType.Attack;
-                created.DamagePerHit = 8;
+                created.DamagePerHit = 3;
                 created.HitCount = 1;
                 created.BulletPattern = pattern;
                 created.SelectionWeight = 1f;

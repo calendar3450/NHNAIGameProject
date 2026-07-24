@@ -615,8 +615,10 @@ namespace Game.UI.Cards
                 case IntentType.Attack:
                     if (StatusEffects.HasSlow(owner))
                     {
-                        int reducedDamage = Mathf.FloorToInt(
-                            intent.DamagePerHit * StatusEffects.SlowMultiplier);
+                        int reducedDamage =
+                            DamageResolver.CalculateDamageAfterAttackerMultiplier(
+                                intent.DamagePerHit,
+                                StatusEffects.SlowMultiplier);
                         return $"Intent: Attack {intent.DamagePerHit} x {intent.HitCount} "
                             + $"→ Slow {reducedDamage} x {intent.HitCount}";
                     }

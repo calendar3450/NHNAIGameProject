@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Enemies.EnemyActionData
   Id: enemy-action-basic-shot
   IntentType: 0
-  DamagePerHit: 8
+  DamagePerHit: 3
   HitCount: 1
   BlockAmount: 0
   BulletPattern: {fileID: 11400000, guid: a6a835d2d629c924ab787c4ae6ef0b16, type: 2}

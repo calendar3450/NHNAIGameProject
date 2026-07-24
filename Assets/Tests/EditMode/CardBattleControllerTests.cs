@@ -250,6 +250,75 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void TryPlayStatusCard_ValidSlow_SpendsEnergyAppliesStatusAndDiscards()
+        {
+            TestFixture fixture = CreateFixture(CreateSlowCard(cost: 1, duration: 2f));
+            int playedEventCount = 0;
+            CardPlayResult playedEventResult = null;
+            fixture.Controller.OnCardPlayed += result =>
+            {
+                playedEventCount++;
+                playedEventResult = result;
+            };
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayStatusCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(result.Target, Is.SameAs(fixture.Enemy));
+            Assert.That(StatusEffects.HasSlow(fixture.Enemy), Is.True);
+            Assert.That(fixture.Enemy.StatusEffects, Has.Count.EqualTo(1));
+            Assert.That(fixture.Enemy.StatusEffects[0].StackCount, Is.EqualTo(2));
+            Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(2));
+            Assert.That(fixture.Deck.Hand, Is.Empty);
+            Assert.That(fixture.Deck.DiscardPile[0], Is.SameAs(fixture.Card));
+            Assert.That(playedEventCount, Is.EqualTo(1));
+            Assert.That(playedEventResult, Is.SameAs(result));
+        }
+
+        [TestCase("status.unsupported", 2f)]
+        [TestCase(StatusEffects.SlowId, 0f)]
+        public void TryPlayStatusCard_InvalidEffect_DoesNotMutate(
+            string statusEffectId,
+            float duration)
+        {
+            TestFixture fixture = CreateFixture(CreateSlowCard(cost: 1, duration: 2f));
+            fixture.Card.Data.Effects[0].StatusEffectId = statusEffectId;
+            fixture.Card.Data.Effects[0].Duration = duration;
+            int eventCount = 0;
+            fixture.Controller.OnCardPlayed += _ => eventCount++;
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayStatusCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.FailureReason, Is.EqualTo(CardPlayFailureReason.UnsupportedEffect));
+            Assert.That(StatusEffects.HasSlow(fixture.Enemy), Is.False);
+            Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(3));
+            Assert.That(fixture.Deck.Hand[0], Is.SameAs(fixture.Card));
+            Assert.That(fixture.Deck.DiscardPile, Is.Empty);
+            Assert.That(eventCount, Is.Zero);
+        }
+
+        [Test]
+        public void TryPlayStatusCard_InsufficientEnergy_DoesNotApplyOrMoveCard()
+        {
+            TestFixture fixture = CreateFixture(CreateSlowCard(cost: 1, duration: 2f));
+            Assert.That(fixture.Deck.TrySpendEnergy(3), Is.True);
+            int eventCount = 0;
+            fixture.Controller.OnCardPlayed += _ => eventCount++;
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayStatusCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.FailureReason, Is.EqualTo(CardPlayFailureReason.InsufficientEnergy));
+            Assert.That(StatusEffects.HasSlow(fixture.Enemy), Is.False);
+            Assert.That(fixture.Deck.CurrentEnergy, Is.Zero);
+            Assert.That(fixture.Deck.Hand[0], Is.SameAs(fixture.Card));
+            Assert.That(fixture.Deck.DiscardPile, Is.Empty);
+            Assert.That(eventCount, Is.Zero);
+        }
+
+        [Test]
         public void TryPlayAttackCard_BattleResolving_ReturnsBattleEndedWithoutMutation()
         {
             TestFixture fixture = CreateFixture(CreateAttackCard(cost: 1, damageValues: new[] { 5 }));
@@ -403,6 +472,29 @@ namespace Game.Tests.EditMode
                 card.Effects[i] = effect;
             }
 
+            return card;
+        }
+
+        private CardData CreateSlowCard(int cost, float duration)
+        {
+            CardData card = ScriptableObject.CreateInstance<CardData>();
+            CardEffectData effect = ScriptableObject.CreateInstance<CardEffectData>();
+            _createdAssets.Add(card);
+            _createdAssets.Add(effect);
+            card.Id = $"slow-{_createdAssets.Count}";
+            card.DisplayName = "Slow";
+            card.Cost = cost;
+            card.CardType = CardType.Debuff;
+            card.TargetType = CardTargetType.SingleEnemy;
+            card.Rarity = CardRarity.Common;
+            card.Tags = new[] { "card", "debuff", "slow" };
+            card.Effects = new[] { effect };
+            effect.EffectType = CardEffectType.ApplyStatus;
+            effect.BaseValue = 0;
+            effect.Duration = duration;
+            effect.StackCount = 1;
+            effect.StatusEffectId = StatusEffects.SlowId;
+            effect.TargetRule = CardTargetRule.SelectedTarget;
             return card;
         }
 

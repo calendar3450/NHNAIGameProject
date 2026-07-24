@@ -21,6 +21,8 @@ namespace Game.Tests.EditMode
         private const string ScenePath = "Assets/Scenes/Development/Dev_Integration.unity";
         private const string CardsFolder = "Assets/ScriptableObjects/Cards/";
         private const string EffectsFolder = "Assets/ScriptableObjects/CardEffects/";
+        private const string BasicEnemyActionPath =
+            "Assets/ScriptableObjects/EnemyActions/EnemyAction_BasicShot.asset";
 
         private static readonly ExpectedCard[] ExpectedCards =
         {
@@ -31,7 +33,7 @@ namespace Game.Tests.EditMode
         };
 
         [Test]
-        public void PersistentStarterDeck_ContainsFiveValidUniqueCardsWithPersistentEffects()
+        public void PersistentStarterDeck_ContainsFourValidUniqueCardsWithPersistentEffects()
         {
             var ids = new HashSet<string>();
             for (int index = 0; index < ExpectedCards.Length; index++)
@@ -55,6 +57,18 @@ namespace Game.Tests.EditMode
                 Assert.That(effect.TargetRule, Is.EqualTo(expected.TargetRule));
                 Assert.That(effect.BaseValue, Is.EqualTo(expected.Value));
             }
+        }
+
+        [Test]
+        public void PersistentBasicEnemyAction_MatchesThreeByOneContentSpec()
+        {
+            EnemyActionData action =
+                AssetDatabase.LoadAssetAtPath<EnemyActionData>(BasicEnemyActionPath);
+
+            Assert.That(action, Is.Not.Null);
+            Assert.That(action.IntentType, Is.EqualTo(IntentType.Attack));
+            Assert.That(action.DamagePerHit, Is.EqualTo(3));
+            Assert.That(action.HitCount, Is.EqualTo(1));
         }
 
         [Test]

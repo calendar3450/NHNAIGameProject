@@ -56,6 +56,38 @@ namespace Game.Tests.EditMode
             Assert.That(enemy.CurrentHealth, Is.EqualTo(97));
         }
 
+        [Test]
+        public void Resolve_AttackerMultiplier_AppliesAfterMinimumBaseDamage()
+        {
+            var resolver = new DamageResolver();
+            var enemy = new EnemyState("e1", 100);
+            var request = new DamageRequest(
+                "test-source",
+                "test-target",
+                1,
+                attackerDamageMultiplier: 0.75f);
+
+            DamageResult result = resolver.Resolve(request, enemy);
+
+            Assert.That(result.RequestedDamage, Is.EqualTo(1));
+            Assert.That(result.FinalDamage, Is.EqualTo(2));
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(98));
+        }
+
+        [TestCase(int.MaxValue, 1f, int.MaxValue)]
+        [TestCase(int.MaxValue, 0.75f, 1610612735)]
+        public void CalculateDamageAfterAttackerMultiplier_LargeValuesUseDoublePrecision(
+            int baseDamage,
+            float multiplier,
+            int expected)
+        {
+            int result = DamageResolver.CalculateDamageAfterAttackerMultiplier(
+                baseDamage,
+                multiplier);
+
+            Assert.That(result, Is.EqualTo(expected));
+        }
+
         // 확정 규칙: 최소 피해 3은 방어도 차감 전에 적용 → 방어도가 전부 흡수하면 체력 무피해
         [Test]
         public void Resolve_MinimumDamage_AppliedBeforeBlock()
@@ -188,6 +220,19 @@ namespace Game.Tests.EditMode
         {
             Assert.Throws<ArgumentOutOfRangeException>(
                 () => new DamageRequest("s", "t", baseDamage));
+        }
+
+        [TestCase(0f)]
+        [TestCase(-1f)]
+        [TestCase(float.PositiveInfinity)]
+        public void DamageRequest_InvalidAttackerMultiplier_Throws(float multiplier)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => new DamageRequest(
+                    "s",
+                    "t",
+                    3,
+                    attackerDamageMultiplier: multiplier));
         }
 
         [Test]
