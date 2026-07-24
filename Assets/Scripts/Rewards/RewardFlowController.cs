@@ -167,9 +167,15 @@ namespace Game.Rewards
 
         private void ResumePlay()
         {
-            // 종결 정리(BattleModeController)가 꺼 둔 GameplayAction 맵을 되살려 다음 방으로
-            // 이동할 수 있게 한다. 사격은 SuppressCombatInput이 다음 전투 시작까지 계속 막는다.
+            // 종결 정리(BattleModeController)가 걸어 둔 전투 사이 입력 잠금을 모두 해제한다:
+            // GameplayAction 맵(이동)과 SuppressCombatInput(사격). 전투 사이 구간은 클리어 전과
+            // 동일하게 사격이 가능해야 한다 — 잠금 유지 시 다음 전투 시작까지 총이 나가지 않는다 (#17).
             _actionMap.Enable();
+            if (_battle.Player != null)
+            {
+                _battle.Player.SuppressCombatInput = false;
+            }
+
             _timeScale.RequestNormalTime();
         }
     }

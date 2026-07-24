@@ -37,6 +37,9 @@ namespace Game.Battle
         /// <summary>전투가 진행 중인 방. 전투 중이 아니면 null.</summary>
         public Room ActiveRoom => _activeRoom;
 
+        /// <summary>플레이어 액션 컨트롤러 — 보상 흐름이 전투 사이 입력 잠금을 해제할 때 사용한다 (M7).</summary>
+        public PlayerActionController Player => _player;
+
         /// <summary>방 클리어(적 전멸) 시 발행 — 보상 흐름(M7)이 구독한다. 인자는 클리어된 전투의 컨텍스트.</summary>
         public event Action<BattleContext> OnRoomCleared;
 
