@@ -1,5 +1,8 @@
 # M3 Playable Integration 현재 진행내역 감사
 
+> 이 문서는 최초 감사 시점의 기록이다. 이후 카드 둔화와 통합 씬 변경은
+> [M3_CARD_SLOW_FOLLOWUP_IMPLEMENTATION_REPORT_2026-07-24.md](M3_CARD_SLOW_FOLLOWUP_IMPLEMENTATION_REPORT_2026-07-24.md)를 참조한다.
+
 ## 1. 문서 목적
 
 이 문서는 `codex/feat/m3-playable-integration` 브랜치의 진행 상태를 다음 세 근거로 다시 판정한다.
