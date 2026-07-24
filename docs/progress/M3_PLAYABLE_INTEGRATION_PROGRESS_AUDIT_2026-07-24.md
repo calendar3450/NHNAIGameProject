@@ -8,7 +8,7 @@
 2. `origin/main` 이후 현재 브랜치의 커밋 기록
 3. 현재 브랜치에 실제로 존재하는 런타임 코드, 에셋, Scene, 자동화 테스트
 
-작성일은 2026-07-24이며 기준 커밋은 `8b0d227`이다. 로컬에만 존재하는 폰트, Render Pipeline, Unity MCP 패키지·Editor 설정 및 `.omc/` 기록은 구현 판정에서 제외했다.
+작성일은 2026-07-24이며 최초 감사 기준 커밋은 `8b0d227`이다. 이후 PR 충돌 해결에서 `origin/main`의 `a48fe8c`까지 병합한 결과를 보정 반영했다. 로컬에만 존재하는 폰트, Render Pipeline, Unity MCP 패키지·Editor 설정 및 `.omc/` 기록은 구현 판정에서 제외했다.
 
 ## 2. 검토 범위
 
@@ -184,7 +184,8 @@
 - 카드 효과 처리 중 사망 이벤트는 pending 상태로 기록하고 처리 완료 후 판정
 - 생존 적이 있으면 자동 복귀 commit 사용
 - 마지막 적 사망 또는 플레이어 사망 시 `BattleResolving`
-- terminal latch가 활성 탄환을 풀로 반환하고 이후 action update와 projectile hit를 차단
+- terminal latch가 이후 action update와 projectile hit를 차단
+- Defeat에서는 활성 탄환을 즉시 풀로 반환하고 Victory에서는 `main` 정책에 따라 자연 소멸
 
 현재 terminal 상태에서 게임이 멈추는 것은 M3 범위에서는 의도된 동작이다. 다만 상위 상태 흐름이 요구하는 `BattleEnded → RewardGenerating`은 아직 연결되지 않았다.
 
@@ -200,9 +201,10 @@
 - 참조 카운트 기반 `EnemySimulationClock` suppression lease
 - 중복 lease와 중복 `Dispose`에 안전
 - 정지 중 `BurstFireSchedule`을 tick하지 않아 공격 진행점 보존
-- 복귀 후 중단 지점부터 공격 스케줄 진행
+- 이동 정책과 `Rigidbody2D` 속도도 suppression 및 terminal 동안 정지
+- 복귀 후 중단 지점부터 공격 스케줄과 이동 정책 진행
 
-정확한 현재 구현 범위는 고정 포탑형 `EnemyController`의 공격 스케줄과 탄환 생성 정지다. 현재 `EnemyController`에는 별도 이동·일반 AI·실시간 상태 효과 로직이 없으므로, 해당 시스템까지 실제로 검증했다고 확대 해석하면 안 된다.
+`origin/main` 병합 후 현재 구현은 고정 포탑뿐 아니라 Chase·Territory 이동 정책과 Aimed·Fan·Ring 탄막을 포함한다. suppression은 공격 스케줄, 탄환 생성, 이동 정책 tick과 물리 속도를 함께 정지한다. 실시간 상태 효과 로직은 아직 없으므로 해당 시스템까지 검증했다고 확대 해석하면 안 된다.
 
 ### 4.9 실제 카드 콘텐츠와 개발 Scene
 
@@ -244,7 +246,7 @@ Scene과 콘텐츠는 `M3IntegrationSceneBuilder`로 다시 생성할 수 있다
 | 지연 사망 callback 세대 검사 | 이전 카드 세션에서 늦게 도착한 대상 사망 이벤트를 session generation으로 무시 |
 | 참조 카운트 suppression | 여러 정지 요청을 독립 lease로 관리하고 중복 해제 방지 |
 | 공격 스케줄 진행점 보존 | suppression 중 schedule tick을 멈추므로 복귀 시 처음부터 재시작하지 않음 |
-| terminal projectile 차단 | 플레이어·적 projectile pool을 즉시 비우고 이후 hit 및 action elapsed update 거부 |
+| terminal projectile 차단 | 이후 hit 및 action elapsed update를 거부; Defeat는 pool을 즉시 비우고 Victory는 자연 소멸 유지 |
 | HUD 대상 listener 교체 | 선택 적 변경 시 이전 적의 체력 이벤트를 해제하고 새 적에만 구독 |
 | HUD 수명주기 방어 | Disable, Re-enable, Unbind, Destroy에서 hand·deck·combatant listener 정리 및 현재값 복원 |
 | HUD 참조 엄격 검증 | `requireCombatantHud`가 켜진 M3 Scene은 체력 Text·Slider와 Block 참조 5개가 없으면 bind/생성 검증 실패 |
@@ -278,9 +280,9 @@ Scene과 콘텐츠는 `M3IntegrationSceneBuilder`로 다시 생성할 수 있다
 
 ### 6.4 비선택 적 정지 범위
 
-상위 문서는 이동, 공격, AI, 탄막, 상태 효과, 물리 위치까지 모두 정지하도록 요구한다. 현재 적은 고정 포탑형이며 구현이 직접 정지시키는 것은 공격 스케줄과 탄환 생성이다.
+상위 문서는 이동, 공격, AI, 탄막, 상태 효과, 물리 위치까지 모두 정지하도록 요구한다. 현재 구현은 공격 스케줄·탄환 생성과 Chase·Territory 이동 정책 및 `Rigidbody2D` 속도를 같은 suppression 계약으로 정지한다.
 
-이동형 적, 일반 AI, 실시간 상태 효과가 추가되면 같은 suppression 계약에 연결하는 후속 작업이 필요하다.
+실시간 상태 효과가 추가되면 같은 suppression 계약에 연결하는 후속 작업이 필요하다.
 
 ### 6.5 테스트 계획의 체크 상태와 현재 재현성 결함
 
@@ -380,8 +382,11 @@ Scene과 콘텐츠는 `M3IntegrationSceneBuilder`로 다시 생성할 수 있다
 | Unity EditMode | 309/309 통과, 1.682초 |
 | Unity PlayMode | 58/61 통과 |
 | PlayMode 실패 원인 | `Dev_Integration` Build Profile/shared scene 미등록으로 Scene 로드 실패 3건 |
+| `origin/main` 병합 컴파일 | Runtime, Editor, EditMode test, PlayMode test assembly 모두 오류 0 |
 
 실패는 카드 전투 assertion에서 발견된 동작 회귀가 아니라 Scene 테스트의 실행 전제 누락이다. 하지만 현재 브랜치를 checkout한 환경에서 전체 테스트가 통과하지 않는다는 점은 동일하므로 인수 Gate의 실제 결함으로 기록한다.
+
+PR 충돌 해결 후 별도 Unity BatchMode 검증은 로컬 Package Manager의 `path undefined` 오류로 코드 컴파일 전에 중단됐다. 대신 정상 Editor가 생성한 프로젝트 참조를 사용해 네 assembly를 직접 컴파일했으며 오류는 없었다. 따라서 위 309/309와 58/61은 병합 전 Unity Test Runner 결과이고, 병합 후 전체 Test Runner 재실행은 여전히 필요하다.
 
 테스트 코드와 과거 통과 기록을 포함해 확인한 자동화 근거:
 
@@ -399,7 +404,7 @@ Scene과 콘텐츠는 `M3IntegrationSceneBuilder`로 다시 생성할 수 있다
 
 현재 브랜치는 다음 상태다.
 
-> M3 카드 전투 최소 루프, 재진입 세션, 양방향 핵심 전환, 선택 적 사망 분기, 고정 포탑형 비선택 적 공격 정지, 실제 카드 5종으로 구성한 12장 데모 덱, 체력·Block HUD, 전용 개발 Scene 및 자동화 회귀는 구현됐다.
+> M3 카드 전투 최소 루프, 재진입 세션, 양방향 핵심 전환, 선택 적 사망 분기, 비선택 적의 공격·이동 suppression, 실제 카드 5종으로 구성한 12장 데모 덱, 체력·Block HUD, 전용 개발 Scene 및 자동화 회귀는 구현됐다.
 
 동시에 다음 경계가 남아 있다.
 

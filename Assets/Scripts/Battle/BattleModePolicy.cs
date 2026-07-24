@@ -7,21 +7,40 @@ namespace Game.Battle
     /// <summary>
     /// 모드 전환 가능 판정 (TECH 25.3): 컨트롤러가 계산한 값을 받아 순수하게 판정만 한다.
     /// 액션→카드: 액션 20초 경과 + 주변 적 존재 (COMBAT_RULES 8.1).
-    /// 카드→액션: 3턴 + 에너지 3 조건은 카드 전투(M3/M5)에서 교체한다 — 현재는 전환 잠금만 검사.
+    /// 카드→액션: 완료 3턴 + 에너지 3 (COMBAT_RULES 8.1, MODE-006/007).
     /// </summary>
     public sealed class BattleModePolicy
     {
-        public BattleModePolicy(float actionSecondsBeforeCardMode = 20f)
+        public BattleModePolicy(
+            float actionSecondsBeforeCardMode = 20f,
+            int cardTurnsBeforeActionMode = 3,
+            int actionModeEnergyCost = 3)
         {
             if (actionSecondsBeforeCardMode < 0f)
             {
                 throw new ArgumentOutOfRangeException(nameof(actionSecondsBeforeCardMode), actionSecondsBeforeCardMode, "전환 대기 시간은 음수일 수 없습니다.");
             }
 
+            if (cardTurnsBeforeActionMode < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(cardTurnsBeforeActionMode), cardTurnsBeforeActionMode, "전환 대기 턴은 음수일 수 없습니다.");
+            }
+
+            if (actionModeEnergyCost < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(actionModeEnergyCost), actionModeEnergyCost, "전환 비용은 음수일 수 없습니다.");
+            }
+
             ActionSecondsBeforeCardMode = actionSecondsBeforeCardMode;
+            CardTurnsBeforeActionMode = cardTurnsBeforeActionMode;
+            ActionModeEnergyCost = actionModeEnergyCost;
         }
 
         public float ActionSecondsBeforeCardMode { get; }
+
+        public int CardTurnsBeforeActionMode { get; }
+
+        public int ActionModeEnergyCost { get; }
 
         public bool CanEnterCardMode(float elapsedSeconds, int candidateCount, bool isTransitioning)
         {
@@ -30,7 +49,7 @@ namespace Game.Battle
                 && candidateCount > 0;
         }
 
-        /// <summary>M5에서 (완료 턴 ≥ 3, 에너지 ≥ 3) 조건으로 교체될 자리.</summary>
+        /// <summary>카드→액션 복귀 판정: 완료 턴·에너지·턴 단계·처리 상태를 모두 검사한다.</summary>
         public bool CanReturnToActionMode(
             int completedTurns,
             int currentEnergy,
@@ -38,8 +57,8 @@ namespace Game.Battle
             bool isCardTurnResolving,
             bool isTransitioning)
         {
-            return completedTurns >= 3
-                && currentEnergy >= DeckRuntime.DefaultMaxEnergy
+            return completedTurns >= CardTurnsBeforeActionMode
+                && currentEnergy >= ActionModeEnergyCost
                 && phase == CardTurnPhase.PlayerCardPhase
                 && !isCardTurnResolving
                 && !isTransitioning;
@@ -84,7 +103,7 @@ namespace Game.Battle
                 return false;
             }
 
-            if (!_deckRuntime.TrySpendEnergy(DeckRuntime.DefaultMaxEnergy))
+            if (!_deckRuntime.TrySpendEnergy(_policy.ActionModeEnergyCost))
             {
                 return false;
             }

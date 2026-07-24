@@ -48,7 +48,7 @@ namespace Game.Tests.EditMode
         [TestCase(2)]
         public void CanReturnToActionMode_BeforeThreeCompletedTurns_False(int completedTurns)
         {
-            var policy = new BattleModePolicy(20f);
+            var policy = new BattleModePolicy(20f, cardTurnsBeforeActionMode: 3, actionModeEnergyCost: 3);
 
             Assert.That(
                 policy.CanReturnToActionMode(
@@ -98,9 +98,52 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void CanReturnToActionMode_UsesConfiguredThresholds()
+        {
+            var policy = new BattleModePolicy(
+                actionSecondsBeforeCardMode: 20f,
+                cardTurnsBeforeActionMode: 2,
+                actionModeEnergyCost: 1);
+
+            Assert.That(
+                policy.CanReturnToActionMode(
+                    completedTurns: 2,
+                    currentEnergy: 1,
+                    CardTurnPhase.PlayerCardPhase,
+                    isCardTurnResolving: false,
+                    isTransitioning: false),
+                Is.True);
+            Assert.That(
+                policy.CanReturnToActionMode(
+                    completedTurns: 1,
+                    currentEnergy: 1,
+                    CardTurnPhase.PlayerCardPhase,
+                    isCardTurnResolving: false,
+                    isTransitioning: false),
+                Is.False);
+            Assert.That(
+                policy.CanReturnToActionMode(
+                    completedTurns: 2,
+                    currentEnergy: 0,
+                    CardTurnPhase.PlayerCardPhase,
+                    isCardTurnResolving: false,
+                    isTransitioning: false),
+                Is.False);
+        }
+
+        [Test]
         public void Constructor_NegativeSeconds_Throws()
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => new BattleModePolicy(-1f));
+        }
+
+        [Test]
+        public void Constructor_NegativeTurnOrEnergyRequirement_Throws()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => new BattleModePolicy(20f, cardTurnsBeforeActionMode: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => new BattleModePolicy(20f, actionModeEnergyCost: -1));
         }
 
         [Test]
@@ -172,6 +215,30 @@ namespace Game.Tests.EditMode
                 Assert.That(fixture.Deck.CurrentEnergy, Is.Zero);
                 Assert.That(commit.TryCommitManual(isTransitioning: false), Is.False);
                 Assert.That(fixture.Deck.CurrentEnergy, Is.Zero);
+            }
+            finally
+            {
+                fixture.Dispose();
+            }
+        }
+
+        [Test]
+        public void TransitionCommit_UsesConfiguredEnergyCost()
+        {
+            TransitionFixture fixture = CreateTransitionFixture(completedTurns: 2);
+            try
+            {
+                var commit = new CardModeTransitionCommit(
+                    fixture.Context,
+                    fixture.Deck,
+                    fixture.TurnController,
+                    new BattleModePolicy(
+                        actionSecondsBeforeCardMode: 20f,
+                        cardTurnsBeforeActionMode: 2,
+                        actionModeEnergyCost: 1));
+
+                Assert.That(commit.TryCommitManual(isTransitioning: false), Is.True);
+                Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(2));
             }
             finally
             {

@@ -194,5 +194,63 @@ namespace Game.Tests.PlayMode
                 Assert.That(enemyPool.ActiveCount, Is.Zero);
             }
         }
+
+        [UnityTest]
+        public IEnumerator TerminalSimulationLatch_CanPreserveProjectilesForNaturalExpiry()
+        {
+            var battleObject = new GameObject("NaturalExpiryTerminalLatchBattle");
+            _spawned.Add(battleObject);
+            ActionBattleController battle =
+                battleObject.AddComponent<ActionBattleController>();
+            battle.enabled = false;
+            ProjectilePool playerPool = CreatePool();
+            ProjectilePool enemyPool = CreatePool();
+            Projectile playerProjectile = playerPool.Get();
+            Projectile enemyProjectile = enemyPool.Get();
+            Assert.That(playerProjectile, Is.Not.Null);
+            Assert.That(enemyProjectile, Is.Not.Null);
+            playerProjectile.Launch(
+                new ProjectileLaunchData(
+                    Vector2.zero,
+                    Vector2.right,
+                    speed: 1f,
+                    damage: 1,
+                    ProjectileTeam.Player,
+                    "player",
+                    lifetimeSeconds: 5f),
+                playerPool,
+                hitSink: null);
+            enemyProjectile.Launch(
+                new ProjectileLaunchData(
+                    Vector2.zero,
+                    Vector2.left,
+                    speed: 1f,
+                    damage: 1,
+                    ProjectileTeam.Enemy,
+                    "enemy",
+                    lifetimeSeconds: 5f),
+                enemyPool,
+                hitSink: null);
+            typeof(ActionBattleController)
+                .GetField(
+                    "_playerProjectilePool",
+                    BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(battle, playerPool);
+            typeof(ActionBattleController)
+                .GetField(
+                    "_enemyProjectilePool",
+                    BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(battle, enemyPool);
+
+            battle.LatchTerminalSimulation(releaseProjectiles: false);
+            battle.LatchTerminalSimulation();
+
+            Assert.That(battle.IsTerminalSimulationLatched, Is.True);
+            Assert.That(playerPool.ActiveCount, Is.EqualTo(1));
+            Assert.That(enemyPool.ActiveCount, Is.EqualTo(1));
+            yield return null;
+            Assert.That(playerPool.ActiveCount, Is.EqualTo(1));
+            Assert.That(enemyPool.ActiveCount, Is.EqualTo(1));
+        }
     }
 }

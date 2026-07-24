@@ -33,6 +33,9 @@ namespace Game.Battle
         [SerializeField] private ActionCameraController _cameraController;
         [SerializeField] private InputActionAsset _inputActions;
         [SerializeField] private TimeScaleController _timeScale;
+        [SerializeField] private CardDuelRunner _cardDuel;
+
+        [Tooltip("카드 모드 UI 컨테이너 (배경 + 카드 HUD)")]
         [SerializeField] private GameObject _cardModePanel;
         [SerializeField] private CardBattleHudPresenter _cardBattleHud;
         [SerializeField] private CardData[] _starterDeck;
@@ -41,6 +44,15 @@ namespace Game.Battle
         [Min(0f)]
         [SerializeField] private float _actionSecondsBeforeCardMode = 20f;
 
+        [Tooltip("액션 복귀에 필요한 완료 턴 수 (COMBAT_RULES 16: 3턴)")]
+        [Min(0)]
+        [SerializeField] private int _cardTurnsBeforeActionMode = 3;
+
+        [Tooltip("액션 복귀 에너지 비용 (COMBAT_RULES 16: 3)")]
+        [Min(0)]
+        [SerializeField] private int _actionModeEnergyCost = 3;
+
+        [Tooltip("카드 대상 검색 반경 — 임시 확정")]
         [Min(0.5f)]
         [SerializeField] private float _targetSearchRadius = 8f;
 
@@ -75,6 +87,7 @@ namespace Game.Battle
         private bool _hasPendingTargetDeath;
         private bool _isTransitioning;
         private bool _isShuttingDown;
+        private bool _sessionOwnedByCardDuel;
 
         public bool HasActiveCardSession => _cardSession != null;
         public bool IsTransitioning => _isTransitioning;
@@ -82,7 +95,7 @@ namespace Game.Battle
 
         private void Awake()
         {
-            _policy = new BattleModePolicy(_actionSecondsBeforeCardMode);
+            _policy = new BattleModePolicy(_actionSecondsBeforeCardMode, _cardTurnsBeforeActionMode, _actionModeEnergyCost);
             _camera = Camera.main;
 
             if (_inputActions == null)
@@ -327,23 +340,40 @@ namespace Game.Battle
             try
             {
                 EnemyActionData enemyAction = target.Data.ActionList[0];
-                var initializer = new CardModeSessionInitializer();
-                CardModeSession session = initializer.Create(
-                    context,
-                    _starterDeck,
-                    target.State,
-                    enemyAction,
-                    new UnityRandomProvider());
-
-                if (!_cardBattleHud.Bind(
-                        context,
-                        session.DeckRuntime,
-                        session.CardBattleController,
-                        session.CardTurnController))
+                CardModeSession session;
+                if (_cardDuel != null)
                 {
-                    session.Dispose();
-                    throw new InvalidOperationException(
-                        "Card battle HUD could not bind to the new session.");
+                    if (!_cardDuel.StartDuel(context, target.State, enemyAction))
+                    {
+                        throw new InvalidOperationException(
+                            "Card duel runner could not start the new session.");
+                    }
+
+                    session = _cardDuel.Session;
+                    _sessionOwnedByCardDuel = true;
+                }
+                else
+                {
+                    var initializer = new CardModeSessionInitializer();
+                    session = initializer.Create(
+                        context,
+                        _starterDeck,
+                        target.State,
+                        enemyAction,
+                        new UnityRandomProvider());
+
+                    if (!_cardBattleHud.Bind(
+                            context,
+                            session.DeckRuntime,
+                            session.CardBattleController,
+                            session.CardTurnController))
+                    {
+                        session.Dispose();
+                        throw new InvalidOperationException(
+                            "Card battle HUD could not bind to the new session.");
+                    }
+
+                    _sessionOwnedByCardDuel = false;
                 }
 
                 _cardSession = session;
@@ -387,9 +417,10 @@ namespace Game.Battle
                 && target.Data.ActionList != null
                 && target.Data.ActionList.Length > 0
                 && target.Data.ActionList[0] != null
-                && _starterDeck != null
-                && _starterDeck.Length >= CardTurnController.CardsPerTurn
-                && _cardBattleHud != null;
+                && (_cardDuel != null
+                    || (_starterDeck != null
+                        && _starterDeck.Length >= CardTurnController.CardsPerTurn
+                        && _cardBattleHud != null));
         }
 
         private void SubscribeToTargetDeath(EnemyState target, int generation)
@@ -479,13 +510,26 @@ namespace Game.Battle
             }
 
             UnsubscribeFromTargetDeath();
-            if (_cardBattleHud != null)
+            if (_sessionOwnedByCardDuel)
             {
-                _cardBattleHud.Unbind();
+                _cardDuel?.EndDuel();
+                // The runner normally owns disposal, but it may already have been
+                // disabled or destroyed before this controller is cleaned up.
+                _cardSession?.Dispose();
             }
-            _cardSession?.Dispose();
+            else
+            {
+                if (_cardBattleHud != null)
+                {
+                    _cardBattleHud.Unbind();
+                }
+
+                _cardSession?.Dispose();
+            }
+
             _cardSession = null;
             _exitCommit = null;
+            _sessionOwnedByCardDuel = false;
             ReleaseSuppression();
 
             BattleContext context = _battle != null ? _battle.Context : null;
@@ -550,6 +594,7 @@ namespace Game.Battle
             _actionMap.Enable();
             _timeScale.RequestNormalTime();
             SetHint(null);
+            Debug.Log("[BattleModeController] 액션 모드 복귀 — 탄환·패턴 재개");
         }
 
         private void CleanupForComponentShutdown()
