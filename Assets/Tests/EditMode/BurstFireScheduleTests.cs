@@ -89,5 +89,41 @@ namespace Game.Tests.EditMode
 
             Assert.Throws<ArgumentOutOfRangeException>(() => schedule.Tick(-0.1f));
         }
+
+        [Test]
+        public void SuppressedTicks_DoNotAdvanceSchedule_AndResumeAtPreviousProgress()
+        {
+            var clock = new EnemySimulationClock(
+                new BurstFireSchedule(2f, 1, 0.1f));
+
+            Assert.That(clock.Tick(1.5f), Is.Zero);
+            using (clock.AcquireSuppression())
+            {
+                Assert.That(clock.Tick(100f), Is.Zero);
+                Assert.That(clock.IsSuppressed, Is.True);
+            }
+
+            Assert.That(clock.Tick(0.49f), Is.Zero);
+            Assert.That(clock.Tick(0.01f), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void SuppressionLeases_AreReferenceCountedAndIdempotent()
+        {
+            var clock = new EnemySimulationClock(
+                new BurstFireSchedule(2f, 1, 0.1f));
+            var first = clock.AcquireSuppression();
+            var second = clock.AcquireSuppression();
+
+            Assert.That(clock.SuppressionCount, Is.EqualTo(2));
+            first.Dispose();
+            first.Dispose();
+            Assert.That(clock.SuppressionCount, Is.EqualTo(1));
+            Assert.That(clock.IsSuppressed, Is.True);
+
+            second.Dispose();
+            Assert.That(clock.SuppressionCount, Is.Zero);
+            Assert.That(clock.IsSuppressed, Is.False);
+        }
     }
 }

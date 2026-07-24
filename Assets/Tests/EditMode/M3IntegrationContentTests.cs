@@ -1,0 +1,206 @@
+#if UNITY_EDITOR
+using System.Collections.Generic;
+using System.Reflection;
+using Game.Battle;
+using Game.Cards;
+using Game.Development;
+using Game.Enemies;
+using Game.UI.Cards;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
+
+namespace Game.Tests.EditMode
+{
+    public sealed class M3IntegrationContentTests
+    {
+        private const string ScenePath = "Assets/Scenes/Development/Dev_Integration.unity";
+        private const string CardsFolder = "Assets/ScriptableObjects/Cards/";
+        private const string EffectsFolder = "Assets/ScriptableObjects/CardEffects/";
+
+        private static readonly ExpectedCard[] ExpectedCards =
+        {
+            new ExpectedCard("card.basic_attack", 1, CardType.Attack, CardTargetType.SingleEnemy, CardEffectType.Damage, CardTargetRule.SelectedTarget, 5),
+            new ExpectedCard("card.basic_defense", 1, CardType.Defense, CardTargetType.Self, CardEffectType.GainBlock, CardTargetRule.Self, 5),
+            new ExpectedCard("card.extra_draw", 1, CardType.Utility, CardTargetType.Self, CardEffectType.Draw, CardTargetRule.Self, 2),
+            new ExpectedCard("card.heavy_attack", 2, CardType.Attack, CardTargetType.SingleEnemy, CardEffectType.Damage, CardTargetRule.SelectedTarget, 10),
+            new ExpectedCard("card.heavy_defense", 2, CardType.Defense, CardTargetType.Self, CardEffectType.GainBlock, CardTargetRule.Self, 10)
+        };
+
+        [Test]
+        public void PersistentStarterDeck_ContainsFiveValidUniqueCardsWithPersistentEffects()
+        {
+            var ids = new HashSet<string>();
+            for (int index = 0; index < ExpectedCards.Length; index++)
+            {
+                ExpectedCard expected = ExpectedCards[index];
+                CardData card = AssetDatabase.LoadAssetAtPath<CardData>(CardsFolder + expected.Id + ".asset");
+                CardEffectData effect = AssetDatabase.LoadAssetAtPath<CardEffectData>(EffectsFolder + expected.Id + ".asset");
+
+                Assert.That(card, Is.Not.Null, expected.Id + " card asset is missing.");
+                Assert.That(effect, Is.Not.Null, expected.Id + " effect asset is missing.");
+                Assert.That(ids.Add(card.Id), Is.True, "Card Id must be unique.");
+                Assert.That(card.TryValidate(out string cardError), Is.True, cardError);
+                Assert.That(effect.TryValidate(out string effectError), Is.True, effectError);
+                Assert.That(card.Id, Is.EqualTo(expected.Id));
+                Assert.That(card.Cost, Is.EqualTo(expected.Cost));
+                Assert.That(card.CardType, Is.EqualTo(expected.CardType));
+                Assert.That(card.TargetType, Is.EqualTo(expected.TargetType));
+                Assert.That(card.Effects, Has.Length.EqualTo(1));
+                Assert.That(card.Effects[0], Is.SameAs(effect));
+                Assert.That(effect.EffectType, Is.EqualTo(expected.EffectType));
+                Assert.That(effect.TargetRule, Is.EqualTo(expected.TargetRule));
+                Assert.That(effect.BaseValue, Is.EqualTo(expected.Value));
+            }
+        }
+
+        [Test]
+        public void DevIntegration_UsesPersistentContentAndRealActionCardComposition()
+        {
+            Scene scene = EditorSceneManager.OpenPreviewScene(ScenePath);
+            try
+            {
+                Assert.That(FindComponent<BattleModeController>(scene), Is.Not.Null);
+                CardBattleHudPresenter hud =
+                    FindComponent<CardBattleHudPresenter>(scene);
+                Assert.That(hud, Is.Not.Null);
+                Assert.That(FindComponent<EventSystem>(scene), Is.Not.Null);
+                Assert.That(FindComponents<EnemyController>(scene), Has.Count.GreaterThanOrEqualTo(2));
+                Assert.That(FindComponent<CardRuntimeDemoController>(scene), Is.Null,
+                    "Integration scene must not use the runtime-created CARD-008 fixture.");
+
+                BattleModeController mode = FindComponent<BattleModeController>(scene);
+                CardData[] starterDeck =
+                    ReadPrivateField<CardData[]>(mode, "_starterDeck");
+                Assert.That(starterDeck, Has.Length.EqualTo(12));
+                Assert.That(CountCards(starterDeck, "card.basic_attack"), Is.EqualTo(3));
+                Assert.That(CountCards(starterDeck, "card.basic_defense"), Is.EqualTo(2));
+                Assert.That(CountCards(starterDeck, "card.extra_draw"), Is.EqualTo(2));
+                Assert.That(CountCards(starterDeck, "card.heavy_attack"), Is.EqualTo(3));
+                Assert.That(CountCards(starterDeck, "card.heavy_defense"), Is.EqualTo(2));
+                Assert.That(ReadPrivateField<CardBattleHudPresenter>(mode, "_cardBattleHud"), Is.Not.Null);
+                Assert.That(ReadPrivateField<float>(mode, "_actionSecondsBeforeCardMode"), Is.EqualTo(20f));
+                Assert.That(FindGameObject(scene, "M3CardBattlePanel"), Is.Not.Null);
+                Assert.That(FindGameObject(scene, "PlayerHealth"), Is.Not.Null);
+                Assert.That(FindGameObject(scene, "PlayerHealthBar"), Is.Not.Null);
+                Assert.That(FindGameObject(scene, "Block"), Is.Not.Null);
+                Assert.That(FindGameObject(scene, "EnemyHealth"), Is.Not.Null);
+                Assert.That(FindGameObject(scene, "EnemyHealthBar"), Is.Not.Null);
+                Assert.That(FindGameObject(scene, "EndTurnButton"), Is.Not.Null);
+                Assert.That(FindGameObject(scene, "CompleteEnemyTurnButton"), Is.Not.Null);
+
+                var serializedHud = new SerializedObject(hud);
+                Assert.That(
+                    serializedHud.FindProperty("requireCombatantHud").boolValue,
+                    Is.True);
+                string[] requiredHudReferences =
+                {
+                    "playerHealthText",
+                    "playerHealthBar",
+                    "blockText",
+                    "enemyHealthText",
+                    "enemyHealthBar"
+                };
+                for (int index = 0; index < requiredHudReferences.Length; index++)
+                {
+                    string propertyName = requiredHudReferences[index];
+                    Assert.That(
+                        serializedHud.FindProperty(propertyName).objectReferenceValue,
+                        Is.Not.Null,
+                        propertyName + " must be wired.");
+                }
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        private static T ReadPrivateField<T>(Component component, string fieldName)
+        {
+            FieldInfo field = component.GetType().GetField(fieldName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null, fieldName + " field is missing.");
+            return (T)field.GetValue(component);
+        }
+
+        private static int CountCards(IReadOnlyList<CardData> cards, string id)
+        {
+            int count = 0;
+            for (int index = 0; index < cards.Count; index++)
+            {
+                if (cards[index] != null && cards[index].Id == id)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static T FindComponent<T>(Scene scene) where T : Component
+        {
+            List<T> components = FindComponents<T>(scene);
+            return components.Count == 0 ? null : components[0];
+        }
+
+        private static List<T> FindComponents<T>(Scene scene) where T : Component
+        {
+            var components = new List<T>();
+            GameObject[] roots = scene.GetRootGameObjects();
+            for (int index = 0; index < roots.Length; index++)
+            {
+                components.AddRange(roots[index].GetComponentsInChildren<T>(true));
+            }
+
+            return components;
+        }
+
+        private static GameObject FindGameObject(Scene scene, string name)
+        {
+            GameObject[] roots = scene.GetRootGameObjects();
+            for (int index = 0; index < roots.Length; index++)
+            {
+                Transform[] transforms = roots[index].GetComponentsInChildren<Transform>(true);
+                for (int child = 0; child < transforms.Length; child++)
+                {
+                    if (transforms[child].name == name)
+                    {
+                        return transforms[child].gameObject;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private readonly struct ExpectedCard
+        {
+            public ExpectedCard(string id, int cost, CardType cardType, CardTargetType targetType, CardEffectType effectType, CardTargetRule targetRule, int value)
+            {
+                Id = id;
+                Cost = cost;
+                CardType = cardType;
+                TargetType = targetType;
+                EffectType = effectType;
+                TargetRule = targetRule;
+                Value = value;
+            }
+
+            public string Id { get; }
+            public int Cost { get; }
+            public CardType CardType { get; }
+            public CardTargetType TargetType { get; }
+            public CardEffectType EffectType { get; }
+            public CardTargetRule TargetRule { get; }
+            public int Value { get; }
+        }
+    }
+}
+#endif

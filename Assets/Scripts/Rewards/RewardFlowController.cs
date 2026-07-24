@@ -26,6 +26,7 @@ namespace Game.Rewards
 
         private InputActionMap _actionMap;
         private BattleContext _pendingContext;
+        private int _pendingReadyFrames;
         private bool _isPanelOpen;
 
         private void Start()
@@ -59,19 +60,31 @@ namespace Game.Rewards
 
         private void Update()
         {
-            // 클리어 시점의 모드(대상 선택·카드 듀얼)가 액션 모드로 정리된 뒤에 연다.
+            // 클리어 시 ActionBattleController가 종결 래치로 모드를 BattleResolving으로 바꾸고,
+            // BattleModeController가 다음 Update에서 카드 모드 잔재(입력맵·타임스케일)를 정리한다.
+            // 그 정리가 끝난 뒤에 열도록 조건 충족 후 한 프레임을 더 기다린다 (소유권 충돌 방지).
             if (_pendingContext == null || _isPanelOpen)
             {
                 return;
             }
 
-            if (_pendingContext.CurrentBattleMode != BattleMode.ActionMode)
+            bool settled = _pendingContext.CurrentBattleMode == BattleMode.BattleResolving
+                && !_pendingContext.IsCardDuelActive;
+            if (!settled)
+            {
+                _pendingReadyFrames = 0;
+                return;
+            }
+
+            _pendingReadyFrames++;
+            if (_pendingReadyFrames < 2)
             {
                 return;
             }
 
             BattleContext context = _pendingContext;
             _pendingContext = null;
+            _pendingReadyFrames = 0;
             OpenPanel(context);
         }
 
@@ -83,6 +96,7 @@ namespace Game.Rewards
             }
 
             _pendingContext = context;
+            _pendingReadyFrames = 0;
         }
 
         private void OpenPanel(BattleContext context)
@@ -153,6 +167,8 @@ namespace Game.Rewards
 
         private void ResumePlay()
         {
+            // 종결 정리(BattleModeController)가 꺼 둔 GameplayAction 맵을 되살려 다음 방으로
+            // 이동할 수 있게 한다. 사격은 SuppressCombatInput이 다음 전투 시작까지 계속 막는다.
             _actionMap.Enable();
             _timeScale.RequestNormalTime();
         }

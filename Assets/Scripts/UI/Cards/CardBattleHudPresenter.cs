@@ -1,5 +1,6 @@
 using System;
 using Game.Cards;
+using Game.Core.Events;
 using Game.Core.Runtime;
 using Game.Enemies;
 using UnityEngine;
@@ -14,6 +15,11 @@ namespace Game.UI.Cards
     public sealed class CardBattleHudPresenter : MonoBehaviour
     {
         [SerializeField] private CardHandPresenter handPresenter;
+        [SerializeField] private Text playerHealthText;
+        [SerializeField] private Slider playerHealthBar;
+        [SerializeField] private Text blockText;
+        [SerializeField] private Text enemyHealthText;
+        [SerializeField] private Slider enemyHealthBar;
         [SerializeField] private Text energyText;
         [SerializeField] private Text pileText;
         [SerializeField] private Text phaseText;
@@ -22,13 +28,67 @@ namespace Game.UI.Cards
         [SerializeField] private Text resultText;
         [SerializeField] private Button endTurnButton;
         [SerializeField] private Button completeEnemyTurnButton;
+        [SerializeField] private bool requireCombatantHud;
 
         private BattleContext battleContext;
         private DeckRuntime deckRuntime;
         private CardBattleController cardBattleController;
         private CardTurnController cardTurnController;
+        private PlayerState registeredPlayerState;
+        private EnemyState registeredEnemyState;
         private bool areListenersRegistered;
 
+        public bool Initialize(
+            CardHandPresenter hand,
+            Text playerHealth,
+            Slider playerHealthSlider,
+            Text block,
+            Text enemyHealth,
+            Slider enemyHealthSlider,
+            Text energy,
+            Text piles,
+            Text phase,
+            Text completedTurns,
+            Text intent,
+            Text result,
+            Button endTurn,
+            Button completeEnemyTurn)
+        {
+            if (playerHealth == null
+                || playerHealthSlider == null
+                || block == null
+                || enemyHealth == null
+                || enemyHealthSlider == null)
+            {
+                Debug.LogError(
+                    "CardBattleHudPresenter requires player and enemy health UI plus block text.",
+                    this);
+                return false;
+            }
+
+            playerHealthText = playerHealth;
+            playerHealthBar = playerHealthSlider;
+            blockText = block;
+            enemyHealthText = enemyHealth;
+            enemyHealthBar = enemyHealthSlider;
+            bool initialized = Initialize(
+                hand,
+                energy,
+                piles,
+                phase,
+                completedTurns,
+                intent,
+                result,
+                endTurn,
+                completeEnemyTurn);
+            requireCombatantHud = initialized;
+            return initialized;
+        }
+
+        /// <summary>
+        /// Legacy setup overload retained for older development scenes. New card HUDs
+        /// should use the overload that also supplies health bars and block text.
+        /// </summary>
         public bool Initialize(
             CardHandPresenter hand,
             Text energy,
@@ -165,7 +225,10 @@ namespace Game.UI.Cards
         private void OnDestroy()
         {
             UnregisterListeners();
-            handPresenter?.Unbind();
+            if (handPresenter != null)
+            {
+                handPresenter.Unbind();
+            }
         }
 
         private void RegisterListeners()
@@ -187,6 +250,19 @@ namespace Game.UI.Cards
             cardTurnController.OnPhaseChanged += HandlePhaseChanged;
             cardTurnController.OnEnemyIntentChanged += HandleIntentChanged;
             cardTurnController.OnTurnCompleted += HandleTurnCompleted;
+            registeredPlayerState = battleContext?.PlayerState;
+            if (registeredPlayerState != null)
+            {
+                registeredPlayerState.OnHealthChanged += HandlePlayerHealthChanged;
+                registeredPlayerState.OnBlockChanged += HandlePlayerBlockChanged;
+            }
+
+            registeredEnemyState = battleContext?.SelectedCardTarget;
+            if (registeredEnemyState != null)
+            {
+                registeredEnemyState.OnHealthChanged += HandleEnemyHealthChanged;
+            }
+
             endTurnButton.onClick.AddListener(HandleEndTurnClicked);
             completeEnemyTurnButton.onClick.AddListener(
                 HandleCompleteEnemyTurnClicked);
@@ -216,6 +292,19 @@ namespace Game.UI.Cards
                 cardTurnController.OnPhaseChanged -= HandlePhaseChanged;
                 cardTurnController.OnEnemyIntentChanged -= HandleIntentChanged;
                 cardTurnController.OnTurnCompleted -= HandleTurnCompleted;
+            }
+
+            if (registeredPlayerState != null)
+            {
+                registeredPlayerState.OnHealthChanged -= HandlePlayerHealthChanged;
+                registeredPlayerState.OnBlockChanged -= HandlePlayerBlockChanged;
+                registeredPlayerState = null;
+            }
+
+            if (registeredEnemyState != null)
+            {
+                registeredEnemyState.OnHealthChanged -= HandleEnemyHealthChanged;
+                registeredEnemyState = null;
             }
 
             endTurnButton?.onClick.RemoveListener(HandleEndTurnClicked);
@@ -343,6 +432,21 @@ namespace Game.UI.Cards
             RefreshAll();
         }
 
+        private void HandlePlayerHealthChanged(HealthChangedEventArgs args)
+        {
+            RefreshCombatantDisplays();
+        }
+
+        private void HandlePlayerBlockChanged(BlockChangedEventArgs args)
+        {
+            RefreshCombatantDisplays();
+        }
+
+        private void HandleEnemyHealthChanged(HealthChangedEventArgs args)
+        {
+            RefreshCombatantDisplays();
+        }
+
         private bool CanPlayCard(CardRuntime card)
         {
             return card != null
@@ -373,6 +477,8 @@ namespace Game.UI.Cards
                 return;
             }
 
+            RefreshSelectedEnemyListener();
+            RefreshCombatantDisplays();
             energyText.text =
                 $"Energy: {deckRuntime.CurrentEnergy} / {deckRuntime.MaxEnergy}";
             pileText.text =
@@ -386,6 +492,79 @@ namespace Game.UI.Cards
             intentText.text = FormatIntent(cardTurnController.CurrentIntent);
             handPresenter.Refresh();
             RefreshButtons();
+        }
+
+        private void RefreshSelectedEnemyListener()
+        {
+            if (!areListenersRegistered || battleContext == null)
+            {
+                return;
+            }
+
+            EnemyState selectedEnemy = battleContext.SelectedCardTarget;
+            if (ReferenceEquals(registeredEnemyState, selectedEnemy))
+            {
+                return;
+            }
+
+            if (registeredEnemyState != null)
+            {
+                registeredEnemyState.OnHealthChanged -= HandleEnemyHealthChanged;
+            }
+
+            registeredEnemyState = selectedEnemy;
+            if (registeredEnemyState != null)
+            {
+                registeredEnemyState.OnHealthChanged += HandleEnemyHealthChanged;
+            }
+        }
+
+        private void RefreshCombatantDisplays()
+        {
+            PlayerState player = battleContext?.PlayerState;
+            if (playerHealthText != null)
+            {
+                playerHealthText.text = player == null
+                    ? "Player HP: -"
+                    : $"Player HP: {player.CurrentHealth} / {player.MaxHealth}";
+            }
+
+            if (playerHealthBar != null)
+            {
+                SetHealthBar(
+                    playerHealthBar,
+                    player?.CurrentHealth ?? 0,
+                    player?.MaxHealth ?? 0);
+            }
+
+            if (blockText != null)
+            {
+                blockText.text = $"Block: {player?.Block ?? 0}";
+            }
+
+            EnemyState enemy = battleContext?.SelectedCardTarget;
+            if (enemyHealthText != null)
+            {
+                enemyHealthText.text = enemy == null
+                    ? "Enemy HP: -"
+                    : $"Enemy HP: {enemy.CurrentHealth} / {enemy.MaxHealth}";
+            }
+
+            if (enemyHealthBar != null)
+            {
+                SetHealthBar(
+                    enemyHealthBar,
+                    enemy?.CurrentHealth ?? 0,
+                    enemy?.MaxHealth ?? 0);
+            }
+        }
+
+        private static void SetHealthBar(Slider slider, int current, int maximum)
+        {
+            slider.wholeNumbers = true;
+            slider.minValue = 0f;
+            slider.maxValue = Mathf.Max(1, maximum);
+            slider.value = Mathf.Clamp(current, 0, maximum);
         }
 
         private int GetTotalCardCount()
@@ -446,6 +625,31 @@ namespace Game.UI.Cards
 
         private void ClearDisplays()
         {
+            if (playerHealthText != null)
+            {
+                playerHealthText.text = "Player HP: -";
+            }
+
+            if (playerHealthBar != null)
+            {
+                SetHealthBar(playerHealthBar, 0, 0);
+            }
+
+            if (blockText != null)
+            {
+                blockText.text = "Block: 0";
+            }
+
+            if (enemyHealthText != null)
+            {
+                enemyHealthText.text = "Enemy HP: -";
+            }
+
+            if (enemyHealthBar != null)
+            {
+                SetHealthBar(enemyHealthBar, 0, 0);
+            }
+
             if (energyText != null)
             {
                 energyText.text = "Energy: 0 / 0";
@@ -490,7 +694,7 @@ namespace Game.UI.Cards
 
         private bool HasValidReferences()
         {
-            return handPresenter != null
+            bool hasCoreReferences = handPresenter != null
                 && energyText != null
                 && pileText != null
                 && phaseText != null
@@ -499,6 +703,14 @@ namespace Game.UI.Cards
                 && resultText != null
                 && endTurnButton != null
                 && completeEnemyTurnButton != null;
+
+            return hasCoreReferences
+                && (!requireCombatantHud
+                    || (playerHealthText != null
+                        && playerHealthBar != null
+                        && blockText != null
+                        && enemyHealthText != null
+                        && enemyHealthBar != null));
         }
     }
 }
