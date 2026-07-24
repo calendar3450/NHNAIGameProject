@@ -16,9 +16,11 @@ namespace Game.UI.Cards
         [SerializeField] private Text emptyHandText;
 
         private readonly List<CardView> viewPool = new List<CardView>();
+        private readonly List<RectTransform> viewRectPool = new List<RectTransform>();
         private DeckRuntime deckRuntime;
         private Action<CardRuntime> cardClicked;
         private Func<CardRuntime, bool> interactionEvaluator;
+        private HorizontalLayoutGroup cachedLayout;
         private bool isSubscribed;
         private float lastLayoutWidth = -1f;
 
@@ -41,12 +43,19 @@ namespace Game.UI.Cards
             cardContainer = container;
             cardViewPrefab = viewPrefab.gameObject;
             emptyHandText = emptyText;
+            cachedLayout = cardContainer.GetComponent<HorizontalLayoutGroup>();
+            viewRectPool.Clear();
             for (int index = 0; index < viewPool.Count; index++)
             {
                 CardView view = viewPool[index];
                 if (view != null)
                 {
                     view.transform.SetParent(cardContainer, false);
+                    viewRectPool.Add(view.GetComponent<RectTransform>());
+                }
+                else
+                {
+                    viewRectPool.Add(null);
                 }
             }
 
@@ -239,6 +248,7 @@ namespace Game.UI.Cards
                 view.name = $"CardView_{viewPool.Count}";
                 view.gameObject.SetActive(false);
                 viewPool.Add(view);
+                viewRectPool.Add(instance.GetComponent<RectTransform>());
             }
         }
 
@@ -257,7 +267,7 @@ namespace Game.UI.Cards
                 return;
             }
 
-            HorizontalLayoutGroup layout = cardContainer.GetComponent<HorizontalLayoutGroup>();
+            HorizontalLayoutGroup layout = cachedLayout;
             if (VisibleCardCount == 0)
             {
                 SetVisibleCardScale(1f);
@@ -297,7 +307,7 @@ namespace Game.UI.Cards
                 + scaledCardWidth * 0.5f;
             for (int index = 0; index < VisibleCardCount; index++)
             {
-                RectTransform cardRect = viewPool[index].GetComponent<RectTransform>();
+                RectTransform cardRect = viewRectPool[index];
                 if (cardRect == null)
                 {
                     continue;
@@ -343,13 +353,7 @@ namespace Game.UI.Cards
         {
             for (int index = 0; index < VisibleCardCount; index++)
             {
-                CardView view = viewPool[index];
-                if (view == null)
-                {
-                    continue;
-                }
-
-                RectTransform rect = view.GetComponent<RectTransform>();
+                RectTransform rect = viewRectPool[index];
                 if (rect == null)
                 {
                     continue;
