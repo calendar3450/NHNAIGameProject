@@ -5,6 +5,7 @@ using Game.Battle;
 using Game.Cards;
 using Game.Core.Runtime;
 using Game.Enemies;
+using Game.GameFlow;
 using Game.UI.Cards;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -217,6 +218,12 @@ namespace Game.EditorTools
             ConfigureHudCanvasScaler(canvasObject);
             EnsureEventSystem(scene);
             GameObject panel = FindGameObject(scene, "M3CardBattlePanel");
+            if (panel != null && !HasRequiredCombatantHudReferences(panel))
+            {
+                UnityEngine.Object.DestroyImmediate(panel);
+                panel = null;
+            }
+
             if (panel == null)
             {
                 panel = CreateCardBattlePanel(canvasObject.transform);
@@ -229,10 +236,18 @@ namespace Game.EditorTools
                 throw new InvalidOperationException("M3 card panel is missing CardBattleHudPresenter.");
             }
 
-            SetPrivateField(modeController, "_starterDeck", LoadStarterDeckArray());
+            CardData[] starterDeck = LoadStarterDeckArray();
+            SetPrivateField(modeController, "_starterDeck", starterDeck);
             SetPrivateField(modeController, "_cardBattleHud", cardHud);
             SetPrivateField(modeController, "_cardModePanel", panel);
             SetPrivateField(modeController, "_actionSecondsBeforeCardMode", 20f);
+
+            CardDuelRunner cardDuel = FindComponent<CardDuelRunner>(scene);
+            if (cardDuel != null)
+            {
+                SetPrivateField(cardDuel, "_hud", cardHud);
+                SetPrivateField(cardDuel, "_deckComposition", starterDeck);
+            }
 
             GameObject oldPanel = FindGameObject(scene, "CardModePanel");
             if (oldPanel != null && oldPanel != panel)
@@ -385,6 +400,36 @@ namespace Game.EditorTools
             scaler.matchWidthOrHeight = 0.5f;
         }
 
+        private static bool HasRequiredCombatantHudReferences(GameObject panel)
+        {
+            CardBattleHudPresenter hud = panel.GetComponent<CardBattleHudPresenter>();
+            if (hud == null)
+            {
+                return false;
+            }
+
+            var serializedHud = new SerializedObject(hud);
+            string[] requiredHudReferences =
+            {
+                "playerHealthText",
+                "playerHealthBar",
+                "blockText",
+                "enemyHealthText",
+                "enemyHealthBar"
+            };
+            for (int index = 0; index < requiredHudReferences.Length; index++)
+            {
+                SerializedProperty reference = serializedHud.FindProperty(requiredHudReferences[index]);
+                if (reference == null || reference.objectReferenceValue == null)
+                {
+                    return false;
+                }
+            }
+
+            SerializedProperty requiresCombatants = serializedHud.FindProperty("requireCombatantHud");
+            return requiresCombatants != null && requiresCombatants.boolValue;
+        }
+
         private static void EnsureEventSystem(Scene scene)
         {
             if (FindComponent<EventSystem>(scene) != null)
@@ -479,14 +524,53 @@ namespace Game.EditorTools
             Scene preview = EditorSceneManager.OpenPreviewScene(ScenePath);
             try
             {
-                CardBattleHudPresenter hud =
-                    FindComponent<CardBattleHudPresenter>(preview);
-                if (FindComponents<EnemyController>(preview).Count < 2
+                GameObject panel = FindGameObject(preview, "M3CardBattlePanel");
+                CardBattleHudPresenter hud = panel == null
+                    ? null
+                    : panel.GetComponent<CardBattleHudPresenter>();
+                Room room2 = FindGameObject(preview, "Room2")?.GetComponent<Room>();
+                Room room3 = FindGameObject(preview, "Room3")?.GetComponent<Room>();
+                ActionBattleController battle = FindComponent<ActionBattleController>(preview);
+                BattleModeController mode = FindComponent<BattleModeController>(preview);
+                CardDuelRunner cardDuel = FindComponent<CardDuelRunner>(preview);
+                if (FindComponents<EnemyController>(preview).Count != 4
                     || hud == null
                     || FindComponent<EventSystem>(preview) == null
-                    || FindComponent<BattleModeController>(preview) == null)
+                    || mode == null
+                    || cardDuel == null
+                    || battle == null
+                    || panel == null
+                    || room2 == null
+                    || room3 == null)
                 {
                     throw new InvalidOperationException("Dev_Integration wiring validation failed.");
+                }
+
+                CardBattleHudPresenter modeHud =
+                    (CardBattleHudPresenter)GetField(mode, "_cardBattleHud").GetValue(mode);
+                CardBattleHudPresenter duelHud =
+                    (CardBattleHudPresenter)GetField(cardDuel, "_hud").GetValue(cardDuel);
+                if (modeHud != hud || duelHud != hud)
+                {
+                    throw new InvalidOperationException(
+                        "BattleModeController and CardDuelRunner must use the visible M3 card HUD.");
+                }
+
+                ValidateRoomEnemies(
+                    room2,
+                    3,
+                    "enemy-normal-1",
+                    "enemy-normal-1",
+                    "enemy-territory-1");
+                ValidateRoomEnemies(room3, 1, "enemy-chaser-1");
+                Room[] configuredRooms = (Room[])GetField(battle, "_rooms").GetValue(battle);
+                if (configuredRooms == null
+                    || configuredRooms.Length != 2
+                    || configuredRooms[0] != room2
+                    || configuredRooms[1] != room3)
+                {
+                    throw new InvalidOperationException(
+                        "Dev_Integration must configure Room2 then Room3 on ActionBattleController.");
                 }
 
                 var serializedHud = new SerializedObject(hud);
@@ -558,6 +642,44 @@ namespace Game.EditorTools
 
             field.SetValue(component, value);
             EditorUtility.SetDirty(component);
+        }
+
+        private static void ValidateRoomEnemies(Room room, int expectedCount, params string[] requiredEnemyIds)
+        {
+            if (room.Enemies == null || room.Enemies.Count != expectedCount)
+            {
+                throw new InvalidOperationException(
+                    room.name + " has an unexpected enemy count.");
+            }
+
+            var counts = new Dictionary<string, int>();
+            for (int index = 0; index < room.Enemies.Count; index++)
+            {
+                EnemyController enemy = room.Enemies[index];
+                if (enemy == null || enemy.Data == null)
+                {
+                    throw new InvalidOperationException(room.name + " has an unconfigured enemy.");
+                }
+
+                if (!counts.ContainsKey(enemy.Data.Id))
+                {
+                    counts.Add(enemy.Data.Id, 0);
+                }
+
+                counts[enemy.Data.Id]++;
+            }
+
+            for (int index = 0; index < requiredEnemyIds.Length; index++)
+            {
+                string requiredId = requiredEnemyIds[index];
+                if (!counts.TryGetValue(requiredId, out int count) || count == 0)
+                {
+                    throw new InvalidOperationException(
+                        room.name + " is missing " + requiredId + ".");
+                }
+
+                counts[requiredId]--;
+            }
         }
 
         private static FieldInfo GetField(Component component, string fieldName)
