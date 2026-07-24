@@ -6,8 +6,10 @@ using Game.Enemies;
 using Game.GameFlow;
 using Game.Infrastructure;
 using Game.Infrastructure.Pooling;
+using Game.Rewards;
 using Game.UI;
 using Game.UI.Cards;
+using Game.UI.Rewards;
 using Game.Weapons;
 using TMPro;
 using UnityEditor;
@@ -48,6 +50,8 @@ namespace Game.EditorTools
         private const string TmpSettingsPath = "Assets/TextMesh Pro/Resources/TMP Settings.asset";
         private const string CardsFolder = "Assets/ScriptableObjects/Cards";
         private const string CardViewPrefabPath = "Assets/Prefabs/UI/CardView.prefab";
+        private const string RewardsFolder = "Assets/ScriptableObjects/Rewards";
+        private const string RewardTableAssetPath = RewardsFolder + "/RewardTable_Normal.asset";
 
         // 방 배치: Room1 내부 x[-20,20] / 구분벽 x=21 / Room2 내부 x[22,62] / 구분벽 x=63 / Room3 내부 x[64,104]
         // 구분벽 문은 y±2.1 통로, 공통 y[-12,12]
@@ -180,9 +184,36 @@ namespace Game.EditorTools
             });
 
             CreateCardAssets();
+            CreateRewardTableAsset();
 
             AssetDatabase.SaveAssets();
-            Debug.Log("[DevActionEnemySceneSetup] 데이터 에셋 준비 완료 (총기·적·탄막·카드)");
+            Debug.Log("[DevActionEnemySceneSetup] 데이터 에셋 준비 완료 (총기·적·탄막·카드·보상 테이블)");
+        }
+
+        /// <summary>일반 전투 보상 테이블 (CONTENT_DATA 9.1: 후보 3, 카드 75%/총기 25%). 카드 풀은 매번 최신 카드 에셋으로 갱신한다.</summary>
+        private static void CreateRewardTableAsset()
+        {
+            EnsureFolder(RewardsFolder);
+
+            RewardTableData table = LoadOrCreate<RewardTableData>(RewardTableAssetPath, created =>
+            {
+                created.Id = "reward-normal";
+                created.CardProbability = 0.75f;
+                created.SlotCount = 3;
+            });
+
+            table.CardPool = new[]
+            {
+                AssetDatabase.LoadAssetAtPath<CardData>($"{CardsFolder}/Card_BasicAttack.asset"),
+                AssetDatabase.LoadAssetAtPath<CardData>($"{CardsFolder}/Card_BasicDefense.asset"),
+                AssetDatabase.LoadAssetAtPath<CardData>($"{CardsFolder}/Card_ExtraDraw.asset")
+            };
+            EditorUtility.SetDirty(table);
+
+            if (!table.TryValidate(out string error))
+            {
+                Debug.LogError($"[DevActionEnemySceneSetup] RewardTable_Normal 검증 실패: {error}", table);
+            }
         }
 
         /// <summary>MVP 기본 카드 3종 생성 (CONTENT_DATA 3.2 — CONTENT-004의 지원 가능 범위).</summary>
@@ -386,6 +417,24 @@ namespace Game.EditorTools
             SetPrivateField(cardDuel, "_deckComposition", BuildDeckComposition());
             SetPrivateField(modeController, "_cardDuel", cardDuel);
 
+            // 방 클리어 보상 흐름 (M7 배선)
+            var rewardTable = AssetDatabase.LoadAssetAtPath<RewardTableData>(RewardTableAssetPath);
+            if (rewardTable == null)
+            {
+                Debug.LogError("[DevActionEnemySceneSetup] 보상 테이블이 없습니다 — 메뉴 1을 먼저 실행하세요.");
+                return;
+            }
+
+            RewardPanelPresenter rewardPanel = CreateRewardPanel(hudCanvas);
+            GameObject rewardFlowGo = CreateChild(systemsRoot, "RewardFlowController");
+            var rewardFlow = rewardFlowGo.AddComponent<RewardFlowController>();
+            SetPrivateField(rewardFlow, "_battle", battleController);
+            SetPrivateField(rewardFlow, "_cardDuel", cardDuel);
+            SetPrivateField(rewardFlow, "_timeScale", timeScale);
+            SetPrivateField(rewardFlow, "_inputActions", inputAsset);
+            SetPrivateField(rewardFlow, "_rewardTable", rewardTable);
+            SetPrivateField(rewardFlow, "_panel", rewardPanel);
+
             EnsureFolder("Assets/Scenes/Development");
             EditorSceneManager.SaveScene(scene, ScenePath);
 
@@ -403,7 +452,15 @@ namespace Game.EditorTools
                 & CheckField(cardDuel, "_hud")
                 & CheckField(cardDuel, "_deckComposition")
                 & CheckField(cardHud, "handPresenter")
-                & CheckField(cardHud, "endTurnButton");
+                & CheckField(cardHud, "endTurnButton")
+                & CheckField(rewardFlow, "_battle")
+                & CheckField(rewardFlow, "_cardDuel")
+                & CheckField(rewardFlow, "_timeScale")
+                & CheckField(rewardFlow, "_inputActions")
+                & CheckField(rewardFlow, "_rewardTable")
+                & CheckField(rewardFlow, "_panel")
+                & CheckField(rewardPanel, "_slots")
+                & CheckField(rewardPanel, "_skipButton");
             if (wiringValid)
             {
                 Debug.Log($"[DevActionEnemySceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요 (5초 후 TAB → 적 클릭 → 카드 전투 → 3턴 후 TAB 복귀)");
@@ -710,6 +767,83 @@ namespace Game.EditorTools
 
             panel.SetActive(false);
             return panel;
+        }
+
+        /// <summary>
+        /// 방 클리어 보상 선택 패널 (CONTENT_DATA 9.1): 후보 슬롯 3 + 건너뛰기 버튼.
+        /// 슬롯 텍스트는 RewardSlotView가 CardView 관례를 따라 레거시 Text를 요구한다.
+        /// </summary>
+        private static RewardPanelPresenter CreateRewardPanel(GameObject canvasGo)
+        {
+            GameObject panel = CreateChild(canvasGo, "RewardPanel");
+            var image = panel.AddComponent<Image>();
+            image.color = new Color(0.05f, 0.08f, 0.06f, 0.92f);
+            var rect = panel.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            TMP_Text title = CreateHudText(panel, "RewardTitle", new Vector2(0.5f, 1f), new Vector2(0f, -24f), TextAlignmentOptions.Top,
+                "방 클리어 보상 — 하나를 선택하거나 건너뛰세요 (카드 75% / 총 25%)");
+            title.rectTransform.sizeDelta = new Vector2(1000f, 40f);
+            title.fontSize = 26f;
+
+            var slots = new RewardSlotView[3];
+            slots[0] = CreateRewardSlot(panel.transform, "RewardSlot_0", new Vector2(-280f, 20f));
+            slots[1] = CreateRewardSlot(panel.transform, "RewardSlot_1", new Vector2(0f, 20f));
+            slots[2] = CreateRewardSlot(panel.transform, "RewardSlot_2", new Vector2(280f, 20f));
+
+            Button skipButton = CreateLegacyButton(panel.transform, "건너뛰기", new Vector2(0f, -240f));
+
+            var presenter = panel.AddComponent<RewardPanelPresenter>();
+            SetPrivateField(presenter, "_slots", slots);
+            SetPrivateField(presenter, "_skipButton", skipButton);
+
+            panel.SetActive(false);
+            return presenter;
+        }
+
+        /// <summary>보상 슬롯 1개: 선택 버튼(배경) + 아트워크 + 비용·이름·설명·타입 텍스트 (CardView 프리팹 레이아웃 준용).</summary>
+        private static RewardSlotView CreateRewardSlot(Transform parent, string name, Vector2 anchoredPosition)
+        {
+            var slotGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            slotGo.transform.SetParent(parent, false);
+            var rect = slotGo.GetComponent<RectTransform>();
+            rect.anchoredPosition = anchoredPosition;
+            rect.sizeDelta = new Vector2(240f, 340f);
+
+            var background = slotGo.GetComponent<Image>();
+            background.color = new Color(0.13f, 0.17f, 0.24f, 1f);
+            var button = slotGo.GetComponent<Button>();
+            button.targetGraphic = background;
+
+            var artworkGo = new GameObject("Artwork", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            artworkGo.transform.SetParent(slotGo.transform, false);
+            var artworkRect = artworkGo.GetComponent<RectTransform>();
+            artworkRect.anchoredPosition = new Vector2(0f, 80f);
+            artworkRect.sizeDelta = new Vector2(200f, 130f);
+            var artwork = artworkGo.GetComponent<Image>();
+            artwork.raycastTarget = false;
+            artwork.enabled = false;
+
+            Text costText = CreateLegacyText(slotGo.transform, "CostText", new Vector2(-95f, 150f), new Vector2(50f, 30f), TextAnchor.MiddleLeft, "");
+            Text nameText = CreateLegacyText(slotGo.transform, "NameText", new Vector2(0f, -10f), new Vector2(220f, 32f), TextAnchor.MiddleCenter, "");
+            Text descriptionText = CreateLegacyText(slotGo.transform, "DescriptionText", new Vector2(0f, -70f), new Vector2(220f, 80f), TextAnchor.UpperCenter, "");
+            Text typeText = CreateLegacyText(slotGo.transform, "TypeText", new Vector2(0f, -140f), new Vector2(220f, 28f), TextAnchor.MiddleCenter, "");
+            costText.raycastTarget = false;
+            nameText.raycastTarget = false;
+            descriptionText.raycastTarget = false;
+            typeText.raycastTarget = false;
+
+            var view = slotGo.AddComponent<RewardSlotView>();
+            SetPrivateField(view, "_selectButton", button);
+            SetPrivateField(view, "_artworkImage", artwork);
+            SetPrivateField(view, "_costText", costText);
+            SetPrivateField(view, "_nameText", nameText);
+            SetPrivateField(view, "_descriptionText", descriptionText);
+            SetPrivateField(view, "_typeText", typeText);
+            return view;
         }
 
         /// <summary>MVP 검증 덱 12장: 공격 5 · 방어 4 · 드로우 3 (구성 비율은 임시 확정).</summary>

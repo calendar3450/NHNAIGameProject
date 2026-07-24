@@ -16,7 +16,7 @@ namespace Game.Battle
     {
         [SerializeField] private CardBattleHudPresenter _hud;
 
-        [Tooltip("카드 모드 진입마다 이 구성으로 새 덱을 만든다 (중복 참조 = 같은 카드 여러 장)")]
+        [Tooltip("시작 덱 구성 — 런 시작 시 PlayerDeck의 시드가 되며, 이후 보상 카드가 누적된다 (중복 참조 = 같은 카드 여러 장)")]
         [SerializeField] private CardData[] _deckComposition;
 
         public bool IsRunning => Session != null;
@@ -28,6 +28,16 @@ namespace Game.Battle
 
         public CardTurnController TurnController =>
             Session != null ? Session.CardTurnController : null;
+
+        /// <summary>런 전체에서 유지되는 보유 카드 목록. 보상 카드는 여기에 추가된다 (M7).</summary>
+        public PlayerDeck PlayerDeck => _playerDeck;
+
+        private PlayerDeck _playerDeck;
+
+        private void Awake()
+        {
+            _playerDeck = new PlayerDeck(_deckComposition ?? Array.Empty<CardData>());
+        }
 
         public bool StartDuel(
             BattleContext context,
@@ -53,8 +63,8 @@ namespace Game.Battle
             }
 
             if (_hud == null
-                || _deckComposition == null
-                || _deckComposition.Length < CardTurnController.CardsPerTurn)
+                || _playerDeck == null
+                || _playerDeck.Cards.Count < CardTurnController.CardsPerTurn)
             {
                 Debug.LogError(
                     "[CardDuelRunner] HUD 또는 시작 덱 구성이 올바르지 않습니다",
@@ -69,7 +79,7 @@ namespace Game.Battle
                 var initializer = new CardModeSessionInitializer();
                 session = initializer.Create(
                     context,
-                    _deckComposition,
+                    _playerDeck.Cards,
                     target,
                     enemyAction,
                     new UnityRandomProvider());
