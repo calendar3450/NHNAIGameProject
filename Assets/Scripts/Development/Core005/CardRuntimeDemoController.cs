@@ -59,6 +59,7 @@ namespace Game.Development
         public PlayerState PlayerState { get; private set; }
         public EnemyState EnemyState { get; private set; }
         public BattleContext BattleContext { get; private set; }
+        public CardModeSession CardModeSession { get; private set; }
         public DeckRuntime DeckRuntime { get; private set; }
         public CardBattleController CardBattleController { get; private set; }
         public CardTurnController CardTurnController { get; private set; }
@@ -154,6 +155,8 @@ namespace Game.Development
 
             UnregisterStateListeners();
             cardBattleHud?.Unbind();
+            CardModeSession?.Dispose();
+            CardModeSession = null;
             DestroyRuntimeDefinitions();
 
             PlayerState = new PlayerState(InitialHealth);
@@ -190,36 +193,37 @@ namespace Game.Development
                 CardTargetRule.Self,
                 2);
 
-            DeckRuntime = cardBattleHud == null
-                ? new DeckRuntime(
-                    new[] { attack, attack, attack, defense, defense })
-                : new DeckRuntime(
-                    new[]
-                    {
-                        attack,
-                        attack,
-                        attack,
-                        attack,
-                        defense,
-                        defense,
-                        draw,
-                        attack,
-                        defense,
-                        draw,
-                        attack,
-                        defense
-                    });
-            CardBattleController = new CardBattleController(
-                BattleContext,
-                DeckRuntime,
-                new CardEffectResolver(damageResolver));
             enemyAttackAction = CreateEnemyAttackAction();
-            CardTurnController = new CardTurnController(
-                BattleContext,
-                DeckRuntime,
-                enemyAttackAction,
-                new EnemyCardActionResolver(damageResolver),
-                Mathf.Max(1, playerBlockDurationTurns));
+            SelectEnemyAttackIntent();
+            IReadOnlyList<CardData> starterDeck = cardBattleHud == null
+                ? new[] { attack, attack, attack, defense, defense }
+                : new[]
+                {
+                    attack,
+                    attack,
+                    attack,
+                    attack,
+                    defense,
+                    defense,
+                    draw,
+                    attack,
+                    defense,
+                    draw,
+                    attack,
+                    defense
+                };
+            CardModeSession = new CardModeSessionInitializer(
+                    damageResolver,
+                    Mathf.Max(1, playerBlockDurationTurns))
+                .Create(
+                    BattleContext,
+                    starterDeck,
+                    EnemyState,
+                    enemyAttackAction,
+                    new UnityRandomProvider());
+            DeckRuntime = CardModeSession.DeckRuntime;
+            CardBattleController = CardModeSession.CardBattleController;
+            CardTurnController = CardModeSession.CardTurnController;
 
             playerHealthHud.Bind(PlayerState);
             enemyHealthHud.Bind(EnemyState);
@@ -244,15 +248,6 @@ namespace Game.Development
                         "Card HUD binding failed. Check Console and Inspector references.");
                 }
 
-                CardTurnResult startResult = CardTurnController.StartTurn();
-                if (!startResult.Succeeded)
-                {
-                    Debug.LogError(
-                        $"The CARD-008 demo turn could not start: {startResult.FailureReason}.",
-                        this);
-                    SetResult(
-                        $"Card turn start failed: {startResult.FailureReason}.");
-                }
             }
         }
 
@@ -405,6 +400,8 @@ namespace Game.Development
             playerHealthHud?.Unbind();
             enemyHealthHud?.Unbind();
             cardBattleHud?.Unbind();
+            CardModeSession?.Dispose();
+            CardModeSession = null;
             DestroyRuntimeDefinitions();
         }
 

@@ -7,7 +7,7 @@ namespace Game.Cards
     /// <summary>
     /// Owns the explicit player/end-request/enemy-completion card-turn flow.
     /// </summary>
-    public sealed class CardTurnController
+    public sealed class CardTurnController : IDisposable
     {
         public const int CardsPerTurn = 5;
         public const int DefaultPlayerBlockDurationTurns = 1;
@@ -18,6 +18,7 @@ namespace Game.Cards
         private readonly EnemyCardActionResolver _enemyActionResolver;
         private readonly BlockRuntime _playerBlockRuntime;
         private EnemyState _intentOwner;
+        private bool _isDisposed;
 
         public CardTurnController(
             BattleContext battleContext,
@@ -64,6 +65,7 @@ namespace Game.Cards
 
         public CardTurnResult StartTurn()
         {
+            ThrowIfDisposed();
             if (Phase != CardTurnPhase.NotStarted)
             {
                 return Failure(CardTurnFailureReason.InvalidPhase);
@@ -86,6 +88,7 @@ namespace Game.Cards
 
         public CardTurnResult RequestEndTurn()
         {
+            ThrowIfDisposed();
             if (Phase != CardTurnPhase.PlayerCardPhase)
             {
                 return Failure(CardTurnFailureReason.InvalidPhase);
@@ -112,6 +115,7 @@ namespace Game.Cards
 
         public CardTurnResult CompleteEnemyTurn()
         {
+            ThrowIfDisposed();
             if (Phase != CardTurnPhase.EnemyActionPhase
                 || !_battleContext.IsCardTurnResolving)
             {
@@ -155,6 +159,24 @@ namespace Game.Cards
             _playerBlockRuntime.AdvanceUnit();
             StartTurnCore();
             return completion;
+        }
+
+        /// <summary>
+        /// Releases the runtime block subscription and clears this turn's intent marker.
+        /// The owner of the card-mode transition remains responsible for mode and target
+        /// fields on <see cref="BattleContext"/>.
+        /// </summary>
+        public void Dispose()
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            _playerBlockRuntime.Dispose();
+            ClearIntent();
+            _battleContext.IsCardTurnResolving = false;
+            _isDisposed = true;
         }
 
         private CardTurnResult StartTurnCore()
@@ -326,6 +348,14 @@ namespace Game.Cards
             }
 
             return false;
+        }
+
+        private void ThrowIfDisposed()
+        {
+            if (_isDisposed)
+            {
+                throw new ObjectDisposedException(nameof(CardTurnController));
+            }
         }
     }
 }
