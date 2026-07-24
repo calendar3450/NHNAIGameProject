@@ -102,7 +102,7 @@ namespace Game.EditorTools
             {
                 created.Id = "enemy-action-basic-shot";
                 created.IntentType = IntentType.Attack;
-                created.DamagePerHit = 3;
+                created.DamagePerHit = 8;
                 created.HitCount = 1;
                 created.BulletPattern = pattern;
                 created.SelectionWeight = 1f;
@@ -598,7 +598,11 @@ namespace Game.EditorTools
             GameObject canvasGo = CreateChild(uiRoot, "ActionHUD");
             var canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvasGo.AddComponent<UnityEngine.UI.CanvasScaler>();
+            var scaler = canvasGo.AddComponent<UnityEngine.UI.CanvasScaler>();
+            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = UnityEngine.UI.CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
             canvasGo.AddComponent<UnityEngine.UI.GraphicRaycaster>();
 
             TMP_Text healthText = CreateHudText(canvasGo, "HealthText", new Vector2(0f, 1f), new Vector2(20f, -20f), TextAlignmentOptions.TopLeft, "HP 100/100");

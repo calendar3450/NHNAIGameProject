@@ -26,8 +26,7 @@ namespace Game.Tests.EditMode
             new ExpectedCard("card.basic_attack", 1, CardType.Attack, CardTargetType.SingleEnemy, CardEffectType.Damage, CardTargetRule.SelectedTarget, 5),
             new ExpectedCard("card.basic_defense", 1, CardType.Defense, CardTargetType.Self, CardEffectType.GainBlock, CardTargetRule.Self, 5),
             new ExpectedCard("card.extra_draw", 1, CardType.Utility, CardTargetType.Self, CardEffectType.Draw, CardTargetRule.Self, 2),
-            new ExpectedCard("card.heavy_attack", 2, CardType.Attack, CardTargetType.SingleEnemy, CardEffectType.Damage, CardTargetRule.SelectedTarget, 10),
-            new ExpectedCard("card.heavy_defense", 2, CardType.Defense, CardTargetType.Self, CardEffectType.GainBlock, CardTargetRule.Self, 10)
+            new ExpectedCard("card.slow", 1, CardType.Debuff, CardTargetType.SingleEnemy, CardEffectType.ApplyStatus, CardTargetRule.SelectedTarget, 0)
         };
 
         [Test]
@@ -76,11 +75,10 @@ namespace Game.Tests.EditMode
                 CardData[] starterDeck =
                     ReadPrivateField<CardData[]>(mode, "_starterDeck");
                 Assert.That(starterDeck, Has.Length.EqualTo(12));
-                Assert.That(CountCards(starterDeck, "card.basic_attack"), Is.EqualTo(3));
-                Assert.That(CountCards(starterDeck, "card.basic_defense"), Is.EqualTo(2));
+                Assert.That(CountCards(starterDeck, "card.basic_attack"), Is.EqualTo(4));
+                Assert.That(CountCards(starterDeck, "card.basic_defense"), Is.EqualTo(4));
                 Assert.That(CountCards(starterDeck, "card.extra_draw"), Is.EqualTo(2));
-                Assert.That(CountCards(starterDeck, "card.heavy_attack"), Is.EqualTo(3));
-                Assert.That(CountCards(starterDeck, "card.heavy_defense"), Is.EqualTo(2));
+                Assert.That(CountCards(starterDeck, "card.slow"), Is.EqualTo(2));
                 Assert.That(ReadPrivateField<CardBattleHudPresenter>(mode, "_cardBattleHud"), Is.Not.Null);
                 Assert.That(ReadPrivateField<float>(mode, "_actionSecondsBeforeCardMode"), Is.EqualTo(20f));
                 Assert.That(FindGameObject(scene, "M3CardBattlePanel"), Is.Not.Null);
