@@ -1,0 +1,178 @@
+using System.Linq;
+using System.Reflection;
+using Game.ActionMode;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace Game.EditorTools
+{
+    /// <summary>
+    /// 열려 있는 씬의 Player(PlayerActionController)에 군인 5방향 비주얼 + 회전 총 레이어를 장착한다.
+    /// Player가 없으면 원점에 독립 데모 리그를 만든다 (SampleScene에서도 확인 가능).
+    /// 멱등 — 다시 실행하면 기존 SoldierVisual을 지우고 새로 구성한다.
+    /// 주의: Dev_ActionEnemy 씬을 DevActionEnemySceneSetup으로 재생성하면 다시 실행해야 한다.
+    /// </summary>
+    public static class SoldierVisualSceneSetup
+    {
+        private const string SoldierDir = "Assets/Art/Sprites/Soldier";
+        private const string WeaponsDir = "Assets/Art/Sprites/Weapons";
+        private const string VisualRootName = "SoldierVisual";
+
+        // 몸통 피벗은 발밑(BottomCenter). 플레이어 중심에 몸 중앙이 오도록 반 유닛 내린다.
+        private static readonly Vector3 BodyLocalPosition = new Vector3(0f, -0.5f, 0f);
+
+        // 가슴 높이 총 소켓: 발밑 기준 0.45유닛 (20px 중 9px).
+        private static readonly Vector3 GunPivotLocalPosition = new Vector3(0f, -0.05f, 0f);
+
+        [MenuItem("Tools/Pixel Art/Attach Soldier Visual To Player")]
+        public static void Attach()
+        {
+            Sprite[] front = LoadFrames("soldier_idle_front_sheet.png");
+            Sprite[] back = LoadFrames("soldier_idle_back_sheet.png");
+            Sprite[] side = LoadFrames("soldier_idle_side_sheet.png");
+            Sprite[] frontDiag = LoadFrames("soldier_idle_front_diag_sheet.png");
+            Sprite[] backDiag = LoadFrames("soldier_idle_back_diag_sheet.png");
+            if (front == null || back == null || side == null || frontDiag == null || backDiag == null)
+            {
+                return;   // LoadFrames가 이미 오류 대화상자를 띄웠다
+            }
+
+            SoldierAimVisual.WeaponVisual[] weapons =
+            {
+                LoadWeapon("권총", "pistol.png", new Vector2(0.425f, -0.05f)),
+                LoadWeapon("AK-47", "ak47.png", new Vector2(0.15f, 0.025f)),
+                LoadWeapon("화염방사기", "flamethrower.png", new Vector2(0.35f, 0.025f)),
+            };
+
+            Transform parent = ResolveParent();
+
+            Transform existing = parent.Find(VisualRootName);
+            if (existing != null)
+            {
+                Object.DestroyImmediate(existing.gameObject);
+            }
+
+            var root = new GameObject(VisualRootName);
+            root.transform.SetParent(parent, worldPositionStays: false);
+
+            var body = new GameObject("Body");
+            body.transform.SetParent(root.transform, worldPositionStays: false);
+            body.transform.localPosition = BodyLocalPosition;
+            var bodyRenderer = body.AddComponent<SpriteRenderer>();
+            bodyRenderer.sprite = front[0];
+
+            var gunPivot = new GameObject("GunPivot");
+            gunPivot.transform.SetParent(root.transform, worldPositionStays: false);
+            gunPivot.transform.localPosition = GunPivotLocalPosition;
+
+            var gun = new GameObject("Gun");
+            gun.transform.SetParent(gunPivot.transform, worldPositionStays: false);
+            var gunRenderer = gun.AddComponent<SpriteRenderer>();
+            gunRenderer.sprite = weapons[0].Sprite;
+            gun.transform.localPosition = weapons[0].GripOffset;
+
+            var visual = root.AddComponent<SoldierAimVisual>();
+            SetPrivateField(visual, "_bodyRenderer", bodyRenderer);
+            SetPrivateField(visual, "_gunPivot", gunPivot.transform);
+            SetPrivateField(visual, "_gunRenderer", gunRenderer);
+            SetPrivateField(visual, "_front", front);
+            SetPrivateField(visual, "_back", back);
+            SetPrivateField(visual, "_side", side);
+            SetPrivateField(visual, "_frontDiag", frontDiag);
+            SetPrivateField(visual, "_backDiag", backDiag);
+            SetPrivateField(visual, "_weapons", weapons);
+
+            EditorSceneManager.MarkSceneDirty(root.scene);
+            EditorGUIUtility.PingObject(root);
+            Debug.Log("[SoldierVisualSceneSetup] 군인 비주얼 장착 완료 — Play 후 마우스로 조준, 1/2/3으로 무기 교체", root);
+        }
+
+        /// <summary>Player가 있으면 그 아래(기존 View 렌더러는 끔), 없으면 독립 데모 리그를 만든다.</summary>
+        private static Transform ResolveParent()
+        {
+            var player = Object.FindFirstObjectByType<PlayerActionController>();
+            if (player != null)
+            {
+                Transform view = player.transform.Find("View");
+                if (view != null && view.TryGetComponent(out SpriteRenderer viewRenderer))
+                {
+                    viewRenderer.enabled = false;
+                }
+
+                return player.transform;
+            }
+
+            var demo = GameObject.Find("SoldierVisualDemo");
+            if (demo == null)
+            {
+                demo = new GameObject("SoldierVisualDemo");
+            }
+
+            EnsureCamera();
+            return demo.transform;
+        }
+
+        private static void EnsureCamera()
+        {
+            if (Camera.main != null)
+            {
+                return;
+            }
+
+            var cameraGo = new GameObject("Main Camera");
+            cameraGo.tag = "MainCamera";
+            var camera = cameraGo.AddComponent<Camera>();
+            camera.orthographic = true;
+            camera.orthographicSize = 2.5f;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color32(26, 28, 44, 255);
+            cameraGo.transform.position = new Vector3(0f, 0f, -10f);
+        }
+
+        private static Sprite[] LoadFrames(string fileName)
+        {
+            string path = SoldierDir + "/" + fileName;
+            AssetDatabase.ImportAsset(path);   // 슬라이스 보장 (PixelArtSpriteImporter)
+            Sprite[] frames = AssetDatabase.LoadAllAssetsAtPath(path)
+                .OfType<Sprite>()
+                .OrderBy(s => s.name, System.StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            if (frames.Length == 0)
+            {
+                EditorUtility.DisplayDialog(
+                    "Soldier Visual",
+                    path + " 에서 슬라이스된 스프라이트를 찾지 못했습니다. 임포트 후 다시 실행해 주세요.",
+                    "확인");
+                return null;
+            }
+
+            return frames;
+        }
+
+        private static SoldierAimVisual.WeaponVisual LoadWeapon(string name, string fileName, Vector2 gripOffset)
+        {
+            string path = WeaponsDir + "/" + fileName;
+            AssetDatabase.ImportAsset(path);
+            return new SoldierAimVisual.WeaponVisual
+            {
+                Name = name,
+                Sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path),
+                GripOffset = gripOffset,
+            };
+        }
+
+        private static void SetPrivateField(object target, string fieldName, object value)
+        {
+            FieldInfo field = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+            if (field == null)
+            {
+                Debug.LogError($"[SoldierVisualSceneSetup] 필드를 찾지 못함: {fieldName}");
+                return;
+            }
+
+            field.SetValue(target, value);
+        }
+    }
+}
