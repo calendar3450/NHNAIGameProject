@@ -49,6 +49,9 @@ namespace Game.ActionMode
         /// <summary>마우스 조준점의 월드 좌표. 카메라 치우침(ActionCameraController)이 사용한다.</summary>
         public Vector2 AimWorldPoint { get; private set; }
 
+        /// <summary>탄환이 실제 발사된 직후 발생한다 — 표현 레이어(총구 화염 등)가 구독한다.</summary>
+        public event System.Action ProjectileFired;
+
         /// <summary>대상 선택 중 사격·재장전 입력만 차단한다 (좌클릭이 대상 선택과 겹치므로). 이동·대시는 유지.</summary>
         public bool SuppressCombatInput { get; set; }
 
@@ -186,6 +189,7 @@ namespace Game.ActionMode
                     origin, direction, _weapon.Stats.ProjectileSpeed, _weapon.Stats.Damage,
                     ProjectileTeam.Player, "player", _projectileLifetimeSeconds),
                 _projectilePool, _hitSink);
+            ProjectileFired?.Invoke();
         }
     }
 }

@@ -13,7 +13,7 @@ PALETTE = {
     'R': (177, 62, 83),      # tank red
     'r': (115, 41, 48),      # tank red dark
     'S': (255, 205, 117),    # hand skin
-    'S': (255, 205, 117),
+    'W': (255, 255, 255),    # flash core white
     'F': (255, 120, 40),     # pilot flame orange
     'f': (255, 205, 60),     # pilot flame yellow
 }
@@ -63,6 +63,53 @@ FLAMER = [
     "........................",
 ]
 
+FLASH_FRAMES = [
+    [
+        "............",
+        "............",
+        "............",
+        "............",
+        ".....f......",
+        "....fWf.....",
+        ".....f......",
+        "............",
+        "............",
+        "............",
+        "............",
+        "............",
+    ],
+    [
+        "............",
+        ".....F......",
+        ".....f......",
+        "....fWf.....",
+        "..FfWWWfF...",
+        "....fWf.....",
+        ".....f......",
+        ".....F......",
+        "............",
+        "............",
+        "............",
+        "............",
+    ],
+    [
+        "............",
+        "............",
+        "...F...F....",
+        "............",
+        ".F....f...F.",
+        "............",
+        "...F....F...",
+        "............",
+        "............",
+        "............",
+        "............",
+        "............",
+    ],
+]
+for i, g in enumerate(FLASH_FRAMES):
+    assert len(g) == 12 and all(len(r) == 12 for r in g), ('FLASH', i)
+
 W, H = 24, 12
 for name, g in (('PISTOL', PISTOL), ('AK47', AK47), ('FLAMER', FLAMER)):
     assert len(g) == H, (name, len(g))
@@ -100,6 +147,14 @@ os.makedirs(out_dir, exist_ok=True)
 WEAPONS = [('pistol', PISTOL), ('ak47', AK47), ('flamethrower', FLAMER)]
 for name, grid in WEAPONS:
     write_png(os.path.join(out_dir, name + '.png'), to_pixels(grid), W, H)
+
+flash_sheet = []
+for y in range(12):
+    row = []
+    for f in FLASH_FRAMES:
+        row.extend(PALETTE[ch] for ch in f[y])
+    flash_sheet.append(row)
+write_png(os.path.join(out_dir, 'muzzle_flash_sheet.png'), flash_sheet, 36, 12)
 
 k, gap = 12, 8
 pw = (W * k + gap) * len(WEAPONS) - gap
