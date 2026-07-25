@@ -1,0 +1,88 @@
+using System;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.U2D.Sprites;
+using UnityEngine;
+
+/// <summary>
+/// Auto-configures textures under Assets/Art/Sprites for pixel art:
+/// point filter, no compression, PPU 20, and auto-slicing for horizontal
+/// strip sheets named "*_sheet" (frame width == texture height).
+/// </summary>
+public sealed class PixelArtSpriteImporter : AssetPostprocessor
+{
+    const string SpriteRoot = "Assets/Art/Sprites";
+    const float PixelsPerUnit = 20f;
+
+    void OnPreprocessTexture()
+    {
+        if (!assetPath.Replace('\\', '/').StartsWith(SpriteRoot, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var importer = (TextureImporter)assetImporter;
+        importer.textureType = TextureImporterType.Sprite;
+        importer.filterMode = FilterMode.Point;
+        importer.textureCompression = TextureImporterCompression.Uncompressed;
+        importer.mipmapEnabled = false;
+        importer.spritePixelsPerUnit = PixelsPerUnit;
+
+        bool isSheet = Path.GetFileNameWithoutExtension(assetPath)
+            .EndsWith("_sheet", StringComparison.OrdinalIgnoreCase);
+        importer.spriteImportMode = isSheet ? SpriteImportMode.Multiple : SpriteImportMode.Single;
+
+        if (isSheet && TryReadPngSize(assetPath, out int width, out int height) && height > 0 && width % height == 0)
+            SliceHorizontalStrip(importer, width, height);
+    }
+
+    static void SliceHorizontalStrip(TextureImporter importer, int width, int height)
+    {
+        int frames = width / height;
+        string baseName = Path.GetFileNameWithoutExtension(importer.assetPath)
+            .Replace("_sheet", "", StringComparison.OrdinalIgnoreCase);
+
+        var factory = new SpriteDataProviderFactories();
+        factory.Init();
+        var provider = factory.GetSpriteEditorDataProviderFromObject(importer);
+        provider.InitSpriteEditorDataProvider();
+
+        var existing = provider.GetSpriteRects();
+        if (existing.Length == frames)
+            return; // already sliced — keep stable sprite IDs
+
+        var rects = Enumerable.Range(0, frames).Select(i => new SpriteRect
+        {
+            name = $"{baseName}_{i}",
+            spriteID = GUID.Generate(),
+            rect = new Rect(i * height, 0, height, height),
+            alignment = SpriteAlignment.BottomCenter,
+            pivot = new Vector2(0.5f, 0f),
+        }).ToArray();
+
+        provider.SetSpriteRects(rects);
+        var nameIdProvider = provider.GetDataProvider<ISpriteNameFileIdDataProvider>();
+        if (nameIdProvider != null)
+            nameIdProvider.SetNameFileIdPairs(rects.Select(r =>
+                new SpriteNameFileIdPair(r.name, r.spriteID)).ToList());
+        provider.Apply();
+    }
+
+    static bool TryReadPngSize(string path, out int width, out int height)
+    {
+        width = height = 0;
+        try
+        {
+            using var stream = File.OpenRead(path);
+            var header = new byte[24];
+            if (stream.Read(header, 0, 24) < 24 || header[12] != 'I' || header[13] != 'H')
+                return false;
+            width = (header[16] << 24) | (header[17] << 16) | (header[18] << 8) | header[19];
+            height = (header[20] << 24) | (header[21] << 16) | (header[22] << 8) | header[23];
+            return width > 0 && height > 0;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+}
