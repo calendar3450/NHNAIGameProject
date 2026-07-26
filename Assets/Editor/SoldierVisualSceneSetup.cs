@@ -64,6 +64,14 @@ namespace Game.EditorTools
             var bodyRenderer = body.AddComponent<SpriteRenderer>();
             bodyRenderer.sprite = front[0];
 
+            // 발밑 그림자 — 접지감 + 바닥과의 분리. 몸통(10)보다 한 단계 아래에 그린다.
+            var shadow = new GameObject("Shadow");
+            shadow.transform.SetParent(root.transform, worldPositionStays: false);
+            shadow.transform.localPosition = new Vector3(0f, -0.48f, 0f);
+            var shadowRenderer = shadow.AddComponent<SpriteRenderer>();
+            shadowRenderer.sprite = LoadSingleSprite(SoldierDir + "/shadow_blob.png");
+            shadowRenderer.sortingOrder = 9;
+
             var gunPivot = new GameObject("GunPivot");
             gunPivot.transform.SetParent(root.transform, worldPositionStays: false);
             gunPivot.transform.localPosition = GunPivotLocalPosition;
@@ -144,6 +152,12 @@ namespace Game.EditorTools
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color32(26, 28, 44, 255);
             cameraGo.transform.position = new Vector3(0f, 0f, -10f);
+        }
+
+        private static Sprite LoadSingleSprite(string path)
+        {
+            AssetDatabase.ImportAsset(path);
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }
 
         private static Sprite[] LoadFrames(string path)
