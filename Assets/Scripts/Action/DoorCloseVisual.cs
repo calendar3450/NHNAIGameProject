@@ -1,0 +1,52 @@
+using UnityEngine;
+
+namespace Game.ActionMode
+{
+    /// <summary>
+    /// 방 잠금 문이 활성화될 때(닫힐 때) 석판이 위에서 미끄러져 내려오는 연출.
+    /// 표현 전용 — 콜라이더는 부모(문)에 있어 활성화 즉시 막히고, 이 스크립트는
+    /// 자식 비주얼의 위치만 움직인다. 시작 위치의 석판은 벽 타일맵 뒤에 가려져 있다.
+    /// </summary>
+    public sealed class DoorCloseVisual : MonoBehaviour
+    {
+        [SerializeField] private Transform _visual;
+
+        [Tooltip("석판이 내려오기 시작하는 높이 (유닛). 벽 뒤에 숨을 만큼 위여야 한다")]
+        [Min(0f)]
+        [SerializeField] private float _slideDistance = 6f;
+
+        [Min(0.01f)]
+        [SerializeField] private float _duration = 0.25f;
+
+        private float _elapsed;
+
+        private void OnEnable()
+        {
+            _elapsed = 0f;
+            Apply();
+        }
+
+        private void Update()
+        {
+            if (_visual == null || _elapsed >= _duration)
+            {
+                return;
+            }
+
+            _elapsed += Time.deltaTime;
+            Apply();
+        }
+
+        private void Apply()
+        {
+            if (_visual == null)
+            {
+                return;
+            }
+
+            float t = Mathf.Clamp01(_elapsed / _duration);
+            float eased = t * t;   // 가속하며 떨어져 '쿵' 닫히는 느낌
+            _visual.localPosition = new Vector3(0f, (1f - eased) * _slideDistance, 0f);
+        }
+    }
+}

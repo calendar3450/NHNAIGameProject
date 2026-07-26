@@ -19,6 +19,9 @@ namespace Game.ActionMode
 
             [Tooltip("Gun 렌더러 로컬 위치 — 스프라이트의 그립이 GunPivot 원점에 오도록 하는 보정값")]
             public Vector2 GripOffset;
+
+            [Tooltip("총구 위치 (GunPivot 로컬) — 발사점·총구 화염이 여기에 붙는다")]
+            public Vector2 MuzzleOffset;
         }
 
         private const float FramesPerSecond = 6f;
@@ -34,14 +37,46 @@ namespace Game.ActionMode
         [SerializeField] private WeaponVisual[] _weapons;
         [SerializeField] private int _bodySortingOrder = 10;
 
+        [Tooltip("총구 화염 렌더러 — GunPivot 아래 Muzzle 자식에 붙는다. 발사점(_firePoint)도 같은 Transform을 쓴다")]
+        [SerializeField] private SpriteRenderer _muzzleFlashRenderer;
+        [SerializeField] private Sprite[] _muzzleFlashFrames;
+
+        [Min(0.01f)]
+        [SerializeField] private float _muzzleFlashFrameSeconds = 0.04f;
+
         private Camera _camera;
+        private PlayerActionController _player;
         private int _weaponIndex;
+        private int _gunSortingOrder;
+        private float _flashElapsed = float.MaxValue;   // MaxValue = 비활성
 
         private void Awake()
         {
             _camera = Camera.main;   // Update에서 Find 계열 호출 금지 (TECH 22.1) — 여기서 1회 캐싱
+            _player = GetComponentInParent<PlayerActionController>();
             _bodyRenderer.sortingOrder = _bodySortingOrder;
+            if (_muzzleFlashRenderer != null)
+            {
+                _muzzleFlashRenderer.enabled = false;
+            }
+
             ApplyWeapon(0);
+        }
+
+        private void OnEnable()
+        {
+            if (_player != null)
+            {
+                _player.ProjectileFired += OnProjectileFired;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (_player != null)
+            {
+                _player.ProjectileFired -= OnProjectileFired;
+            }
         }
 
         private void Update()
@@ -49,7 +84,13 @@ namespace Game.ActionMode
             float angle = ReadAimAngleDegrees();
             UpdateBody(angle);
             UpdateGun(angle);
+            UpdateMuzzleFlash();
             HandleWeaponSwitchInput();
+        }
+
+        private void OnProjectileFired()
+        {
+            _flashElapsed = 0f;
         }
 
         private float ReadAimAngleDegrees()
@@ -121,9 +162,40 @@ namespace Game.ActionMode
             bool mirrored = Mathf.Abs(angle) > 90f;
             _gunPivot.localScale = new Vector3(1f, mirrored ? -1f : 1f, 1f);
 
-            // 위쪽 조준이면 총이 어깨 뒤로 들어간다.
+            // 위쪽 조준이면 총이 어깨 뒤로 들어간다. (-2로 내려 화염(+1)도 몸 뒤에 머물게 한다)
             bool gunBehindBody = angle > 30f && angle < 150f;
-            _gunRenderer.sortingOrder = _bodySortingOrder + (gunBehindBody ? -1 : 1);
+            _gunSortingOrder = _bodySortingOrder + (gunBehindBody ? -2 : 1);
+            _gunRenderer.sortingOrder = _gunSortingOrder;
+        }
+
+        private void UpdateMuzzleFlash()
+        {
+            if (_muzzleFlashRenderer == null || _muzzleFlashFrames == null || _muzzleFlashFrames.Length == 0)
+            {
+                return;
+            }
+
+            // 독립 데모 리그(PlayerActionController 없음)에서는 좌클릭으로 화염을 확인한다.
+            if (_player == null)
+            {
+                Mouse mouse = Mouse.current;
+                if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+                {
+                    _flashElapsed = 0f;
+                }
+            }
+
+            if (_flashElapsed >= _muzzleFlashFrames.Length * _muzzleFlashFrameSeconds)
+            {
+                _muzzleFlashRenderer.enabled = false;
+                return;
+            }
+
+            int frame = Mathf.FloorToInt(_flashElapsed / _muzzleFlashFrameSeconds);
+            _muzzleFlashRenderer.sprite = _muzzleFlashFrames[frame];
+            _muzzleFlashRenderer.sortingOrder = _gunSortingOrder + 1;
+            _muzzleFlashRenderer.enabled = true;
+            _flashElapsed += Time.deltaTime;
         }
 
         private void HandleWeaponSwitchInput()
@@ -159,6 +231,10 @@ namespace Game.ActionMode
             WeaponVisual weapon = _weapons[_weaponIndex];
             _gunRenderer.sprite = weapon.Sprite;
             _gunRenderer.transform.localPosition = weapon.GripOffset;
+            if (_muzzleFlashRenderer != null)
+            {
+                _muzzleFlashRenderer.transform.localPosition = weapon.MuzzleOffset;
+            }
         }
     }
 }

@@ -28,24 +28,26 @@ namespace Game.EditorTools
         [MenuItem("Tools/Pixel Art/Attach Soldier Visual To Player")]
         public static void Attach()
         {
-            Sprite[] front = LoadFrames("soldier_idle_front_sheet.png");
-            Sprite[] back = LoadFrames("soldier_idle_back_sheet.png");
-            Sprite[] side = LoadFrames("soldier_idle_side_sheet.png");
-            Sprite[] frontDiag = LoadFrames("soldier_idle_front_diag_sheet.png");
-            Sprite[] backDiag = LoadFrames("soldier_idle_back_diag_sheet.png");
-            if (front == null || back == null || side == null || frontDiag == null || backDiag == null)
+            Sprite[] front = LoadFrames(SoldierDir + "/soldier_idle_front_sheet.png");
+            Sprite[] back = LoadFrames(SoldierDir + "/soldier_idle_back_sheet.png");
+            Sprite[] side = LoadFrames(SoldierDir + "/soldier_idle_side_sheet.png");
+            Sprite[] frontDiag = LoadFrames(SoldierDir + "/soldier_idle_front_diag_sheet.png");
+            Sprite[] backDiag = LoadFrames(SoldierDir + "/soldier_idle_back_diag_sheet.png");
+            Sprite[] muzzleFlash = LoadFrames(WeaponsDir + "/muzzle_flash_sheet.png");
+            if (front == null || back == null || side == null || frontDiag == null || backDiag == null
+                || muzzleFlash == null)
             {
                 return;   // LoadFrames가 이미 오류 대화상자를 띄웠다
             }
 
             SoldierAimVisual.WeaponVisual[] weapons =
             {
-                LoadWeapon("권총", "pistol.png", new Vector2(0.425f, -0.05f)),
-                LoadWeapon("AK-47", "ak47.png", new Vector2(0.15f, 0.025f)),
-                LoadWeapon("화염방사기", "flamethrower.png", new Vector2(0.35f, 0.025f)),
+                LoadWeapon("권총", "pistol.png", new Vector2(0.425f, -0.05f), new Vector2(0.325f, 0.025f)),
+                LoadWeapon("AK-47", "ak47.png", new Vector2(0.15f, 0.025f), new Vector2(0.75f, 0.15f)),
+                LoadWeapon("화염방사기", "flamethrower.png", new Vector2(0.35f, 0.025f), new Vector2(0.75f, 0.1f)),
             };
 
-            Transform parent = ResolveParent();
+            Transform parent = ResolveParent(out PlayerActionController player);
 
             Transform existing = parent.Find(VisualRootName);
             if (existing != null)
@@ -62,6 +64,14 @@ namespace Game.EditorTools
             var bodyRenderer = body.AddComponent<SpriteRenderer>();
             bodyRenderer.sprite = front[0];
 
+            // 발밑 그림자 — 접지감 + 바닥과의 분리. 몸통(10)보다 한 단계 아래에 그린다.
+            var shadow = new GameObject("Shadow");
+            shadow.transform.SetParent(root.transform, worldPositionStays: false);
+            shadow.transform.localPosition = new Vector3(0f, -0.48f, 0f);
+            var shadowRenderer = shadow.AddComponent<SpriteRenderer>();
+            shadowRenderer.sprite = LoadSingleSprite(SoldierDir + "/shadow_blob.png");
+            shadowRenderer.sortingOrder = 9;
+
             var gunPivot = new GameObject("GunPivot");
             gunPivot.transform.SetParent(root.transform, worldPositionStays: false);
             gunPivot.transform.localPosition = GunPivotLocalPosition;
@@ -71,6 +81,12 @@ namespace Game.EditorTools
             var gunRenderer = gun.AddComponent<SpriteRenderer>();
             gunRenderer.sprite = weapons[0].Sprite;
             gun.transform.localPosition = weapons[0].GripOffset;
+
+            var muzzle = new GameObject("Muzzle");
+            muzzle.transform.SetParent(gunPivot.transform, worldPositionStays: false);
+            muzzle.transform.localPosition = weapons[0].MuzzleOffset;
+            var muzzleFlashRenderer = muzzle.AddComponent<SpriteRenderer>();
+            muzzleFlashRenderer.enabled = false;
 
             var visual = root.AddComponent<SoldierAimVisual>();
             SetPrivateField(visual, "_bodyRenderer", bodyRenderer);
@@ -82,6 +98,14 @@ namespace Game.EditorTools
             SetPrivateField(visual, "_frontDiag", frontDiag);
             SetPrivateField(visual, "_backDiag", backDiag);
             SetPrivateField(visual, "_weapons", weapons);
+            SetPrivateField(visual, "_muzzleFlashRenderer", muzzleFlashRenderer);
+            SetPrivateField(visual, "_muzzleFlashFrames", muzzleFlash);
+
+            // 발사점을 총구에 연결 — 탄환이 회전하는 총의 총구에서 나간다.
+            if (player != null)
+            {
+                SetPrivateField(player, "_firePoint", muzzle.transform);
+            }
 
             EditorSceneManager.MarkSceneDirty(root.scene);
             EditorGUIUtility.PingObject(root);
@@ -89,9 +113,9 @@ namespace Game.EditorTools
         }
 
         /// <summary>Player가 있으면 그 아래(기존 View 렌더러는 끔), 없으면 독립 데모 리그를 만든다.</summary>
-        private static Transform ResolveParent()
+        private static Transform ResolveParent(out PlayerActionController player)
         {
-            var player = Object.FindFirstObjectByType<PlayerActionController>();
+            player = Object.FindFirstObjectByType<PlayerActionController>();
             if (player != null)
             {
                 Transform view = player.transform.Find("View");
@@ -130,9 +154,14 @@ namespace Game.EditorTools
             cameraGo.transform.position = new Vector3(0f, 0f, -10f);
         }
 
-        private static Sprite[] LoadFrames(string fileName)
+        private static Sprite LoadSingleSprite(string path)
         {
-            string path = SoldierDir + "/" + fileName;
+            AssetDatabase.ImportAsset(path);
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        private static Sprite[] LoadFrames(string path)
+        {
             AssetDatabase.ImportAsset(path);   // 슬라이스 보장 (PixelArtSpriteImporter)
             Sprite[] frames = AssetDatabase.LoadAllAssetsAtPath(path)
                 .OfType<Sprite>()
@@ -151,7 +180,8 @@ namespace Game.EditorTools
             return frames;
         }
 
-        private static SoldierAimVisual.WeaponVisual LoadWeapon(string name, string fileName, Vector2 gripOffset)
+        private static SoldierAimVisual.WeaponVisual LoadWeapon(
+            string name, string fileName, Vector2 gripOffset, Vector2 muzzleOffset)
         {
             string path = WeaponsDir + "/" + fileName;
             AssetDatabase.ImportAsset(path);
@@ -160,6 +190,7 @@ namespace Game.EditorTools
                 Name = name,
                 Sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path),
                 GripOffset = gripOffset,
+                MuzzleOffset = muzzleOffset,
             };
         }
 
