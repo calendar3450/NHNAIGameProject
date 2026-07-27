@@ -16,10 +16,20 @@ namespace Game.Enemies
                 case MovePatternType.Chase:
                     return new ChaseMovePolicy();
                 case MovePatternType.Territory:
-                    return new TerritoryMovePolicy(homePosition, data.TerritoryRadius);
+                    // 영역 졸도 영역 안에서는 배회 추적으로 움직인다
+                    return new TerritoryMovePolicy(homePosition, data.TerritoryRadius, chase: CreateWander());
+                case MovePatternType.WanderChase:
+                    return CreateWander();
                 default:
                     return null;
             }
+        }
+
+        /// <summary>같은 프레임에 여러 마리가 생성돼도 씨드가 겹치지 않게 UnityEngine.Random으로 씨드를 뽑는다.</summary>
+        private static WanderChasePolicy CreateWander()
+        {
+            return new WanderChasePolicy(
+                new System.Random(Random.Range(int.MinValue, int.MaxValue)));
         }
     }
 }
