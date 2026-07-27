@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.4.3 |
-| 최종 수정일 | 2026-07-28 00:02 KST |
+| 버전 | 0.4.4 |
+| 최종 수정일 | 2026-07-28 00:25 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -1401,6 +1401,20 @@ CARD-009 카드 모드 세션 재초기화
 - 상세 기록:
   `docs/progress/CARD_MODE_INITIAL_SHUFFLE_2026-07-28.md`
 
+### 21.8 임시 무기 전환 단축키 상태 (2026-07-28)
+
+- 목적: 실제 무기 선택 UI 구현 전에 무기별 기본 공격 카드 치환을 수동 검증
+- 입력: 액션 모드에서 `1` 권총, `2` 소총, `3` 화염방사기
+- 적용 범위: Unity Editor 및 Development Build 전용
+- 권위 상태: 성공한 입력은 `WeaponInventory.EquippedWeaponId`를 변경하고,
+  다음 카드 모드 세션이 해당 무기의 기본 공격 카드 4장을 사용
+- 입력 잠금: 카드 모드, 대상 선택, 모드 전환 중에는 장착 무기 변경을 무시
+- 범위 제외: 실제 액션 공격력·탄약·연사·분사 동작은 변경하지 않음
+- 검증 상태: 단축키 집중 PlayMode 3/3, 전체 EditMode 556/556,
+  전체 PlayMode 86/86 통과
+- 상세 기록:
+  `docs/progress/CARD_MODE_DEBUG_WEAPON_HOTKEYS_2026-07-28.md`
+
 ---
 
 ## 22. 변경 이력
@@ -1415,3 +1429,4 @@ CARD-009 카드 모드 세션 재초기화
 | 0.4.1 | 2026-07-27 23:28 KST | `WEAPON-CARD-001`~`004` 구현 완료, 전체 EditMode·PlayMode 및 개발 Scene 검증 결과 반영 | 이서영 |
 | 0.4.2 | 2026-07-27 23:45 KST | 개발 Scene 재생성으로 확대된 벽 Collider와 투명 가장자리 Sprite 회귀 수정, 전체 검증 수치 갱신 | 이서영 |
 | 0.4.3 | 2026-07-28 00:02 KST | 카드 세션 첫 드로우 전 초기 셔플과 세션별 고유 Seed RNG 적용 및 전체 검증 결과 반영 | 이서영 |
+| 0.4.4 | 2026-07-28 00:25 KST | Editor·Development Build용 1/2/3 임시 무기 전환, 카드 세션 입력 잠금과 검증 결과 반영 | 이서영 |
