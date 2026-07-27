@@ -33,8 +33,15 @@ namespace Game.EditorTools
             Sprite[] side = LoadFrames(SoldierDir + "/soldier_idle_side_sheet.png");
             Sprite[] frontDiag = LoadFrames(SoldierDir + "/soldier_idle_front_diag_sheet.png");
             Sprite[] backDiag = LoadFrames(SoldierDir + "/soldier_idle_back_diag_sheet.png");
+            Sprite[] dashFront = LoadFrames(SoldierDir + "/soldier_dash_front_sheet.png");
+            Sprite[] dashBack = LoadFrames(SoldierDir + "/soldier_dash_back_sheet.png");
+            Sprite[] dashSide = LoadFrames(SoldierDir + "/soldier_dash_side_sheet.png");
+            Sprite[] dashFrontDiag = LoadFrames(SoldierDir + "/soldier_dash_front_diag_sheet.png");
+            Sprite[] dashBackDiag = LoadFrames(SoldierDir + "/soldier_dash_back_diag_sheet.png");
             Sprite[] muzzleFlash = LoadFrames(WeaponsDir + "/muzzle_flash_sheet.png");
             if (front == null || back == null || side == null || frontDiag == null || backDiag == null
+                || dashFront == null || dashBack == null || dashSide == null
+                || dashFrontDiag == null || dashBackDiag == null
                 || muzzleFlash == null)
             {
                 return;   // LoadFrames가 이미 오류 대화상자를 띄웠다
@@ -97,6 +104,11 @@ namespace Game.EditorTools
             SetPrivateField(visual, "_side", side);
             SetPrivateField(visual, "_frontDiag", frontDiag);
             SetPrivateField(visual, "_backDiag", backDiag);
+            SetPrivateField(visual, "_dashFront", dashFront);
+            SetPrivateField(visual, "_dashBack", dashBack);
+            SetPrivateField(visual, "_dashSide", dashSide);
+            SetPrivateField(visual, "_dashFrontDiag", dashFrontDiag);
+            SetPrivateField(visual, "_dashBackDiag", dashBackDiag);
             SetPrivateField(visual, "_weapons", weapons);
             SetPrivateField(visual, "_muzzleFlashRenderer", muzzleFlashRenderer);
             SetPrivateField(visual, "_muzzleFlashFrames", muzzleFlash);

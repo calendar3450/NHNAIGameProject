@@ -128,6 +128,7 @@ namespace Game.Tests.PlayMode
             yield return FireAndWaitForHit(pool, sink, Vector2.zero, Vector2.right, ProjectileTeam.Enemy, 3, "e1");
 
             Assert.That(playerState.CurrentHealth, Is.EqualTo(100), "무적 중에는 피해 0 (COMBAT_RULES 12.2)");
+            Assert.That(pool.ActiveCount, Is.EqualTo(1), "무적 대상을 통과한 탄환은 소멸하지 않는다");
         }
 
         [UnityTest]

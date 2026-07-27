@@ -120,6 +120,27 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Projectile_PassesThroughInvincibleTarget()
+        {
+            ProjectilePool pool = CreatePool();
+            var sink = new ResolvingHitSink();
+            var playerState = new PlayerState();
+            playerState.IsInvincible = true;   // 대시 무적
+            CreateCombatant("player", playerState, ProjectileTeam.Player, new Vector2(1f, 0f));
+
+            Launch(pool, sink, Vector2.zero, Vector2.right, ProjectileTeam.Enemy, damage: 5, lifetime: 0.5f);
+
+            for (int i = 0; i < 10; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(sink.HitCount, Is.Zero, "무적 대상에는 피격 요청 자체가 없어야 한다");
+            Assert.That(playerState.CurrentHealth, Is.EqualTo(100));
+            Assert.That(pool.ActiveCount, Is.EqualTo(1), "무적 대상을 통과한 탄환은 소멸하지 않아야 한다");
+        }
+
+        [UnityTest]
         public IEnumerator Projectile_StoppedBySolidWall()
         {
             ProjectilePool pool = CreatePool();
