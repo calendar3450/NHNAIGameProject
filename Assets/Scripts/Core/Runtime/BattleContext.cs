@@ -14,6 +14,14 @@ namespace Game.Core.Runtime
         private readonly List<EnemyState> _enemyStates;
 
         public BattleContext(PlayerState player, IReadOnlyList<EnemyState> enemies)
+            : this(player, enemies, new StatusTimingConfig())
+        {
+        }
+
+        public BattleContext(
+            PlayerState player,
+            IReadOnlyList<EnemyState> enemies,
+            StatusTimingConfig statusTimingConfig)
         {
             if (player == null)
             {
@@ -25,6 +33,8 @@ namespace Game.Core.Runtime
                 throw new ArgumentException("전투에는 최소 한 명의 적이 필요합니다.", nameof(enemies));
             }
 
+            StatusTimingConfig = statusTimingConfig
+                ?? throw new ArgumentNullException(nameof(statusTimingConfig));
             PlayerState = player;
             _enemyStates = new List<EnemyState>(enemies);
             FrozenNonSelectedEnemies = new List<EnemyState>();
@@ -37,6 +47,9 @@ namespace Game.Core.Runtime
         public PlayerState PlayerState { get; }
 
         public IReadOnlyList<EnemyState> EnemyStates => _enemyStates;
+
+        /// <summary>카드 턴과 액션 시간의 공통 상태 진행 규칙.</summary>
+        public StatusTimingConfig StatusTimingConfig { get; }
 
         /// <summary>카드 모드 1:1 대상. 선택 로직은 M4에서 구현한다.</summary>
         public EnemyState SelectedCardTarget { get; set; }

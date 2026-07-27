@@ -13,3 +13,16 @@
 - Unity 6000.5.4f1 스크립트 컴파일 완료, Console 컴파일 오류 0건.
 - EditMode `Game.Tests.EditMode.RewardRollerTests`: 8 passed, 0 failed.
 - PlayMode `Game.Tests.PlayMode.M3IntegrationScenePlayModeTests`: 7 passed, 0 failed.
+
+## STATUS-001
+
+- 순수 C# `StatusTimingConfig`를 추가하고 액션 상태 단위의 기본값을 3초로 정의했다.
+- 모드 전환과 게임 일시정지 중 진행을 멈추는 정책을 기본값으로 제공한다.
+- 액션 상태 단위 시간은 유한한 양수만 허용하며 잘못된 값은 생성 시 거부한다.
+- `BattleContext`의 기존 생성자는 유지하고, 설정 주입 생성자와 읽기 전용 설정 속성을 추가했다.
+
+검증 결과:
+
+- Unity 6000.5.4f1 스크립트 컴파일 완료, Console 컴파일 오류 0건.
+- EditMode `Game.Tests.EditMode.StatusTimingConfigTests`: 10 passed, 0 failed.
+- EditMode `Game.Tests.EditMode.BattleContextTests`: 12 passed, 0 failed.
