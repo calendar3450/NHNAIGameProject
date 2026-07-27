@@ -44,6 +44,49 @@ namespace Game.Cards
             EnemyActionData enemyAction,
             IRandomProvider randomProvider)
         {
+            return CreateCore(
+                battleContext,
+                starterDeck,
+                target,
+                enemyAction,
+                randomProvider,
+                playerBlockRuntime: null);
+        }
+
+        /// <summary>
+        /// Creates a card session over the battle-owned player block runtime.
+        /// The returned session observes but never owns the injected runtime.
+        /// </summary>
+        public CardModeSession Create(
+            BattleContext battleContext,
+            IReadOnlyList<CardData> starterDeck,
+            EnemyState target,
+            EnemyActionData enemyAction,
+            IRandomProvider randomProvider,
+            BlockRuntime playerBlockRuntime)
+        {
+            if (playerBlockRuntime == null)
+            {
+                throw new ArgumentNullException(nameof(playerBlockRuntime));
+            }
+
+            return CreateCore(
+                battleContext,
+                starterDeck,
+                target,
+                enemyAction,
+                randomProvider,
+                playerBlockRuntime);
+        }
+
+        private CardModeSession CreateCore(
+            BattleContext battleContext,
+            IReadOnlyList<CardData> starterDeck,
+            EnemyState target,
+            EnemyActionData enemyAction,
+            IRandomProvider randomProvider,
+            BlockRuntime playerBlockRuntime)
+        {
             ValidateEntry(
                 battleContext,
                 starterDeck,
@@ -63,12 +106,22 @@ namespace Game.Cards
                     battleContext,
                     deckRuntime,
                     new CardEffectResolver(_damageResolver));
-                CardTurnController cardTurnController = new CardTurnController(
-                    battleContext,
-                    deckRuntime,
-                    enemyAction,
-                    new EnemyCardActionResolver(_damageResolver),
-                    _playerBlockDurationTurns);
+                EnemyCardActionResolver enemyActionResolver =
+                    new EnemyCardActionResolver(_damageResolver);
+                CardTurnController cardTurnController =
+                    playerBlockRuntime == null
+                        ? new CardTurnController(
+                            battleContext,
+                            deckRuntime,
+                            enemyAction,
+                            enemyActionResolver,
+                            _playerBlockDurationTurns)
+                        : new CardTurnController(
+                            battleContext,
+                            deckRuntime,
+                            enemyAction,
+                            enemyActionResolver,
+                            playerBlockRuntime);
 
                 session = new CardModeSession(
                     deckRuntime,

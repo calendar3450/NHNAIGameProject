@@ -79,6 +79,7 @@ namespace Game.Battle
         private string _currentHint;
         private CardModeSession _cardSession;
         private CardModeTransitionCommit _exitCommit;
+        private BlockRuntime _sharedPlayerBlockRuntime;
         private EnemyState _subscribedTarget;
         private Action _targetDiedHandler;
         private int _nextSessionGeneration;
@@ -88,10 +89,16 @@ namespace Game.Battle
         private bool _isTransitioning;
         private bool _isShuttingDown;
         private bool _sessionOwnedByCardDuel;
+        private bool _isSubscribedToActionTime;
 
         public bool HasActiveCardSession => _cardSession != null;
         public bool IsTransitioning => _isTransitioning;
         public int SuppressionLeaseCount => _suppressionLeases.Count;
+
+        private void OnEnable()
+        {
+            SubscribeToActionTime();
+        }
 
         private void Awake()
         {
@@ -128,16 +135,21 @@ namespace Game.Battle
 
         private void OnDisable()
         {
+            UnsubscribeFromActionTime();
             if (!_isShuttingDown && (_cardSession != null || _phase != ModePhase.Action))
             {
                 CleanupForComponentShutdown();
             }
+
+            ReleaseSharedPlayerBlockRuntime();
         }
 
         private void OnDestroy()
         {
             _isShuttingDown = true;
+            UnsubscribeFromActionTime();
             CleanupForComponentShutdown();
+            ReleaseSharedPlayerBlockRuntime();
             _cardMap?.Disable();
         }
 
@@ -342,10 +354,16 @@ namespace Game.Battle
             try
             {
                 EnemyActionData enemyAction = target.Data.ActionList[0];
+                BlockRuntime playerBlockRuntime =
+                    EnsureSharedPlayerBlockRuntime(context);
                 CardModeSession session;
                 if (_cardDuel != null)
                 {
-                    if (!_cardDuel.StartDuel(context, target.State, enemyAction))
+                    if (!_cardDuel.StartDuel(
+                            context,
+                            target.State,
+                            enemyAction,
+                            playerBlockRuntime))
                     {
                         throw new InvalidOperationException(
                             "Card duel runner could not start the new session.");
@@ -362,7 +380,8 @@ namespace Game.Battle
                         _starterDeck,
                         target.State,
                         enemyAction,
-                        new UnityRandomProvider());
+                        new UnityRandomProvider(),
+                        playerBlockRuntime);
 
                     if (!_cardBattleHud.Bind(
                             context,
@@ -610,6 +629,77 @@ namespace Game.Battle
                 && _battle.Context != null
                 && _battle.Context.BattleResult != BattleResult.None;
             CleanupCardMode(returnToAction: !terminal, terminal: terminal);
+        }
+
+        private void HandleActionTimeAdvanced(
+            float deltaSeconds,
+            StatusTimingConfig timingConfig)
+        {
+            BattleContext context = _battle != null ? _battle.Context : null;
+            if (context == null)
+            {
+                ReleaseSharedPlayerBlockRuntime();
+                return;
+            }
+
+            EnsureSharedPlayerBlockRuntime(context).AdvanceActionTime(
+                deltaSeconds,
+                timingConfig);
+        }
+
+        private void SubscribeToActionTime()
+        {
+            if (_isSubscribedToActionTime || _battle == null)
+            {
+                return;
+            }
+
+            _battle.OnActionTimeAdvanced += HandleActionTimeAdvanced;
+            _isSubscribedToActionTime = true;
+        }
+
+        private void UnsubscribeFromActionTime()
+        {
+            if (!_isSubscribedToActionTime)
+            {
+                return;
+            }
+
+            if (_battle != null)
+            {
+                _battle.OnActionTimeAdvanced -= HandleActionTimeAdvanced;
+            }
+
+            _isSubscribedToActionTime = false;
+        }
+
+        private BlockRuntime EnsureSharedPlayerBlockRuntime(
+            BattleContext context)
+        {
+            if (context == null)
+            {
+                throw new ArgumentNullException(nameof(context));
+            }
+
+            if (_sharedPlayerBlockRuntime != null
+                && ReferenceEquals(
+                    _sharedPlayerBlockRuntime.Owner,
+                    context.PlayerState))
+            {
+                return _sharedPlayerBlockRuntime;
+            }
+
+            ReleaseSharedPlayerBlockRuntime();
+            _sharedPlayerBlockRuntime = new BlockRuntime(
+                context.PlayerState,
+                CardTurnController.DefaultPlayerBlockDurationTurns);
+            return _sharedPlayerBlockRuntime;
+        }
+
+        private void ReleaseSharedPlayerBlockRuntime()
+        {
+            _sharedPlayerBlockRuntime?.Dispose();
+            _sharedPlayerBlockRuntime = null;
         }
 
         private void UnsubscribeFromTargetDeath()

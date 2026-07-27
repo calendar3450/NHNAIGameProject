@@ -53,3 +53,18 @@
 - PlayMode `Game.Tests.PlayMode.StatusActionProgressionPlayModeTests`: 4 passed, 0 failed.
 - EditMode `Game.Tests.EditMode.CardModeSessionTests`: 5 passed, 0 failed (job `515988a57cc944c7a72be27d9b7e36d6`).
 - 보정 후 PlayMode `StatusActionProgressionPlayModeTests`와 `M3IntegrationScenePlayModeTests` 조합 실행: 11 passed, 0 failed (job `fa7f0026b7ca4346bd073be1a3594c9c`).
+
+## BLOCK-001
+
+- `BlockRuntime`에 액션 모드 부분 진행 시간과 주입형 시간 진행 경로를 추가했다. 정확한 단위 경계와 큰 delta를 한 번에 처리하며, 만료 시 공유 `PlayerState.Block`을 한 번만 제거한다.
+- 피해로 방어도가 먼저 소진되면 남은 단위와 부분 진행 시간을 함께 초기화하고, 방어도 추가 획득 시 전체 유지시간 1단위와 진행률 0으로 갱신한다.
+- 카드 턴 단위 감소는 액션 모드에서 누적된 부분 진행률을 보존한다.
+- `BattleModeController`가 공유 PlayerState 기준 `BlockRuntime`을 지연 생성하고, `CardDuelRunner` → `CardModeSessionInitializer` → `CardTurnController` 경로에 비소유 참조로 주입한다. 카드 세션 종료는 공유 런타임을 폐기하지 않으며 Controller Disable/Destroy에서만 구독을 해제한다.
+- 방어도 시간은 상태 이상·액션 진입 시계와 같은 `ActionBattleController`의 단일 tick에서 진행한다. 비terminal·비Pause `ActionMode`에서만 함께 진행하며 CardTargetSelection, CardMode, 양방향 전환 중에는 함께 정지한다.
+
+검증 결과:
+
+- Unity 6000.5.4f1 스크립트 컴파일 완료, Console 컴파일 오류 0건.
+- EditMode `BlockRuntimeTests`, `CardModeSessionTests`, `CardTurnControllerTests`: 41 passed, 0 failed (job `d35f00511d2249088ae021501f7e2aaf`).
+- PlayMode `Game.Tests.PlayMode.BlockDurationPlayModeTests`: 2 passed, 0 failed (job `2b6bddd9bbc547baae4f4fe5bbd1983d`).
+- PlayMode `BlockDurationPlayModeTests`와 `M3IntegrationScenePlayModeTests` 회귀 조합: 9 passed, 0 failed (job `c0aa204bd5bb42768383ffdf1259005d`).

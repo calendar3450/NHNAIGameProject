@@ -44,6 +44,12 @@ namespace Game.Battle
         public event Action<BattleContext> OnRoomCleared;
 
         /// <summary>
+        /// Raised from the single accepted action-time path after status progression.
+        /// Battle-owned duration services subscribe instead of running a second Update clock.
+        /// </summary>
+        internal event Action<float, StatusTimingConfig> OnActionTimeAdvanced;
+
+        /// <summary>
         /// Once set, action simulation remains stopped for the rest of this battle.
         /// </summary>
         public bool IsTerminalSimulationLatched { get; private set; }
@@ -145,6 +151,8 @@ namespace Game.Battle
                         timingConfig);
                 }
             }
+
+            OnActionTimeAdvanced?.Invoke(deltaSeconds, timingConfig);
 
             // The card-entry clock follows the same mode, terminal, and pause gate.
             context.ActionModeElapsedTime += deltaSeconds;
