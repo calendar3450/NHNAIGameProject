@@ -6,7 +6,7 @@ namespace Game.Enemies
 {
     /// <summary>
     /// 영역형 적 이동 (MovePatternType.Territory).
-    /// 플레이어가 홈 기준 영역 반경 안에 있으면 ChaseMovePolicy에 위임해 추적하되,
+    /// 플레이어가 홈 기준 영역 반경 안에 있으면 내부 추적 정책(기본 ChaseMovePolicy)에 위임하되,
     /// 자신이 경계 위·밖에서 바깥 방향으로 나가려 하면 홈 방향으로 보정해 영역 이탈을 막는다.
     /// 플레이어가 영역 밖이면 홈으로 복귀하고, 홈 근처(arriveTolerance 이내)에서는 정지한다(떨림 방지 데드존).
     /// </summary>
@@ -15,14 +15,14 @@ namespace Game.Enemies
         private readonly Vector2 _homePosition;
         private readonly float _territoryRadius;
         private readonly float _arriveTolerance;
-        private readonly ChaseMovePolicy _chase;
+        private readonly IMovePolicy _chase;
 
         /// <summary>chase가 null이면 기본 ChaseMovePolicy를 내부에서 생성한다(합성).</summary>
         public TerritoryMovePolicy(
             Vector2 homePosition,
             float territoryRadius,
             float arriveTolerance = 0.5f,
-            ChaseMovePolicy chase = null)
+            IMovePolicy chase = null)
         {
             if (territoryRadius <= 0f)
             {

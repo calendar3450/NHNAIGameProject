@@ -17,7 +17,7 @@ namespace Game.Enemies
         [Tooltip("초당 이동 속도 (Stationary가 아닌 패턴에서 사용)")]
         [Min(0f)] public float MoveSpeed;
 
-        [Tooltip("이동 패턴 — Stationary(포탑) / Chase(보스 추적) / Territory(영역형)")]
+        [Tooltip("이동 패턴 — Stationary(포탑) / Chase(보스 추적) / Territory(영역형) / WanderChase(배회 추적 졸)")]
         public MovePatternType MovePattern = MovePatternType.Stationary;
 
         [Tooltip("영역 반경 (Territory 전용) — 스폰 지점 기준")]
