@@ -5,10 +5,10 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현·자동 검증 완료 |
-| 버전 | 1.0.0 |
+| 버전 | 1.0.1 |
 | 큰 기능 단위 | 장착 무기 기반 카드 기본 공격 |
 | 최초 작성일 | 2026-07-27 |
-| 최종 수정 시간 | 2026-07-27 23:28 KST |
+| 최종 수정 시간 | 2026-07-27 23:45 KST |
 | 담당자 | 이서영 |
 | 공동 계약·후속 액션 담당자 | 민정기 |
 | 관련 브랜치 | `feature/weapon-based-basic-attack` |
@@ -88,13 +88,25 @@
 | Unity 컴파일 | 오류 0건 |
 | 집중 EditMode: 세션·Resolver·콘텐츠·보상 | 통과 |
 | `Dev_ActionEnemy` 실제 로드·권총 세션 치환 smoke | 통과 |
-| 전체 EditMode | 552/552 통과 |
-| 전체 PlayMode | 82/82 통과 |
+| 전체 EditMode | 553/553 통과 |
+| 전체 PlayMode | 83/83 통과 |
 | `Dev_CoreCard` Scene validation | 문제 0건 |
 | `Dev_ActionEnemy` Scene validation | 문제 0건 |
 | `Dev_Integration` Scene validation | 문제 0건 |
 
 전체 수치는 독립 리뷰 보완과 씬 전환 수명주기 수정 후 최종 실행 결과다.
+
+### 3.1 수동 플레이 회귀 수정
+
+- 개발 Scene 생성기의 단색 사각형 표시 방식을 `Sliced`에서
+  `Simple + Transform scale`로 바꾸면서 `BoxCollider2D`까지 확대되어 열린
+  방 통로를 막는 문제가 발생했다.
+- Collider의 로컬 크기를 Sprite 원본 크기에 맞춰 렌더 결과와 동일한
+  월드 크기를 유지하도록 수정했다.
+- 투명 테두리가 있는 Unity 기본 UI 배경 대신 완전 불투명한
+  `dev_solid_rect` Sprite를 사용해 바닥·벽 가장자리 표시를 복구했다.
+- EditMode에서 벽 렌더·Collider 크기를, PlayMode에서 Room1→Room2 열린
+  통로에 비트리거 Collider가 없음을 회귀 테스트로 고정했다.
 
 ## 4. 수동 확인 절차
 
@@ -149,3 +161,4 @@
 | 버전 | 수정 시간 | 담당자 | 변경 내용 |
 |---|---|---|---|
 | 1.0.0 | 2026-07-27 23:28 KST | 이서영 | `WEAPON-CARD-001`~`004` 구현·검증 결과와 액션 담당 인계 작성 |
+| 1.0.1 | 2026-07-27 23:45 KST | 이서영 | 개발 Scene 벽 Collider 과대 확대와 바닥·벽 투명 가장자리 회귀 수정 및 553/553·83/83 검증 반영 |

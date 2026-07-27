@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.4.1 |
-| 최종 수정일 | 2026-07-27 23:28 KST |
+| 버전 | 0.4.2 |
+| 최종 수정일 | 2026-07-27 23:45 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -1384,7 +1384,7 @@ CARD-009 카드 모드 세션 재초기화
 - 계획 ID: `WEAPON-CARD-001`~`WEAPON-CARD-004`
 - 문서 상태: 구현·검증 결과 반영 완료
 - 구현 상태: 전 항목 구현 완료
-- 검증 상태: Unity Test Runner EditMode 552/552, PlayMode 82/82 통과
+- 검증 상태: Unity Test Runner EditMode 553/553, PlayMode 83/83 통과
 - 브랜치: `feature/weapon-based-basic-attack`
 - 실제 액션 무기 구현과 `WeaponData` 3종 제작은 범위 밖
 - 상세 구현 범위와 액션 담당 인계:
@@ -1402,3 +1402,4 @@ CARD-009 카드 모드 세션 재초기화
 | 0.3.0 | 2026-07-27 | `CARD-DEMO-001`~`010` 데모 UI·상태 흐름 tranche와 구현·검증 상태, M3·M9 연결 추가 | 이서영 |
 | 0.4.0 | 2026-07-27 20:15 KST | `WEAPON-CARD-001`~`004` 무기 기반 기본 공격 선행 tranche, 공동 담당과 5/8/3 액션 공격·선택 UI 후속 인계 범위 추가 | 이서영·민정기 |
 | 0.4.1 | 2026-07-27 23:28 KST | `WEAPON-CARD-001`~`004` 구현 완료, 전체 EditMode·PlayMode 및 개발 Scene 검증 결과 반영 | 이서영 |
+| 0.4.2 | 2026-07-27 23:45 KST | 개발 Scene 재생성으로 확대된 벽 Collider와 투명 가장자리 Sprite 회귀 수정, 전체 검증 수치 갱신 | 이서영 |
