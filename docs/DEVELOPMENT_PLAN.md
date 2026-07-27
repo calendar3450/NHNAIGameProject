@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.4.2 |
-| 최종 수정일 | 2026-07-27 23:45 KST |
+| 버전 | 0.4.3 |
+| 최종 수정일 | 2026-07-28 00:02 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -1390,6 +1390,17 @@ CARD-009 카드 모드 세션 재초기화
 - 상세 구현 범위와 액션 담당 인계:
   `docs/progress/WEAPON_BASED_BASIC_ATTACK_2026-07-27.md`
 
+### 21.7 카드 세션 초기 셔플 수정 상태 (2026-07-28)
+
+- 관련 범위: `CARD-009`, `WEAPON-CARD-004`
+- 구현 상태: 세션 덱 치환 직후, 첫 손패 드로우 전 초기 셔플 적용 완료
+- RNG 상태: 운영 카드 세션마다 서로 다른 Seed의 독립 RNG 생성
+- 검증 상태: Unity Test Runner EditMode 556/556, PlayMode 83/83 통과
+- 동일 Seed 재사용은 방지하지만 서로 다른 Seed가 우연히 같은 카드 배열을
+  만드는 것은 정상 결과로 허용
+- 상세 기록:
+  `docs/progress/CARD_MODE_INITIAL_SHUFFLE_2026-07-28.md`
+
 ---
 
 ## 22. 변경 이력
@@ -1403,3 +1414,4 @@ CARD-009 카드 모드 세션 재초기화
 | 0.4.0 | 2026-07-27 20:15 KST | `WEAPON-CARD-001`~`004` 무기 기반 기본 공격 선행 tranche, 공동 담당과 5/8/3 액션 공격·선택 UI 후속 인계 범위 추가 | 이서영·민정기 |
 | 0.4.1 | 2026-07-27 23:28 KST | `WEAPON-CARD-001`~`004` 구현 완료, 전체 EditMode·PlayMode 및 개발 Scene 검증 결과 반영 | 이서영 |
 | 0.4.2 | 2026-07-27 23:45 KST | 개발 Scene 재생성으로 확대된 벽 Collider와 투명 가장자리 Sprite 회귀 수정, 전체 검증 수치 갱신 | 이서영 |
+| 0.4.3 | 2026-07-28 00:02 KST | 카드 세션 첫 드로우 전 초기 셔플과 세션별 고유 Seed RNG 적용 및 전체 검증 결과 반영 | 이서영 |
