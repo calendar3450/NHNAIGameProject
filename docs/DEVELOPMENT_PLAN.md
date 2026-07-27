@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.4.6 |
-| 최종 수정일 | 2026-07-28 01:11 KST |
+| 버전 | 0.4.7 |
+| 최종 수정일 | 2026-07-28 01:25 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -972,7 +972,7 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 | WEAPON-CARD-004 | 카드 진입 통합, 레거시·보상 마이그레이션, 테스트와 액션 담당 인계 | 이서영·민정기 | WEAPON-CARD-003 | 구현 완료 | EditMode·PlayMode·개발 Scene 검증 완료 |
 
 실제 `WeaponData` 3종, 투사체, 연사·분사, 무기 선택 UI는 액션 담당 후속
-작업이다. 구현 완료 시 `docs/progress/WEAPON_BASED_BASIC_ATTACK_2026-07-27.md`
+작업이다. 구현 완료 시 `docs/progress/2026-07-27/WEAPON_BASED_BASIC_ATTACK_2026-07-27.md`
 에 API, 검증 결과와 후속 연결 절차를 기록한다.
 
 ### 11.4.2 카드 모드 데모 UI·상태 흐름 tranche
@@ -1388,7 +1388,7 @@ CARD-009 카드 모드 세션 재초기화
 - 브랜치: `feature/weapon-based-basic-attack`
 - 실제 액션 무기 구현과 `WeaponData` 3종 제작은 범위 밖
 - 상세 구현 범위와 액션 담당 인계:
-  `docs/progress/WEAPON_BASED_BASIC_ATTACK_2026-07-27.md`
+  `docs/progress/2026-07-27/WEAPON_BASED_BASIC_ATTACK_2026-07-27.md`
 
 ### 21.7 카드 세션 초기 셔플 수정 상태 (2026-07-28)
 
@@ -1399,7 +1399,7 @@ CARD-009 카드 모드 세션 재초기화
 - 동일 Seed 재사용은 방지하지만 서로 다른 Seed가 우연히 같은 카드 배열을
   만드는 것은 정상 결과로 허용
 - 상세 기록:
-  `docs/progress/CARD_MODE_INITIAL_SHUFFLE_2026-07-28.md`
+  `docs/progress/2026-07-28/CARD_MODE_SESSION_DEMO_SUPPORT_2026-07-28.md`
 
 ### 21.8 임시 무기 전환 단축키 상태 (2026-07-28)
 
@@ -1413,7 +1413,7 @@ CARD-009 카드 모드 세션 재초기화
 - 검증 상태: 단축키 집중 PlayMode 3/3, 전체 EditMode 556/556,
   전체 PlayMode 86/86 통과
 - 상세 기록:
-  `docs/progress/CARD_MODE_DEBUG_WEAPON_HOTKEYS_2026-07-28.md`
+  `docs/progress/2026-07-28/CARD_MODE_SESSION_DEMO_SUPPORT_2026-07-28.md`
 
 ### 21.9 개발 Scene 픽셀 아트 회귀 수정 상태 (2026-07-28)
 
@@ -1430,7 +1430,7 @@ CARD-009 카드 모드 세션 재초기화
   전체 EditMode 560/560 통과, 전체 PlayMode 88/88 통과 1회 후
   최종 재실행 84/88(기존 Input System 입력 시뮬레이션 4건 실패)
 - 상세 기록:
-  `docs/progress/DEVELOPMENT_SCENE_VISUAL_REGRESSION_2026-07-28.md`
+  `docs/progress/2026-07-28/DEVELOPMENT_SCENE_VISUAL_REGRESSION_2026-07-28.md`
 
 ---
 
@@ -1449,3 +1449,4 @@ CARD-009 카드 모드 세션 재초기화
 | 0.4.4 | 2026-07-28 00:25 KST | Editor·Development Build용 1/2/3 임시 무기 전환, 카드 세션 입력 잠금과 검증 결과 반영 | 이서영 |
 | 0.4.5 | 2026-07-28 00:48 KST | 개발 Scene의 타일맵·전투원 픽셀 아트 복구와 생성기 재발 방지 연결, 전체 검증 결과 반영 | 이서영·민정기 |
 | 0.4.6 | 2026-07-28 01:11 KST | 방 사이 문 Sprite의 부모 Scale 상속과 닫힘 이동 거리 회귀 수정, 전체 검증 결과 반영 | 이서영·민정기 |
+| 0.4.7 | 2026-07-28 01:25 KST | progress 문서를 날짜별 폴더로 재구성하고 같은 큰 기능의 세션 셔플·임시 무기 전환 보고서를 통합 | 이서영 |

@@ -5,14 +5,14 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 역사적 구현 기준본 |
-| 버전 | 1.1.1 |
+| 버전 | 1.1.2 |
 | 큰 기능 단위 | M3 카드 모드 구현 |
 | 최초 작성일 | 2026-07-23 |
-| 최종 수정 시간 | 2026-07-27 14:07 KST |
+| 최종 수정 시간 | 2026-07-28 01:25 KST |
 | 담당자 | 이서영 |
 | 관련 작업 범위 | `CARD-001`~`CARD-009`, `CONTENT-004`, `MODE-006/007/010/011` |
 | 검증 Scene | `Assets/Scenes/Development/Dev_Integration.unity` |
-| 대체 문서 | `M3_CARD_MODE_INTEGRATED_PROGRESS_2026-07-24.md` |
+| 대체 문서 | [M3_CARD_MODE_INTEGRATED_PROGRESS_2026-07-24.md](../2026-07-24/M3_CARD_MODE_INTEGRATED_PROGRESS_2026-07-24.md) |
 
 ## 1. 보고 기준
 
@@ -35,7 +35,7 @@
 | 미완료 | 구현 또는 요구 테스트의 근거가 없음 |
 | 보류 | 문서에서 MVP 제외 시 보류를 허용한 항목 |
 
-문서 충돌 시 [COMBAT_RULES.md](../COMBAT_RULES.md), [GAME_STATE_FLOW.md](../GAME_STATE_FLOW.md), [TECH_ARCHITECTURE.md](../TECH_ARCHITECTURE.md), [CONTENT_DATA.md](../CONTENT_DATA.md), [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md), [TEST_PLAN.md](../TEST_PLAN.md) 순서를 적용했다.
+문서 충돌 시 [COMBAT_RULES.md](../../COMBAT_RULES.md), [GAME_STATE_FLOW.md](../../GAME_STATE_FLOW.md), [TECH_ARCHITECTURE.md](../../TECH_ARCHITECTURE.md), [CONTENT_DATA.md](../../CONTENT_DATA.md), [DEVELOPMENT_PLAN.md](../../DEVELOPMENT_PLAN.md), [TEST_PLAN.md](../../TEST_PLAN.md) 순서를 적용했다.
 
 ---
 
@@ -148,7 +148,7 @@ UI와 Scene 연결은 PlayMode 테스트로 별도 검증했다.
 ### 5.1 정량 구분
 
 - `CARD-001`~`CARD-009`: **9/9 구현 완료**
-- [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md)의 M3 핵심 기능 목록: **17/17 구현 완료**
+- [DEVELOPMENT_PLAN.md](../../DEVELOPMENT_PLAN.md)의 M3 핵심 기능 목록: **17/17 구현 완료**
 - M3 Playable Integration 핵심 구현 및 자동화 회귀: **완료**
 - M3 Playable Integration 엄격한 인수 Gate: **부분 완료**
 - 상태 이상 시간 환산과 액션 시간 기반 방어도 만료를 포함한 M3 전체 Gate: **부분 완료**
@@ -187,7 +187,7 @@ CONTENT-004 완료 근거는 메모리 테스트 데이터가 아니라 `Assets/
 - 피해로 방어도가 모두 소진되면 만료 처리 종료
 - 추가 방어도 획득 시 전체 방어도 풀의 유지 시간을 다시 최대값으로 갱신
 
-따라서 CARD-006과 카드 턴에서 필요한 방어도 만료는 구현되었다. 그러나 [TECH_ARCHITECTURE.md](../TECH_ARCHITECTURE.md)의 전체 `BlockRuntime` 계약과 비교하면 다음이 남아 있다.
+따라서 CARD-006과 카드 턴에서 필요한 방어도 만료는 구현되었다. 그러나 [TECH_ARCHITECTURE.md](../../TECH_ARCHITECTURE.md)의 전체 `BlockRuntime` 계약과 비교하면 다음이 남아 있다.
 
 - `StatusTimingConfig` 단일 시간 설정
 - `UnitProgressSeconds`
@@ -317,3 +317,4 @@ PlayMode: 61 passed, 0 failed, 0 skipped
 | 1.0.0 | 2026-07-24 KST | 이서영 | 2026-07-23 구현 현황과 2026-07-24 통합 결과 및 후속 Gate를 기록 |
 | 1.1.0 | 2026-07-27 13:58 KST | 이서영 | 표준 문서 정보와 버전·수정 시간·담당자를 포함한 변경 이력 추가 |
 | 1.1.1 | 2026-07-27 14:07 KST | 이서영 | 카드 모드 구현 기록의 실제 담당자 이름을 반영 |
+| 1.1.2 | 2026-07-28 01:25 KST | 이서영 | 날짜별 폴더 이동에 맞춰 상위 명세와 대체 문서 상대 링크를 갱신 |
