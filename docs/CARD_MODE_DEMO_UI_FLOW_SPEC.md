@@ -5,15 +5,16 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 전 변경 명세 · 검토 대기 |
-| 버전 | 0.3.0 |
+| 버전 | 0.3.1 |
 | 큰 기능 단위 | 카드 모드 데모 플레이 UI·상태 흐름 |
 | 최초 작성일 | 2026-07-27 |
-| 최종 수정 시간 | 2026-07-27 16:30 KST |
+| 최종 수정 시간 | 2026-07-27 17:23 KST |
 | 담당자 | 이서영 |
 | 관련 작업 범위 | `CARD-DEMO-001`~`CARD-DEMO-010` |
 | 기본 검증 Scene | `Assets/Scenes/Development/Dev_Integration.unity` |
 | 보조 검증 Scene | `Assets/Scenes/Development/Dev_CoreCard.unity` |
 | 관련 상위 문서 | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `TECH_ARCHITECTURE.md`, `CONTENT_DATA.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md` |
+| 관련 에셋 문서 | `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.1.0 |
 | 구현 승인 상태 | 미승인 — 이 문서는 구현을 시작하지 않는다 |
 
 ## 1. 목적
@@ -124,13 +125,21 @@
 
 ### 4.4 그래픽 에셋 Gate
 
+- 에셋의 파일명, 경로, 원본·표시 크기, 9-slice, alpha, 재사용 여부와 제작 상태는 `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md`를 단일 제작 목록으로 사용한다.
 - 방 배경, 플레이어, 적, 카드, 의도, 더미, 방패 이펙트, 버프·디버프에는 실제 데모용 Sprite를 연결한다.
+- 카탈로그에서 필수로 분류한 Sprite와 선택된 구현 경로에서 조건부 필수가 된 Unity 에셋을 연결해야 한다. 권장·선택 polish 항목은 완료 선행조건이 아니다.
 - 단색 사각형, 기본 Unity UI Sprite, 글자만 적은 임시 이미지는 기능 개발용 placeholder로만 허용하며 “그래픽 적용 완료”로 인정하지 않는다.
 - 칼·방패 의도는 실제 `Sprite` 에셋을 사용한다. enum 문자열, Unicode 기호, emoji를 최종 데모 아이콘으로 사용하지 않는다.
+- 현재 `Dev_Integration.unity`의 Unity 내장 사각형 방 표시는 그래픽 완료로 인정하지 않는다. 카탈로그의 승인된 실제 room Sprite를 연결해야 한다.
+- 데모 카드 4종은 각각 실제 `Artwork`가 필요하며 `art_card_missing`은 개발 오류 표시일 뿐 완료 에셋이 아니다.
+- `EnemyCardViewCatalog`는 실제 데모 적의 `EnemyData.Id`를 정확한 대표 `*_idle_0` sub-Sprite에 매핑해야 한다.
+- 상태 HUD와 카드 inline 설명은 같은 원본 상태 아이콘을 사용하고, TMP Sprite Asset에는 동일한 이름의 항목을 등록한다.
+- 한글 Font Asset은 데모 전체 문구가 Web에서 깨지지 않는다는 검증을 통과해야 한다.
 - 외부 에셋은 프로젝트에서 사용할 수 있는 라이선스와 출처를 확인한다.
 - Sprite의 기준 해상도, Pixels Per Unit, Filter Mode, 압축 설정을 같은 용도의 에셋끼리 통일한다.
 - 카드 전용 캐릭터 초상화 신규 제작은 완료 선행조건이 아니다.
 - 카드 모드 진입, 대상 변경, 재진입 후에도 이전 캐릭터 Sprite나 이펙트가 남지 않아야 한다.
+- 카탈로그의 `Best`·`Good` 등급은 Codex 제작 가능성 평가이며 실제 에셋의 시각 승인이나 Unity 연결·검증을 대신하지 않는다.
 
 ## 5. 전투 상태 표시
 
@@ -598,22 +607,23 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 
 `Dev_Integration.unity`에서 자동화·수동 검증을 통과하기 전에는 `Game.unity` 또는 실제 데모 빌드에 반영하지 않는다.
 
-## 13. 상위 문서 후속 반영 필요 사항
+## 13. 상위 및 에셋 문서 반영 상태
 
-구현 승인 시 다음 문서를 함께 개정해야 한다.
+이 명세의 상위 계약은 다음 문서에 반영되었다. 이후 규칙을 변경하면 아래 문서와 에셋 카탈로그를 함께 갱신한다.
 
-| 문서 | 개정 내용 |
-|---|---|
-| `COMBAT_RULES.md` | 6.4 적 의도 공개 시점과 아이콘·수치 계약을 추가하고, 버프·디버프의 한글명·상세 효과 tooltip 공개 규칙 반영 |
-| `GAME_STATE_FLOW.md` | `CardMode` 내부의 `EnemyActionPhase`에 자동 적 행동 연출 단계와 1초 표시 gate 추가 |
-| `TECH_ARCHITECTURE.md` | 자동 턴 연출 Coordinator, 카드 전용 캐릭터 View, Card Effect Description Generator, 공용 tooltip, 전투원·상태 효과·피격·의도·더미·Debug Presenter와 상태 변경 이벤트 책임 추가 |
-| `CONTENT_DATA.md` | 기존 캐릭터 Sprite 재사용 규칙, 의도 아이콘 매핑, `StatusEffectData.Description`, `Polarity`, `Icon`, `DisplayPriority`, `CounterDisplayMode`, 강도·지속 시간, inline Sprite 식별자, 카드 설명 자동 생성 규칙과 현재 `ModifyActionMode` 미지원·콘텐츠 검증 실패 정책 명문화 |
-| `DEVELOPMENT_PLAN.md` | `CARD-DEMO-001`~`CARD-DEMO-010` 작업과 선후관계 추가 |
-| `TEST_PLAN.md` | 12절의 EditMode·PlayMode 계약에 대응하는 테스트 ID 추가 |
+| 문서 | 반영 내용 | 상태 |
+|---|---|---|
+| `COMBAT_RULES.md` 0.4.0 | 의도 공개, 적 행동 1회 해결·1초 gate, 피해·Block·상태 공개 규칙 | 반영 완료 |
+| `GAME_STATE_FLOW.md` 0.2.0 | `CardMode` 내부 `EnemyActionPhase`, 입력 잠금과 오류·terminal 흐름 | 반영 완료 |
+| `TECH_ARCHITECTURE.md` 0.3.0 | Presentation Coordinator, 카드 전용 View, Generator와 UI Presenter 책임 | 반영 완료 |
+| `CONTENT_DATA.md` 0.3.0 | 자동 설명, 의도·상태 표시 데이터와 `ModifyActionMode` 미지원 정책 | 반영 완료 |
+| `DEVELOPMENT_PLAN.md` 0.3.0 | `CARD-DEMO-001`~`010` tranche와 구현·검증 상태 | 반영 완료 |
+| `TEST_PLAN.md` 0.3.0 | EditMode·PlayMode·Web·통합 Gate | 반영 완료 |
+| `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.1.0 | 재사용·신규 Sprite, Unity 에셋, 규격, 제작 가능성, 완료 Gate | 신규 초안 |
 
-현재 `COMBAT_RULES.md` 6.4의 “턴 종료 후 상대의 행동 직후”라는 의도 공개 시점은 현재 런타임과 이 문서의 “플레이어 행동 전에 다음 행동 공개” 목표와 충돌한다. 구현 전에 상위 전투 규칙을 개정하여 단일 기준을 만들어야 한다.
+기존 `COMBAT_RULES.md` 6.4의 “턴 종료 후 상대의 행동 직후” 의도 공개 규칙은 0.4.0에서 `PlayerCardPhase` 중 공개로 정정되었다.
 
-같은 절의 “상태 효과는 버프인지 디버프인지만 공개하고 세부 요소는 알리지 않는다”는 규칙도 효과명과 상세 설명 tooltip을 요구하는 이번 변경과 충돌한다. 이번 데모 변경을 구현 승인할 때는 플레이어가 카드 모드에서 자신과 선택 적에게 적용된 효과의 한글명, 실제 효과, 남은 지속 단위를 확인할 수 있도록 상위 규칙을 함께 개정한다.
+기존의 상태 효과 상세 비공개 규칙도 0.4.0에서 한글명, 실제 효과, 강도와 남은 지속 단위를 tooltip으로 공개하도록 정정되었다.
 
 또한 적 방어도는 런타임에 존재하지만, 방어도 유지 시간과 표시 수명주기의 적 적용 범위는 상위 규칙에서 추가 확인이 필요하다. 이 문서는 새로운 별도 방어도 값을 만들지 않고 기존 `EnemyState.Block`을 표시하는 것만 확정한다.
 
@@ -622,7 +632,8 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 다음 조건을 모두 만족해야 이 변경을 완료로 기록한다.
 
 - `CARD-DEMO-001`~`CARD-DEMO-010`의 구현 상태와 검증 상태가 모두 완료다.
-- 요구된 그래픽 에셋과 한글 카드 데이터가 실제 런타임에 연결되어 있다.
+- `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md`의 필수 Sprite와 선택된 구현 경로의 조건부 필수 Unity 에셋이 제작·연결되어 에셋 완료 Gate를 통과한다.
+- 카드 4종의 실제 Artwork, 실제 room Sprite, `EnemyCardViewCatalog`, 상태 inline Sprite와 한글 TMP Font Asset이 런타임에 연결되어 있다.
 - 플레이어 입력으로 카드 모드 진입부터 적 자동 행동, 다음 턴, 전투 결과까지 진행할 수 있다.
 - EditMode·PlayMode 테스트가 통과한다.
 - `Dev_Integration.unity` 수동 데모 절차가 통과한다.
@@ -634,7 +645,9 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 
 - 의도 아이콘의 데이터 소유 위치: `EnemyActionData` 직접 참조 또는 `IntentType`별 공용 UI 매핑
 - 카드 더미 목록에서 소멸 더미도 별도 제공할지 여부
-- 데모에 사용할 최종 카드·의도·더미·방패·버프·디버프 그래픽 에셋 선정
+- 카드 UI의 최종 팔레트와 카드 일러스트 구도
+- 실제 데모 대상 적과 `EnemyData.Id → *_idle_0` 최종 매핑
+- NanumGothic SDF 보강 또는 카드 데모 전용 정적 SDF 생성 정책
 - 위 항목은 구현 세부 선택이며, 본 문서의 사용자 흐름과 승인 판단을 막지 않는다.
 
 ## 16. 변경 이력
@@ -645,3 +658,4 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 | 0.1.1 | 2026-07-27 15:19 KST | 이서영 | 적 행동 해결과 다음 턴 시작 API 분리, 내부 연출 phase, 오류 복구, Pause 시계, 에셋·해상도·수명주기 검증 Gate 보강 |
 | 0.2.0 | 2026-07-27 15:38 KST | 이서영 | 양측 버프·디버프 HUD와 tooltip, 카드 설명 inline 효과 Sprite, 플레이어·적 피격 연출 및 `CARD-DEMO-008`~`010` 검증 계약 추가 |
 | 0.3.0 | 2026-07-27 16:30 KST | 이서영 | 20회 요구사항 인터뷰 결과를 반영해 카드 전용 View, 자동 설명 생성, 적 의도 전환, 다단 타격, 상태 정렬·연출, 더미 모달, Debug HUD와 피격 수치 계약 확정 |
+| 0.3.1 | 2026-07-27 17:23 KST | 이서영 | 임시 에셋 카탈로그를 그래픽 Gate·완료 조건에 연결하고 상위 6개 명세의 반영 상태 및 남은 에셋 결정을 갱신 |
