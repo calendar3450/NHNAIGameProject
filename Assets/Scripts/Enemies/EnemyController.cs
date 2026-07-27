@@ -37,6 +37,9 @@ namespace Game.Enemies
 
         public EnemyState State { get; private set; }
 
+        /// <summary>탄환이 실제로 발사될 때마다 통지한다 — 표현 레이어(발사 연출)용.</summary>
+        public event Action ProjectileFired;
+
         public bool IsSimulationSuppressed =>
             _simulationClock != null && _simulationClock.IsSuppressed;
 
@@ -158,12 +161,13 @@ namespace Game.Enemies
             _shotDirections.Clear();
             _bulletPattern.GetShotDirections(toPlayer, _shotDirections);
 
+            bool launched = false;
             for (int i = 0; i < _shotDirections.Count; i++)
             {
                 Projectile projectile = _projectilePool.Get();
                 if (projectile == null)
                 {
-                    return;
+                    break;   // 풀 고갈 — 남은 탄환은 포기
                 }
 
                 projectile.Launch(
@@ -177,6 +181,12 @@ namespace Game.Enemies
                         _projectileLifetimeSeconds),
                     _projectilePool,
                     _hitSink);
+                launched = true;
+            }
+
+            if (launched)
+            {
+                ProjectileFired?.Invoke();
             }
         }
 
