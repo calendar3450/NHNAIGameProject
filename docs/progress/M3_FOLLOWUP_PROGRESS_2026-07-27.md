@@ -26,3 +26,15 @@
 - Unity 6000.5.4f1 스크립트 컴파일 완료, Console 컴파일 오류 0건.
 - EditMode `Game.Tests.EditMode.StatusTimingConfigTests`: 10 passed, 0 failed.
 - EditMode `Game.Tests.EditMode.BattleContextTests`: 12 passed, 0 failed.
+
+## STATUS-002
+
+- `StatusEffects.AdvanceActionTime`을 추가해 상태 효과의 액션 경과 초를 현재 단위 진행률에 누적하고, 단위 경계에서 중첩을 감소시키도록 했다.
+- 큰 delta에서 여러 단위를 한 번에 소모하고 마지막 단위가 끝나는 즉시 효과를 제거하도록 구현했다.
+- 상태 효과 재적용과 카드 턴 감소는 액션 모드에서 누적한 부분 진행률을 보존한다.
+- 음수, NaN, Infinity delta는 변경 없이 거부하고 0초는 명시적인 무변경으로 처리한다.
+
+검증 결과:
+
+- Unity 6000.5.4f1 스크립트 컴파일 완료, Console 컴파일 오류 0건.
+- EditMode `Game.Tests.EditMode.StatusEffectsTests`: 18 passed, 0 failed.
