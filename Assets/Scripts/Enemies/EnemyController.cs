@@ -178,7 +178,8 @@ namespace Game.Enemies
                         _currentAction.DamagePerHit,
                         ProjectileTeam.Enemy,
                         State.EnemyId,
-                        _projectileLifetimeSeconds),
+                        _projectileLifetimeSeconds,
+                        hitIndex: i),
                     _projectilePool,
                     _hitSink);
                 launched = true;

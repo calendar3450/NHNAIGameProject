@@ -12,6 +12,8 @@ namespace Game.Core.Runtime
     /// </summary>
     public abstract class CombatantState : IHealthState
     {
+        private bool _isDeathPending;
+
         protected CombatantState(int maxHealth)
         {
             if (maxHealth <= 0)
@@ -62,7 +64,7 @@ namespace Game.Core.Runtime
                 throw new ArgumentOutOfRangeException(nameof(amount), amount, "회복량은 음수일 수 없습니다.");
             }
 
-            if (amount == 0 || IsDead)
+            if (amount == 0 || IsDead || _isDeathPending)
             {
                 return;
             }
@@ -112,25 +114,57 @@ namespace Game.Core.Runtime
 
         /// <summary>
         /// 피해를 원시 적용한다: 방어도 차감 → 남은 피해를 체력에 적용 → 사망 판정.
-        /// 최소 피해 보정이나 피해 증감 훅은 적용하지 않는다 —
+        /// 피해 배율이나 피해 원인별 반응은 적용하지 않는다 —
         /// 일반 공격 피해는 반드시 <see cref="DamageResolver"/>를 경유해야 하며,
-        /// 이 메서드는 Resolver와 (M8에서) 최소 피해 규칙이 다른 지속 피해가 사용하는 프리미티브다.
+        /// 이 메서드는 Resolver가 Block 정책을 실행할 때 사용하는 프리미티브다.
         /// 사망 전이는 이 메서드가 유일한 경로다 (TECH_ARCHITECTURE 14.2).
         /// </summary>
         /// <returns>방어도가 흡수한 양과 체력에 적용된 양.</returns>
         public (int BlockedDamage, int HealthDamage) ApplyDamage(int amount)
+        {
+            (int blockedDamage, int healthDamage, bool isLethal) =
+                ApplyDamageCore(amount, respectBlock: true);
+            FinalizePendingDeath(isLethal);
+            return (blockedDamage, healthDamage);
+        }
+
+        /// <summary>
+        /// Resolver가 Block·체력 변경을 적용하되 사망 알림은 공격 반응 처리 뒤로 미룬다.
+        /// </summary>
+        internal (int BlockedDamage, int HealthDamage, bool IsLethal)
+            ApplyDamageForResolver(int amount, bool respectBlock)
+        {
+            return ApplyDamageCore(amount, respectBlock);
+        }
+
+        /// <summary>Resolver가 미룬 치명 피해의 사망 전이를 정확히 한 번 완료한다.</summary>
+        internal void FinalizePendingDeath(bool isLethal)
+        {
+            if (!isLethal || !_isDeathPending || IsDead)
+            {
+                return;
+            }
+
+            _isDeathPending = false;
+            IsDead = true;
+            OnDied?.Invoke();
+        }
+
+        private (int BlockedDamage, int HealthDamage, bool IsLethal) ApplyDamageCore(
+            int amount,
+            bool respectBlock)
         {
             if (amount < 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(amount), amount, "피해량은 음수일 수 없습니다.");
             }
 
-            if (amount == 0 || IsDead)
+            if (amount == 0 || IsDead || _isDeathPending)
             {
-                return (0, 0);
+                return (0, 0, false);
             }
 
-            int blocked = Math.Min(Block, amount);
+            int blocked = respectBlock ? Math.Min(Block, amount) : 0;
             if (blocked > 0)
             {
                 int previousBlock = Block;
@@ -138,21 +172,16 @@ namespace Game.Core.Runtime
                 OnBlockChanged?.Invoke(new BlockChangedEventArgs(previousBlock, Block));
             }
 
-            int healthDamage = amount - blocked;
+            int healthDamage = Math.Min(CurrentHealth, amount - blocked);
             if (healthDamage > 0)
             {
                 int previousHealth = CurrentHealth;
-                CurrentHealth = Math.Max(0, CurrentHealth - healthDamage);
+                CurrentHealth -= healthDamage;
+                _isDeathPending = CurrentHealth == 0;
                 OnHealthChanged?.Invoke(new HealthChangedEventArgs(previousHealth, CurrentHealth, MaxHealth));
-
-                if (CurrentHealth == 0)
-                {
-                    IsDead = true;
-                    OnDied?.Invoke();
-                }
             }
 
-            return (blocked, healthDamage);
+            return (blocked, healthDamage, _isDeathPending);
         }
     }
 }

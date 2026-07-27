@@ -23,7 +23,8 @@ namespace Game.Cards
         /// </summary>
         public IReadOnlyList<DamageResult> ResolveDamageEffects(
             CardRuntime card,
-            EnemyState target)
+            EnemyState target,
+            CombatantState source = null)
         {
             if (card == null)
             {
@@ -61,7 +62,7 @@ namespace Game.Cards
                     effect.BaseValue,
                     hitIndex: i,
                     tags: data.Tags);
-                results.Add(_damageResolver.Resolve(in request, target));
+                results.Add(_damageResolver.Resolve(in request, target, source));
             }
 
             return new ReadOnlyCollection<DamageResult>(results);

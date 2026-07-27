@@ -187,7 +187,7 @@ namespace Game.ActionMode
             projectile.Launch(
                 new ProjectileLaunchData(
                     origin, direction, _weapon.Stats.ProjectileSpeed, _weapon.Stats.Damage,
-                    ProjectileTeam.Player, "player", _projectileLifetimeSeconds),
+                    ProjectileTeam.Player, "player", _projectileLifetimeSeconds, hitIndex: 0),
                 _projectilePool, _hitSink);
             ProjectileFired?.Invoke();
         }

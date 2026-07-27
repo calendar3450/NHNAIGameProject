@@ -61,7 +61,10 @@ namespace Game.Cards
             }
 
             IReadOnlyList<DamageResult> damageResults =
-                _effectResolver.ResolveDamageEffects(card, requestedTarget);
+                _effectResolver.ResolveDamageEffects(
+                    card,
+                    requestedTarget,
+                    _battleContext.PlayerState);
 
             if (!_deckRuntime.TryDiscardFromHand(card))
             {

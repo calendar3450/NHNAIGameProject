@@ -371,7 +371,7 @@ namespace Game.Tests.EditMode
                 ScriptableObject.CreateInstance<EnemyActionData>();
             action.Id = "transition-test-action";
             action.IntentType = IntentType.Attack;
-            action.DamagePerHit = DamageResolver.MinimumDamage;
+            action.DamagePerHit = 3;
             action.HitCount = 1;
             var turnController = new CardTurnController(
                 context,

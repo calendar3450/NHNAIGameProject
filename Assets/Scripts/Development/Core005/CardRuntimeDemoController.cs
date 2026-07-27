@@ -335,7 +335,8 @@ namespace Game.Development
                     "card-dev-enemy-attack",
                     "player",
                     PlayerDamageAmount),
-                PlayerState);
+                PlayerState,
+                EnemyState);
             SetResult(
                 $"Enemy damage: {result.BlockedDamage} blocked, {result.HealthDamage} health.");
         }
@@ -352,7 +353,8 @@ namespace Game.Development
                     "card-dev-projectile",
                     EnemyState.EnemyId,
                     ProjectileDamageAmount),
-                EnemyState);
+                EnemyState,
+                PlayerState);
             SetResult($"Projectile damage: {result.HealthDamage} health.");
         }
 
@@ -468,7 +470,7 @@ namespace Game.Development
                     + "expected a value in [1, 4).");
             }
 
-            enemyAttackAction.DamagePerHit = DamageResolver.MinimumDamage;
+            enemyAttackAction.DamagePerHit = 3;
             enemyAttackAction.HitCount = hitCount;
         }
 

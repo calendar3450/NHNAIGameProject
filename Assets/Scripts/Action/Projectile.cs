@@ -1,3 +1,4 @@
+using System;
 using Game.Infrastructure.Pooling;
 using UnityEngine;
 
@@ -28,6 +29,9 @@ namespace Game.ActionMode
 
         public string SourceId { get; private set; }
 
+        /// <summary>같은 행동에서 생성된 다단 타격의 안정적인 순번.</summary>
+        public int HitIndex { get; private set; }
+
         private void Awake()
         {
             _rigidbody = GetComponent<Rigidbody2D>();
@@ -44,6 +48,7 @@ namespace Game.ActionMode
             Damage = data.Damage;
             Team = data.Team;
             SourceId = data.SourceId;
+            HitIndex = data.HitIndex;
             _lifetimeRemaining = data.LifetimeSeconds;
             _ownerPool = ownerPool;
             _hitSink = hitSink;
@@ -80,12 +85,7 @@ namespace Game.ActionMode
                 return;   // 아군 통과
             }
 
-            // 무적(대시 등) 대상은 피격 자체가 없다 — 탄환이 소멸하지 않고 그대로 통과한다 (COMBAT_RULES 12.2).
-            if (binder.State != null && binder.State.IsInvincible)
-            {
-                return;
-            }
-
+            // 무적은 수치 피해만 0으로 만들며 공격 시도 판정과 탄환 소멸은 유지한다.
             _hitSink?.HandleHit(this, binder);
             ReturnToPool();
         }
@@ -100,6 +100,7 @@ namespace Game.ActionMode
             _hitSink = null;
             _speed = 0f;
             _lifetimeRemaining = 0f;
+            HitIndex = 0;
         }
 
         private void ReturnToPool()
@@ -125,8 +126,17 @@ namespace Game.ActionMode
             int damage,
             ProjectileTeam team,
             string sourceId,
-            float lifetimeSeconds)
+            float lifetimeSeconds,
+            int hitIndex = 0)
         {
+            if (hitIndex < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(hitIndex),
+                    hitIndex,
+                    "타격 인덱스는 음수일 수 없습니다.");
+            }
+
             Origin = origin;
             Direction = direction;
             Speed = speed;
@@ -134,6 +144,7 @@ namespace Game.ActionMode
             Team = team;
             SourceId = sourceId;
             LifetimeSeconds = lifetimeSeconds;
+            HitIndex = hitIndex;
         }
 
         public Vector2 Origin { get; }
@@ -143,5 +154,6 @@ namespace Game.ActionMode
         public ProjectileTeam Team { get; }
         public string SourceId { get; }
         public float LifetimeSeconds { get; }
+        public int HitIndex { get; }
     }
 }

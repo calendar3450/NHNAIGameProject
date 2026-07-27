@@ -180,9 +180,40 @@ namespace Game.Battle
                 return;
             }
 
-            var request = new DamageRequest(projectile.SourceId, target.CombatantId, projectile.Damage);
-            _damageResolver.Resolve(request, target.State);
+            var request = new DamageRequest(
+                projectile.SourceId,
+                target.CombatantId,
+                projectile.Damage,
+                hitIndex: projectile.HitIndex);
+            _damageResolver.Resolve(
+                request,
+                target.State,
+                FindProjectileSourceState(projectile));
             // 승리 감지는 RoomBattleTracker, 패배 감지는 PlayerState.OnDied가 담당한다.
+        }
+
+        private CombatantState FindProjectileSourceState(Projectile projectile)
+        {
+            if (projectile.Team == ProjectileTeam.Player)
+            {
+                return _playerState;
+            }
+
+            if (Context == null)
+            {
+                return null;
+            }
+
+            for (int index = 0; index < Context.EnemyStates.Count; index++)
+            {
+                EnemyState enemy = Context.EnemyStates[index];
+                if (enemy.EnemyId == projectile.SourceId)
+                {
+                    return enemy;
+                }
+            }
+
+            return null;
         }
 
         private void HandleRoomEntered(Room room)

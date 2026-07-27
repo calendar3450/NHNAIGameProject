@@ -20,7 +20,9 @@ namespace Game.Core.Runtime
             int hitIndex = 0,
             IReadOnlyList<string> tags = null,
             IReadOnlyList<string> appliedStatusEffectIds = null,
-            float attackerDamageMultiplier = 1f)
+            float attackerDamageMultiplier = 1f,
+            DamageCause cause = DamageCause.Attack,
+            DamageBlockPolicy blockPolicy = DamageBlockPolicy.RespectBlock)
         {
             if (baseDamage <= 0)
             {
@@ -37,6 +39,22 @@ namespace Game.Core.Runtime
                     "공격자 피해 배율은 유한한 양수여야 합니다.");
             }
 
+            if (!Enum.IsDefined(typeof(DamageCause), cause))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(cause),
+                    cause,
+                    "정의되지 않은 피해 원인입니다.");
+            }
+
+            if (!Enum.IsDefined(typeof(DamageBlockPolicy), blockPolicy))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(blockPolicy),
+                    blockPolicy,
+                    "정의되지 않은 Block 정책입니다.");
+            }
+
             SourceId = sourceId;
             TargetId = targetId;
             BaseDamage = baseDamage;
@@ -45,6 +63,8 @@ namespace Game.Core.Runtime
             Tags = tags ?? Empty;
             AppliedStatusEffectIds = appliedStatusEffectIds ?? Empty;
             AttackerDamageMultiplier = attackerDamageMultiplier;
+            Cause = cause;
+            BlockPolicy = blockPolicy;
         }
 
         public string SourceId { get; }
@@ -63,7 +83,13 @@ namespace Game.Core.Runtime
         /// <summary>피격 시 함께 적용할 상태 이상 ID 목록. M1에서는 보관만 하며 M8에서 처리한다.</summary>
         public IReadOnlyList<string> AppliedStatusEffectIds { get; }
 
-        /// <summary>최소 기본 피해 보정 후 적용할 공격자 측 피해 배율.</summary>
+        /// <summary>기본 피해에 적용할 공격자 측 피해 배율. 계산 결과는 내림하며 0이 될 수 있다.</summary>
         public float AttackerDamageMultiplier { get; }
+
+        /// <summary>공격 반응형 효과 실행 여부를 결정하는 피해 발생 원인.</summary>
+        public DamageCause Cause { get; }
+
+        /// <summary>공유 Block을 소모할지 결정하는 정책.</summary>
+        public DamageBlockPolicy BlockPolicy { get; }
     }
 }

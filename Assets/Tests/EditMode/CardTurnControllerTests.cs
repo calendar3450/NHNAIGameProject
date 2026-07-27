@@ -229,7 +229,7 @@ namespace Game.Tests.EditMode
         public void PlayerBlock_CustomDuration_PersistsForConfiguredTurns()
         {
             Fixture fixture = CreateFixture(
-                CreateAttackAction(DamageResolver.MinimumDamage, 1),
+                CreateAttackAction(3, 1),
                 cardCount: 5,
                 blockDurationTurns: 2);
             fixture.Controller.StartTurn();
@@ -256,7 +256,7 @@ namespace Game.Tests.EditMode
         public void PlayerBlock_AdditionalGain_RefreshesWholePoolDuration()
         {
             Fixture fixture = CreateFixture(
-                CreateAttackAction(DamageResolver.MinimumDamage, 1),
+                CreateAttackAction(3, 1),
                 cardCount: 5,
                 blockDurationTurns: 2);
             fixture.Controller.StartTurn();

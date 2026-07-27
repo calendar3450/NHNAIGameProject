@@ -9,18 +9,21 @@ namespace Game.Tests.EditMode
             new DamageRequest("test-source", "test-target", baseDamage);
 
         [Test]
-        public void Resolve_InvincibleTarget_TakesZeroDamage_NoEvents()
+        public void Resolve_InvincibleTarget_TakesZeroDamage_NoStateMutationEvents()
         {
             var resolver = new DamageResolver();
+            var source = new EnemyState("attacker", 100);
             var player = new PlayerState();
             player.GainBlock(10);
             player.IsInvincible = true;
             int healthEvents = 0;
             int blockEvents = 0;
+            AttackResolvedEventArgs attackEvent = null;
             player.OnHealthChanged += _ => healthEvents++;
             player.OnBlockChanged += _ => blockEvents++;
+            resolver.AttackResolved += args => attackEvent = args;
 
-            DamageResult result = resolver.Resolve(Request(40), player);
+            DamageResult result = resolver.Resolve(Request(40), player, source);
 
             Assert.That(result.FinalDamage, Is.Zero);
             Assert.That(result.BlockedDamage, Is.Zero);
@@ -30,6 +33,10 @@ namespace Game.Tests.EditMode
             Assert.That(player.Block, Is.EqualTo(10), "무적 피격은 방어도를 소모하지 않아야 한다");
             Assert.That(healthEvents, Is.Zero);
             Assert.That(blockEvents, Is.Zero);
+            Assert.That(attackEvent, Is.Not.Null);
+            Assert.That(attackEvent.Source, Is.SameAs(source));
+            Assert.That(attackEvent.Target, Is.SameAs(player));
+            Assert.That(attackEvent.Result.FinalDamage, Is.Zero);
         }
 
         [Test]
@@ -62,7 +69,7 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void Resolve_Invincible_MinimumDamageRuleNotApplied()
+        public void Resolve_Invincible_DamageOneStillResolvesToZero()
         {
             var resolver = new DamageResolver();
             var player = new PlayerState();
@@ -70,7 +77,7 @@ namespace Game.Tests.EditMode
 
             DamageResult result = resolver.Resolve(Request(1), player);
 
-            Assert.That(result.FinalDamage, Is.Zero, "무적이면 최소 피해 3 보정도 적용되지 않는다");
+            Assert.That(result.FinalDamage, Is.Zero);
         }
     }
 }

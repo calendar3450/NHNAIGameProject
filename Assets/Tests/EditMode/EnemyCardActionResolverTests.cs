@@ -78,20 +78,32 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void Resolve_SlowedOneDamageAttack_AppliesSlowAfterMinimumBaseDamage()
+        public void Resolve_SlowedOneDamageMultiHit_ProducesFiveOrderedZeroDamageAttempts()
         {
             PlayerState player = new PlayerState(100);
             EnemyState enemy = new EnemyState("enemy", 100);
             StatusEffects.ApplySlow(enemy, 1, "card.slow");
-            EnemyActionData action = CreateAction(IntentType.Attack, damage: 1);
+            EnemyActionData action = CreateAction(IntentType.Attack, damage: 1, hits: 5);
+            var damageResolver = new DamageResolver();
+            var attempts = new List<AttackResolvedEventArgs>();
+            damageResolver.AttackResolved += attempts.Add;
             EnemyCardActionResolver resolver =
-                new EnemyCardActionResolver(new DamageResolver());
+                new EnemyCardActionResolver(damageResolver);
 
             EnemyActionResult result = resolver.Resolve(action, enemy, player);
 
-            Assert.That(result.DamageResults[0].RequestedDamage, Is.EqualTo(1));
-            Assert.That(result.DamageResults[0].FinalDamage, Is.EqualTo(2));
-            Assert.That(player.CurrentHealth, Is.EqualTo(98));
+            Assert.That(result.DamageResults, Has.Count.EqualTo(5));
+            Assert.That(attempts, Has.Count.EqualTo(5));
+            for (int hitIndex = 0; hitIndex < 5; hitIndex++)
+            {
+                Assert.That(result.DamageResults[hitIndex].RequestedDamage, Is.EqualTo(1));
+                Assert.That(result.DamageResults[hitIndex].FinalDamage, Is.Zero);
+                Assert.That(attempts[hitIndex].Source, Is.SameAs(enemy));
+                Assert.That(attempts[hitIndex].Target, Is.SameAs(player));
+                Assert.That(attempts[hitIndex].HitIndex, Is.EqualTo(hitIndex));
+            }
+
+            Assert.That(player.CurrentHealth, Is.EqualTo(100));
         }
 
         [TestCase(IntentType.ApplyStatus)]
