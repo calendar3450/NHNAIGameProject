@@ -26,6 +26,7 @@ namespace Game.Battle
         [SerializeField] private ActionHudPresenter _hud;
 
         private readonly DamageResolver _damageResolver = new DamageResolver();
+        private readonly WeaponInventory _weaponInventory = new WeaponInventory();
         private PlayerState _playerState;
         private Room _activeRoom;
         private RoomBattleTracker _tracker;
@@ -39,6 +40,11 @@ namespace Game.Battle
 
         /// <summary>플레이어 액션 컨트롤러 — 보상 흐름이 전투 사이 입력 잠금을 해제할 때 사용한다 (M7).</summary>
         public PlayerActionController Player => _player;
+
+        /// <summary>
+        /// 현재 장착 무기 ID의 단일 권위. 카드 모드 조립자는 이 인스턴스를 공유한다.
+        /// </summary>
+        public WeaponInventory WeaponInventory => _weaponInventory;
 
         /// <summary>방 클리어(적 전멸) 시 발행 — 보상 흐름(M7)이 구독한다. 인자는 클리어된 전투의 컨텍스트.</summary>
         public event Action<BattleContext> OnRoomCleared;
@@ -64,6 +70,15 @@ namespace Game.Battle
             }
 
             _playerState = new PlayerState();
+            if (!_weaponInventory.TryRegisterAndEquip(_weaponData.Id))
+            {
+                Debug.LogError(
+                    $"[ActionBattleController] WeaponData ID를 등록하거나 장착할 수 없습니다: '{_weaponData.Id}'",
+                    this);
+                enabled = false;
+                return;
+            }
+
             var weapon = new WeaponRuntime(_weaponData.ToStats());
             _playerState.OnDied += HandlePlayerDied;
 
