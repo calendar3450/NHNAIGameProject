@@ -115,13 +115,15 @@ namespace Game.Cards
                             deckRuntime,
                             enemyAction,
                             enemyActionResolver,
-                            _playerBlockDurationTurns)
+                            _playerBlockDurationTurns,
+                            _damageResolver)
                         : new CardTurnController(
                             battleContext,
                             deckRuntime,
                             enemyAction,
                             enemyActionResolver,
-                            playerBlockRuntime);
+                            playerBlockRuntime,
+                            _damageResolver);
 
                 session = new CardModeSession(
                     deckRuntime,

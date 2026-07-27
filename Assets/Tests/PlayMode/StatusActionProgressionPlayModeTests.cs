@@ -148,6 +148,53 @@ namespace Game.Tests.PlayMode
             Assert.That(context.ActionModeElapsedTime, Is.EqualTo(3f).Within(0.0001f));
         }
 
+        [Test]
+        public void ActionMode_BurnUsesControllerResolverAndTicksAtBoundary()
+        {
+            var enemy = new EnemyState("enemy", 20);
+            BattleContext context = BindContext(
+                new PlayerState(),
+                new[] { enemy },
+                new StatusTimingConfig());
+            StatusEffects.ApplyBurn(enemy, 4, 3, "card.flamethrower");
+
+            InvokeAdvance(2.9f, isGamePaused: false);
+            InvokeAdvance(0.1f, isGamePaused: false);
+
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(16));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
+            Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.Zero);
+            Assert.That(context.ActionModeElapsedTime, Is.EqualTo(3f).Within(0.0001f));
+        }
+
+        [Test]
+        public void PauseAndTransition_DoNotAdvanceBurnButPartialProgressSurvives()
+        {
+            var enemy = new EnemyState("enemy", 20);
+            BattleContext context = BindContext(
+                new PlayerState(),
+                new[] { enemy },
+                new StatusTimingConfig());
+            StatusEffects.ApplyBurn(enemy, 4, 3, "card.flamethrower");
+
+            InvokeAdvance(1.2f, isGamePaused: false);
+            InvokeAdvance(1f, isGamePaused: true);
+            context.CurrentBattleMode = BattleMode.ModeTransitionToCard;
+            InvokeAdvance(1f, isGamePaused: false);
+
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(20));
+            Assert.That(
+                enemy.StatusEffects[0].UnitProgressSeconds,
+                Is.EqualTo(1.2f).Within(0.0001f));
+
+            context.CurrentBattleMode = BattleMode.ActionMode;
+            InvokeAdvance(1.8f, isGamePaused: false);
+
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(16));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
+            Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.Zero);
+        }
+
         private BattleContext BindContext(
             PlayerState player,
             IReadOnlyList<EnemyState> enemies,

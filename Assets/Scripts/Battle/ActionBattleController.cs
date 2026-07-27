@@ -154,7 +154,13 @@ namespace Game.Battle
             StatusEffects.AdvanceActionTime(
                 context.PlayerState,
                 deltaSeconds,
-                timingConfig);
+                timingConfig,
+                _damageResolver);
+            if (IsTerminalSimulationLatched || context.PlayerState.IsDead)
+            {
+                return;
+            }
+
             for (int index = 0; index < context.EnemyStates.Count; index++)
             {
                 EnemyState enemy = context.EnemyStates[index];
@@ -163,7 +169,12 @@ namespace Game.Battle
                     StatusEffects.AdvanceActionTime(
                         enemy,
                         deltaSeconds,
-                        timingConfig);
+                        timingConfig,
+                        _damageResolver);
+                    if (IsTerminalSimulationLatched)
+                    {
+                        return;
+                    }
                 }
             }
 

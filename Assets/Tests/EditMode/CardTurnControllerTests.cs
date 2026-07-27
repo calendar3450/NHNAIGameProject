@@ -61,6 +61,32 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void CompleteEnemyTurn_ResolvesEnemyActionBeforeBurnTick()
+        {
+            Fixture fixture = CreateFixture(CreateAttackAction(3, 1), cardCount: 5);
+            var resolutionOrder = new List<string>();
+            fixture.Context.PlayerState.OnHealthChanged += _ =>
+                resolutionOrder.Add("enemy-action");
+            fixture.Enemy.OnHealthChanged += _ => resolutionOrder.Add("burn");
+            StatusEffects.ApplyBurn(
+                fixture.Enemy,
+                strength: 4,
+                units: 3,
+                sourceId: "card.flamethrower");
+            fixture.Controller.StartTurn();
+            fixture.Controller.RequestEndTurn();
+
+            CardTurnResult result = fixture.Controller.CompleteEnemyTurn();
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(
+                resolutionOrder,
+                Is.EqualTo(new[] { "enemy-action", "burn" }));
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(96));
+            Assert.That(fixture.Enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
+        }
+
+        [Test]
         public void CompleteEnemyTurn_RaisesCompletionBeforeNextTurnPreparation()
         {
             Fixture fixture = CreateFixture(CreateAttackAction(3, 1), cardCount: 5);
@@ -511,12 +537,14 @@ namespace Game.Tests.EditMode
                 IsCardDuelActive = true,
                 SelectedCardTarget = enemy
             };
+            var damageResolver = new DamageResolver();
             CardTurnController controller = new CardTurnController(
                 context,
                 deck,
                 action,
-                new EnemyCardActionResolver(new DamageResolver()),
-                blockDurationTurns);
+                new EnemyCardActionResolver(damageResolver),
+                blockDurationTurns,
+                damageResolver);
             return new Fixture(deck, context, enemy, controller);
         }
 
