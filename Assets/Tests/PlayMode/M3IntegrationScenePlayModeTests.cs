@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using Game.ActionMode;
 using Game.Battle;
 using Game.Cards;
 using Game.Core.Runtime;
@@ -13,6 +14,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.Tilemaps;
 using UnityEngine.UI;
 
 namespace Game.Tests.PlayMode
@@ -26,6 +28,55 @@ namespace Game.Tests.PlayMode
             // to this fixture so later PlayMode physics tests still receive fixed ticks.
             Time.timeScale = 1f;
             yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator IntegrationScene_PixelArtVisualsRenderInsteadOfPlaceholders()
+        {
+            yield return LoadIntegrationScene();
+
+            Assert.That(
+                Object.FindFirstObjectByType<Tilemap>(
+                    FindObjectsInactive.Include),
+                Is.Not.Null);
+            Assert.That(
+                Object.FindFirstObjectByType<SoldierAimVisual>(
+                    FindObjectsInactive.Include),
+                Is.Not.Null);
+            Assert.That(
+                Object.FindObjectsByType<GolemTurretVisual>(
+                    FindObjectsInactive.Include),
+                Has.Length.EqualTo(2));
+            Assert.That(
+                Object.FindObjectsByType<WatcherCoreVisual>(
+                    FindObjectsInactive.Include),
+                Has.Length.EqualTo(1));
+            Assert.That(
+                Object.FindObjectsByType<BossIdolVisual>(
+                    FindObjectsInactive.Include),
+                Has.Length.EqualTo(1));
+
+            SpriteRenderer[] placeholders =
+                Object.FindObjectsByType<SpriteRenderer>(
+                    FindObjectsInactive.Include);
+            for (int index = 0; index < placeholders.Length; index++)
+            {
+                SpriteRenderer placeholder = placeholders[index];
+                Transform owner = placeholder.transform.parent;
+                bool isCombatantPlaceholder =
+                    placeholder.name == "View"
+                    && owner != null
+                    && (owner.GetComponent<PlayerActionController>() != null
+                        || owner.GetComponent<EnemyController>() != null);
+                if (isCombatantPlaceholder)
+                {
+                    Assert.That(
+                        placeholder.enabled,
+                        Is.False,
+                        owner.name
+                        + " still renders its placeholder View.");
+                }
+            }
         }
 
         [UnityTest]

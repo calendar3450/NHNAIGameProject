@@ -81,6 +81,10 @@ namespace Game.EditorTools
 
             Scene scene = EditorSceneManager.OpenScene(SourceScenePath, OpenSceneMode.Single);
             BuildIntegrationScene(scene);
+            // The source scene may have been regenerated from collision-only geometry.
+            // Applying the complete visual pass here makes the integration output
+            // independent from the source scene's previous presentation state.
+            DevelopmentSceneVisualSetup.ApplyToActiveScene();
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene, ScenePath, saveAsCopy: false))
             {

@@ -439,6 +439,11 @@ namespace Game.EditorTools
             // 다음 층 포탈 — 보스 방(Room3) 클리어 시 개방 (GAME_STATE_FLOW 22: NextFloor)
             FloorPortal portal = CreateFloorPortal(worldRoot, new Vector2(100f, 0f), room3, cardDuel);
 
+            // The base composition deliberately keeps simple collision renderers.
+            // Reapply every pixel-art decorator before saving so regeneration cannot
+            // expose those placeholders or discard character visuals.
+            DevelopmentSceneVisualSetup.ApplyToActiveScene();
+
             EnsureFolder("Assets/Scenes/Development");
             EditorSceneManager.SaveScene(scene, ScenePath);
 

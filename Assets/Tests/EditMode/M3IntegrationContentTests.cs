@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System.Collections.Generic;
 using System.Reflection;
+using Game.ActionMode;
 using Game.Battle;
 using Game.Cards;
 using Game.Core.Runtime;
@@ -15,6 +16,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
+using UnityEngine.Tilemaps;
 
 namespace Game.Tests.EditMode
 {
@@ -293,6 +295,10 @@ namespace Game.Tests.EditMode
                         new Vector2(
                             floorRenderer.sprite.texture.width,
                             floorRenderer.sprite.texture.height)));
+                Assert.That(
+                    floorRenderer.enabled,
+                    Is.False,
+                    "Collision-only floor renderers must stay hidden behind the tilemap.");
 
                 AssertWorldSizedCollider(scene, "Divider_Upper", new Vector2(1f, 10.4f));
                 AssertWorldSizedCollider(scene, "Divider_Lower", new Vector2(1f, 10.4f));
@@ -305,6 +311,60 @@ namespace Game.Tests.EditMode
                     EditorSceneManager.ClosePreviewScene(scene);
                 }
             }
+        }
+
+        [TestCase(ActionScenePath)]
+        [TestCase(ScenePath)]
+        public void DevelopmentScene_PixelArtVisualsReplacePlaceholders(string scenePath)
+        {
+            Scene scene = EditorSceneManager.OpenPreviewScene(scenePath);
+            try
+            {
+                Assert.That(FindGameObject(scene, "TempleTilemapRoot"), Is.Not.Null);
+                Assert.That(
+                    FindGameObject(scene, "FloorTilemap")?.GetComponent<Tilemap>(),
+                    Is.Not.Null);
+                Assert.That(
+                    FindGameObject(scene, "WallTilemap")?.GetComponent<Tilemap>(),
+                    Is.Not.Null);
+
+                GameObject player = FindGameObject(scene, "Player");
+                Assert.That(player, Is.Not.Null);
+                Assert.That(
+                    player.GetComponentInChildren<SoldierAimVisual>(true),
+                    Is.Not.Null);
+                AssertPlaceholderViewHidden(player);
+
+                Assert.That(FindComponents<GolemTurretVisual>(scene), Has.Count.EqualTo(2));
+                Assert.That(FindComponents<WatcherCoreVisual>(scene), Has.Count.EqualTo(1));
+                Assert.That(FindComponents<BossIdolVisual>(scene), Has.Count.EqualTo(1));
+
+                List<EnemyController> enemies = FindComponents<EnemyController>(scene);
+                Assert.That(enemies, Has.Count.EqualTo(4));
+                for (int index = 0; index < enemies.Count; index++)
+                {
+                    AssertPlaceholderViewHidden(enemies[index].gameObject);
+                }
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        private static void AssertPlaceholderViewHidden(GameObject owner)
+        {
+            Transform view = owner.transform.Find("View");
+            Assert.That(view, Is.Not.Null, owner.name + " has no placeholder View.");
+            SpriteRenderer renderer = view.GetComponent<SpriteRenderer>();
+            Assert.That(renderer, Is.Not.Null);
+            Assert.That(
+                renderer.enabled,
+                Is.False,
+                owner.name + " still exposes its placeholder Sprite.");
         }
 
         private static void AssertWorldSizedCollider(
