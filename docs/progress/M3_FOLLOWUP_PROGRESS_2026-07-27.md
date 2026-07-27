@@ -68,3 +68,9 @@
 - EditMode `BlockRuntimeTests`, `CardModeSessionTests`, `CardTurnControllerTests`: 41 passed, 0 failed (job `d35f00511d2249088ae021501f7e2aaf`).
 - PlayMode `Game.Tests.PlayMode.BlockDurationPlayModeTests`: 2 passed, 0 failed (job `2b6bddd9bbc547baae4f4fe5bbd1983d`).
 - PlayMode `BlockDurationPlayModeTests`와 `M3IntegrationScenePlayModeTests` 회귀 조합: 9 passed, 0 failed (job `c0aa204bd5bb42768383ffdf1259005d`).
+
+## 최종 통합 Gate
+
+- Victory 보상 패널의 의도적인 `Time.timeScale = 0`이 뒤따르는 물리 PlayMode 테스트에 누출되지 않도록 `M3IntegrationScenePlayModeTests`의 fixture teardown에서 전역 시간 배율을 복원했다.
+- 전체 EditMode: 424 passed, 0 failed (job `03dea8214ebc4e7c9c89c27c90d048d4`).
+- 전체 PlayMode: 75 passed, 0 failed (job `2e2253990b074db69aac7c8fe656f63c`).

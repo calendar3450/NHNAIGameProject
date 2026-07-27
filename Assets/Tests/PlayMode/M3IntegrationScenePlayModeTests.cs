@@ -19,6 +19,15 @@ namespace Game.Tests.PlayMode
 {
     public sealed class M3IntegrationScenePlayModeTests
     {
+        [UnityTearDown]
+        public IEnumerator RestoreGlobalTimeScale()
+        {
+            // Victory intentionally freezes the reward flow. Keep that assertion local
+            // to this fixture so later PlayMode physics tests still receive fixed ticks.
+            Time.timeScale = 1f;
+            yield return null;
+        }
+
         [UnityTest]
         public IEnumerator SelectedTargetDeath_TransitionsToSurvivorThenVictory()
         {
