@@ -5,11 +5,11 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 임시 초안 · 에셋 제작 전 |
-| 버전 | 0.1.0 |
+| 버전 | 0.2.0 |
 | 최초 작성일 | 2026-07-27 |
-| 최종 수정일 | 2026-07-27 |
+| 최종 수정일 | 2026-07-27 17:38 KST |
 | 담당자 | 이서영 |
-| 기준 문서 | `CARD_MODE_DEMO_UI_FLOW_SPEC.md` 0.3.1 |
+| 기준 문서 | `CARD_MODE_DEMO_UI_FLOW_SPEC.md` 0.3.2 |
 | 대상 기준 해상도 | 1920 × 1080 |
 | 보조 검증 해상도 | 1280 × 720 |
 | 기본 신규 에셋 경로 | `Assets/Art/UI/CardMode/` |
@@ -64,10 +64,65 @@
 ### 3.1 시각 방향
 
 - 기존 캐릭터·환경의 저해상도 pixel-art 스타일을 기준으로 한다.
-- 외곽선은 1~2 source pixel 범위로 통일한다.
-- UI 팔레트는 어두운 청회색 프레임, 붉은 체력, 청록 또는 청색 Block, 금색 비용 강조를 기본 후보로 한다.
+- UI는 어두운 청회색 패널을 기반으로 하고 체력, Block, 비용, 위험 상태만 고채도 색으로 구분한다.
 - 텍스트를 bitmap 안에 굽지 않는다. 모든 한글과 숫자는 TMP로 표시한다.
 - emoji, Unicode 기호, Unity 기본 UI Sprite는 최종 데모 에셋으로 사용하지 않는다.
+
+#### 3.1.1 공통 색상 토큰
+
+다음 색상은 카드 모드 데모 UI와 사용자 제작 ComfyUI 에셋이 함께 사용하는 기준값이다. 별도 합의 전까지 HEX 값을 임의로 변형하지 않으며, Unity 색상 설정에도 같은 sRGB 값을 사용한다.
+
+| 요소 | 토큰 | HEX | RGB | 적용 역할 |
+|---|---|---|---|---|
+| 외곽선 색상 | `Outline` | `#151A24` | 21, 26, 36 | 카드, 아이콘, 패널과 주요 실루엣의 최외곽선 |
+| 패널 기본색 | `PanelBase` | `#283244` | 40, 50, 68 | 카드 프레임, tooltip, modal의 주 표면 |
+| 패널 밝은 면 색상 | `PanelLight` | `#3B4A62` | 59, 74, 98 | 위·왼쪽 면과 선택·hover 전 단계의 밝은 면 |
+| 패널 그림자 색상 | `PanelShadow` | `#1C2330` | 28, 35, 48 | 아래·오른쪽 면, 홈과 내부 그림자 |
+| 체력 색상 | `Health` | `#D94A4A` | 217, 74, 74 | 체력 fill과 체력 피해 숫자 |
+| Block 색상 | `Block` | `#4FA3C7` | 79, 163, 199 | 방패 프레임, Block 수치와 흡수 숫자 |
+| 금색 강조색 | `GoldAccent` | `#E6B84A` | 230, 184, 74 | 카드 비용, 중요 선택선과 희소 강조 |
+| 위험 색상 | `Danger` | `#FF6B4A` | 255, 107, 74 | 공격 의도, 경고와 치명적 위험 강조 |
+| Buff 프레임 색상 | `BuffFrame` | `#4EBF78` | 78, 191, 120 | 이로운 효과 아이콘의 공용 프레임 |
+| Debuff 프레임 색상 | `DebuffFrame` | `#9B5DE5` | 155, 93, 229 | 해로운 효과 아이콘의 공용 프레임 |
+
+- 카드 일러스트는 장면 표현을 위해 보조색을 사용할 수 있지만, 주요 실루엣 외곽선은 `Outline`을 우선 사용한다.
+- `ui_card_back.png`는 `PanelBase`, `PanelLight`, `PanelShadow`, `Outline`, `GoldAccent`만으로 1차 시안을 만든다.
+- 밝기 상태는 원본 bitmap을 여러 장 만들지 않고 Unity tint로 처리한다. 원본 색상 토큰은 normal 상태를 뜻한다.
+- 색각 구분을 색상 하나에 의존하지 않는다. 체력은 막대, Block은 방패, Buff와 Debuff는 서로 다른 프레임 실루엣을 함께 사용한다.
+
+#### 3.1.2 외곽선과 모서리 픽셀 규칙
+
+기본 외곽선은 **최종 표시 기준 2px**의 단색 hard edge다. anti-alias, 반투명 외곽선, blur와 sub-pixel 선은 사용하지 않는다.
+
+| 원본 종류 | 원본 기준 외곽선 | 축소 후 목표 |
+|---|---:|---:|
+| 512×336 카드 일러스트 | 주요 피사체 5px | 카드 표시에서 약 2px |
+| 256×384 카드 프레임 | 2px | 2px |
+| 192×256 카드 뒷면·더미 | 4px | 96×128 표시에서 2px |
+| 64×64 상태·의도 아이콘 | 2px | 48px 표시에서 1~2px |
+| 9-slice 패널 | 최외곽 2px | 확대 후에도 2px 유지 |
+
+카드 프레임, 카드 뒷면과 직사각형 패널의 모서리는 둥근 곡선 대신 **2단 계단형 컷**을 사용한다. 크기에 따라 전체형과 축소형 중 하나만 적용한다.
+
+```text
+전체형 좌상단 원본 픽셀 마스크
+0~3행 : 왼쪽 8px 투명
+4~7행 : 왼쪽 4px 투명
+8행~  : 왼쪽 0px 투명
+
+축소형 좌상단 원본 픽셀 마스크
+0~1행 : 왼쪽 4px 투명
+2~3행 : 왼쪽 2px 투명
+4행~  : 왼쪽 0px 투명
+```
+
+- 우상단·좌하단·우하단은 위 패턴을 수평·수직 대칭한다.
+- 전체형 적용 ID: `HUD-001`, `CARDART-001`, `CARDART-002`, `COMMON-001`~`003`, `COMMON-005`, `COMMON-006`, `COMMON-010`, `COMMON-011`.
+- 축소형 적용 ID: `HUD-003`~`006`, `COMMON-008`, `COMMON-009`.
+- 그 밖의 원형·방패형·고유 실루엣 아이콘에는 직사각형 모서리 패턴을 적용하지 않는다.
+- 전체형 9-slice는 코너 영역을 최소 8×8px, 축소형은 최소 4×4px로 보존하고 계단형 컷을 stretch 영역에 포함하지 않는다.
+- `art_card_*.png`는 불투명 직사각형으로 납품해도 된다. 카드 프레임의 artwork mask가 모서리를 자르므로 일러스트 자체에는 계단형 alpha가 필요하지 않다.
+- `ui_card_back.png`에는 위 계단형 alpha와 4px 원본 외곽선을 직접 적용한다.
 
 ### 3.2 신규 UI Sprite Import
 
@@ -97,6 +152,28 @@
 - 카드 일러스트는 카드 창 안을 완전히 채우므로 불투명 PNG도 허용한다.
 - 단순 불투명 pixel-art 대상은 이미지 생성 skill의 chroma-key 제거 경로로 제작 가능하다.
 - 반투명 glow는 chroma-key보다 alpha gradient가 정확해야 하므로 로컬 후처리 또는 결정적 그래픽 제작을 사용한다.
+
+### 3.5 사용자 제작 에셋 소유권과 인계 규격
+
+다음 6개 이미지는 **사용자가 ComfyUI로 직접 생성**하고 지정 경로에 저장한다. Codex는 사용자의 별도 재생성 요청 없이 이 파일을 생성하거나 덮어쓰지 않으며, 전달 후 크기·alpha·색상·Unity Import와 실제 표시 결과만 검증한다.
+
+| ID | 파일명 | 제작 주체 | 저장 경로 | 필수 인계 조건 |
+|---|---|---|---|---|
+| CARDART-005 | `art_card_basic_attack.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Cards/Artwork/` | 512×336, 글자 없음, 공격 행동이 축소 후에도 식별됨 |
+| CARDART-006 | `art_card_basic_defense.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Cards/Artwork/` | 512×336, 글자 없음, 방패·방어 행동이 명확함 |
+| CARDART-007 | `art_card_extra_draw.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Cards/Artwork/` | 512×336, 글자 없음, 카드 추가 획득 의미가 명확함 |
+| CARDART-008 | `art_card_slow.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Cards/Artwork/` | 512×336, 글자 없음, 둔화 상태 아이콘과 시각 언어가 연결됨 |
+| CARDART-009 | `art_card_missing.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Cards/Artwork/` | 512×336, 글자 없음, 정상 원화로 오인되지 않는 fallback |
+| COMMON-001 | `ui_card_back.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Common/` | 192×256 RGBA, 2단 계단형 alpha, 원본 4px 외곽선 |
+
+공통 인계 조건:
+
+- PNG, sRGB, 지정 크기 그대로 저장하고 파일명 대소문자를 유지한다.
+- 카드 일러스트에는 카드명·비용·효과 설명을 넣지 않는다.
+- 피사체의 얼굴, 무기, 방패 등 핵심 정보는 가장자리 24px 안전 영역 안쪽에 둔다.
+- 200×131 축소본에서 피사체와 행동이 식별되어야 한다.
+- 첫 style sample은 `art_card_basic_attack.png`와 `ui_card_back.png`로 한다. 두 파일의 검수 후 같은 토큰과 외곽선 규칙을 나머지 4개 카드 일러스트에 적용한다.
+- 검수 과정에서 팔레트를 변경하면 이 문서의 버전을 먼저 올리고, 이미 제작된 사용자 에셋을 동일 버전으로 함께 맞춘다.
 
 ---
 
@@ -170,11 +247,11 @@
 | CARDART-001 | `ui_card_frame_common.png` | 256×384 | 기본 256×384 | 필수 | 모든 데모 카드 공용 프레임 | 미제작 | **Good** |
 | CARDART-002 | `ui_card_description_panel.png` | 64×32 | 약 192×96 | 필수, border 8 | 카드 효과 설명 배경 | 미제작 | **Good** |
 | CARDART-003 | `ui_card_cost_badge.png` | 64×64 | 48×48 | 필수 | 비용 숫자 배경 | 미제작 | **Good** |
-| CARDART-005 | `art_card_basic_attack.png` | 512×336 | 200×131 | 불투명 허용 | 기본 공격 카드 필수 일러스트 | 미제작 | **Good** |
-| CARDART-006 | `art_card_basic_defense.png` | 512×336 | 200×131 | 불투명 허용 | 기본 방어 카드 필수 일러스트 | 미제작 | **Good** |
-| CARDART-007 | `art_card_extra_draw.png` | 512×336 | 200×131 | 불투명 허용 | 추가 드로우 카드 필수 일러스트 | 미제작 | **Good** |
-| CARDART-008 | `art_card_slow.png` | 512×336 | 200×131 | 불투명 허용 | 둔화 카드 필수 일러스트 | 미제작 | **Good** |
-| CARDART-009 | `art_card_missing.png` | 512×336 | 200×131 | 불투명 허용 | Artwork 누락 개발용 fallback | 미제작 | **Good** |
+| CARDART-005 | `art_card_basic_attack.png` | 512×336 | 200×131 | 불투명 허용 | 기본 공격 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
+| CARDART-006 | `art_card_basic_defense.png` | 512×336 | 200×131 | 불투명 허용 | 기본 방어 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
+| CARDART-007 | `art_card_extra_draw.png` | 512×336 | 200×131 | 불투명 허용 | 추가 드로우 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
+| CARDART-008 | `art_card_slow.png` | 512×336 | 200×131 | 불투명 허용 | 둔화 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
+| CARDART-009 | `art_card_missing.png` | 512×336 | 200×131 | 불투명 허용 | Artwork 누락 개발용 fallback | 사용자 제작 예정 | **Good** |
 
 현재 데모 카드 ScriptableObject의 `Artwork`는 모두 비어 있다. 카드 타입별 프레임은 필수가 아니며 공용 프레임 tint로 대체한다.
 
@@ -184,7 +261,7 @@
 
 | ID | 파일명 | 파일 크기 | 표시 크기 | 9-slice / Alpha | 역할 | 제작 상태 | 생성 가능성 |
 |---|---|---:|---:|---|---|---|---|
-| COMMON-001 | `ui_card_back.png` | 192×256 | 96×128 | 고정 / alpha | 드로우 더미 카드 뒷면 | 미제작 | **Good** |
+| COMMON-001 | `ui_card_back.png` | 192×256 | 96×128 | 고정 / alpha | 드로우 더미 카드 뒷면 | 사용자 제작 예정 | **Good** |
 | COMMON-002 | `ui_pile_discard.png` | 192×256 | 96×128 | 고정 / alpha | 흐트러진 버린 카드 더미 | 미제작 | **Good** |
 | COMMON-003 | `ui_pile_empty.png` | 192×256 | 96×128 | 고정 / alpha | 빈 더미 outline | 미제작 | **Good** |
 | COMMON-005 | `ui_tooltip_panel.png` | 96×96 | 240~420px 가변 | border 16 / alpha | 상태·의도·더미 공용 tooltip | 미제작 | **Good** |
@@ -279,17 +356,19 @@
 
 이 후처리 때문에 전체 파이프라인은 `Best`가 아니라 `Good`이다.
 
+CARDART-005~009와 COMMON-001은 기술적으로 Codex가 `Good` 수준으로 생성·후처리할 수 있지만, 제작 소유권이 사용자에게 확정되었으므로 Codex의 기본 생성 대상에서는 제외한다. Codex 담당 범위는 전달 파일의 규격 검사, Unity Import, 연결과 시각 검증이다.
+
 ### 8.2 항목별 집계
 
 | 등급 | 해당 항목 | 결론 |
 |---|---|---|
 | Best | 연결이 이미 존재하는 캐릭터·폰트 재사용, Transform/tint 기반 연출 | 바로 수행 가능 |
-| Good | 신규 Sprite 전부, card art 4종, 9-slice, atlas, TMP와 Catalog | 생성 가능하나 후처리·Unity 설정·시각 검수 필요 |
+| Good | 신규 Sprite 전부, 사용자 제작 card art 5종·card back 1종의 검수, 9-slice, atlas, TMP와 Catalog | 생성 또는 검수 가능하나 후처리·Unity 설정·시각 검수 필요 |
 | Impossible | 없음 | 현재 정의된 필수 에셋 중 생성 불가능한 항목 없음 |
 
 ### 8.3 보장할 수 없는 것
 
-Codex는 에셋 파일과 여러 후보를 만들 수 있지만, 아트 디렉터의 최종 취향 승인까지 자동으로 보장할 수는 없다. 제작 전에 최소 한 장의 카드 프레임과 한 개의 의도 아이콘을 style sample로 승인받은 뒤 같은 기준으로 나머지를 생성하는 방식을 권장한다.
+Codex는 나머지 에셋 파일과 여러 후보를 만들 수 있지만, 아트 디렉터의 최종 취향 승인까지 자동으로 보장할 수는 없다. Codex 제작분은 최소 한 장의 카드 프레임과 한 개의 의도 아이콘을 style sample로 승인받은 뒤 같은 기준으로 확장한다. 사용자 제작분은 3.5절의 두 sample을 먼저 검수한다.
 
 ---
 
@@ -297,18 +376,19 @@ Codex는 에셋 파일과 여러 후보를 만들 수 있지만, 아트 디렉�
 
 | 순서 | 묶음 | 이유 |
 |---:|---|---|
-| 1 | `ui_card_frame_common`, `icon_intent_attack`, `icon_status_slow` | 카드·아이콘 style sample 확정 |
-| 2 | 체력·Block HUD와 전투원 프레임 | `CARD-DEMO-001`~`003` 선행 |
-| 3 | 나머지 의도·상태·fallback 아이콘 | 의도·상태 Presenter 구현 선행 |
-| 4 | 카드 일러스트 4종과 비용 배지 | 실제 데모 카드 연결 |
-| 5 | pile, tooltip, modal, 턴 종료 버튼 | 덱 상호작용과 공용 UI |
-| 6 | TMP Sprite Asset, Font Asset, Sprite Atlas, Catalog | 모든 원본 Sprite가 확정된 뒤 생성 |
-| 7 | 선택적 slash·spark·Debug panel | 기능 검증 후 polish |
+| 1 | 사용자 sample `art_card_basic_attack`, `ui_card_back` | ComfyUI 제작분의 구도·팔레트·외곽선 규격 확인 |
+| 2 | `ui_card_frame_common`, `icon_intent_attack`, `icon_status_slow` | Codex 제작 카드·아이콘 style sample 확정 |
+| 3 | 사용자 제작 나머지 카드 일러스트 4종 | 승인된 사용자 sample 기준으로 일괄 제작 |
+| 4 | 체력·Block HUD와 전투원 프레임 | `CARD-DEMO-001`~`003` 선행 |
+| 5 | 나머지 의도·상태·fallback 아이콘 | 의도·상태 Presenter 구현 선행 |
+| 6 | 비용 배지, pile, tooltip, modal, 턴 종료 버튼 | 카드·덱 상호작용과 공용 UI |
+| 7 | TMP Sprite Asset, Font Asset, Sprite Atlas, Catalog | 모든 원본 Sprite가 확정된 뒤 생성 |
+| 8 | 선택적 slash·spark·Debug panel | 기능 검증 후 polish |
 
 각 묶음은 다음 순서로 처리한다.
 
 ```text
-style sample 생성
+사용자 또는 Codex가 소유한 style sample 생성
 → 사용자 시각 승인
 → 같은 묶음의 나머지 에셋 생성
 → alpha·pixel 크기 후처리
@@ -322,6 +402,9 @@ style sample 생성
 ## 10. 에셋 완료 Gate
 
 - [ ] 필수 신규 Sprite가 지정된 파일명과 경로에 존재한다.
+- [ ] 사용자 제작 카드 일러스트 5종이 3.5절의 크기·안전 영역·외곽선 규격을 만족한다.
+- [ ] 사용자 제작 `ui_card_back.png`가 3.1.2와 3.5절의 전체형 모서리·alpha·외곽선 규격을 만족한다.
+- [ ] UI와 사용자 제작 에셋이 3.1.1의 동일한 색상 토큰 버전을 사용한다.
 - [ ] 카드 일러스트 4종이 각 `CardData.Artwork`에 연결된다.
 - [ ] 플레이어와 현재 데모 대상 적의 대표 idle Sprite가 카드 View에 연결된다.
 - [ ] `EnemyCardViewCatalog`가 실제 데모 적 ID를 정확한 `*_idle_0` sub-Sprite에 매핑한다.
@@ -341,13 +424,14 @@ style sample 생성
 ## 11. 제작 전 남은 결정
 
 - 의도 Sprite 소유 위치: `EnemyActionData` 직접 참조 또는 `IntentPresentationCatalog`
-- 카드 UI의 최종 팔레트와 테두리 재질
 - 카드 일러스트의 구도: 장면형 또는 단일 상징물형
 - `watcher`, `golem`, `boss` 중 실제 데모 대상 적 범위
 - NanumGothic SDF를 보강할지 카드 데모 전용 정적 SDF를 새로 만들지
 - 선택적 slash·spark Sprite를 첫 구현에 포함할지
 
-이 결정 중 style sample, 실제 데모 대상 적, Font Asset 정책은 대량 제작 전에 확정해야 한다.
+공통 팔레트, 기본 외곽선과 모서리 픽셀 패턴은 0.2.0에서 확정했다. 첫 사용자 sample은 이 규격의 적용 결과를 검수하는 단계이며, 변경이 필요하면 개별 파일만 예외 처리하지 않고 문서 버전과 전체 대상 에셋을 함께 갱신한다.
+
+남은 결정 중 카드 일러스트 구도, 실제 데모 대상 적, Font Asset 정책은 대량 제작 전에 확정해야 한다.
 
 ---
 
@@ -355,4 +439,5 @@ style sample 생성
 
 | 버전 | 날짜 | 담당자 | 변경 내용 |
 |---|---|---|---|
+| 0.2.0 | 2026-07-27 17:38 KST | 이서영 | 사용자 ComfyUI 제작 에셋 6종의 소유권·인계 규격을 정의하고 공통 색상, 외곽선 두께와 모서리 픽셀 패턴 확정 |
 | 0.1.0 | 2026-07-27 | 이서영 | 카드 모드 데모에 필요한 재사용·신규 Sprite, Unity 에셋, 규격, 제작 순서와 Codex 생성 가능성 초안 작성 |

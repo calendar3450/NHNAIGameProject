@@ -5,16 +5,16 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 전 변경 명세 · 검토 대기 |
-| 버전 | 0.3.1 |
+| 버전 | 0.3.2 |
 | 큰 기능 단위 | 카드 모드 데모 플레이 UI·상태 흐름 |
 | 최초 작성일 | 2026-07-27 |
-| 최종 수정 시간 | 2026-07-27 17:23 KST |
+| 최종 수정 시간 | 2026-07-27 17:45 KST |
 | 담당자 | 이서영 |
 | 관련 작업 범위 | `CARD-DEMO-001`~`CARD-DEMO-010` |
 | 기본 검증 Scene | `Assets/Scenes/Development/Dev_Integration.unity` |
 | 보조 검증 Scene | `Assets/Scenes/Development/Dev_CoreCard.unity` |
 | 관련 상위 문서 | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `TECH_ARCHITECTURE.md`, `CONTENT_DATA.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md` |
-| 관련 에셋 문서 | `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.1.0 |
+| 관련 에셋 문서 | `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.2.0 |
 | 구현 승인 상태 | 미승인 — 이 문서는 구현을 시작하지 않는다 |
 
 ## 1. 목적
@@ -619,7 +619,7 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 | `CONTENT_DATA.md` 0.3.0 | 자동 설명, 의도·상태 표시 데이터와 `ModifyActionMode` 미지원 정책 | 반영 완료 |
 | `DEVELOPMENT_PLAN.md` 0.3.0 | `CARD-DEMO-001`~`010` tranche와 구현·검증 상태 | 반영 완료 |
 | `TEST_PLAN.md` 0.3.0 | EditMode·PlayMode·Web·통합 Gate | 반영 완료 |
-| `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.1.0 | 재사용·신규 Sprite, Unity 에셋, 규격, 제작 가능성, 완료 Gate | 신규 초안 |
+| `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.2.0 | 재사용·신규 Sprite, 사용자 제작 소유권, 공통 시각 토큰, Unity 에셋, 제작 가능성, 완료 Gate | 사용자 ComfyUI 제작 규격 확정 |
 
 기존 `COMBAT_RULES.md` 6.4의 “턴 종료 후 상대의 행동 직후” 의도 공개 규칙은 0.4.0에서 `PlayerCardPhase` 중 공개로 정정되었다.
 
@@ -645,7 +645,7 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 
 - 의도 아이콘의 데이터 소유 위치: `EnemyActionData` 직접 참조 또는 `IntentType`별 공용 UI 매핑
 - 카드 더미 목록에서 소멸 더미도 별도 제공할지 여부
-- 카드 UI의 최종 팔레트와 카드 일러스트 구도
+- 카드 일러스트의 구도: 장면형 또는 단일 상징물형
 - 실제 데모 대상 적과 `EnemyData.Id → *_idle_0` 최종 매핑
 - NanumGothic SDF 보강 또는 카드 데모 전용 정적 SDF 생성 정책
 - 위 항목은 구현 세부 선택이며, 본 문서의 사용자 흐름과 승인 판단을 막지 않는다.
@@ -659,3 +659,4 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 | 0.2.0 | 2026-07-27 15:38 KST | 이서영 | 양측 버프·디버프 HUD와 tooltip, 카드 설명 inline 효과 Sprite, 플레이어·적 피격 연출 및 `CARD-DEMO-008`~`010` 검증 계약 추가 |
 | 0.3.0 | 2026-07-27 16:30 KST | 이서영 | 20회 요구사항 인터뷰 결과를 반영해 카드 전용 View, 자동 설명 생성, 적 의도 전환, 다단 타격, 상태 정렬·연출, 더미 모달, Debug HUD와 피격 수치 계약 확정 |
 | 0.3.1 | 2026-07-27 17:23 KST | 이서영 | 임시 에셋 카탈로그를 그래픽 Gate·완료 조건에 연결하고 상위 6개 명세의 반영 상태 및 남은 에셋 결정을 갱신 |
+| 0.3.2 | 2026-07-27 17:45 KST | 이서영 | 사용자 ComfyUI 제작 에셋의 소유권·공통 시각 토큰을 확정한 에셋 카탈로그 0.2.0 참조로 동기화 |
