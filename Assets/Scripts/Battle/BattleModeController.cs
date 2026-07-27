@@ -8,6 +8,7 @@ using Game.GameFlow;
 using Game.Infrastructure;
 using Game.Infrastructure.Randomness;
 using Game.UI.Cards;
+using Game.Weapons;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -34,6 +35,7 @@ namespace Game.Battle
         [SerializeField] private InputActionAsset _inputActions;
         [SerializeField] private TimeScaleController _timeScale;
         [SerializeField] private CardDuelRunner _cardDuel;
+        [SerializeField] private BasicAttackCardCatalog _basicAttackCardCatalog;
 
         [Tooltip("카드 모드 UI 컨테이너 (배경 + 카드 HUD)")]
         [SerializeField] private GameObject _cardModePanel;
@@ -65,6 +67,8 @@ namespace Game.Battle
             new List<Vector2>();
         private readonly List<IDisposable> _suppressionLeases =
             new List<IDisposable>();
+        private readonly BasicAttackDeckResolver _basicAttackDeckResolver =
+            new BasicAttackDeckResolver();
 
         private BattleModePolicy _policy;
         private Camera _camera;
@@ -369,6 +373,10 @@ namespace Game.Battle
                             context,
                             target.State,
                             enemyAction,
+                            _battle.WeaponInventory,
+                            _battle.DamageResolver,
+                            _basicAttackCardCatalog,
+                            _basicAttackDeckResolver,
                             playerBlockRuntime))
                     {
                         throw new InvalidOperationException(
@@ -380,13 +388,17 @@ namespace Game.Battle
                 }
                 else
                 {
-                    var initializer = new CardModeSessionInitializer();
+                    var initializer = new CardModeSessionInitializer(
+                        _battle.DamageResolver,
+                        _basicAttackCardCatalog,
+                        _basicAttackDeckResolver);
                     session = initializer.Create(
                         context,
                         _starterDeck,
+                        _battle.WeaponInventory,
                         target.State,
                         enemyAction,
-                        new UnityRandomProvider(),
+                        new SessionRandomProvider(),
                         playerBlockRuntime);
 
                     if (!_cardBattleHud.Bind(
@@ -426,6 +438,11 @@ namespace Game.Battle
                 context.CurrentBattleMode = BattleMode.CardMode;
                 _cardModePanel?.SetActive(true);
                 SetHint(null);
+                if (!session.TryCommitWeaponRecovery(out string recoveryError))
+                {
+                    throw new InvalidOperationException(recoveryError);
+                }
+
                 // Consume only after the session, camera, HUD, and final mode
                 // state have all committed successfully.
                 context.ConsumeCardModeCooldownBypass();
@@ -450,6 +467,10 @@ namespace Game.Battle
                 && target.Data.ActionList != null
                 && target.Data.ActionList.Length > 0
                 && target.Data.ActionList[0] != null
+                && _battle != null
+                && _battle.WeaponInventory != null
+                && _battle.DamageResolver != null
+                && _basicAttackCardCatalog != null
                 && (_cardDuel != null
                     || (_starterDeck != null
                         && _starterDeck.Length >= CardTurnController.CardsPerTurn

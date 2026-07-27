@@ -5,17 +5,17 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 최신 통합본 |
-| 버전 | 1.2.0 |
+| 버전 | 1.2.1 |
 | 큰 기능 단위 | M3 카드 모드 통합 |
 | 최초 작성일 | 2026-07-24 |
-| 최종 수정 시간 | 2026-07-27 20:15 KST |
+| 최종 수정 시간 | 2026-07-28 01:25 KST |
 | 담당자 | 이서영 |
 | 대상 브랜치 | `codex/card-status-slow`, `feature/weapon-based-basic-attack` |
 | 관련 작업 범위 | `CARD-*`, 카드 전환·세션·통합 E2E, `WEAPON-CARD-*` 상위 계약 |
 | 검증 Scene | `Assets/Scenes/Development/Dev_Integration.unity` |
 | 운영 Scene 정책 | `Game.unity`는 수정하지 않음 |
 | 관련 상위 문서 | `COMBAT_RULES.md`, `CONTENT_DATA.md`, `DEVELOPMENT_PLAN.md`, `TECH_ARCHITECTURE.md`, `TEST_PLAN.md` |
-| 직전 상태 문서 | [M3_IMPLEMENTATION_STATUS_2026-07-23.md](M3_IMPLEMENTATION_STATUS_2026-07-23.md) |
+| 직전 상태 문서 | [M3_IMPLEMENTATION_STATUS_2026-07-23.md](../2026-07-23/M3_IMPLEMENTATION_STATUS_2026-07-23.md) |
 
 > 이 문서는 2026-07-24에 분산되어 있던 M3 구현 보고서, 진행 감사,
 > 카드 둔화 후속 보고서를 통합한 최신 기준 문서다. 구현 현황은 이 문서를
@@ -244,3 +244,4 @@ M3의 목표는 액션 전투와 카드 전투를 하나의 개발용 Scene에�
 | 1.1.0 | 2026-07-27 13:58 KST | 이서영 | 문서 정보에 큰 기능 단위·담당자·최종 수정 시간을 보강하고 변경 이력을 표준화 |
 | 1.1.1 | 2026-07-27 14:07 KST | 이서영 | 카드 모드 담당자와 민정기의 액션 모드 담당 경계를 명시 |
 | 1.2.0 | 2026-07-27 20:15 KST | 이서영 | 단일 기본 공격·최소 피해 기록을 역사적 snapshot으로 표시하고 무기 기반 슬롯·0 피해 상위 계약으로 superseded 처리 |
+| 1.2.1 | 2026-07-28 01:25 KST | 이서영 | 날짜별 폴더 이동에 맞춰 직전 상태 문서의 상대 링크를 갱신 |

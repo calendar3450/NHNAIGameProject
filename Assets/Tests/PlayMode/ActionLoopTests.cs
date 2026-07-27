@@ -32,7 +32,11 @@ namespace Game.Tests.PlayMode
 
             public void HandleHit(Projectile projectile, CombatantBinder target)
             {
-                var request = new DamageRequest(projectile.SourceId, target.CombatantId, projectile.Damage);
+                var request = new DamageRequest(
+                    projectile.SourceId,
+                    target.CombatantId,
+                    projectile.Damage,
+                    hitIndex: projectile.HitIndex);
                 _resolver.Resolve(request, target.State);
                 LastResult = _context.EvaluateBattleResult();
             }
@@ -107,7 +111,7 @@ namespace Game.Tests.PlayMode
             ProjectilePool pool = CreatePool();
             CreateCombatant("player", playerState, ProjectileTeam.Player, new Vector2(2f, 0f));
 
-            // 일반 적1 행동: 피해 3 (CONTENT_DATA 5.3) — 최소 피해 3 규칙과 일치
+            // 일반 적1 행동: 피해 3 (CONTENT_DATA 5.3).
             yield return FireAndWaitForHit(pool, sink, Vector2.zero, Vector2.right, ProjectileTeam.Enemy, 3, "e1");
 
             Assert.That(playerState.CurrentHealth, Is.EqualTo(97));
@@ -115,7 +119,7 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator InvinciblePlayer_TakesNoDamage_FromProjectile()
+        public IEnumerator InvinciblePlayer_ResolvesProjectileAttackWithoutDamage()
         {
             var playerState = new PlayerState();
             var enemyState = new EnemyState("e1", 30);
@@ -128,7 +132,7 @@ namespace Game.Tests.PlayMode
             yield return FireAndWaitForHit(pool, sink, Vector2.zero, Vector2.right, ProjectileTeam.Enemy, 3, "e1");
 
             Assert.That(playerState.CurrentHealth, Is.EqualTo(100), "무적 중에는 피해 0 (COMBAT_RULES 12.2)");
-            Assert.That(pool.ActiveCount, Is.EqualTo(1), "무적 대상을 통과한 탄환은 소멸하지 않는다");
+            Assert.That(pool.ActiveCount, Is.Zero, "무적도 유효한 공격 시도이므로 탄환은 소멸한다");
         }
 
         [UnityTest]

@@ -8,6 +8,7 @@ namespace Game.Core.Runtime
         private const double UnitBoundaryToleranceFactor = 0.000001d;
 
         public const string SlowId = "status.slow";
+        public const string BurnId = "status.burn";
         public const float SlowMultiplier = 0.75f;
 
         public static bool HasSlow(CombatantState target)
@@ -27,20 +28,82 @@ namespace Game.Core.Runtime
                 return;
             }
 
-            existing.StackCount = checked(existing.StackCount + turns);
+            existing.RemainingUnits = checked(existing.RemainingUnits + turns);
+        }
+
+        public static bool HasBurn(CombatantState target)
+        {
+            return Find(target, BurnId) != null;
+        }
+
+        /// <summary>
+        /// 화상을 적용한다. 재적용은 더 긴 남은 단위를 보존하고 현재 단위 진행률을
+        /// 초기화한다. 현재 콘텐츠는 항상 강도 4, 지속 3단위를 전달한다.
+        /// </summary>
+        public static void ApplyBurn(
+            CombatantState target,
+            int strength,
+            int units,
+            string sourceId)
+        {
+            if (target == null) throw new ArgumentNullException(nameof(target));
+            if (strength <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(strength));
+            }
+
+            if (units <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(units));
+            }
+
+            StatusEffectRuntime existing = Find(target, BurnId);
+            if (existing == null)
+            {
+                target.StatusEffects.Add(
+                    new StatusEffectRuntime(BurnId, strength, units, sourceId));
+                return;
+            }
+
+            existing.Strength = strength;
+            existing.RemainingUnits = Math.Max(existing.RemainingUnits, units);
+            existing.UnitProgressSeconds = 0f;
+            existing.TransferSource(sourceId);
         }
 
         /// <summary>
         /// Advances every unit-based status on the target by action-mode time.
-        /// Completed units are consumed in one calculation so large injected deltas do not require per-unit loops.
+        /// 지속시간만 가진 효과는 완료 단위를 일괄 소비하고, 화상처럼 단위마다
+        /// 결과가 발생하는 효과는 완료 단위를 순서대로 해결한다.
         /// </summary>
         public static void AdvanceActionTime(
             CombatantState target,
             float deltaSeconds,
             StatusTimingConfig timingConfig)
         {
+            AdvanceActionTime(
+                target,
+                deltaSeconds,
+                timingConfig,
+                new DamageResolver());
+        }
+
+        /// <summary>
+        /// 공유 피해 Resolver를 사용해 액션 모드 상태 시간을 진행한다.
+        /// </summary>
+        public static void AdvanceActionTime(
+            CombatantState target,
+            float deltaSeconds,
+            StatusTimingConfig timingConfig,
+            DamageResolver damageResolver)
+        {
             if (target == null) throw new ArgumentNullException(nameof(target));
             if (timingConfig == null) throw new ArgumentNullException(nameof(timingConfig));
+            if (damageResolver == null)
+            {
+                throw new ArgumentNullException(nameof(damageResolver));
+            }
+
             if (float.IsNaN(deltaSeconds) ||
                 float.IsInfinity(deltaSeconds) ||
                 deltaSeconds < 0f)
@@ -61,50 +124,208 @@ namespace Game.Core.Runtime
             for (int index = target.StatusEffects.Count - 1; index >= 0; index--)
             {
                 StatusEffectRuntime effect = target.StatusEffects[index];
-                if (effect.StackCount <= 0)
+                if (effect.RemainingUnits <= 0)
                 {
                     target.StatusEffects.RemoveAt(index);
+                    continue;
+                }
+
+                if (effect.StatusEffectId == BurnId)
+                {
+                    AdvanceBurnActionTime(
+                        target,
+                        effect,
+                        index,
+                        deltaSeconds,
+                        timingConfig.ActionSecondsPerUnit,
+                        damageResolver);
+                    if (target.IsDead)
+                    {
+                        return;
+                    }
+
                     continue;
                 }
 
                 double accumulatedSeconds = effect.UnitProgressSeconds + (double)deltaSeconds;
-                double completedUnits = Math.Floor(accumulatedSeconds / unitSeconds);
-                double unitProgressSeconds =
-                    accumulatedSeconds - (completedUnits * unitSeconds);
+                GetCompletedUnits(
+                    accumulatedSeconds,
+                    unitSeconds,
+                    out long completedUnits,
+                    out double unitProgressSeconds);
 
-                // Float ticks can accumulate just below a mathematical boundary. Snap within a
-                // unit-relative tolerance and keep the stored progress in the [0, unit) interval.
-                double boundaryTolerance = unitSeconds * UnitBoundaryToleranceFactor;
-                if (unitSeconds - unitProgressSeconds <= boundaryTolerance)
-                {
-                    completedUnits++;
-                    unitProgressSeconds = 0d;
-                }
-
-                if (completedUnits >= effect.StackCount)
+                if (completedUnits >= effect.RemainingUnits)
                 {
                     target.StatusEffects.RemoveAt(index);
                     continue;
                 }
 
-                effect.StackCount -= (int)completedUnits;
+                effect.RemainingUnits -= (int)completedUnits;
                 effect.UnitProgressSeconds = (float)unitProgressSeconds;
             }
         }
 
         /// <summary>
-        /// Consumes one card-turn duration from the target's slow effect.
+        /// 대상의 카드 단위 상태를 한 번 처리한다.
         /// Partial action progress is retained so switching modes preserves the exact remaining duration.
         /// </summary>
         public static void AdvanceCardTurn(CombatantState target)
         {
+            AdvanceCardTurn(target, new DamageResolver());
+        }
+
+        /// <summary>
+        /// 공유 피해 Resolver를 사용해 대상의 카드 단위 상태를 한 번 처리한다.
+        /// 화상은 피해를 먼저 해결한 뒤 남은 단위를 감소시킨다.
+        /// </summary>
+        public static void AdvanceCardTurn(
+            CombatantState target,
+            DamageResolver damageResolver)
+        {
             if (target == null) throw new ArgumentNullException(nameof(target));
+            if (damageResolver == null)
+            {
+                throw new ArgumentNullException(nameof(damageResolver));
+            }
+
             for (int index = target.StatusEffects.Count - 1; index >= 0; index--)
             {
                 StatusEffectRuntime effect = target.StatusEffects[index];
-                if (effect.StatusEffectId != SlowId) continue;
-                effect.StackCount--;
-                if (effect.StackCount <= 0) target.StatusEffects.RemoveAt(index);
+                if (effect.RemainingUnits <= 0)
+                {
+                    target.StatusEffects.RemoveAt(index);
+                    continue;
+                }
+
+                if (effect.StatusEffectId == BurnId)
+                {
+                    ResolveBurnTick(target, effect, damageResolver);
+                    effect.RemainingUnits--;
+                    if (effect.RemainingUnits <= 0)
+                    {
+                        target.StatusEffects.RemoveAt(index);
+                    }
+
+                    if (target.IsDead)
+                    {
+                        return;
+                    }
+
+                    continue;
+                }
+
+                if (effect.StatusEffectId != SlowId)
+                {
+                    continue;
+                }
+
+                effect.RemainingUnits--;
+                if (effect.RemainingUnits <= 0)
+                {
+                    target.StatusEffects.RemoveAt(index);
+                }
+            }
+        }
+
+        private static void AdvanceBurnActionTime(
+            CombatantState target,
+            StatusEffectRuntime effect,
+            int effectIndex,
+            float deltaSeconds,
+            double unitSeconds,
+            DamageResolver damageResolver)
+        {
+            double accumulatedSeconds =
+                effect.UnitProgressSeconds + (double)deltaSeconds;
+            GetCompletedUnits(
+                accumulatedSeconds,
+                unitSeconds,
+                out long completedUnits,
+                out double unitProgressSeconds);
+
+            if (completedUnits == 0)
+            {
+                effect.UnitProgressSeconds = (float)unitProgressSeconds;
+                return;
+            }
+
+            long unitsToProcess = Math.Min(completedUnits, effect.RemainingUnits);
+            for (long unit = 0; unit < unitsToProcess; unit++)
+            {
+                ResolveBurnTick(target, effect, damageResolver);
+                effect.RemainingUnits--;
+                effect.UnitProgressSeconds = 0f;
+
+                if (effect.RemainingUnits <= 0)
+                {
+                    target.StatusEffects.RemoveAt(effectIndex);
+                    return;
+                }
+
+                if (target.IsDead)
+                {
+                    return;
+                }
+            }
+
+            effect.UnitProgressSeconds = (float)unitProgressSeconds;
+        }
+
+        private static void ResolveBurnTick(
+            CombatantState target,
+            StatusEffectRuntime effect,
+            DamageResolver damageResolver)
+        {
+            DamageRequest request = CreateBurnDamageRequest(effect);
+            damageResolver.Resolve(in request, target);
+        }
+
+        private static DamageRequest CreateBurnDamageRequest(
+            StatusEffectRuntime effect)
+        {
+            return new DamageRequest(
+                effect.SourceId,
+                targetId: null,
+                baseDamage: effect.Strength,
+                cause: DamageCause.Status,
+                blockPolicy: DamageBlockPolicy.RespectBlock);
+        }
+
+        private static void GetCompletedUnits(
+            double accumulatedSeconds,
+            double unitSeconds,
+            out long completedUnits,
+            out double unitProgressSeconds)
+        {
+            double completedUnitsValue = Math.Floor(accumulatedSeconds / unitSeconds);
+            if (completedUnitsValue > long.MaxValue)
+            {
+                completedUnits = long.MaxValue;
+                unitProgressSeconds = 0d;
+                return;
+            }
+
+            completedUnits = (long)completedUnitsValue;
+            unitProgressSeconds =
+                accumulatedSeconds - (completedUnits * unitSeconds);
+
+            // Float ticks can accumulate just below a mathematical boundary. Snap within a
+            // unit-relative tolerance and keep the stored progress in the [0, unit) interval.
+            double boundaryTolerance = unitSeconds * UnitBoundaryToleranceFactor;
+            if (unitProgressSeconds <= boundaryTolerance)
+            {
+                // The completed-unit calculation already counted this boundary. Normalize
+                // only the remainder so a tiny positive float error cannot leak into state.
+                unitProgressSeconds = 0d;
+            }
+            else if (unitSeconds - unitProgressSeconds <= boundaryTolerance)
+            {
+                if (completedUnits < long.MaxValue)
+                {
+                    completedUnits++;
+                }
+
+                unitProgressSeconds = 0d;
             }
         }
 
@@ -114,7 +335,7 @@ namespace Game.Core.Runtime
             for (int index = 0; index < target.StatusEffects.Count; index++)
             {
                 StatusEffectRuntime effect = target.StatusEffects[index];
-                if (effect.StatusEffectId == id && effect.StackCount > 0) return effect;
+                if (effect.StatusEffectId == id && effect.RemainingUnits > 0) return effect;
             }
             return null;
         }

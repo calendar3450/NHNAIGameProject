@@ -38,6 +38,15 @@ namespace Game.Rewards
                 {
                     throw new ArgumentException($"카드 풀 [{i}]가 비어 있습니다.", nameof(cardPool));
                 }
+
+                if (RewardTableData.IsForbiddenRewardCard(
+                        cardPool[i],
+                        out string reason))
+                {
+                    throw new ArgumentException(
+                        $"카드 풀 [{i}]는 보상으로 사용할 수 없습니다: {reason}.",
+                        nameof(cardPool));
+                }
             }
 
             if (cardProbability < 0f || cardProbability > 1f)

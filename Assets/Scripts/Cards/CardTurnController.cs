@@ -16,6 +16,7 @@ namespace Game.Cards
         private readonly DeckRuntime _deckRuntime;
         private readonly EnemyActionData _enemyAction;
         private readonly EnemyCardActionResolver _enemyActionResolver;
+        private readonly DamageResolver _damageResolver;
         private readonly BlockRuntime _playerBlockRuntime;
         private readonly bool _ownsPlayerBlockRuntime;
         private EnemyState _intentOwner;
@@ -31,7 +32,24 @@ namespace Game.Cards
                 deckRuntime,
                 enemyAction,
                 enemyActionResolver,
-                DefaultPlayerBlockDurationTurns)
+                DefaultPlayerBlockDurationTurns,
+                new DamageResolver())
+        {
+        }
+
+        public CardTurnController(
+            BattleContext battleContext,
+            DeckRuntime deckRuntime,
+            EnemyActionData enemyAction,
+            EnemyCardActionResolver enemyActionResolver,
+            DamageResolver damageResolver)
+            : this(
+                battleContext,
+                deckRuntime,
+                enemyAction,
+                enemyActionResolver,
+                DefaultPlayerBlockDurationTurns,
+                damageResolver)
         {
         }
 
@@ -41,6 +59,23 @@ namespace Game.Cards
             EnemyActionData enemyAction,
             EnemyCardActionResolver enemyActionResolver,
             int playerBlockDurationTurns)
+            : this(
+                battleContext,
+                deckRuntime,
+                enemyAction,
+                enemyActionResolver,
+                playerBlockDurationTurns,
+                new DamageResolver())
+        {
+        }
+
+        public CardTurnController(
+            BattleContext battleContext,
+            DeckRuntime deckRuntime,
+            EnemyActionData enemyAction,
+            EnemyCardActionResolver enemyActionResolver,
+            int playerBlockDurationTurns,
+            DamageResolver damageResolver)
         {
             // Validate every dependency before subscribing the owned BlockRuntime so
             // a failed construction cannot leak an OnBlockChanged subscription.
@@ -52,6 +87,8 @@ namespace Game.Cards
                 ?? throw new ArgumentNullException(nameof(enemyAction));
             _enemyActionResolver = enemyActionResolver
                 ?? throw new ArgumentNullException(nameof(enemyActionResolver));
+            _damageResolver = damageResolver
+                ?? throw new ArgumentNullException(nameof(damageResolver));
             _playerBlockRuntime = new BlockRuntime(
                 _battleContext.PlayerState,
                 playerBlockDurationTurns);
@@ -75,6 +112,25 @@ namespace Game.Cards
                 enemyAction,
                 enemyActionResolver,
                 playerBlockRuntime,
+                new DamageResolver(),
+                ownsPlayerBlockRuntime: false)
+        {
+        }
+
+        public CardTurnController(
+            BattleContext battleContext,
+            DeckRuntime deckRuntime,
+            EnemyActionData enemyAction,
+            EnemyCardActionResolver enemyActionResolver,
+            BlockRuntime playerBlockRuntime,
+            DamageResolver damageResolver)
+            : this(
+                battleContext,
+                deckRuntime,
+                enemyAction,
+                enemyActionResolver,
+                playerBlockRuntime,
+                damageResolver,
                 ownsPlayerBlockRuntime: false)
         {
         }
@@ -85,6 +141,7 @@ namespace Game.Cards
             EnemyActionData enemyAction,
             EnemyCardActionResolver enemyActionResolver,
             BlockRuntime playerBlockRuntime,
+            DamageResolver damageResolver,
             bool ownsPlayerBlockRuntime)
         {
             _battleContext = battleContext
@@ -95,6 +152,8 @@ namespace Game.Cards
                 ?? throw new ArgumentNullException(nameof(enemyAction));
             _enemyActionResolver = enemyActionResolver
                 ?? throw new ArgumentNullException(nameof(enemyActionResolver));
+            _damageResolver = damageResolver
+                ?? throw new ArgumentNullException(nameof(damageResolver));
             _playerBlockRuntime = playerBlockRuntime
                 ?? throw new ArgumentNullException(nameof(playerBlockRuntime));
             if (!ReferenceEquals(
@@ -195,7 +254,9 @@ namespace Game.Cards
                 _enemyAction,
                 _battleContext.SelectedCardTarget,
                 _battleContext.PlayerState);
-            StatusEffects.AdvanceCardTurn(_battleContext.SelectedCardTarget);
+            StatusEffects.AdvanceCardTurn(
+                _battleContext.SelectedCardTarget,
+                _damageResolver);
             BattleResult battleResult = _battleContext.EvaluateBattleResult();
             _battleContext.CardModeCompletedTurns++;
 

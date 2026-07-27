@@ -23,7 +23,7 @@ namespace Game.Tests.EditMode
         private static void Kill(CombatantState target)
         {
             Resolver.Resolve(
-                new DamageRequest("test", "target", target.MaxHealth + DamageResolver.MinimumDamage),
+                new DamageRequest("test", "target", target.MaxHealth + 1),
                 target);
         }
 

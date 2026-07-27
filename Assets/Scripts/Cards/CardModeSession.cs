@@ -1,4 +1,5 @@
 using System;
+using Game.Weapons;
 
 namespace Game.Cards
 {
@@ -13,13 +14,27 @@ namespace Game.Cards
         internal CardModeSession(
             DeckRuntime deckRuntime,
             CardBattleController cardBattleController,
-            CardTurnController cardTurnController)
+            CardTurnController cardTurnController,
+            WeaponInventory weaponInventory,
+            WeaponInventorySnapshot weaponSnapshot,
+            string effectiveWeaponId,
+            bool requiresPistolRecovery)
         {
             DeckRuntime = deckRuntime ?? throw new ArgumentNullException(nameof(deckRuntime));
             CardBattleController = cardBattleController
                 ?? throw new ArgumentNullException(nameof(cardBattleController));
             CardTurnController = cardTurnController
                 ?? throw new ArgumentNullException(nameof(cardTurnController));
+            WeaponInventory = weaponInventory
+                ?? throw new ArgumentNullException(nameof(weaponInventory));
+            WeaponSnapshot = weaponSnapshot
+                ?? throw new ArgumentNullException(nameof(weaponSnapshot));
+            EffectiveWeaponId = !string.IsNullOrWhiteSpace(effectiveWeaponId)
+                ? effectiveWeaponId
+                : throw new ArgumentException(
+                    "Effective weapon ID is required.",
+                    nameof(effectiveWeaponId));
+            RequiresPistolRecovery = requiresPistolRecovery;
         }
 
         public DeckRuntime DeckRuntime { get; }
@@ -28,7 +43,51 @@ namespace Game.Cards
 
         public CardTurnController CardTurnController { get; }
 
+        public WeaponInventory WeaponInventory { get; }
+
+        /// <summary>진입 시점의 불변 장착 상태. 세션 중 재장착은 이 값을 바꾸지 않는다.</summary>
+        public WeaponInventorySnapshot WeaponSnapshot { get; }
+
+        public string EffectiveWeaponId { get; }
+
+        public bool RequiresPistolRecovery { get; }
+
         public bool IsDisposed => _isDisposed;
+
+        /// <summary>
+        /// 전체 카드 모드 진입이 성공한 마지막 단계에서만 권총 복구를 확정한다.
+        /// 초기화 및 HUD 배선 실패 전에는 Inventory를 변경하지 않는다.
+        /// </summary>
+        public bool TryCommitWeaponRecovery(out string error)
+        {
+            if (_isDisposed)
+            {
+                error = "Disposed card sessions cannot commit weapon recovery.";
+                return false;
+            }
+
+            if (!RequiresPistolRecovery)
+            {
+                error = string.Empty;
+                return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(WeaponInventory.EquippedWeaponId))
+            {
+                error =
+                    "Weapon inventory changed after the card-session snapshot was captured.";
+                return false;
+            }
+
+            if (!WeaponInventory.TryEquip(StandardWeaponIds.Pistol))
+            {
+                error = "Pistol recovery could not be committed.";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
+        }
 
         /// <summary>
         /// Releases subscriptions owned by the transient card turn runtime.

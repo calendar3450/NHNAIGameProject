@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2002116d81ccaa44f8355786703ef249, type: 3}
+  m_Name: card.basic_attack.flamethrower
+  m_EditorClassIdentifier: Game::Game.Cards.CardData
+  Id: card.basic_attack.flamethrower
+  DisplayName: "\uD654\uC5FC \uBC29\uC0AC"
+  Description: "\uC801\uC5D0\uAC8C \uD53C\uD574 2\uB97C \uC8FC\uACE0, \uC0DD\uC874\uD55C
+    \uC801\uC5D0\uAC8C \uD654\uC0C1 4\uB97C 3\uD134 \uB3D9\uC548 \uC801\uC6A9\uD569\uB2C8\uB2E4."
+  Cost: 1
+  CardType: 0
+  TargetType: 0
+  Effects:
+  - {fileID: 11400000, guid: d231d38589c00a344a53f6ab756145d3, type: 2}
+  - {fileID: 11400000, guid: d1d609b39ec44c64db9ec53afc736829, type: 2}
+  Rarity: 0
+  Tags:
+  - weapon.flamethrower
+  Artwork: {fileID: 0}

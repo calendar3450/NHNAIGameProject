@@ -92,7 +92,7 @@ namespace Game.Cards
                     action.DamagePerHit,
                     hitIndex: hitIndex,
                     attackerDamageMultiplier: damageMultiplier);
-                results.Add(_damageResolver.Resolve(in request, player));
+                results.Add(_damageResolver.Resolve(in request, player, actor));
             }
 
             return new EnemyActionResult(

@@ -44,9 +44,11 @@ namespace Game.Cards
                 return false;
             }
 
-            if (Duration < 0f)
+            if (float.IsNaN(Duration)
+                || float.IsInfinity(Duration)
+                || Duration < 0f)
             {
-                error = $"Duration은 0 이상이어야 합니다: {Duration}.";
+                error = $"Duration은 유한한 0 이상의 값이어야 합니다: {Duration}.";
                 return false;
             }
 

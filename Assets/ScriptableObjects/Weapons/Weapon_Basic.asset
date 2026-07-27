@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: aa39f499fa3b2e34cbedefd1df2e4135, type: 3}
   m_Name: Weapon_Basic
   m_EditorClassIdentifier: Game::Game.Weapons.WeaponData
-  Id: weapon-basic
-  DisplayName: "\uAE30\uBCF8 \uCD1D\uAE30"
+  Id: weapon.pistol
+  DisplayName: "\uAD8C\uCD1D"
   Damage: 5
   FireRate: 3
   ProjectileSpeed: 10

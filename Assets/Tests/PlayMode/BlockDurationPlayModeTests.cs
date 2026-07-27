@@ -6,6 +6,7 @@ using Game.Cards;
 using Game.Core.Runtime;
 using Game.Enemies;
 using Game.Infrastructure.Randomness;
+using Game.Weapons;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -60,7 +61,15 @@ namespace Game.Tests.PlayMode
             EnemyState target = new EnemyState("target", 100);
             BattleContext context = CreateContext(target);
             BlockRuntime sharedRuntime = EnsureRuntime(context);
-            var initializer = new CardModeSessionInitializer();
+            BasicAttackCardCatalog catalog = CreateCatalog();
+            var inventory = new WeaponInventory();
+            inventory.TryRegister(StandardWeaponIds.Pistol);
+            inventory.TryRegister(StandardWeaponIds.Rifle);
+            inventory.TryRegister(StandardWeaponIds.Flamethrower);
+            var initializer = new CardModeSessionInitializer(
+                new DamageResolver(),
+                catalog,
+                new BasicAttackDeckResolver());
             IReadOnlyList<CardData> deck = CreateDefenseDeck();
             EnemyActionData enemyAction = CreateEnemyAction();
 
@@ -70,6 +79,7 @@ namespace Game.Tests.PlayMode
             using (CardModeSession first = initializer.Create(
                        context,
                        deck,
+                       inventory,
                        target,
                        enemyAction,
                        new FixedRandom(),
@@ -102,6 +112,7 @@ namespace Game.Tests.PlayMode
             using (CardModeSession second = initializer.Create(
                        context,
                        deck,
+                       inventory,
                        target,
                        enemyAction,
                        new FixedRandom(),
@@ -219,27 +230,94 @@ namespace Game.Tests.PlayMode
         private IReadOnlyList<CardData> CreateDefenseDeck()
         {
             var cards = new CardData[CardTurnController.CardsPerTurn];
-            for (int index = 0; index < cards.Length; index++)
+            for (int index = 0; index < 4; index++)
             {
-                CardEffectData effect =
-                    ScriptableObject.CreateInstance<CardEffectData>();
-                effect.EffectType = CardEffectType.GainBlock;
-                effect.TargetRule = CardTargetRule.Self;
-                effect.BaseValue = 5;
-                _assets.Add(effect);
-
                 CardData card = ScriptableObject.CreateInstance<CardData>();
-                card.Id = "block-duration-" + index;
+                card.Id = BasicAttackCardCatalog.SlotCardId;
                 card.DisplayName = card.Id;
-                card.Cost = 1;
-                card.CardType = CardType.Defense;
-                card.TargetType = CardTargetType.Self;
-                card.Effects = new[] { effect };
+                card.Cost = 0;
+                card.CardType = CardType.Slot;
+                card.TargetType = CardTargetType.SingleEnemy;
+                card.Effects = Array.Empty<CardEffectData>();
                 _assets.Add(card);
                 cards[index] = card;
             }
 
+            cards[4] = CreateCard(
+                "block-duration-defense",
+                CardType.Defense,
+                CardTargetType.Self,
+                CardEffectType.GainBlock,
+                CardTargetRule.Self,
+                5);
             return cards;
+        }
+
+        private BasicAttackCardCatalog CreateCatalog()
+        {
+            BasicAttackCardCatalog catalog =
+                ScriptableObject.CreateInstance<BasicAttackCardCatalog>();
+            _assets.Add(catalog);
+            catalog.BasicAttackSlotCard = CreateCard(
+                BasicAttackCardCatalog.SlotCardId,
+                CardType.Slot,
+                CardTargetType.SingleEnemy,
+                CardEffectType.Damage,
+                CardTargetRule.SelectedTarget,
+                0);
+            catalog.BasicAttackSlotCard.Cost = 0;
+            catalog.BasicAttackSlotCard.Effects = Array.Empty<CardEffectData>();
+            catalog.WeaponMappings = new[]
+            {
+                CreateMapping(StandardWeaponIds.Pistol, BasicAttackCardCatalog.PistolCardId),
+                CreateMapping(StandardWeaponIds.Rifle, BasicAttackCardCatalog.RifleCardId),
+                CreateMapping(
+                    StandardWeaponIds.Flamethrower,
+                    BasicAttackCardCatalog.FlamethrowerCardId)
+            };
+            return catalog;
+        }
+
+        private BasicAttackCardCatalog.WeaponCardMapping CreateMapping(
+            string weaponId,
+            string cardId)
+        {
+            return new BasicAttackCardCatalog.WeaponCardMapping
+            {
+                WeaponId = weaponId,
+                AttackCard = CreateCard(
+                    cardId,
+                    CardType.Attack,
+                    CardTargetType.SingleEnemy,
+                    CardEffectType.Damage,
+                    CardTargetRule.SelectedTarget,
+                    4)
+            };
+        }
+
+        private CardData CreateCard(
+            string id,
+            CardType type,
+            CardTargetType targetType,
+            CardEffectType effectType,
+            CardTargetRule targetRule,
+            int value)
+        {
+            CardEffectData effect =
+                ScriptableObject.CreateInstance<CardEffectData>();
+            effect.EffectType = effectType;
+            effect.TargetRule = targetRule;
+            effect.BaseValue = value;
+            _assets.Add(effect);
+            CardData card = ScriptableObject.CreateInstance<CardData>();
+            card.Id = id;
+            card.DisplayName = id;
+            card.Cost = 1;
+            card.CardType = type;
+            card.TargetType = targetType;
+            card.Effects = new[] { effect };
+            _assets.Add(card);
+            return card;
         }
 
         private EnemyActionData CreateEnemyAction()

@@ -168,6 +168,20 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void EffectTryValidate_NonFiniteDuration_Fails()
+        {
+            CardEffectData effect = CreateEffect();
+
+            effect.Duration = float.NaN;
+            Assert.That(effect.TryValidate(out string nanError), Is.False);
+            Assert.That(nanError, Does.Contain("Duration"));
+
+            effect.Duration = float.PositiveInfinity;
+            Assert.That(effect.TryValidate(out string infinityError), Is.False);
+            Assert.That(infinityError, Does.Contain("Duration"));
+        }
+
+        [Test]
         public void TryValidate_UndefinedCardEnums_Fail()
         {
             CardData card = CreateValidCard();

@@ -12,6 +12,7 @@ namespace Game.Cards
         private readonly BattleContext _battleContext;
         private readonly DeckRuntime _deckRuntime;
         private readonly CardEffectResolver _effectResolver;
+        private bool _isResolvingCardPlay;
 
         public CardBattleController(
             BattleContext battleContext,
@@ -54,19 +55,24 @@ namespace Game.Cards
                 return new CardPlayResult(failureReason, card, requestedTarget);
             }
 
-            if (!_deckRuntime.TrySpendEnergy(card.Data.Cost))
+            IReadOnlyList<DamageResult> damageResults;
+            _isResolvingCardPlay = true;
+            try
             {
-                throw new InvalidOperationException(
-                    "Energy became unavailable after the card play request was validated.");
+                damageResults = _effectResolver.ResolveAttackEffects(
+                    card,
+                    requestedTarget,
+                    _battleContext.PlayerState);
+
+                if (!_deckRuntime.TryCommitCardPlay(card, card.Data.Cost))
+                {
+                    throw new InvalidOperationException(
+                        "Card play settlement became unavailable after the request was validated.");
+                }
             }
-
-            IReadOnlyList<DamageResult> damageResults =
-                _effectResolver.ResolveDamageEffects(card, requestedTarget);
-
-            if (!_deckRuntime.TryDiscardFromHand(card))
+            finally
             {
-                throw new InvalidOperationException(
-                    "The played card left the hand before it could be discarded.");
+                _isResolvingCardPlay = false;
             }
 
             CardPlayResult result = new CardPlayResult(
@@ -190,14 +196,11 @@ namespace Game.Cards
                 || requestedTarget.IsDead)
                 return new CardPlayResult(CardPlayFailureReason.UnsupportedCard, card, requestedTarget);
 
-            foreach (CardEffectData effect in card.Data.Effects)
-            {
-                if (effect.EffectType != CardEffectType.ApplyStatus
-                    || effect.TargetRule != CardTargetRule.SelectedTarget
-                    || effect.StatusEffectId != StatusEffects.SlowId
-                    || effect.Duration <= 0f)
-                    return new CardPlayResult(CardPlayFailureReason.UnsupportedEffect, card, requestedTarget);
-            }
+            if (!_effectResolver.TryValidateStatusEffects(
+                    card,
+                    requestedTarget,
+                    out _))
+                return new CardPlayResult(CardPlayFailureReason.UnsupportedEffect, card, requestedTarget);
 
             failureReason = ValidateEnergy(card);
             if (failureReason != CardPlayFailureReason.None)
@@ -216,6 +219,11 @@ namespace Game.Cards
 
         private CardPlayFailureReason ValidateCommon(CardRuntime card)
         {
+            if (_isResolvingCardPlay)
+            {
+                return CardPlayFailureReason.CardTurnLocked;
+            }
+
             if (_battleContext.BattleResult != BattleResult.None
                 || _battleContext.CurrentBattleMode == BattleMode.BattleResolving
                 || _battleContext.CurrentBattleMode == BattleMode.BattleEnded)
@@ -274,15 +282,11 @@ namespace Game.Cards
                 return CardPlayFailureReason.UnsupportedCard;
             }
 
-            for (int i = 0; i < data.Effects.Length; i++)
+            // Runtime cards reference static data, but ScriptableObject fields can still
+            // be edited externally. Revalidate before any energy or combat mutation.
+            if (!data.TryValidate(out _))
             {
-                CardEffectData effect = data.Effects[i];
-                if (effect.EffectType != CardEffectType.Damage
-                    || effect.TargetRule != CardTargetRule.SelectedTarget
-                    || effect.BaseValue <= 0)
-                {
-                    return CardPlayFailureReason.UnsupportedEffect;
-                }
+                return CardPlayFailureReason.UnsupportedEffect;
             }
 
             if (requestedTarget == null)
@@ -299,6 +303,14 @@ namespace Game.Cards
             if (requestedTarget.IsDead)
             {
                 return CardPlayFailureReason.TargetDead;
+            }
+
+            if (!_effectResolver.TryValidateAttackEffects(
+                    card,
+                    requestedTarget,
+                    out _))
+            {
+                return CardPlayFailureReason.UnsupportedEffect;
             }
 
             return CardPlayFailureReason.None;

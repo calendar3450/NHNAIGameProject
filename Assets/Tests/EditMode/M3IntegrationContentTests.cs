@@ -1,24 +1,30 @@
 #if UNITY_EDITOR
 using System.Collections.Generic;
 using System.Reflection;
+using Game.ActionMode;
 using Game.Battle;
 using Game.Cards;
+using Game.Core.Runtime;
 using Game.Development;
 using Game.Enemies;
 using Game.GameFlow;
 using Game.UI.Cards;
+using Game.Weapons;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
+using UnityEngine.Tilemaps;
 
 namespace Game.Tests.EditMode
 {
     public sealed class M3IntegrationContentTests
     {
         private const string ScenePath = "Assets/Scenes/Development/Dev_Integration.unity";
+        private const string ActionScenePath =
+            "Assets/Scenes/Development/Dev_ActionEnemy.unity";
         private const string CardsFolder = "Assets/ScriptableObjects/Cards/";
         private const string EffectsFolder = "Assets/ScriptableObjects/CardEffects/";
         private const string BasicEnemyActionPath =
@@ -26,7 +32,6 @@ namespace Game.Tests.EditMode
 
         private static readonly ExpectedCard[] ExpectedCards =
         {
-            new ExpectedCard("card.basic_attack", 1, CardType.Attack, CardTargetType.SingleEnemy, CardEffectType.Damage, CardTargetRule.SelectedTarget, 5),
             new ExpectedCard("card.basic_defense", 1, CardType.Defense, CardTargetType.Self, CardEffectType.GainBlock, CardTargetRule.Self, 5),
             new ExpectedCard("card.extra_draw", 1, CardType.Utility, CardTargetType.Self, CardEffectType.Draw, CardTargetRule.Self, 2),
             new ExpectedCard("card.slow", 1, CardType.Debuff, CardTargetType.SingleEnemy, CardEffectType.ApplyStatus, CardTargetRule.SelectedTarget, 0)
@@ -57,6 +62,37 @@ namespace Game.Tests.EditMode
                 Assert.That(effect.TargetRule, Is.EqualTo(expected.TargetRule));
                 Assert.That(effect.BaseValue, Is.EqualTo(expected.Value));
             }
+        }
+
+        [Test]
+        public void WeaponBasicAttackCatalog_ContainsSlotAndAllSessionCards()
+        {
+            BasicAttackCardCatalog catalog =
+                AssetDatabase.LoadAssetAtPath<BasicAttackCardCatalog>(
+                    CardsFolder + "BasicAttackCardCatalog.asset");
+            Assert.That(catalog, Is.Not.Null);
+            Assert.That(catalog.TryValidate(out string error), Is.True, error);
+            Assert.That(catalog.BasicAttackSlotCard.Id,
+                Is.EqualTo(BasicAttackCardCatalog.SlotCardId));
+            Assert.That(
+                catalog.TryGetAttackCard(StandardWeaponIds.Pistol, out CardData pistol),
+                Is.True);
+            Assert.That(pistol.Effects[0].BaseValue, Is.EqualTo(4));
+            Assert.That(
+                catalog.TryGetAttackCard(StandardWeaponIds.Rifle, out CardData rifle),
+                Is.True);
+            Assert.That(rifle.Effects[0].BaseValue, Is.EqualTo(7));
+            Assert.That(
+                catalog.TryGetAttackCard(
+                    StandardWeaponIds.Flamethrower,
+                    out CardData flamethrower),
+                Is.True);
+            Assert.That(flamethrower.Effects, Has.Length.EqualTo(2));
+            Assert.That(flamethrower.Effects[0].BaseValue, Is.EqualTo(2));
+            Assert.That(flamethrower.Effects[1].StatusEffectId,
+                Is.EqualTo(StatusEffects.BurnId));
+            Assert.That(flamethrower.Effects[1].BaseValue, Is.EqualTo(4));
+            Assert.That(flamethrower.Effects[1].Duration, Is.EqualTo(3f));
         }
 
         [Test]
@@ -92,11 +128,18 @@ namespace Game.Tests.EditMode
                 CardData[] starterDeck =
                     ReadPrivateField<CardData[]>(mode, "_starterDeck");
                 Assert.That(starterDeck, Has.Length.EqualTo(12));
-                Assert.That(CountCards(starterDeck, "card.basic_attack"), Is.EqualTo(4));
+                Assert.That(
+                    CountCards(starterDeck, BasicAttackCardCatalog.SlotCardId),
+                    Is.EqualTo(4));
                 Assert.That(CountCards(starterDeck, "card.basic_defense"), Is.EqualTo(4));
                 Assert.That(CountCards(starterDeck, "card.extra_draw"), Is.EqualTo(2));
                 Assert.That(CountCards(starterDeck, "card.slow"), Is.EqualTo(2));
                 Assert.That(ReadPrivateField<CardBattleHudPresenter>(mode, "_cardBattleHud"), Is.SameAs(hud));
+                Assert.That(
+                    ReadPrivateField<BasicAttackCardCatalog>(
+                        mode,
+                        "_basicAttackCardCatalog"),
+                    Is.Not.Null);
                 Assert.That(ReadPrivateField<float>(mode, "_actionSecondsBeforeCardMode"), Is.EqualTo(20f));
                 CardDuelRunner cardDuel = FindComponent<CardDuelRunner>(scene);
                 Assert.That(cardDuel, Is.Not.Null);
@@ -158,6 +201,219 @@ namespace Game.Tests.EditMode
                     EditorSceneManager.ClosePreviewScene(scene);
                 }
             }
+        }
+
+        [Test]
+        public void DevActionEnemy_UsesSlotDeckAndValidWeaponCatalog()
+        {
+            Scene scene = EditorSceneManager.OpenPreviewScene(ActionScenePath);
+            try
+            {
+                BattleModeController mode =
+                    FindComponent<BattleModeController>(scene);
+                Assert.That(mode, Is.Not.Null);
+
+                CardData[] starterDeck =
+                    ReadPrivateField<CardData[]>(mode, "_starterDeck");
+                Assert.That(starterDeck, Has.Length.EqualTo(12));
+                Assert.That(
+                    CountCards(starterDeck, BasicAttackCardCatalog.SlotCardId),
+                    Is.EqualTo(4));
+                Assert.That(
+                    CountCards(starterDeck, "card.basic_defense"),
+                    Is.EqualTo(4));
+                Assert.That(
+                    CountCards(starterDeck, "card.extra_draw"),
+                    Is.EqualTo(2));
+                Assert.That(
+                    CountCards(starterDeck, "card.slow"),
+                    Is.EqualTo(2));
+                Assert.That(
+                    CountCards(starterDeck, "card.basic_attack"),
+                    Is.Zero);
+                Assert.That(
+                    CountCards(
+                        starterDeck,
+                        BasicAttackCardCatalog.PistolCardId),
+                    Is.Zero);
+                Assert.That(
+                    CountCards(
+                        starterDeck,
+                        BasicAttackCardCatalog.RifleCardId),
+                    Is.Zero);
+                Assert.That(
+                    CountCards(
+                        starterDeck,
+                        BasicAttackCardCatalog.FlamethrowerCardId),
+                    Is.Zero);
+
+                BasicAttackCardCatalog catalog =
+                    ReadPrivateField<BasicAttackCardCatalog>(
+                        mode,
+                        "_basicAttackCardCatalog");
+                Assert.That(catalog, Is.Not.Null);
+                Assert.That(
+                    catalog.TryValidate(out string catalogError),
+                    Is.True,
+                    catalogError);
+
+                CardDuelRunner cardDuel =
+                    FindComponent<CardDuelRunner>(scene);
+                Assert.That(cardDuel, Is.Not.Null);
+                Assert.That(
+                    ReadPrivateField<CardData[]>(
+                        cardDuel,
+                        "_deckComposition"),
+                    Is.EqualTo(starterDeck));
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        [Test]
+        public void DevActionEnemy_DungeonGeometryUsesSolidRectsAndWorldSizedColliders()
+        {
+            Scene scene = EditorSceneManager.OpenPreviewScene(ActionScenePath);
+            try
+            {
+                GameObject floor = FindGameObject(scene, "Floor_Room1");
+                Assert.That(floor, Is.Not.Null);
+                SpriteRenderer floorRenderer = floor.GetComponent<SpriteRenderer>();
+                Assert.That(floorRenderer, Is.Not.Null);
+                Assert.That(floorRenderer.sprite, Is.Not.Null);
+                Assert.That(
+                    floorRenderer.sprite.name,
+                    Is.EqualTo("dev_solid_rect"));
+                Assert.That(
+                    floorRenderer.sprite.rect.size,
+                    Is.EqualTo(
+                        new Vector2(
+                            floorRenderer.sprite.texture.width,
+                            floorRenderer.sprite.texture.height)));
+                Assert.That(
+                    floorRenderer.enabled,
+                    Is.False,
+                    "Collision-only floor renderers must stay hidden behind the tilemap.");
+
+                AssertWorldSizedCollider(scene, "Divider_Upper", new Vector2(1f, 10.4f));
+                AssertWorldSizedCollider(scene, "Divider_Lower", new Vector2(1f, 10.4f));
+                AssertWorldSizedCollider(scene, "Wall_Top", new Vector2(127f, 1f));
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        [TestCase(ActionScenePath)]
+        [TestCase(ScenePath)]
+        public void DevelopmentScene_PixelArtVisualsReplacePlaceholders(string scenePath)
+        {
+            Scene scene = EditorSceneManager.OpenPreviewScene(scenePath);
+            try
+            {
+                Assert.That(FindGameObject(scene, "TempleTilemapRoot"), Is.Not.Null);
+                Assert.That(
+                    FindGameObject(scene, "FloorTilemap")?.GetComponent<Tilemap>(),
+                    Is.Not.Null);
+                Assert.That(
+                    FindGameObject(scene, "WallTilemap")?.GetComponent<Tilemap>(),
+                    Is.Not.Null);
+
+                GameObject player = FindGameObject(scene, "Player");
+                Assert.That(player, Is.Not.Null);
+                Assert.That(
+                    player.GetComponentInChildren<SoldierAimVisual>(true),
+                    Is.Not.Null);
+                AssertPlaceholderViewHidden(player);
+
+                Assert.That(FindComponents<GolemTurretVisual>(scene), Has.Count.EqualTo(2));
+                Assert.That(FindComponents<WatcherCoreVisual>(scene), Has.Count.EqualTo(1));
+                Assert.That(FindComponents<BossIdolVisual>(scene), Has.Count.EqualTo(1));
+
+                List<EnemyController> enemies = FindComponents<EnemyController>(scene);
+                Assert.That(enemies, Has.Count.EqualTo(4));
+                for (int index = 0; index < enemies.Count; index++)
+                {
+                    AssertPlaceholderViewHidden(enemies[index].gameObject);
+                }
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        [TestCase(ActionScenePath)]
+        [TestCase(ScenePath)]
+        public void DevelopmentScene_DoorVisualKeepsAuthoredWorldSize(string scenePath)
+        {
+            Scene scene = EditorSceneManager.OpenPreviewScene(scenePath);
+            try
+            {
+                AssertDoorVisualWorldSize(scene, "Door_Room2");
+                AssertDoorVisualWorldSize(scene, "Door_Room3");
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        private static void AssertDoorVisualWorldSize(Scene scene, string doorName)
+        {
+            GameObject door = FindGameObject(scene, doorName);
+            Assert.That(door, Is.Not.Null);
+            Transform visual = door.transform.Find("DoorVisual");
+            Assert.That(visual, Is.Not.Null);
+            SpriteRenderer renderer = visual.GetComponent<SpriteRenderer>();
+            Assert.That(renderer, Is.Not.Null);
+            Assert.That(renderer.sprite, Is.Not.Null);
+            Assert.That(renderer.bounds.size.x, Is.EqualTo(1f).Within(0.01f));
+            Assert.That(renderer.bounds.size.y, Is.EqualTo(6f).Within(0.01f));
+        }
+
+        private static void AssertPlaceholderViewHidden(GameObject owner)
+        {
+            Transform view = owner.transform.Find("View");
+            Assert.That(view, Is.Not.Null, owner.name + " has no placeholder View.");
+            SpriteRenderer renderer = view.GetComponent<SpriteRenderer>();
+            Assert.That(renderer, Is.Not.Null);
+            Assert.That(
+                renderer.enabled,
+                Is.False,
+                owner.name + " still exposes its placeholder Sprite.");
+        }
+
+        private static void AssertWorldSizedCollider(
+            Scene scene,
+            string objectName,
+            Vector2 expectedSize)
+        {
+            GameObject gameObject = FindGameObject(scene, objectName);
+            Assert.That(gameObject, Is.Not.Null);
+            BoxCollider2D collider = gameObject.GetComponent<BoxCollider2D>();
+            Assert.That(collider, Is.Not.Null);
+            Assert.That(
+                collider.bounds.size.x,
+                Is.EqualTo(expectedSize.x).Within(0.01f));
+            Assert.That(
+                collider.bounds.size.y,
+                Is.EqualTo(expectedSize.y).Within(0.01f));
         }
 
         private static T ReadPrivateField<T>(Component component, string fieldName)

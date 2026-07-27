@@ -27,6 +27,12 @@ namespace Game.Cards
         public Sprite Artwork;
 
         /// <summary>
+        /// Slot definitions are valid permanent-deck data, but cannot become runtime
+        /// cards until a session resolver replaces them.
+        /// </summary>
+        public bool IsPlayable => CardType != global::Game.Cards.CardType.Slot;
+
+        /// <summary>
         /// 콘텐츠 제작 오류를 확인하되 ScriptableObject의 값을 변경하지 않는다.
         /// 중첩 효과가 잘못된 경우 해당 배열 인덱스를 오류에 포함한다.
         /// </summary>
@@ -62,13 +68,33 @@ namespace Game.Cards
                 return false;
             }
 
-            if (Effects == null || Effects.Length == 0)
+            if (CardType == global::Game.Cards.CardType.Slot)
+            {
+                if (Cost != 0)
+                {
+                    error = $"Slot cards must have a cost of 0: {Cost}.";
+                    return false;
+                }
+
+                if (Effects == null)
+                {
+                    error = "Slot card Effects cannot be null.";
+                    return false;
+                }
+
+                if (Effects.Length != 0)
+                {
+                    error = "Slot cards cannot contain effects.";
+                    return false;
+                }
+            }
+            else if (Effects == null || Effects.Length == 0)
             {
                 error = "Effects에는 하나 이상의 효과가 필요합니다.";
                 return false;
             }
 
-            for (int i = 0; i < Effects.Length; i++)
+            for (int i = 0; Effects != null && i < Effects.Length; i++)
             {
                 CardEffectData effect = Effects[i];
                 if (effect == null)

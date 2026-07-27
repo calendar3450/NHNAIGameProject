@@ -172,7 +172,10 @@ namespace Game.Development
                 GetTargetId(target),
                 amount);
 
-            damageResolver.Resolve(request, target);
+            CombatantState source = ReferenceEquals(target, PlayerState)
+                ? EnemyState
+                : PlayerState;
+            damageResolver.Resolve(request, target, source);
         }
 
         private static string GetTargetId(CombatantState target)

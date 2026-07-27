@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using Game.ActionMode;
 using Game.Battle;
 using Game.Cards;
 using Game.Core.Runtime;
@@ -13,6 +14,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.Tilemaps;
 using UnityEngine.UI;
 
 namespace Game.Tests.PlayMode
@@ -26,6 +28,77 @@ namespace Game.Tests.PlayMode
             // to this fixture so later PlayMode physics tests still receive fixed ticks.
             Time.timeScale = 1f;
             yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator IntegrationScene_PixelArtVisualsRenderInsteadOfPlaceholders()
+        {
+            yield return LoadIntegrationScene();
+
+            Assert.That(
+                Object.FindFirstObjectByType<Tilemap>(
+                    FindObjectsInactive.Include),
+                Is.Not.Null);
+            Assert.That(
+                Object.FindFirstObjectByType<SoldierAimVisual>(
+                    FindObjectsInactive.Include),
+                Is.Not.Null);
+            Assert.That(
+                Object.FindObjectsByType<GolemTurretVisual>(
+                    FindObjectsInactive.Include),
+                Has.Length.EqualTo(2));
+            Assert.That(
+                Object.FindObjectsByType<WatcherCoreVisual>(
+                    FindObjectsInactive.Include),
+                Has.Length.EqualTo(1));
+            Assert.That(
+                Object.FindObjectsByType<BossIdolVisual>(
+                    FindObjectsInactive.Include),
+                Has.Length.EqualTo(1));
+
+            SpriteRenderer[] placeholders =
+                Object.FindObjectsByType<SpriteRenderer>(
+                    FindObjectsInactive.Include);
+            for (int index = 0; index < placeholders.Length; index++)
+            {
+                SpriteRenderer placeholder = placeholders[index];
+                Transform owner = placeholder.transform.parent;
+                bool isCombatantPlaceholder =
+                    placeholder.name == "View"
+                    && owner != null
+                    && (owner.GetComponent<PlayerActionController>() != null
+                        || owner.GetComponent<EnemyController>() != null);
+                if (isCombatantPlaceholder)
+                {
+                    Assert.That(
+                        placeholder.enabled,
+                        Is.False,
+                        owner.name
+                        + " still renders its placeholder View.");
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator IntegrationScene_DoorSlideDistanceUsesWorldUnits()
+        {
+            yield return LoadIntegrationScene();
+
+            DoorCloseVisual closeVisual =
+                Object.FindFirstObjectByType<DoorCloseVisual>(
+                    FindObjectsInactive.Include);
+            Assert.That(closeVisual, Is.Not.Null);
+            Transform visual = ReadPrivateField<Transform>(
+                closeVisual,
+                "_visual");
+            Assert.That(visual, Is.Not.Null);
+
+            closeVisual.gameObject.SetActive(true);
+            float worldOffset = visual.position.y - closeVisual.transform.position.y;
+            Assert.That(
+                worldOffset,
+                Is.EqualTo(6f).Within(0.01f),
+                "Door opening offset must remain six world units under a scaled parent.");
         }
 
         [UnityTest]
@@ -157,6 +230,223 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator DevActionEnemy_PistolSessionResolvesAllSlots()
+        {
+            yield return LoadScene("Dev_ActionEnemy");
+            ActionBattleController battle = FindBattle();
+            BattleModeController mode = FindMode();
+            yield return WaitForBattleContext(battle);
+
+            EnemyController target = battle.ActiveRoom.Enemies[0];
+            EnterCardMode(mode, target);
+
+            CardModeSession session = GetCardSession(mode);
+            Assert.That(session, Is.Not.Null);
+            Assert.That(
+                session.EffectiveWeaponId,
+                Is.EqualTo(Game.Weapons.StandardWeaponIds.Pistol));
+            int pistolCount =
+                CountRuntimeCards(
+                    session.DeckRuntime.Hand,
+                    BasicAttackCardCatalog.PistolCardId)
+                + CountRuntimeCards(
+                    session.DeckRuntime.DrawPile,
+                    BasicAttackCardCatalog.PistolCardId)
+                + CountRuntimeCards(
+                    session.DeckRuntime.DiscardPile,
+                    BasicAttackCardCatalog.PistolCardId)
+                + CountRuntimeCards(
+                    session.DeckRuntime.ExhaustPile,
+                    BasicAttackCardCatalog.PistolCardId);
+            Assert.That(pistolCount, Is.EqualTo(4));
+            Assert.That(
+                CountRuntimeCards(
+                    session.DeckRuntime.Hand,
+                    BasicAttackCardCatalog.SlotCardId)
+                + CountRuntimeCards(
+                    session.DeckRuntime.DrawPile,
+                    BasicAttackCardCatalog.SlotCardId)
+                + CountRuntimeCards(
+                    session.DeckRuntime.DiscardPile,
+                    BasicAttackCardCatalog.SlotCardId)
+                + CountRuntimeCards(
+                    session.DeckRuntime.ExhaustPile,
+                    BasicAttackCardCatalog.SlotCardId),
+                Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator DevActionEnemy_OpenRoomDoorwayHasNoSolidCollider()
+        {
+            yield return LoadScene("Dev_ActionEnemy");
+            yield return new WaitForFixedUpdate();
+
+            Collider2D[] overlaps = Physics2D.OverlapBoxAll(
+                new Vector2(21f, 0f),
+                new Vector2(0.5f, 3.5f),
+                0f);
+            var blockingNames = new List<string>();
+            for (int index = 0; index < overlaps.Length; index++)
+            {
+                Collider2D overlap = overlaps[index];
+                if (overlap != null && !overlap.isTrigger)
+                {
+                    blockingNames.Add(overlap.name);
+                }
+            }
+
+            Assert.That(
+                blockingNames,
+                Is.Empty,
+                "The open Room1-to-Room2 doorway is blocked by: "
+                + string.Join(", ", blockingNames));
+        }
+
+        [UnityTest]
+        public IEnumerator DebugWeaponHotkeys_EquipAuthorityAndLockDuringCardSession()
+        {
+            Keyboard keyboard = null;
+            try
+            {
+                yield return LoadIntegrationScene();
+                ActionBattleController battle = FindBattle();
+                BattleModeController mode = FindMode();
+                yield return WaitForBattleContext(battle);
+
+                keyboard = InputSystem.AddDevice<Keyboard>();
+                keyboard.MakeCurrent();
+                yield return null;
+                InputSystem.QueueStateEvent(
+                    keyboard,
+                    new KeyboardState(Key.Digit2));
+                yield return null;
+                Assert.That(
+                    battle.WeaponInventory.EquippedWeaponId,
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Rifle),
+                    "Digit2 must equip rifle before the card session starts.");
+                Assert.That(
+                    battle.WeaponInventory.IsRegistered(
+                        Game.Weapons.StandardWeaponIds.Rifle),
+                    Is.True);
+
+                EnterCardMode(mode, battle.ActiveRoom.Enemies[0]);
+                Assert.That(mode.HasActiveCardSession, Is.True);
+                CardModeSession session = GetCardSession(mode);
+                Assert.That(
+                    session.EffectiveWeaponId,
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Rifle),
+                    "The next card session must snapshot the rifle authority.");
+                Assert.That(
+                    CountSessionCards(
+                        session,
+                        BasicAttackCardCatalog.RifleCardId),
+                    Is.EqualTo(4));
+
+                InputSystem.QueueStateEvent(
+                    keyboard,
+                    new KeyboardState(Key.Digit3));
+                yield return null;
+                Assert.That(
+                    battle.WeaponInventory.EquippedWeaponId,
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Rifle),
+                    "A running card session must keep its entry weapon snapshot authoritative.");
+            }
+            finally
+            {
+                if (keyboard != null && keyboard.added)
+                {
+                    InputSystem.RemoveDevice(keyboard);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DebugWeaponHotkey_FlamethrowerResolvesNextCardSession()
+        {
+            Keyboard keyboard = null;
+            try
+            {
+                yield return LoadIntegrationScene();
+                ActionBattleController battle = FindBattle();
+                BattleModeController mode = FindMode();
+                yield return WaitForBattleContext(battle);
+
+                keyboard = InputSystem.AddDevice<Keyboard>();
+                keyboard.MakeCurrent();
+                yield return null;
+                InputSystem.QueueStateEvent(
+                    keyboard,
+                    new KeyboardState(Key.Digit3));
+                yield return null;
+                Assert.That(
+                    battle.WeaponInventory.EquippedWeaponId,
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Flamethrower));
+                Assert.That(
+                    battle.WeaponInventory.IsRegistered(
+                        Game.Weapons.StandardWeaponIds.Flamethrower),
+                    Is.True);
+
+                EnterCardMode(mode, battle.ActiveRoom.Enemies[0]);
+                CardModeSession session = GetCardSession(mode);
+                Assert.That(
+                    session.EffectiveWeaponId,
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Flamethrower));
+                Assert.That(
+                    CountSessionCards(
+                        session,
+                        BasicAttackCardCatalog.FlamethrowerCardId),
+                    Is.EqualTo(4));
+            }
+            finally
+            {
+                if (keyboard != null && keyboard.added)
+                {
+                    InputSystem.RemoveDevice(keyboard);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DebugWeaponHotkey_PistolRestoresAuthority()
+        {
+            Keyboard keyboard = null;
+            try
+            {
+                yield return LoadIntegrationScene();
+                ActionBattleController battle = FindBattle();
+                yield return WaitForBattleContext(battle);
+
+                keyboard = InputSystem.AddDevice<Keyboard>();
+                keyboard.MakeCurrent();
+                yield return null;
+                InputSystem.QueueStateEvent(
+                    keyboard,
+                    new KeyboardState(Key.Digit2));
+                yield return null;
+                Assert.That(
+                    battle.WeaponInventory.EquippedWeaponId,
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Rifle));
+
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+                InputSystem.QueueStateEvent(
+                    keyboard,
+                    new KeyboardState(Key.Digit1));
+                yield return null;
+                Assert.That(
+                    battle.WeaponInventory.EquippedWeaponId,
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Pistol));
+            }
+            finally
+            {
+                if (keyboard != null && keyboard.added)
+                {
+                    InputSystem.RemoveDevice(keyboard);
+                }
+            }
+        }
+
+        [UnityTest]
         public IEnumerator KeyboardMouseAndHudButtons_CompleteCardModeInputPath()
         {
             Keyboard keyboard = null;
@@ -185,20 +475,29 @@ namespace Game.Tests.PlayMode
                 Assert.That(
                     battle.Context.HasCardModeCooldownBypass,
                     Is.True);
+                InputSystem.ResetDevice(keyboard);
                 yield return null;
+                Assert.That(
+                    ReadPrivateField<InputActionMap>(mode, "_actionMap").enabled,
+                    Is.True);
+                Assert.That(
+                    ReadPrivateField<InputAction>(mode, "_requestCardMode").enabled,
+                    Is.True);
 
-                for (int attempt = 0;
-                     attempt < 5
-                     && battle.Context.CurrentBattleMode == BattleMode.ActionMode;
-                     attempt++)
-                {
-                    InputSystem.QueueStateEvent(
-                        keyboard,
-                        new KeyboardState(Key.Tab));
-                    yield return null;
-                    InputSystem.QueueStateEvent(keyboard, new KeyboardState());
-                    yield return null;
-                }
+                Assert.That(
+                    InvokePrivate<int>(mode, "CollectCandidates"),
+                    Is.GreaterThan(0));
+                InputState.Change(
+                    keyboard,
+                    new KeyboardState(Key.Tab));
+                Assert.That(
+                    ReadPrivateField<InputAction>(
+                        mode,
+                        "_requestCardMode").WasPressedThisFrame(),
+                    Is.True);
+                InvokePrivateNoArgs(mode, "Update");
+                InputState.Change(keyboard, new KeyboardState());
+                yield return null;
                 Assert.That(
                     battle.Context.CurrentBattleMode,
                     Is.EqualTo(BattleMode.CardTargetSelection));
@@ -231,6 +530,14 @@ namespace Game.Tests.PlayMode
                 CardHandPresenter hand = ReadPrivateField<CardHandPresenter>(
                     hud,
                     "handPresenter");
+                Assert.That(
+                    battle.Context.CurrentBattleMode,
+                    Is.EqualTo(BattleMode.CardMode));
+                Assert.That(battle.Context.IsCardDuelActive, Is.True);
+                Assert.That(battle.Context.IsCardTurnResolving, Is.False);
+                Assert.That(
+                    session.CardTurnController.Phase,
+                    Is.EqualTo(CardTurnPhase.PlayerCardPhase));
                 CardView cardView = FindPlayableCard(hand);
                 int energyBefore = session.DeckRuntime.CurrentEnergy;
                 int discardBefore = session.DeckRuntime.DiscardPile.Count;
@@ -249,6 +556,10 @@ namespace Game.Tests.PlayMode
                 Button completeEnemyTurn =
                     ReadPrivateField<Button>(hud, "completeEnemyTurnButton");
                 yield return ClickButtonWithMouse(mouse, endTurn);
+                Assert.That(
+                    session.CardTurnController.Phase,
+                    Is.EqualTo(CardTurnPhase.EnemyActionPhase));
+                Assert.That(completeEnemyTurn.interactable, Is.True);
                 yield return ClickButtonWithMouse(mouse, completeEnemyTurn);
                 Assert.That(battle.Context.CardModeCompletedTurns, Is.EqualTo(1));
             }
@@ -445,8 +756,13 @@ namespace Game.Tests.PlayMode
 
         private static IEnumerator LoadIntegrationScene()
         {
+            return LoadScene("Dev_Integration");
+        }
+
+        private static IEnumerator LoadScene(string sceneName)
+        {
             AsyncOperation load = SceneManager.LoadSceneAsync(
-                "Dev_Integration",
+                sceneName,
                 LoadSceneMode.Single);
             Assert.That(load, Is.Not.Null);
             while (!load.isDone)
@@ -457,14 +773,18 @@ namespace Game.Tests.PlayMode
             yield return null;
             Assert.That(
                 SceneManager.GetActiveScene().name,
-                Is.EqualTo("Dev_Integration"),
-                "The integration scene did not become active.");
+                Is.EqualTo(sceneName),
+                sceneName + " did not become active.");
         }
 
         private static IEnumerator WaitForBattleContext(
             ActionBattleController battle)
         {
-            Assert.That(battle, Is.Not.Null, "Dev_Integration has no ActionBattleController.");
+            Assert.That(
+                battle,
+                Is.Not.Null,
+                SceneManager.GetActiveScene().name
+                + " has no ActionBattleController.");
             for (int frame = 0; frame < 5 && battle.Context == null; frame++)
             {
                 yield return null;
@@ -473,7 +793,11 @@ namespace Game.Tests.PlayMode
             if (battle.Context == null)
             {
                 Room room = FindRoom2();
-                Assert.That(room, Is.Not.Null, "Dev_Integration has no battle room.");
+                Assert.That(
+                    room,
+                    Is.Not.Null,
+                    SceneManager.GetActiveScene().name
+                    + " has no battle room.");
                 MethodInfo enterRoom = typeof(ActionBattleController).GetMethod(
                     "HandleRoomEntered",
                     BindingFlags.Instance | BindingFlags.NonPublic);
@@ -519,10 +843,17 @@ namespace Game.Tests.PlayMode
 
         private static CardBattleHudPresenter FindCardHud()
         {
+            GameObject panel = GameObject.Find("M3CardBattlePanel");
+            Assert.That(
+                panel,
+                Is.Not.Null,
+                "The visible M3 card panel was not activated.");
             CardBattleHudPresenter hud =
-                Object.FindFirstObjectByType<CardBattleHudPresenter>(
-                    FindObjectsInactive.Include);
-            Assert.That(hud, Is.Not.Null, "Dev_Integration has no card battle HUD.");
+                panel.GetComponent<CardBattleHudPresenter>();
+            Assert.That(
+                hud,
+                Is.Not.Null,
+                "M3CardBattlePanel has no CardBattleHudPresenter.");
             return hud;
         }
 
@@ -562,6 +893,17 @@ namespace Game.Tests.PlayMode
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(method, Is.Not.Null);
             method.Invoke(mode, null);
+        }
+
+        private static T InvokePrivate<T>(
+            BattleModeController mode,
+            string methodName)
+        {
+            MethodInfo method = typeof(BattleModeController).GetMethod(
+                methodName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+            return (T)method.Invoke(mode, null);
         }
 
         private static CardModeSession GetCardSession(BattleModeController mode)
@@ -632,6 +974,7 @@ namespace Game.Tests.PlayMode
 
         private static CardView FindPlayableCard(CardHandPresenter hand)
         {
+            var diagnostics = new System.Text.StringBuilder();
             for (int index = 0; index < hand.VisibleCardCount; index++)
             {
                 CardView view = hand.GetVisibleCardView(index);
@@ -640,9 +983,20 @@ namespace Game.Tests.PlayMode
                 {
                     return view;
                 }
+
+                diagnostics.Append(index)
+                    .Append(':')
+                    .Append(view.BoundCard?.Data?.Id ?? "<null>")
+                    .Append("/cost=")
+                    .Append(view.BoundCard?.Data?.Cost ?? -1)
+                    .Append("/interactable=")
+                    .Append(button.interactable)
+                    .Append("; ");
             }
 
-            Assert.Fail("No interactable card was available in the opening hand.");
+            Assert.Fail(
+                "No interactable card was available in the opening hand. "
+                + diagnostics);
             return null;
         }
 
@@ -692,6 +1046,9 @@ namespace Game.Tests.PlayMode
             BattleModeController mode,
             BattleResult expectedResult)
         {
+            // RewardFlowController may apply its terminal pause one frame after the
+            // battle result commits. Observe stability after that expected handoff.
+            yield return null;
             BattleMode expectedMode = battle.Context.CurrentBattleMode;
             float expectedTimeScale = Time.timeScale;
             for (int frame = 0; frame < 10; frame++)
@@ -751,6 +1108,35 @@ namespace Game.Tests.PlayMode
             }
 
             return count;
+        }
+
+        private static int CountRuntimeCards(
+            IReadOnlyList<CardRuntime> cards,
+            string cardId)
+        {
+            int count = 0;
+            for (int index = 0; index < cards.Count; index++)
+            {
+                if (cards[index] != null
+                    && cards[index].Data != null
+                    && cards[index].Data.Id == cardId)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static int CountSessionCards(
+            CardModeSession session,
+            string cardId)
+        {
+            DeckRuntime deck = session.DeckRuntime;
+            return CountRuntimeCards(deck.Hand, cardId)
+                + CountRuntimeCards(deck.DrawPile, cardId)
+                + CountRuntimeCards(deck.DiscardPile, cardId)
+                + CountRuntimeCards(deck.ExhaustPile, cardId);
         }
     }
 }

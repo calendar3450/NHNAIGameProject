@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Rewards.RewardTableData
   Id: reward-normal
   CardPool:
-  - {fileID: 11400000, guid: 5f8f828041b8bcb4aab338354ddbcaa0, type: 2}
-  - {fileID: 11400000, guid: dca3d3dc0d7e97e43aeeac677ede4ab1, type: 2}
-  - {fileID: 11400000, guid: d60dee41b2cd3ac4fbe9b40326235fed, type: 2}
+  - {fileID: 11400000, guid: 601e9909d81e4ed2865f889d12a6d012, type: 2}
+  - {fileID: 11400000, guid: 601e9909d81e4ed2865f889d12a6d013, type: 2}
+  - {fileID: 11400000, guid: 2f723e16bdaa44da9f26dbe817d38cf9, type: 2}
   CardProbability: 0.75
   SlotCount: 3

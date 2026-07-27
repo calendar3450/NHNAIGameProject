@@ -161,6 +161,52 @@ namespace Game.Cards
         }
 
         /// <summary>
+        /// Atomically settles a successfully resolved card play. Energy and the exact
+        /// hand instance are validated before either state changes, then both mutations
+        /// complete before observers are notified.
+        /// </summary>
+        internal bool TryCommitCardPlay(CardRuntime card, int energyCost)
+        {
+            if (energyCost < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(energyCost),
+                    energyCost,
+                    "Energy cost cannot be negative.");
+            }
+
+            if (card == null || energyCost > CurrentEnergy)
+            {
+                return false;
+            }
+
+            int handIndex = _hand.IndexOf(card);
+            if (handIndex < 0)
+            {
+                return false;
+            }
+
+            int previousEnergy = CurrentEnergy;
+            CurrentEnergy -= energyCost;
+            _hand.RemoveAt(handIndex);
+            _discardPile.Add(card);
+
+            // Callbacks observe one fully committed state: the card is already in the
+            // discard pile and the new energy value is already authoritative.
+            if (energyCost > 0)
+            {
+                OnEnergyChanged?.Invoke(
+                    new EnergyChangedEventArgs(
+                        previousEnergy,
+                        CurrentEnergy,
+                        MaxEnergy));
+            }
+
+            OnCardsChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>
         /// Randomizes the current draw pile using an in-place Fisher-Yates shuffle.
         /// Piles containing fewer than two cards are unchanged.
         /// </summary>

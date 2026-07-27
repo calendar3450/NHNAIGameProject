@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Game.Core.Runtime;
 using Game.Enemies;
 using Game.Infrastructure.Randomness;
+using Game.Weapons;
 
 namespace Game.Cards
 {
@@ -14,13 +15,22 @@ namespace Game.Cards
     public sealed class CardModeSessionInitializer
     {
         private readonly DamageResolver _damageResolver;
+        private readonly BasicAttackCardCatalog _basicAttackCardCatalog;
+        private readonly BasicAttackDeckResolver _basicAttackDeckResolver;
         private readonly int _playerBlockDurationTurns;
 
         public CardModeSessionInitializer(
-            DamageResolver damageResolver = null,
+            DamageResolver damageResolver,
+            BasicAttackCardCatalog basicAttackCardCatalog,
+            BasicAttackDeckResolver basicAttackDeckResolver,
             int playerBlockDurationTurns = CardTurnController.DefaultPlayerBlockDurationTurns)
         {
-            _damageResolver = damageResolver ?? new DamageResolver();
+            _damageResolver = damageResolver
+                ?? throw new ArgumentNullException(nameof(damageResolver));
+            _basicAttackCardCatalog = basicAttackCardCatalog
+                ?? throw new ArgumentNullException(nameof(basicAttackCardCatalog));
+            _basicAttackDeckResolver = basicAttackDeckResolver
+                ?? throw new ArgumentNullException(nameof(basicAttackDeckResolver));
             if (playerBlockDurationTurns < 1)
             {
                 throw new ArgumentOutOfRangeException(
@@ -40,6 +50,7 @@ namespace Game.Cards
         public CardModeSession Create(
             BattleContext battleContext,
             IReadOnlyList<CardData> starterDeck,
+            WeaponInventory weaponInventory,
             EnemyState target,
             EnemyActionData enemyAction,
             IRandomProvider randomProvider)
@@ -47,6 +58,7 @@ namespace Game.Cards
             return CreateCore(
                 battleContext,
                 starterDeck,
+                weaponInventory,
                 target,
                 enemyAction,
                 randomProvider,
@@ -60,6 +72,7 @@ namespace Game.Cards
         public CardModeSession Create(
             BattleContext battleContext,
             IReadOnlyList<CardData> starterDeck,
+            WeaponInventory weaponInventory,
             EnemyState target,
             EnemyActionData enemyAction,
             IRandomProvider randomProvider,
@@ -73,6 +86,7 @@ namespace Game.Cards
             return CreateCore(
                 battleContext,
                 starterDeck,
+                weaponInventory,
                 target,
                 enemyAction,
                 randomProvider,
@@ -82,6 +96,7 @@ namespace Game.Cards
         private CardModeSession CreateCore(
             BattleContext battleContext,
             IReadOnlyList<CardData> starterDeck,
+            WeaponInventory weaponInventory,
             EnemyState target,
             EnemyActionData enemyAction,
             IRandomProvider randomProvider,
@@ -90,9 +105,22 @@ namespace Game.Cards
             ValidateEntry(
                 battleContext,
                 starterDeck,
+                weaponInventory,
                 target,
                 enemyAction,
                 randomProvider);
+
+            WeaponInventorySnapshot weaponSnapshot = weaponInventory.CreateSnapshot();
+            if (!_basicAttackDeckResolver.TryResolve(
+                    starterDeck,
+                    weaponSnapshot,
+                    _basicAttackCardCatalog,
+                    out BasicAttackDeckResolution deckResolution,
+                    out string deckError))
+            {
+                throw new InvalidOperationException(
+                    "The card-session deck could not be resolved: " + deckError);
+            }
 
             int previousCompletedTurns = battleContext.CardModeCompletedTurns;
             bool previousResolving = battleContext.IsCardTurnResolving;
@@ -101,7 +129,11 @@ namespace Game.Cards
 
             try
             {
-                DeckRuntime deckRuntime = new DeckRuntime(starterDeck, randomProvider);
+                DeckRuntime deckRuntime =
+                    new DeckRuntime(deckResolution.Cards, randomProvider);
+                // A card-mode entry always starts from a freshly shuffled draw pile.
+                // This must happen before StartTurn draws the opening hand.
+                deckRuntime.ShuffleDrawPile();
                 CardBattleController cardBattleController = new CardBattleController(
                     battleContext,
                     deckRuntime,
@@ -115,18 +147,24 @@ namespace Game.Cards
                             deckRuntime,
                             enemyAction,
                             enemyActionResolver,
-                            _playerBlockDurationTurns)
+                            _playerBlockDurationTurns,
+                            _damageResolver)
                         : new CardTurnController(
                             battleContext,
                             deckRuntime,
                             enemyAction,
                             enemyActionResolver,
-                            playerBlockRuntime);
+                            playerBlockRuntime,
+                            _damageResolver);
 
                 session = new CardModeSession(
                     deckRuntime,
                     cardBattleController,
-                    cardTurnController);
+                    cardTurnController,
+                    weaponInventory,
+                    weaponSnapshot,
+                    deckResolution.EffectiveWeaponId,
+                    deckResolution.RequiresPistolRecovery);
                 battleContext.CardModeCompletedTurns = 0;
                 battleContext.IsCardTurnResolving = false;
 
@@ -165,6 +203,7 @@ namespace Game.Cards
         private static void ValidateEntry(
             BattleContext battleContext,
             IReadOnlyList<CardData> starterDeck,
+            WeaponInventory weaponInventory,
             EnemyState target,
             EnemyActionData enemyAction,
             IRandomProvider randomProvider)
@@ -177,6 +216,11 @@ namespace Game.Cards
             if (starterDeck == null)
             {
                 throw new ArgumentNullException(nameof(starterDeck));
+            }
+
+            if (weaponInventory == null)
+            {
+                throw new ArgumentNullException(nameof(weaponInventory));
             }
 
             if (starterDeck.Count < CardTurnController.CardsPerTurn)

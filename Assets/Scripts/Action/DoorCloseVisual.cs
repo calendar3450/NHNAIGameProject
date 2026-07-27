@@ -11,7 +11,7 @@ namespace Game.ActionMode
     {
         [SerializeField] private Transform _visual;
 
-        [Tooltip("석판이 내려오기 시작하는 높이 (유닛). 벽 뒤에 숨을 만큼 위여야 한다")]
+        [Tooltip("석판이 내려오기 시작하는 월드 높이 (유닛). 벽 뒤에 숨을 만큼 위여야 한다")]
         [Min(0f)]
         [SerializeField] private float _slideDistance = 6f;
 
@@ -46,7 +46,17 @@ namespace Game.ActionMode
 
             float t = Mathf.Clamp01(_elapsed / _duration);
             float eased = t * t;   // 가속하며 떨어져 '쿵' 닫히는 느낌
-            _visual.localPosition = new Vector3(0f, (1f - eased) * _slideDistance, 0f);
+            // Door parents are scaled to match collision geometry. Convert the authored
+            // world-space travel distance into parent-local space so that scale cannot
+            // multiply the slide from 6 units to dozens of units.
+            float parentScaleY = _visual.parent != null
+                ? Mathf.Abs(_visual.parent.lossyScale.y)
+                : 1f;
+            float localSlideDistance = Mathf.Approximately(parentScaleY, 0f)
+                ? _slideDistance
+                : _slideDistance / parentScaleY;
+            _visual.localPosition =
+                new Vector3(0f, (1f - eased) * localSlideDistance, 0f);
         }
     }
 }

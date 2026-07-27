@@ -6,6 +6,7 @@ using Game.Infrastructure.Pooling;
 using Game.UI;
 using Game.Weapons;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Game.Battle
 {
@@ -26,9 +27,11 @@ namespace Game.Battle
         [SerializeField] private ActionHudPresenter _hud;
 
         private readonly DamageResolver _damageResolver = new DamageResolver();
+        private readonly WeaponInventory _weaponInventory = new WeaponInventory();
         private PlayerState _playerState;
         private Room _activeRoom;
         private RoomBattleTracker _tracker;
+        private SoldierAimVisual _soldierAimVisual;
         private bool _defeatAnnounced;
 
         /// <summary>현재 진행 중인 방 전투의 공유 상태. 전투 중이 아니면 마지막 전투의 것이 남는다.</summary>
@@ -39,6 +42,16 @@ namespace Game.Battle
 
         /// <summary>플레이어 액션 컨트롤러 — 보상 흐름이 전투 사이 입력 잠금을 해제할 때 사용한다 (M7).</summary>
         public PlayerActionController Player => _player;
+
+        /// <summary>
+        /// 현재 장착 무기 ID의 단일 권위. 카드 모드 조립자는 이 인스턴스를 공유한다.
+        /// </summary>
+        public WeaponInventory WeaponInventory => _weaponInventory;
+
+        /// <summary>
+        /// 전투 전체가 공유하는 피해 해결자. 카드 모드도 같은 인스턴스를 사용한다.
+        /// </summary>
+        public DamageResolver DamageResolver => _damageResolver;
 
         /// <summary>방 클리어(적 전멸) 시 발행 — 보상 흐름(M7)이 구독한다. 인자는 클리어된 전투의 컨텍스트.</summary>
         public event Action<BattleContext> OnRoomCleared;
@@ -64,10 +77,21 @@ namespace Game.Battle
             }
 
             _playerState = new PlayerState();
+            if (!_weaponInventory.TryRegisterAndEquip(_weaponData.Id))
+            {
+                Debug.LogError(
+                    $"[ActionBattleController] WeaponData ID를 등록하거나 장착할 수 없습니다: '{_weaponData.Id}'",
+                    this);
+                enabled = false;
+                return;
+            }
+
             var weapon = new WeaponRuntime(_weaponData.ToStats());
             _playerState.OnDied += HandlePlayerDied;
 
             _player.Initialize(_playerState, weapon, _playerProjectilePool, this);
+            _soldierAimVisual =
+                _player.GetComponentInChildren<SoldierAimVisual>(includeInactive: true);
             if (_player.TryGetComponent<CombatantBinder>(out CombatantBinder playerBinder))
             {
                 playerBinder.Bind("player", _playerState, ProjectileTeam.Player);
@@ -107,12 +131,65 @@ namespace Game.Battle
 
         private void Update()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            HandleDebugWeaponHotkeys();
+#endif
+
             // Unscaled time lets the timing policy decide whether a game pause advances
             // status durations instead of making that choice implicitly through timeScale.
             AdvanceActionSimulation(
                 Time.unscaledDeltaTime,
                 Mathf.Approximately(Time.timeScale, 0f));
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>
+        /// Temporary card-mode verification shortcut. It changes only the authoritative
+        /// equipped ID; action WeaponRuntime stats, ammunition, and firing remain unchanged.
+        /// </summary>
+        private void HandleDebugWeaponHotkeys()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard == null
+                || (Context != null
+                    && Context.CurrentBattleMode != BattleMode.ActionMode))
+            {
+                return;
+            }
+
+            string weaponId = null;
+            if (keyboard.digit1Key.wasPressedThisFrame)
+            {
+                weaponId = StandardWeaponIds.Pistol;
+            }
+            else if (keyboard.digit2Key.wasPressedThisFrame)
+            {
+                weaponId = StandardWeaponIds.Rifle;
+            }
+            else if (keyboard.digit3Key.wasPressedThisFrame)
+            {
+                weaponId = StandardWeaponIds.Flamethrower;
+            }
+
+            if (weaponId == null)
+            {
+                return;
+            }
+
+            if (!_weaponInventory.TryRegisterAndEquip(weaponId))
+            {
+                Debug.LogError(
+                    $"[ActionBattleController] Debug weapon equip failed: {weaponId}",
+                    this);
+                return;
+            }
+
+            Debug.Log(
+                $"[ActionBattleController] Debug card weapon equipped: {weaponId}",
+                this);
+            _soldierAimVisual?.TryApplyDebugWeapon(weaponId);
+        }
+#endif
 
         /// <summary>
         /// Advances the shared action clock and unit-based status durations from an
@@ -139,7 +216,13 @@ namespace Game.Battle
             StatusEffects.AdvanceActionTime(
                 context.PlayerState,
                 deltaSeconds,
-                timingConfig);
+                timingConfig,
+                _damageResolver);
+            if (IsTerminalSimulationLatched || context.PlayerState.IsDead)
+            {
+                return;
+            }
+
             for (int index = 0; index < context.EnemyStates.Count; index++)
             {
                 EnemyState enemy = context.EnemyStates[index];
@@ -148,7 +231,12 @@ namespace Game.Battle
                     StatusEffects.AdvanceActionTime(
                         enemy,
                         deltaSeconds,
-                        timingConfig);
+                        timingConfig,
+                        _damageResolver);
+                    if (IsTerminalSimulationLatched)
+                    {
+                        return;
+                    }
                 }
             }
 
@@ -165,9 +253,40 @@ namespace Game.Battle
                 return;
             }
 
-            var request = new DamageRequest(projectile.SourceId, target.CombatantId, projectile.Damage);
-            _damageResolver.Resolve(request, target.State);
+            var request = new DamageRequest(
+                projectile.SourceId,
+                target.CombatantId,
+                projectile.Damage,
+                hitIndex: projectile.HitIndex);
+            _damageResolver.Resolve(
+                request,
+                target.State,
+                FindProjectileSourceState(projectile));
             // 승리 감지는 RoomBattleTracker, 패배 감지는 PlayerState.OnDied가 담당한다.
+        }
+
+        private CombatantState FindProjectileSourceState(Projectile projectile)
+        {
+            if (projectile.Team == ProjectileTeam.Player)
+            {
+                return _playerState;
+            }
+
+            if (Context == null)
+            {
+                return null;
+            }
+
+            for (int index = 0; index < Context.EnemyStates.Count; index++)
+            {
+                EnemyState enemy = Context.EnemyStates[index];
+                if (enemy.EnemyId == projectile.SourceId)
+                {
+                    return enemy;
+                }
+            }
+
+            return null;
         }
 
         private void HandleRoomEntered(Room room)

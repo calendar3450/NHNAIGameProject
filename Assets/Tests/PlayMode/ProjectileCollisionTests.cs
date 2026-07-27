@@ -16,12 +16,24 @@ namespace Game.Tests.PlayMode
         {
             private readonly DamageResolver _resolver = new DamageResolver();
 
+            public ResolvingHitSink()
+            {
+                _resolver.AttackResolved +=
+                    args => ResolvedHitIndices.Add(args.HitIndex);
+            }
+
             public int HitCount { get; private set; }
+
+            public List<int> ResolvedHitIndices { get; } = new List<int>();
 
             public void HandleHit(Projectile projectile, CombatantBinder target)
             {
                 HitCount++;
-                var request = new DamageRequest(projectile.SourceId, target.CombatantId, projectile.Damage);
+                var request = new DamageRequest(
+                    projectile.SourceId,
+                    target.CombatantId,
+                    projectile.Damage,
+                    hitIndex: projectile.HitIndex);
                 _resolver.Resolve(request, target.State);
             }
         }
@@ -101,6 +113,41 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator MultiProjectileLaunch_PreservesResolvedHitIndexOrder()
+        {
+            ProjectilePool pool = CreatePool();
+            var sink = new ResolvingHitSink();
+            var enemyState = new EnemyState("e1", 30);
+            CombatantBinder target = CreateCombatant(
+                "e1",
+                enemyState,
+                ProjectileTeam.Enemy,
+                new Vector2(20f, 0f));
+
+            for (int hitIndex = 0; hitIndex < 3; hitIndex++)
+            {
+                Projectile projectile = pool.Get();
+                projectile.Launch(
+                    new ProjectileLaunchData(
+                        Vector2.zero,
+                        Vector2.right,
+                        speed: 1f,
+                        damage: 1,
+                        ProjectileTeam.Player,
+                        "player",
+                        lifetimeSeconds: 3f,
+                        hitIndex: hitIndex),
+                    pool,
+                    sink);
+                sink.HandleHit(projectile, target);
+            }
+
+            Assert.That(sink.ResolvedHitIndices, Is.EqualTo(new[] { 0, 1, 2 }));
+            Assert.That(enemyState.CurrentHealth, Is.EqualTo(27));
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator Projectile_PassesThroughSameTeam()
         {
             ProjectilePool pool = CreatePool();
@@ -120,7 +167,7 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator Projectile_PassesThroughInvincibleTarget()
+        public IEnumerator Projectile_ResolvesAgainstInvincibleTargetWithoutDamage()
         {
             ProjectilePool pool = CreatePool();
             var sink = new ResolvingHitSink();
@@ -135,9 +182,9 @@ namespace Game.Tests.PlayMode
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(sink.HitCount, Is.Zero, "무적 대상에는 피격 요청 자체가 없어야 한다");
+            Assert.That(sink.HitCount, Is.EqualTo(1), "무적도 공격 시도 판정을 유지해야 한다");
             Assert.That(playerState.CurrentHealth, Is.EqualTo(100));
-            Assert.That(pool.ActiveCount, Is.EqualTo(1), "무적 대상을 통과한 탄환은 소멸하지 않아야 한다");
+            Assert.That(pool.ActiveCount, Is.Zero, "해결된 탄환은 풀로 반환되어야 한다");
         }
 
         [UnityTest]

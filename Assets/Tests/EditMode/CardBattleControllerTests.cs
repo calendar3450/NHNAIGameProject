@@ -85,6 +85,152 @@ namespace Game.Tests.EditMode
             Assert.That(result.DamageResults[1].RemainingHealth, Is.EqualTo(88));
         }
 
+        [TestCase("card.basic_attack.pistol", 4)]
+        [TestCase("card.basic_attack.rifle", 7)]
+        public void TryPlayAttackCard_WeaponDamageCard_DealsConfiguredDamage(
+            string cardId,
+            int damage)
+        {
+            CardData card = CreateAttackCard(cost: 1, damageValues: new[] { damage });
+            card.Id = cardId;
+            TestFixture fixture = CreateFixture(card);
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayAttackCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(result.DamageResults, Has.Count.EqualTo(1));
+            Assert.That(result.DamageResults[0].RequestedDamage, Is.EqualTo(damage));
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(100 - damage));
+        }
+
+        [Test]
+        public void TryPlayAttackCard_Flamethrower_DealsDamageThenAppliesBurn()
+        {
+            CardData card = CreateCompositeAttackCard(
+                "card.basic_attack.flamethrower",
+                CreateDamageEffect(2),
+                CreateStatusEffect(StatusEffects.BurnId, strength: 4, duration: 3f));
+            TestFixture fixture = CreateFixture(card);
+            bool burnWasPresentWhenDamageResolved = true;
+            fixture.DamageResolver.AttackResolved += _ =>
+                burnWasPresentWhenDamageResolved = StatusEffects.HasBurn(fixture.Enemy);
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayAttackCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(result.DamageResults, Has.Count.EqualTo(1));
+            Assert.That(result.DamageResults[0].RequestedDamage, Is.EqualTo(2));
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(98));
+            Assert.That(burnWasPresentWhenDamageResolved, Is.False);
+            Assert.That(fixture.Enemy.StatusEffects, Has.Count.EqualTo(1));
+            Assert.That(fixture.Enemy.StatusEffects[0].StatusEffectId,
+                Is.EqualTo(StatusEffects.BurnId));
+            Assert.That(fixture.Enemy.StatusEffects[0].Strength, Is.EqualTo(4));
+            Assert.That(fixture.Enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(3));
+            Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(2));
+            Assert.That(fixture.Deck.Hand, Is.Empty);
+            Assert.That(fixture.Deck.DiscardPile[0], Is.SameAs(fixture.Card));
+        }
+
+        [Test]
+        public void TryPlayAttackCard_LethalDamage_SkipsRemainingBurnEffect()
+        {
+            CardData card = CreateCompositeAttackCard(
+                "card.basic_attack.flamethrower",
+                CreateDamageEffect(2),
+                CreateStatusEffect(StatusEffects.BurnId, strength: 4, duration: 3f));
+            TestFixture fixture = CreateFixture(card);
+            fixture.Enemy.ApplyDamage(98);
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayAttackCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(fixture.Enemy.IsDead, Is.True);
+            Assert.That(StatusEffects.HasBurn(fixture.Enemy), Is.False);
+            Assert.That(fixture.Enemy.StatusEffects, Is.Empty);
+            Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(2));
+            Assert.That(fixture.Deck.DiscardPile[0], Is.SameAs(fixture.Card));
+        }
+
+        [Test]
+        public void TryPlayAttackCard_StatusBetweenHits_ExecutesInDefinitionOrder()
+        {
+            CardData card = CreateCompositeAttackCard(
+                "attack.ordered",
+                CreateDamageEffect(1),
+                CreateStatusEffect(StatusEffects.BurnId, strength: 4, duration: 3f),
+                CreateDamageEffect(1));
+            TestFixture fixture = CreateFixture(card);
+            List<bool> burnStateAtEachHit = new List<bool>();
+            List<int> hitIndices = new List<int>();
+            fixture.DamageResolver.AttackResolved += eventArgs =>
+            {
+                burnStateAtEachHit.Add(StatusEffects.HasBurn(fixture.Enemy));
+                hitIndices.Add(eventArgs.HitIndex);
+            };
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayAttackCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(result.DamageResults, Has.Count.EqualTo(2));
+            Assert.That(burnStateAtEachHit, Is.EqualTo(new[] { false, true }));
+            Assert.That(hitIndices, Is.EqualTo(new[] { 0, 1 }));
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(98));
+        }
+
+        [Test]
+        public void TryPlayAttackCard_CompositeSuccess_CommitsEnergyAndDiscardOnce()
+        {
+            CardData card = CreateCompositeAttackCard(
+                "card.basic_attack.flamethrower",
+                CreateDamageEffect(2),
+                CreateStatusEffect(StatusEffects.BurnId, strength: 4, duration: 3f));
+            TestFixture fixture = CreateFixture(card);
+            int energyEvents = 0;
+            int cardZoneEvents = 0;
+            int playedEvents = 0;
+            int attackEvents = 0;
+            fixture.Deck.OnEnergyChanged += _ => energyEvents++;
+            fixture.Deck.OnCardsChanged += () => cardZoneEvents++;
+            fixture.Controller.OnCardPlayed += _ => playedEvents++;
+            fixture.DamageResolver.AttackResolved += _ => attackEvents++;
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayAttackCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(energyEvents, Is.EqualTo(1));
+            Assert.That(cardZoneEvents, Is.EqualTo(1));
+            Assert.That(playedEvents, Is.EqualTo(1));
+            Assert.That(attackEvents, Is.EqualTo(1));
+            Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(2));
+            Assert.That(fixture.Deck.Hand, Is.Empty);
+            Assert.That(fixture.Deck.DiscardPile, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void TryPlayAttackCard_RequiresNoWeaponRuntimeDependency()
+        {
+            CardData card = CreateCompositeAttackCard(
+                "card.basic_attack.flamethrower",
+                CreateDamageEffect(2),
+                CreateStatusEffect(StatusEffects.BurnId, strength: 4, duration: 3f));
+
+            // The fixture composes the complete card attack path from shared battle,
+            // deck, and damage state only; no action weapon runtime is constructed.
+            TestFixture fixture = CreateFixture(card);
+            CardPlayResult result =
+                fixture.Controller.TryPlayAttackCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(98));
+            Assert.That(StatusEffects.HasBurn(fixture.Enemy), Is.True);
+        }
+
         [Test]
         public void TryPlayAttackCard_Success_RaisesEventsInExecutionOrder()
         {
@@ -97,7 +243,65 @@ namespace Game.Tests.EditMode
 
             fixture.Controller.TryPlayAttackCard(fixture.Card, fixture.Enemy);
 
-            Assert.That(events, Is.EqualTo(new[] { "energy", "health", "cards", "played" }));
+            Assert.That(events, Is.EqualTo(new[] { "health", "energy", "cards", "played" }));
+        }
+
+        [Test]
+        public void TryPlayAttackCard_EnergyObserverSeesCommittedDiscardState()
+        {
+            TestFixture fixture =
+                CreateFixture(CreateAttackCard(cost: 1, damageValues: new[] { 4 }));
+            bool observerSawCommittedState = false;
+            fixture.Deck.OnEnergyChanged += _ =>
+            {
+                observerSawCommittedState =
+                    fixture.Deck.Hand.Count == 0
+                    && fixture.Deck.DiscardPile.Count == 1
+                    && ReferenceEquals(fixture.Deck.DiscardPile[0], fixture.Card)
+                    && fixture.Deck.CurrentEnergy == 2;
+            };
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayAttackCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(observerSawCommittedState, Is.True);
+        }
+
+        [Test]
+        public void TryPlayAttackCard_ReentrantAttackResolvedPlay_IsRejected()
+        {
+            TestFixture fixture =
+                CreateFixture(CreateAttackCard(cost: 1, damageValues: new[] { 4 }));
+            CardPlayResult reentrantResult = null;
+            int attackEvents = 0;
+            int energyEvents = 0;
+            int cardEvents = 0;
+            fixture.DamageResolver.AttackResolved += _ =>
+            {
+                attackEvents++;
+                reentrantResult = fixture.Controller.TryPlayAttackCard(
+                    fixture.Card,
+                    fixture.Enemy);
+            };
+            fixture.Deck.OnEnergyChanged += _ => energyEvents++;
+            fixture.Deck.OnCardsChanged += () => cardEvents++;
+
+            CardPlayResult outerResult =
+                fixture.Controller.TryPlayAttackCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(outerResult.Succeeded, Is.True);
+            Assert.That(reentrantResult, Is.Not.Null);
+            Assert.That(reentrantResult.FailureReason,
+                Is.EqualTo(CardPlayFailureReason.CardTurnLocked));
+            Assert.That(attackEvents, Is.EqualTo(1));
+            Assert.That(energyEvents, Is.EqualTo(1));
+            Assert.That(cardEvents, Is.EqualTo(1));
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(96));
+            Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(2));
+            Assert.That(fixture.Deck.Hand, Is.Empty);
+            Assert.That(fixture.Deck.DiscardPile, Has.Count.EqualTo(1));
+            Assert.That(fixture.Deck.DiscardPile[0], Is.SameAs(fixture.Card));
         }
 
         [TestCase(CardPlayFailureReason.CardMissing)]
@@ -171,6 +375,91 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void TryPlayAttackCard_LaterUnsupportedEffect_PreservesAllState()
+        {
+            CardData card = CreateCompositeAttackCard(
+                "attack.invalid-later",
+                CreateDamageEffect(2),
+                CreateStatusEffect(StatusEffects.BurnId, strength: 4, duration: 3f),
+                CreateEffect(
+                    CardEffectType.ModifyActionMode,
+                    baseValue: 1,
+                    CardTargetRule.SelectedTarget));
+            TestFixture fixture = CreateFixture(card);
+            int eventCount = 0;
+            fixture.Deck.OnEnergyChanged += _ => eventCount++;
+            fixture.Deck.OnCardsChanged += () => eventCount++;
+            fixture.Enemy.OnHealthChanged += _ => eventCount++;
+            fixture.Controller.OnCardPlayed += _ => eventCount++;
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayAttackCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.FailureReason,
+                Is.EqualTo(CardPlayFailureReason.UnsupportedEffect));
+            Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(3));
+            Assert.That(fixture.Deck.Hand[0], Is.SameAs(fixture.Card));
+            Assert.That(fixture.Deck.DiscardPile, Is.Empty);
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(100));
+            Assert.That(fixture.Enemy.Block, Is.Zero);
+            Assert.That(fixture.Enemy.StatusEffects, Is.Empty);
+            Assert.That(eventCount, Is.Zero);
+        }
+
+        [TestCase("status.unsupported", 4, 3f)]
+        [TestCase(StatusEffects.BurnId, 0, 3f)]
+        [TestCase(StatusEffects.BurnId, 4, float.MaxValue)]
+        public void TryPlayAttackCard_InvalidLaterStatus_PreservesAllState(
+            string statusId,
+            int strength,
+            float duration)
+        {
+            CardData card = CreateCompositeAttackCard(
+                "attack.invalid-status",
+                CreateDamageEffect(2),
+                CreateStatusEffect(statusId, strength, duration));
+            TestFixture fixture = CreateFixture(card);
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayAttackCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.FailureReason,
+                Is.EqualTo(CardPlayFailureReason.UnsupportedEffect));
+            Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(3));
+            Assert.That(fixture.Deck.Hand[0], Is.SameAs(fixture.Card));
+            Assert.That(fixture.Deck.DiscardPile, Is.Empty);
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(100));
+            Assert.That(fixture.Enemy.StatusEffects, Is.Empty);
+        }
+
+        [Test]
+        public void TryPlayAttackCard_SlowOverflowInLaterEffect_PreservesAllState()
+        {
+            CardData card = CreateCompositeAttackCard(
+                "attack.slow-overflow",
+                CreateDamageEffect(2),
+                CreateStatusEffect(StatusEffects.SlowId, strength: 0, duration: 1f));
+            TestFixture fixture = CreateFixture(card);
+            StatusEffects.ApplySlow(
+                fixture.Enemy,
+                int.MaxValue,
+                "existing.slow");
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayAttackCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.FailureReason,
+                Is.EqualTo(CardPlayFailureReason.UnsupportedEffect));
+            Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(3));
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(100));
+            Assert.That(fixture.Enemy.StatusEffects, Has.Count.EqualTo(1));
+            Assert.That(fixture.Enemy.StatusEffects[0].RemainingUnits,
+                Is.EqualTo(int.MaxValue));
+            Assert.That(fixture.Deck.Hand[0], Is.SameAs(fixture.Card));
+            Assert.That(fixture.Deck.DiscardPile, Is.Empty);
+        }
+
+        [Test]
         public void CardAndProjectileDamage_UseSameEnemyState()
         {
             TestFixture fixture = CreateFixture(CreateAttackCard(cost: 1, damageValues: new[] { 40 }));
@@ -208,6 +497,28 @@ namespace Game.Tests.EditMode
             Assert.That(exception.Message, Does.Contain("index 1"));
             Assert.That(enemy.CurrentHealth, Is.EqualTo(100));
             Assert.That(healthEvents, Is.Zero);
+        }
+
+        [Test]
+        public void ResolveAttackEffects_AlreadyDeadTarget_ThrowsWithoutEffects()
+        {
+            CardData data = CreateCompositeAttackCard(
+                "attack.dead-target",
+                CreateDamageEffect(2),
+                CreateStatusEffect(StatusEffects.BurnId, strength: 4, duration: 3f));
+            CardRuntime card = new CardRuntime(data);
+            EnemyState enemy = new EnemyState("enemy", 2);
+            enemy.ApplyDamage(2);
+            CardEffectResolver resolver =
+                new CardEffectResolver(new DamageResolver());
+
+            InvalidOperationException exception =
+                Assert.Throws<InvalidOperationException>(
+                    () => resolver.ResolveAttackEffects(card, enemy));
+
+            Assert.That(exception.Message, Does.Contain("dead"));
+            Assert.That(enemy.CurrentHealth, Is.Zero);
+            Assert.That(enemy.StatusEffects, Is.Empty);
         }
 
         [Test]
@@ -473,6 +784,61 @@ namespace Game.Tests.EditMode
             }
 
             return card;
+        }
+
+        private CardData CreateCompositeAttackCard(
+            string id,
+            params CardEffectData[] effects)
+        {
+            CardData card = ScriptableObject.CreateInstance<CardData>();
+            _createdAssets.Add(card);
+            card.Id = id;
+            card.DisplayName = "Weapon Attack";
+            card.Cost = 1;
+            card.CardType = CardType.Attack;
+            card.TargetType = CardTargetType.SingleEnemy;
+            card.Rarity = CardRarity.Common;
+            card.Tags = new[] { "card", "attack", "weapon" };
+            card.Effects = effects;
+            return card;
+        }
+
+        private CardEffectData CreateDamageEffect(int damage)
+        {
+            return CreateEffect(
+                CardEffectType.Damage,
+                damage,
+                CardTargetRule.SelectedTarget);
+        }
+
+        private CardEffectData CreateStatusEffect(
+            string statusId,
+            int strength,
+            float duration)
+        {
+            CardEffectData effect = CreateEffect(
+                CardEffectType.ApplyStatus,
+                strength,
+                CardTargetRule.SelectedTarget);
+            effect.StatusEffectId = statusId;
+            effect.Duration = duration;
+            return effect;
+        }
+
+        private CardEffectData CreateEffect(
+            CardEffectType effectType,
+            int baseValue,
+            CardTargetRule targetRule)
+        {
+            CardEffectData effect =
+                ScriptableObject.CreateInstance<CardEffectData>();
+            _createdAssets.Add(effect);
+            effect.EffectType = effectType;
+            effect.BaseValue = baseValue;
+            effect.Duration = 0f;
+            effect.StackCount = 1;
+            effect.TargetRule = targetRule;
+            return effect;
         }
 
         private CardData CreateSlowCard(int cost, float duration)

@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.4.0 |
-| 최종 수정일 | 2026-07-27 20:15 KST |
+| 버전 | 0.4.8 |
+| 최종 수정일 | 2026-07-28 01:35 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -966,13 +966,13 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 
 | ID | 작업 | 담당자 | 선행 | 구현 상태 | 검증 상태 |
 |---|---|---|---|---|---|
-| WEAPON-CARD-001 | 최소형 `WeaponInventory`, 권총 기본 장착과 오류 fallback | 이서영·민정기 | WEAPON-001 | 미구현 | 미검증 |
-| WEAPON-CARD-002 | `BasicAttackCardCatalog`와 영구 슬롯 4장 세션 치환 Resolver | 이서영 | WEAPON-CARD-001, CARD-009 | 미구현 | 미검증 |
-| WEAPON-CARD-003 | 권총·소총·화염방사기 카드, 복합 효과, 기존 화상 런타임 연결과 0 피해 공격 시도 계약 | 이서영 | WEAPON-CARD-002, STATUS-003 | 미구현 | 미검증 |
-| WEAPON-CARD-004 | 카드 진입 통합, 레거시·보상 마이그레이션, 테스트와 액션 담당 인계 | 이서영·민정기 | WEAPON-CARD-003 | 미구현 | 미검증 |
+| WEAPON-CARD-001 | 최소형 `WeaponInventory`, 권총 기본 장착과 오류 fallback | 이서영·민정기 | WEAPON-001 | 구현 완료 | EditMode 검증 완료 |
+| WEAPON-CARD-002 | `BasicAttackCardCatalog`와 영구 슬롯 4장 세션 치환 Resolver | 이서영 | WEAPON-CARD-001, CARD-009 | 구현 완료 | EditMode 검증 완료 |
+| WEAPON-CARD-003 | 권총·소총·화염방사기 카드, 복합 효과, 기존 화상 런타임 연결과 0 피해 공격 시도 계약 | 이서영 | WEAPON-CARD-002, STATUS-003 | 구현 완료 | EditMode·PlayMode 검증 완료 |
+| WEAPON-CARD-004 | 카드 진입 통합, 레거시·보상 마이그레이션, 테스트와 액션 담당 인계 | 이서영·민정기 | WEAPON-CARD-003 | 구현 완료 | EditMode·PlayMode·개발 Scene 검증 완료 |
 
 실제 `WeaponData` 3종, 투사체, 연사·분사, 무기 선택 UI는 액션 담당 후속
-작업이다. 구현 완료 시 `docs/progress/WEAPON_BASED_BASIC_ATTACK_2026-07-27.md`
+작업이다. 구현 완료 시 `docs/progress/2026-07-27/WEAPON_BASED_BASIC_ATTACK_2026-07-27.md`
 에 API, 검증 결과와 후속 연결 절차를 기록한다.
 
 ### 11.4.2 카드 모드 데모 UI·상태 흐름 tranche
@@ -1382,11 +1382,55 @@ CARD-009 카드 모드 세션 재초기화
 ### 21.6 무기 기반 기본 공격 tranche 상태 (2026-07-27)
 
 - 계획 ID: `WEAPON-CARD-001`~`WEAPON-CARD-004`
-- 문서 상태: 상위 명세 반영 완료
-- 구현 상태: 전 항목 미구현
-- 검증 상태: 전 항목 미검증
+- 문서 상태: 구현·검증 결과 반영 완료
+- 구현 상태: 전 항목 구현 완료
+- 검증 상태: Unity Test Runner EditMode 553/553, PlayMode 83/83 통과
 - 브랜치: `feature/weapon-based-basic-attack`
 - 실제 액션 무기 구현과 `WeaponData` 3종 제작은 범위 밖
+- 상세 구현 범위와 액션 담당 인계:
+  `docs/progress/2026-07-27/WEAPON_BASED_BASIC_ATTACK_2026-07-27.md`
+
+### 21.7 카드 세션 초기 셔플 수정 상태 (2026-07-28)
+
+- 관련 범위: `CARD-009`, `WEAPON-CARD-004`
+- 구현 상태: 세션 덱 치환 직후, 첫 손패 드로우 전 초기 셔플 적용 완료
+- RNG 상태: 운영 카드 세션마다 서로 다른 Seed의 독립 RNG 생성
+- 검증 상태: Unity Test Runner EditMode 556/556, PlayMode 83/83 통과
+- 동일 Seed 재사용은 방지하지만 서로 다른 Seed가 우연히 같은 카드 배열을
+  만드는 것은 정상 결과로 허용
+- 상세 기록:
+  `docs/progress/2026-07-28/CARD_MODE_SESSION_DEMO_SUPPORT_2026-07-28.md`
+
+### 21.8 임시 무기 전환 단축키 상태 (2026-07-28)
+
+- 목적: 실제 무기 선택 UI 구현 전에 무기별 기본 공격 카드 치환을 수동 검증
+- 입력: 액션 모드에서 `1` 권총, `2` 소총, `3` 화염방사기
+- 적용 범위: Unity Editor 및 Development Build 전용
+- 권위 상태: 성공한 입력은 `WeaponInventory.EquippedWeaponId`를 변경하고,
+  다음 카드 모드 세션이 해당 무기의 기본 공격 카드 4장을 사용
+- 입력 잠금: 카드 모드, 대상 선택, 모드 전환 중에는 장착 무기 변경을 무시
+- 범위 제외: 실제 액션 공격력·탄약·연사·분사 동작은 변경하지 않음
+- 검증 상태: 단축키 집중 PlayMode 3/3, 전체 EditMode 556/556,
+  전체 PlayMode 86/86 통과
+- 상세 기록:
+  `docs/progress/2026-07-28/CARD_MODE_SESSION_DEMO_SUPPORT_2026-07-28.md`
+
+### 21.9 개발 Scene 픽셀 아트 회귀 수정 상태 (2026-07-28)
+
+- 대상 Scene: `Dev_ActionEnemy.unity`, `Dev_Integration.unity`
+- 복구 범위: 사원 바닥·벽·문 Tilemap, 플레이어 군인, 골렘 포탑,
+  감시 코어, 보스 신상 Sprite Visual
+- 기본 도형 처리: 충돌용 바닥·벽과 전투원 `View`는 유지하되 Renderer 비활성화
+- 재발 방지: 액션 Scene 생성기와 M3 통합 Scene 생성기가 저장 전에 공통
+  픽셀 아트 장착 절차를 자동 실행
+- 문 크기 후속 수정: 충돌용 부모 Scale의 상속을 자식 `DoorVisual`에서
+  역보정해 월드 크기 `1 × 6` 유지, 닫힘 이동도 6 월드 유닛으로 고정
+- 검증 상태: 시각 구성 집중 EditMode 3/3, 집중 PlayMode 1/1,
+  문 크기·충돌 집중 EditMode 3/3, 문 이동 집중 PlayMode 1/1,
+  전체 EditMode 560/560 통과, 전체 PlayMode 88/88 통과 1회 후
+  최종 재실행 84/88(기존 Input System 입력 시뮬레이션 4건 실패)
+- 상세 기록:
+  `docs/progress/2026-07-28/DEVELOPMENT_SCENE_VISUAL_REGRESSION_2026-07-28.md`
 
 ---
 
@@ -1398,4 +1442,12 @@ CARD-009 카드 모드 세션 재초기화
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
 | 0.2.0 | 2026-07-24 | MVP 카드 구성을 4종·12장 시작 덱으로 확정 | 이서영 |
 | 0.3.0 | 2026-07-27 | `CARD-DEMO-001`~`010` 데모 UI·상태 흐름 tranche와 구현·검증 상태, M3·M9 연결 추가 | 이서영 |
-| 0.4.0 | 2026-07-27 20:15 KST | `WEAPON-CARD-001`~`004` 무기 기반 기본 공격 선행 tranche, 공동 담당과 5/8/3 액션 공격·선택 UI 후속 인계 범위 추가 | 이서영·민정기 |
+| 0.4.0 | 2026-07-27 20:15 KST | `WEAPON-CARD-001`~`004` 무기 기반 기본 공격 선행 tranche, 공동 담당과 5/8/3 액션 공격·선택 UI 후속 인계 범위 추가 | 이서영 |
+| 0.4.1 | 2026-07-27 23:28 KST | `WEAPON-CARD-001`~`004` 구현 완료, 전체 EditMode·PlayMode 및 개발 Scene 검증 결과 반영 | 이서영 |
+| 0.4.2 | 2026-07-27 23:45 KST | 개발 Scene 재생성으로 확대된 벽 Collider와 투명 가장자리 Sprite 회귀 수정, 전체 검증 수치 갱신 | 이서영 |
+| 0.4.3 | 2026-07-28 00:02 KST | 카드 세션 첫 드로우 전 초기 셔플과 세션별 고유 Seed RNG 적용 및 전체 검증 결과 반영 | 이서영 |
+| 0.4.4 | 2026-07-28 00:25 KST | Editor·Development Build용 1/2/3 임시 무기 전환, 카드 세션 입력 잠금과 검증 결과 반영 | 이서영 |
+| 0.4.5 | 2026-07-28 00:48 KST | 개발 Scene의 타일맵·전투원 픽셀 아트 복구와 생성기 재발 방지 연결, 전체 검증 결과 반영 | 이서영 |
+| 0.4.6 | 2026-07-28 01:11 KST | 방 사이 문 Sprite의 부모 Scale 상속과 닫힘 이동 거리 회귀 수정, 전체 검증 결과 반영 | 이서영 |
+| 0.4.7 | 2026-07-28 01:25 KST | progress 문서를 날짜별 폴더로 재구성하고 같은 큰 기능의 세션 셔플·임시 무기 전환 보고서를 통합 | 이서영 |
+| 0.4.8 | 2026-07-28 01:35 KST | 문서 담당자와 변경 이력을 실제 문서 수정자 기준으로 정정하고 필수 공유 대상을 분리 | 이서영 |

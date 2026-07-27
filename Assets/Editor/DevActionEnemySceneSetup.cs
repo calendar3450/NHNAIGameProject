@@ -2,6 +2,7 @@ using System.Reflection;
 using Game.ActionMode;
 using Game.Battle;
 using Game.Cards;
+using Game.Core.Runtime;
 using Game.Enemies;
 using Game.GameFlow;
 using Game.Infrastructure;
@@ -48,6 +49,7 @@ namespace Game.EditorTools
         private const string KoreanFontTtfPath = "Assets/Art/Fonts/NanumGothic-Regular.ttf";
         private const string KoreanFontAssetPath = "Assets/Art/Fonts/NanumGothic SDF.asset";
         private const string TmpSettingsPath = "Assets/TextMesh Pro/Resources/TMP Settings.asset";
+        private const string SolidRectSpritePath = "Assets/Art/Sprites/Environment/dev_solid_rect.png";
         private const string CardsFolder = "Assets/ScriptableObjects/Cards";
         private const string CardViewPrefabPath = "Assets/Prefabs/UI/CardView.prefab";
         private const string RewardsFolder = "Assets/ScriptableObjects/Rewards";
@@ -169,11 +171,9 @@ namespace Game.EditorTools
             territory.ActionList = new[] { fanAction };
             EditorUtility.SetDirty(territory);
 
-            // CONTENT_DATA 4.2: 기본 총기 — 피해 5, 연사 3/s. 탄창 12·예비 999·재장전 1.2s는 임시 확정
-            LoadOrCreate<WeaponData>(WeaponAssetPath, created =>
+            // 이번 범위의 액션 무기는 권총 하나이며 ID를 카드 장착 권위와 통일한다.
+            WeaponData pistol = LoadOrCreate<WeaponData>(WeaponAssetPath, created =>
             {
-                created.Id = "weapon-basic";
-                created.DisplayName = "기본 총기";
                 created.Damage = 5;
                 created.FireRate = 3f;
                 created.ProjectileSpeed = 10f;
@@ -182,6 +182,10 @@ namespace Game.EditorTools
                 created.MaxReserveAmmo = 999;
                 created.ReloadTime = 1.2f;
             });
+            pistol.Id = StandardWeaponIds.Pistol;
+            pistol.DisplayName = "권총";
+            pistol.Damage = 5;
+            EditorUtility.SetDirty(pistol);
 
             CreateCardAssets();
             CreateRewardTableAsset();
@@ -204,9 +208,9 @@ namespace Game.EditorTools
 
             table.CardPool = new[]
             {
-                AssetDatabase.LoadAssetAtPath<CardData>($"{CardsFolder}/Card_BasicAttack.asset"),
-                AssetDatabase.LoadAssetAtPath<CardData>($"{CardsFolder}/Card_BasicDefense.asset"),
-                AssetDatabase.LoadAssetAtPath<CardData>($"{CardsFolder}/Card_ExtraDraw.asset")
+                WeaponBasicAttackContentBuilder.LoadCard("card.basic_defense"),
+                WeaponBasicAttackContentBuilder.LoadCard("card.extra_draw"),
+                WeaponBasicAttackContentBuilder.LoadCard("card.slow")
             };
             EditorUtility.SetDirty(table);
 
@@ -216,35 +220,23 @@ namespace Game.EditorTools
             }
         }
 
-        /// <summary>MVP 기본 카드 3종 생성 (CONTENT_DATA 3.2 — CONTENT-004의 지원 가능 범위).</summary>
+        /// <summary>영구 덱 카드와 세션 전용 무기 기본 공격 Catalog를 생성한다.</summary>
         private static void CreateCardAssets()
         {
-            EnsureFolder(CardsFolder);
-
-            CardEffectData damageEffect = LoadOrCreate<CardEffectData>($"{CardsFolder}/Effect_Damage5.asset", created =>
-            {
-                created.EffectType = CardEffectType.Damage;
-                created.BaseValue = 5;
-                created.TargetRule = CardTargetRule.SelectedTarget;
-            });
-
-            CardEffectData blockEffect = LoadOrCreate<CardEffectData>($"{CardsFolder}/Effect_Block5.asset", created =>
-            {
-                created.EffectType = CardEffectType.GainBlock;
-                created.BaseValue = 5;
-                created.TargetRule = CardTargetRule.Self;
-            });
-
-            CardEffectData drawEffect = LoadOrCreate<CardEffectData>($"{CardsFolder}/Effect_Draw2.asset", created =>
-            {
-                created.EffectType = CardEffectType.Draw;
-                created.BaseValue = 2;
-                created.TargetRule = CardTargetRule.Self;
-            });
-
-            CreateCard("Card_BasicAttack", "기본 공격", "적에게 피해 5", CardType.Attack, CardTargetType.SingleEnemy, damageEffect);
-            CreateCard("Card_BasicDefense", "기본 방어", "방어도 5 획득", CardType.Defense, CardTargetType.Self, blockEffect);
-            CreateCard("Card_ExtraDraw", "추가 드로우", "카드 2장 드로우", CardType.Utility, CardTargetType.Self, drawEffect);
+            WeaponBasicAttackContentBuilder.EnsureSharedPersistentCard(
+                "card.basic_defense", "기본 방어", "방어도 5 획득",
+                CardType.Defense, CardTargetType.Self,
+                CardEffectType.GainBlock, CardTargetRule.Self, 5);
+            WeaponBasicAttackContentBuilder.EnsureSharedPersistentCard(
+                "card.extra_draw", "추가 드로우", "카드 2장 드로우",
+                CardType.Utility, CardTargetType.Self,
+                CardEffectType.Draw, CardTargetRule.Self, 2);
+            WeaponBasicAttackContentBuilder.EnsureSharedPersistentCard(
+                "card.slow", "둔화", "적에게 둔화를 2턴 적용합니다.",
+                CardType.Debuff, CardTargetType.SingleEnemy,
+                CardEffectType.ApplyStatus, CardTargetRule.SelectedTarget,
+                0, StatusEffects.SlowId, 2f);
+            WeaponBasicAttackContentBuilder.EnsureContent();
         }
 
         private static void CreateCard(
@@ -400,21 +392,30 @@ namespace Game.EditorTools
 
             GameObject modeControllerGo = CreateChild(systemsRoot, "BattleModeController");
             var modeController = modeControllerGo.AddComponent<BattleModeController>();
+            BasicAttackCardCatalog basicAttackCatalog =
+                AssetDatabase.LoadAssetAtPath<BasicAttackCardCatalog>(
+                    WeaponBasicAttackContentBuilder.CatalogPath);
             SetPrivateField(modeController, "_battle", battleController);
             SetPrivateField(modeController, "_player", playerController);
             SetPrivateField(modeController, "_cameraController", cameraController);
             SetPrivateField(modeController, "_inputActions", inputAsset);
             SetPrivateField(modeController, "_timeScale", timeScale);
             SetPrivateField(modeController, "_cardModePanel", cardModePanel);
+            SetPrivateField(
+                modeController,
+                "_basicAttackCardCatalog",
+                basicAttackCatalog);
             SetPrivateField(modeController, "_hintText", hintText);
             // 개발용 씬은 대기 5초 — 실제 규칙 20초는 통합 씬에서 사용 (COMBAT_RULES 16)
             SetPrivateField(modeController, "_actionSecondsBeforeCardMode", 5f);
 
             // 카드 대결 세션 (MODE-005 배선)
+            CardData[] starterDeck = BuildDeckComposition();
+            SetPrivateField(modeController, "_starterDeck", starterDeck);
             GameObject cardDuelGo = CreateChild(systemsRoot, "CardDuelRunner");
             var cardDuel = cardDuelGo.AddComponent<CardDuelRunner>();
             SetPrivateField(cardDuel, "_hud", cardHud);
-            SetPrivateField(cardDuel, "_deckComposition", BuildDeckComposition());
+            SetPrivateField(cardDuel, "_deckComposition", starterDeck);
             SetPrivateField(modeController, "_cardDuel", cardDuel);
 
             // 방 클리어 보상 흐름 (M7 배선)
@@ -438,6 +439,11 @@ namespace Game.EditorTools
             // 다음 층 포탈 — 보스 방(Room3) 클리어 시 개방 (GAME_STATE_FLOW 22: NextFloor)
             FloorPortal portal = CreateFloorPortal(worldRoot, new Vector2(100f, 0f), room3, cardDuel);
 
+            // The base composition deliberately keeps simple collision renderers.
+            // Reapply every pixel-art decorator before saving so regeneration cannot
+            // expose those placeholders or discard character visuals.
+            DevelopmentSceneVisualSetup.ApplyToActiveScene();
+
             EnsureFolder("Assets/Scenes/Development");
             EditorSceneManager.SaveScene(scene, ScenePath);
 
@@ -452,6 +458,8 @@ namespace Game.EditorTools
                 & CheckField(modeController, "_cardModePanel")
                 & CheckField(modeController, "_hintText")
                 & CheckField(modeController, "_cardDuel")
+                & CheckField(modeController, "_basicAttackCardCatalog")
+                & CheckField(modeController, "_starterDeck")
                 & CheckField(cardDuel, "_hud")
                 & CheckField(cardDuel, "_deckComposition")
                 & CheckField(cardHud, "handPresenter")
@@ -541,7 +549,9 @@ namespace Game.EditorTools
         {
             GameObject wall = CreateSpriteRect(parent, name, center, size, color, sortingOrder: -5);
             var collider = wall.AddComponent<BoxCollider2D>();
-            collider.size = size;
+            // The transform scales the sprite to its requested world size, so the
+            // collider must retain the sprite's local size to match that world size.
+            collider.size = wall.GetComponent<SpriteRenderer>().sprite.bounds.size;
             return wall;
         }
 
@@ -550,9 +560,16 @@ namespace Game.EditorTools
             GameObject go = CreateChild(parent, name);
             go.transform.position = center;
             var renderer = go.AddComponent<SpriteRenderer>();
-            renderer.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Background.psd");
-            renderer.drawMode = SpriteDrawMode.Sliced;
-            renderer.size = size;
+            renderer.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(SolidRectSpritePath);
+            if (renderer.sprite == null)
+            {
+                throw new System.InvalidOperationException(
+                    $"Required solid rectangle sprite is missing: {SolidRectSpritePath}");
+            }
+
+            renderer.drawMode = SpriteDrawMode.Simple;
+            Vector2 spriteSize = renderer.sprite.bounds.size;
+            go.transform.localScale = new Vector3(size.x / spriteSize.x, size.y / spriteSize.y, 1f);
             renderer.color = color;
             renderer.sortingOrder = sortingOrder;
             return go;
@@ -880,14 +897,19 @@ namespace Game.EditorTools
             return view;
         }
 
-        /// <summary>MVP 검증 덱 12장: 공격 5 · 방어 4 · 드로우 3 (구성 비율은 임시 확정).</summary>
+        /// <summary>영구 덱 12장: 기본 공격 슬롯 4 · 방어 4 · 드로우 2 · 둔화 2.</summary>
         private static CardData[] BuildDeckComposition()
         {
-            var attack = AssetDatabase.LoadAssetAtPath<CardData>($"{CardsFolder}/Card_BasicAttack.asset");
-            var defense = AssetDatabase.LoadAssetAtPath<CardData>($"{CardsFolder}/Card_BasicDefense.asset");
-            var draw = AssetDatabase.LoadAssetAtPath<CardData>($"{CardsFolder}/Card_ExtraDraw.asset");
+            CardData slot = WeaponBasicAttackContentBuilder.LoadCard(
+                BasicAttackCardCatalog.SlotCardId);
+            CardData defense =
+                WeaponBasicAttackContentBuilder.LoadCard("card.basic_defense");
+            CardData draw =
+                WeaponBasicAttackContentBuilder.LoadCard("card.extra_draw");
+            CardData slow =
+                WeaponBasicAttackContentBuilder.LoadCard("card.slow");
 
-            if (attack == null || defense == null || draw == null)
+            if (slot == null || defense == null || draw == null || slow == null)
             {
                 Debug.LogError("[DevActionEnemySceneSetup] 카드 에셋이 없습니다 — 메뉴 1을 먼저 실행하세요.");
                 return new CardData[0];
@@ -895,9 +917,10 @@ namespace Game.EditorTools
 
             return new[]
             {
-                attack, attack, attack, attack, attack,
+                slot, slot, slot, slot,
                 defense, defense, defense, defense,
-                draw, draw, draw
+                draw, draw,
+                slow, slow
             };
         }
 
