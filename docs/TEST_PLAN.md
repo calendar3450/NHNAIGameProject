@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.3.0 |
-| 최종 수정일 | 2026-07-27 |
+| 버전 | 0.4.0 |
+| 최종 수정일 | 2026-07-27 20:15 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -403,7 +403,7 @@ DMG-P-010
 | CARD-E-036 | 적 사망 카드 사용 | 대상 검증 실패 |
 | CARD-E-037 | 둔화 카드 정상 사용 | 에너지 차감, 카드 이동, 선택 적에게 2턴 적용 |
 | CARD-E-038 | 잘못된 상태 ID·0 이하 지속시간 | 안전 실패하고 에너지·카드 영역·상태 불변 |
-| CARD-E-039 | 최소 피해 경계값 | 최소 기본 피해 3 보정 후 둔화 적용, 최종 피해 2 |
+| CARD-E-039 | 0 피해 경계값 | 기본 피해 1에 둔화 적용 시 최종 피해 0, Block·체력 불변, 공격 시도 이벤트 1회 |
 | CARD-P-040 | 둔화 HUD | 선택 적의 둔화, 남은 턴, 감소된 의도가 즉시 표시 |
 
 ## 9.4 카드 턴
@@ -648,7 +648,7 @@ PlayMode:
 
 ## 16. 상태 이상 테스트
 
-상태 이상 1종을 기준으로 작성한다.
+필수 상태 이상 2종(둔화·화상)을 기준으로 작성한다.
 
 | ID | 테스트 | 기대 결과 |
 |---|---|---|
@@ -664,9 +664,10 @@ PlayMode:
 | CORE-E-049 | 둔화 재적용 | 남은 턴이 합산되고 감소율은 25% 유지 |
 | CORE-E-050 | 마지막 지속 턴 처리 | 적 행동 후 둔화가 제거됨 |
 
-MVP 상태 이상은 둔화 1종이다. 카드 모드에서는 적이 가하는 피해 25%
-감소와 턴 누적·소모를 우선 검증한다. 액션 모드 탄환 속도 감소와 6초
-만료, 모드 간 시간 환산은 공통 타이밍 시스템 통합 시 검증한다.
+현재 필수 상태 이상은 둔화와 화상 2종이다. 둔화는 카드 모드에서 가하는
+피해 25% 감소와 턴 누적·소모를, 액션 모드에서 탄환 속도 감소와 6초
+만료를 검증한다. 화상은 카드 모드의 적 행동 종료 틱과 액션 모드의
+3초 단위 틱, 재적용 시 진행 시간 초기화와 Block 우선 흡수를 검증한다.
 
 ---
 
@@ -1248,7 +1249,8 @@ MODE-P-019A
 
 다음 규칙만 확정 전까지 `Explicit` 또는 별도 Pending 카테고리로 관리한다.
 
-- 총기 교체 방식과 실제 밸런스 수치
+- 무기 선택 UI·액션 공격 방식과 확정 직접 피해(권총 5, 소총 8,
+  화염방사기 3) 및 실제 탄약·연사·분사 밸런스
 
 ---
 
@@ -2073,10 +2075,10 @@ Window
 - 핵심 수직 슬라이스를 대표 회귀 테스트로 사용
 - 매일 Web 빌드와 Smoke Test 수행
 
-현재 미확정으로 Pending 처리할 항목:
+규칙은 확정됐지만 구현·검증이 Pending인 항목:
 
-- 총기 탄약과 재장전
-- 동시 사망 우선순위
+- 유한 예비 탄약·탄창·재장전의 Scene 통합
+- 확정된 동시 사망 우선순위의 통합 회귀
 
 본 문서는 `COMBAT_RULES.md`, `CONTENT_DATA.md`, 실제 구현 구조가 확정되면 테스트 ID와 기대 결과를 갱신한다.
 
@@ -2127,9 +2129,14 @@ Window
 
 | ID | 테스트 | 기대 결과 |
 |---|---|---|
-| STATUS-E-010 | 카드 단위 완료 | 설정 피해 후 중첩 1 감소 |
-| STATUS-E-011 | 액션 단위 완료 | 설정 피해 후 중첩 1 감소 |
-| STATUS-E-012 | 중첩 0 | 효과 제거 및 추가 피해 없음 |
+| STATUS-E-010 | 카드 적 행동 종료 | `Status`·`RespectBlock` 피해 4 후 남은 단위 1 감소 |
+| STATUS-E-011 | 액션 3초 완료 | `Status`·`RespectBlock` 피해 4 후 남은 단위 1 감소 |
+| STATUS-E-012 | 남은 단위 0 | 효과 제거 및 추가 피해 없음 |
+| STATUS-E-013 | 재적용 | 강도 4 유지, 남은 단위 `max(현재, 3)`, `UnitProgressSeconds` 0 |
+| STATUS-E-014 | Block 보유 | Block을 먼저 소모하고 남은 값만 체력 피해 |
+| STATUS-E-015 | 가시 hook 존재 | `DamageCause.Status`이므로 공격 반응 미발동 |
+| STATUS-E-016 | Pause·전환 연출 | 단위 진행과 피해 없음 |
+| STATUS-E-017 | 큰 delta | 완료한 단위 수만큼 순서대로 피해·감소, 중복 없음 |
 
 둔화·약화:
 
@@ -2150,7 +2157,45 @@ Window
 | CARD-E-064 | 재진입 | 완료 턴 0 초기화 |
 | CARD-E-065 | 소멸 카드 존재 | 재구성 덱에 포함되지 않음 |
 
-### 36.5 카드 모드 데모 UI·상태 흐름
+### 36.5 장착 무기 기반 기본 공격 치환
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| WEAPON-CARD-E-001 | Inventory 초기화 | 권총 등록·기본 장착 |
+| WEAPON-CARD-E-002 | 등록 무기 장착 | `EquippedWeaponId` 변경 이벤트 정확히 1회 |
+| WEAPON-CARD-E-003 | 미등록 ID | 변경 실패와 기존 장착 유지 |
+| WEAPON-CARD-E-004 | null·빈 ID | 오류 후 권총으로 복구 |
+| WEAPON-CARD-E-005 | 권총 등록 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
+| WEAPON-CARD-E-006 | 권총 매핑 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
+| WEAPON-CARD-E-010 | 권총 snapshot | 슬롯 4장이 비용 1·피해 4 권총 카드로 치환 |
+| WEAPON-CARD-E-011 | 소총 snapshot | 슬롯 4장이 비용 1·피해 7 소총 카드로 치환 |
+| WEAPON-CARD-E-012 | 화염방사기 snapshot | 슬롯 4장이 비용 1·피해 2+화상 4·3턴 카드로 치환 |
+| WEAPON-CARD-E-013 | 영구 덱·출력 보존 | 입력 덱 불변, 출력 세션 덱의 비슬롯 참조·상대 순서와 원래 슬롯 위치를 유지하고 슬롯 참조만 교체 |
+| WEAPON-CARD-E-014 | 세션 중 장착 변경 | 현재 세션 불변, 다음 진입부터 새 카드 반영 |
+| WEAPON-CARD-E-015 | 슬롯 수 오류 | 정확히 4장이 아니면 콘텐츠 검증 실패 |
+| WEAPON-CARD-E-016 | Catalog 중복·누락 | 부분 세션 없이 원자적 진입 실패 |
+| WEAPON-CARD-E-017 | 보상 후보 | 슬롯·레거시·세션 전용 공격 카드 제외 |
+| WEAPON-CARD-E-018 | 카드 공격 전후 | 탄창·예비 탄약·재장전·쿨다운 불변 |
+| CARD-E-070 | 복합 효과 선검증 실패 | 에너지·카드 영역·체력·Block·상태 불변 |
+| CARD-E-071 | 화염 즉시 피해 후 생존 | 피해 2 후 화상 적용, 자원 정산 1회 |
+| CARD-E-072 | 화염 즉시 피해로 사망 | 화상 미적용, 자원 정산 1회 |
+| DAMAGE-E-001 | 기본 피해 1 | 보정 없이 최종 피해 1 |
+| DAMAGE-E-002 | 피해 1·둔화 ×0.75 | 버림 후 최종 피해 0, Block·체력 불변 |
+| DAMAGE-E-003 | `0 × 5` Attack | 결과·공격 시도 이벤트와 가시 hook 각각 5회, payload의 Source·Target·HitIndex·Request·Result 및 발행 순서 일치 |
+| DAMAGE-E-004 | 무적 Attack | `FinalDamage`·`BlockedDamage`·`HealthDamage` 0, 공격 시도·가시 hook 1회 |
+| DAMAGE-E-005 | Status·Environment 0 피해 | 공격 시도·가시 hook 없음 |
+| DAMAGE-E-006 | `IgnoreBlock` | Block 보존, 체력 직접 피해, 현재 콘텐츠 사용 없음 |
+| DAMAGE-E-007 | 사망·invalid 대상 Attack | 대상 상태 불변, 공격 시도 이벤트·가시 hook 0회, Resolver 실패 정책 일치 |
+| DAMAGE-E-008 | `DamageCause` 생략 호출 | 하위 호환 기본값 `Attack`, 공격 시도·가시 hook 1회 |
+| DAMAGE-E-009 | 완전 Block Attack 5 | `FinalDamage=5`, `BlockedDamage=5`, `HealthDamage=0`, 공격 시도·가시 hook 1회 |
+
+| ID | 테스트 | 형태 | 기대 결과 |
+|---|---|---|---|
+| WEAPON-CARD-P-001 | 네 진입 상태 | PlayMode | 권총·소총·화염방사기·미장착 권총 fallback 표시 |
+| WEAPON-CARD-P-002 | 진입 오류 | PlayMode | 액션 모드·입력·덱·턴 상태 복원 |
+| WEAPON-CARD-P-003 | 개발 Scene 구성 | PlayMode | 레거시 `card.basic_attack` 없이 슬롯 4장 사용 |
+
+### 36.6 카드 모드 데모 UI·상태 흐름
 
 기준 명세는 `CARD_MODE_DEMO_UI_FLOW_SPEC.md`이며 계획 ID `CARD-DEMO-001`~`010`과 아래 테스트 ID를 혼용하지 않는다.
 
@@ -2221,3 +2266,4 @@ Window
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
 | 0.2.0 | 2026-07-24 | MVP 둔화 카드의 정상·실패·경계·HUD 테스트 계약 확정 | Codex |
 | 0.3.0 | 2026-07-27 | 카드 데모 UI·적 행동 Presentation·자동 설명·상태·더미·피격의 EditMode·PlayMode·통합 Gate 추가 | 이서영 |
+| 0.4.0 | 2026-07-27 20:15 KST | WeaponInventory·기본 공격 치환·복합 화상, 최소 피해 제거와 0 피해 Attack 반응, DamageCause·Block 정책 및 후속 액션 5/8/3 검증 범위 추가 | 이서영 |

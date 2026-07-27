@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.3.0 |
-| 최종 수정일 | 2026-07-27 |
+| 버전 | 0.4.0 |
+| 최종 수정일 | 2026-07-27 20:15 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -586,7 +586,6 @@ DeckRuntime
 
 ```text
 WeaponRuntime
-- WeaponData
 - CurrentMagazineAmmo
 - MagazineCapacity
 - CurrentReserveAmmo
@@ -597,7 +596,28 @@ WeaponRuntime
 - TemporaryModifiers
 ```
 
+`WeaponRuntime`은 탄약, 재장전과 발사 쿨다운만 소유한다. 현재 장착 무기의
+ID나 카드 선택 권위는 소유하지 않는다.
+
 예비 탄약은 유한하다. 테스트용 `WeaponData`는 `MaxReserveAmmo`를 충분히 크게 설정하여 일반 기능 테스트 중 탄약 고갈이 핵심 흐름을 방해하지 않게 한다. 카드 모드 중에도 재장전과 발사 쿨다운은 진행하며, Pause와 모드 전환 연출 중에는 정지한다.
+
+## 8.7 `WeaponInventory`
+
+```text
+WeaponInventory
+- RegisteredWeaponIds
+- EquippedWeaponId
+- TryEquip(weaponId)
+- OnEquippedWeaponChanged
+```
+
+- `EquippedWeaponId`는 현재 장착 무기의 단일 권위 값이다.
+- 런 시작 시 `weapon.pistol`을 등록·장착한다.
+- `null` 또는 빈 ID는 정상 미장착 상태가 아니라 복구 대상 오류다.
+- 미장착 오류는 등록된 권총으로 복구한다. 권총 등록 또는 카드 매핑이
+  없으면 상태를 부분 변경하지 않고 카드 모드 진입을 실패시킨다.
+- 현재 구현에서는 전투 조립자가 순수 C# 인스턴스를 소유·주입한다.
+  `RunState`가 구현되면 동일 객체의 소유 위치만 `RunState`로 이동한다.
 
 ---
 
@@ -647,6 +667,11 @@ MVP에서는 `EffectType` 기반의 단순 Resolver를 사용한다.
 `ModifyActionMode` enum 값은 현재 Resolver와 세부 데이터 계약이 없으므로 플레이 가능한 데모 카드에서 지원하지 않는다. 콘텐츠 검증은 이를 오류로 처리하며, UI가 의미를 추측해 설명을 생성하지 않는다.
 
 `ApplyStatus.Duration`은 UI와 Resolver가 공유하는 순수 정규화 규칙에서 `ceil(Duration)` 턴으로 변환한다. Resolver와 카드 설명 Generator가 반올림 공식을 각각 소유해서는 안 된다.
+
+카드가 여러 효과를 가지면 모든 효과를 먼저 검증하고 `Effects` 순서대로
+실행한다. 하나라도 유효하지 않으면 에너지, 카드 영역과 대상 상태를
+변경하지 않는다. 앞 효과로 대상이 사망하면 남은 대상 효과는 실행하지
+않고, 에너지 차감과 버린 더미 이동은 성공한 카드 처리당 한 번만 수행한다.
 
 ## 9.3 `EnemyData`
 
@@ -718,6 +743,29 @@ StatusEffectData
 MVP 상태 이상은 중첩과 단위 시간 기반으로 구현한다. 중첩 1개는 카드 1턴 또는 기본 액션 3초에 대응하며, 액션 단위 시간은 설정값으로 조절한다.
 
 `CounterDisplayMode`는 강도, 지속 시간 또는 두 값의 병행 표시를 지정한다. 런타임의 효과 강도와 남은 지속 시간은 의미가 다른 값이며 미래 효과에서는 별도 필드로 제공한다. 현재 `status.slow`의 `StackCount`는 효과 강도가 아니라 남은 지속 단위로 해석한다.
+
+`status.burn`은 강도와 남은 지속 단위를 동시에 사용하므로
+`StatusEffectRuntime`에서 두 값을 별도 필드로 보존한다. 재적용 시 강도는
+4, 남은 단위는 `max(현재, 3)`이며 `UnitProgressSeconds`는 0으로 초기화한다.
+
+## 9.7 `BasicAttackCardCatalog`
+
+```text
+BasicAttackCardCatalog
+- BasicAttackSlotCard
+- WeaponMappings[]
+  - WeaponId
+  - AttackCard
+```
+
+`WeaponData`는 `CardData`를 직접 참조하지 않는다. Catalog는 권총·소총·
+화염방사기의 구체 `CardData`를 영구 참조하지만, 해당 카드는 영구
+`PlayerDeck`이나 보상 풀에 들어가지 않고 카드 세션에서만 사용한다.
+
+순수 C# `BasicAttackDeckResolver`는 영구 덱과 장착 ID snapshot을 입력받아
+`card.slot.basic_attack` 참조만 구체 카드로 교체한 새 목록을 반환한다.
+입력 목록과 ScriptableObject는 변경하지 않는다. 미등록·중복 ID, 잘못된
+슬롯, 카드 매핑 누락은 세션 생성 전 검증 오류다.
 
 ---
 
@@ -1057,6 +1105,8 @@ DamageRequest
 - TargetId
 - BaseDamage
 - DamageType
+- DamageCause
+- DamageBlockPolicy
 - HitIndex
 - Tags
 - AppliedStatusEffects
@@ -1075,17 +1125,35 @@ DamageResult
 - IsKilled
 ```
 
+`DamageCause`는 `Attack`, `Status`, `Environment`를 구분한다.
+`DamageBlockPolicy`는 `RespectBlock`, `IgnoreBlock`을 구분한다. 기존
+호출부의 기본값은 각각 `Attack`, `RespectBlock`이다. 피해 속성인
+`DamageType`과 피해 발생 원인인 `DamageCause`는 별도 개념이다.
+
 ## 14.2 피해 처리 원칙
 
 - 카드와 총알이 별도의 체력 시스템을 사용하지 않는다.
-- 최소 기본 피해를 보정한 뒤 `AttackerDamageMultiplier`를 적용한다. 따라서
-  둔화된 기본 공격 3은 최종 피해 2가 된다.
+- 최소 기본 피해와 최소 최종 피해 보정은 사용하지 않는다.
+- 처리 순서는 `기본 피해 → 공격자 배율 → 대상 배율 → 버림 → Block → 체력`이다.
+- 배율·버림 결과 0은 유효한 `FinalDamage`다. 기본 피해 1의 5연속 공격이
+  둔화되면 각 타격은 `0`, 전체 표기는 `0 × 5`다.
 - View 충돌은 피해 요청을 만들 뿐 체력을 직접 수정하지 않는다.
 - 모든 사망 판정은 상태 변경 이후 한 경로로 처리한다.
 - UI는 `HealthChanged` 이벤트를 받아 표시만 갱신한다.
 - 피격 연출은 회복과 완전 Block을 구분할 수 있도록 `DamageResult`를 포함한 읽기 전용 전투 피드백 이벤트를 구독한다.
 - 체력 피해는 shake와 붉은 flash, 완전 Block은 shake와 방패 반응, 0 피해는 무연출 신호로 변환한다.
 - 다단 행동의 ordered `DamageResult`는 표시에서 소비할 뿐 다시 Resolver에 전달하지 않는다.
+- `DamageCause.Attack`은 0 피해, 무적과 완전 Block이어도 타격마다
+  `DamageRequest`와 `DamageResult`를 포함한 공격 시도 이벤트를 발생시킨다.
+  이미 사망했거나 유효하지 않은 대상 요청은 이벤트를 발생시키지 않는다.
+- 공격 시도 이벤트 payload는 `Source`, `Target`, 타격 순서를 나타내는
+  `HitIndex`, 해당 `DamageRequest`와 해결된 `DamageResult`를 포함한다.
+  다단 공격은 해결 순서대로 `HitIndex`를 부여하고 같은 순서로 발행한다.
+- 가시 같은 `피격 시 발동` 규칙은 `Attack`에만 반응한다. 화상은
+  `DamageCause.Status`, 함정·낙하는 `Environment`이며 공격 반응을
+  발동하지 않는다.
+- `RespectBlock`은 Block을 먼저 소모한다. `IgnoreBlock`은 Block을
+  보존하고 체력에 직접 적용하며 현재 콘텐츠에서는 사용하지 않는다.
 
 ---
 
@@ -1097,9 +1165,14 @@ DamageResult
 StatusEffectRuntime
 - StatusEffectId
 - StackCount
+- Strength
+- RemainingUnits
 - UnitProgressSeconds
 - SourceId
 ```
+
+기존 둔화는 호환 기간 동안 `StackCount`를 남은 지속 단위로 사용한다.
+강도와 지속시간을 함께 갖는 화상은 `Strength`와 `RemainingUnits`를 사용한다.
 
 ### 15.2 처리 Controller
 
@@ -1121,10 +1194,12 @@ MVP 상태 이상은 단위 시간과 중첩 기반으로 처리한다.
 
 - 기본 단위는 카드 모드 1턴, 액션 모드 3초이다.
 - 액션 단위 시간은 `StatusTimingConfig.ActionSecondsPerUnit` 같은 설정값으로 조절 가능해야 한다.
-- 중첩 1개가 지속 단위 1개를 의미한다.
-- 화상은 단위 완료 시 피해를 주고 중첩을 1 감소시킨다.
+- 둔화의 중첩 1개가 지속 단위 1개를 의미한다.
+- 화상은 강도 4를 유지하고 단위 완료 시 `DamageCause.Status`,
+  `DamageBlockPolicy.RespectBlock` 피해를 준 뒤 남은 단위를 1 감소시킨다.
 - 둔화와 약화는 중첩이 남아 있는 동안 효과를 유지하고 단위 완료 시 중첩을 1 감소시킨다.
-- 모드 전환 시 `StackCount`와 현재 단위 진행률을 유지한다.
+- 모드 전환 시 남은 지속 단위와 현재 단위 진행률을 유지한다.
+- 화상 재적용 시 남은 단위는 `max(현재, 3)`이고 현재 단위 진행률은 0으로 초기화한다.
 - Pause와 모드 전환 연출 중에는 단위 진행률이 증가하지 않는다.
 
 ---
@@ -1971,16 +2046,22 @@ EnemyState IsDead
 ### 30.5 상태 이상
 
 - 기본 단위는 카드 1턴과 액션 3초이며 액션 단위 시간은 설정값으로 조절한다.
-- 중첩 수가 곧 남은 지속 단위 수다.
-- 화상은 단위마다 피해를 주고, 둔화와 약화는 중첩이 존재하는 동안 효과를 유지한다.
+- 둔화는 호환 기간 동안 `StackCount`를 남은 지속 단위로 사용한다.
+- 화상은 `Strength`와 `RemainingUnits`를 분리하고 부분 액션 진행은
+  `UnitProgressSeconds`로 보존한다.
+- 화상은 단위마다 피해를 주고, 둔화는 남은 지속 단위 동안 효과를
+  유지한다. 약화는 후속 후보로 현재 처리 대상이 아니다.
 
 ### 30.6 총기 탄약
 
+- `WeaponInventory.EquippedWeaponId`가 장착 권위이며 런 시작값은
+  `weapon.pistol`이다.
 - 유한한 예비 탄약과 탄창을 사용한다.
 - 테스트 데이터는 예비 탄약 최대치를 높게 설정한다.
 - 카드 모드 중 재장전과 발사 쿨다운은 진행한다.
+- 카드 공격은 탄약·재장전·발사 쿨다운을 검사하거나 변경하지 않는다.
 - Pause와 전환 연출 중에는 관련 타이머를 정지한다.
-- 총기 교체 방식은 별도 콘텐츠 결정으로 남긴다.
+- 실제 무기 선택 UI와 액션 공격 방식은 액션 담당 후속 작업이다.
 
 ### 30.7 Scene 지속 상태
 
@@ -2103,8 +2184,8 @@ Game.unity 로드
 
 현재 미확정인 핵심 기술 항목:
 
-- 총기 교체 방식과 실제 탄약 밸런스 수치
-- 화상 피해량, 둔화율, 약화율
+- 무기 선택 UI·액션 공격 방식과 세 무기의 실제 탄약 밸런스 수치
+- 약화의 피해 감소율과 지속 수치
 - 복수 층 확장 시 Scene 관리 방식
 
 본 문서는 MVP 기술 초안이며, `COMBAT_RULES.md`, `CONTENT_DATA.md`, `DEVELOPMENT_PLAN.md` 확정 후 갱신한다.
@@ -2146,7 +2227,9 @@ BlockRuntime
 
 ```text
 이전 손패 정리
-→ 전투 덱 재구성
+→ EquippedWeaponId snapshot
+→ card.slot.basic_attack 4장 검증·치환
+→ 전체 세션 덱 검증
 → 셔플
 → 기본 손패 드로우
 → 에너지 초기화
@@ -2155,6 +2238,12 @@ BlockRuntime
 ```
 
 이를 `CardModeSessionInitializer` 같은 순수 C# 서비스로 분리해 EditMode 테스트가 가능하도록 한다.
+
+치환은 영구 덱을 변경하지 않는다. 카드 공격은 장착 무기를 카드 선택
+키로만 사용하며 탄약, 재장전과 발사 쿨다운을 검사하거나 변경하지 않는다.
+현재 세션은 진입 snapshot을 유지하고 이후 장착 변경은 다음 진입부터
+반영한다. 검증·fallback에 실패하면 부분 세션이나 부분 덱을 남기지 않고
+이전 액션 모드 상태를 복원한다.
 
 ---
 
@@ -2166,3 +2255,4 @@ BlockRuntime
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
 | 0.2.0 | 2026-07-24 | 공격자 피해 배율과 방어도·보호막의 공유 Block 계약 명시 | Codex |
 | 0.3.0 | 2026-07-27 | 카드 전용 View, 적 행동 Presentation Sequence, 자동 카드 설명과 전투·상태 UI Presenter 책임 추가 | 이서영 |
+| 0.4.0 | 2026-07-27 20:15 KST | WeaponInventory 권위, 무기별 기본 공격 세션 치환, 화상·복합 효과, 0 피해 공격 시도와 피해 원인·Block 정책 계약 추가 | 이서영 |

@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.3.0 |
-| 최종 수정일 | 2026-07-27 |
+| 버전 | 0.4.0 |
+| 최종 수정일 | 2026-07-27 20:15 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -324,7 +324,7 @@ docs: update battle state flow
 - 플레이어 1명
 - 일반 적 2종
 - 보스 1종
-- 기본 총기 1종
+- 권총·소총·화염방사기 3종(실제 액션 공격은 액션 담당 후속)
 - 일반 탄막 2~3개
 - 보스 패턴 2~3개
 - 카드 보상
@@ -700,10 +700,10 @@ docs: update battle state flow
 
 작업:
 
-- 카드 정의 4종(공격·방어·드로우·둔화), 시작 덱 12장
-- 기본 총기 1종
+- 영구 카드 정의 4종(기본 공격 슬롯·방어·드로우·둔화), 무기별 세션 공격 카드 3종, 시작 덱 12장
+- 권총·소총·화염방사기 3종(표준 ID·카드 매핑 선행, 실제 액션 공격 후속)
 - 일반 적 2종
-- 상태 이상 3종의 공통 구조 및 MVP 적용 대상 최소 1종
+- 상태 이상 공통 구조와 필수 2종(둔화·화상), 약화는 후속 후보
 - 일반 탄막 2~3종
 - 보스 1종
 - 보스 패턴 2~3종
@@ -937,6 +937,8 @@ docs: update battle state flow
 | ACT-003 | 기본 총기 발사 | B | ACT-002 |
 | ACT-003A | 탄창·유한 예비 탄약·재장전 | B | ACT-003 |
 | ACT-003B | 카드 모드 중 재장전·쿨다운 진행 | B | ACT-003A, MODE-001 |
+| ACT-003C | 권총 5·소총 8·화염방사기 3 및 화상 4의 실제 액션 공격 | 민정기 | ACT-003A, WEAPON-CARD-001 |
+| ACT-003D | 세 무기 획득·선택 UI와 `EquippedWeaponId` 연결 | 민정기 | ACT-003C |
 | ACT-004 | 탄환 풀 | B | ACT-003 |
 | ACT-005 | 적 피격 연결 | B | CORE-004 |
 | ACT-006 | 대시 | B | ACT-001 |
@@ -956,13 +958,30 @@ docs: update battle state flow
 | CARD-007 | 턴 종료와 적 행동 | A | CARD-003 |
 | CARD-008 | 카드 UI | 공동 | CARD-003 |
 
-### 11.4.1 카드 모드 데모 UI·상태 흐름 tranche
+### 11.4.1 장착 무기 기반 기본 공격 치환 tranche
+
+이 tranche는 카드 데모 UI보다 먼저 완료한다. 카드와 액션이 공유하는 장착
+ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 액션 무기 공격과
+선택 UI는 포함하지 않는다.
+
+| ID | 작업 | 담당자 | 선행 | 구현 상태 | 검증 상태 |
+|---|---|---|---|---|---|
+| WEAPON-CARD-001 | 최소형 `WeaponInventory`, 권총 기본 장착과 오류 fallback | 이서영·민정기 | WEAPON-001 | 미구현 | 미검증 |
+| WEAPON-CARD-002 | `BasicAttackCardCatalog`와 영구 슬롯 4장 세션 치환 Resolver | 이서영 | WEAPON-CARD-001, CARD-009 | 미구현 | 미검증 |
+| WEAPON-CARD-003 | 권총·소총·화염방사기 카드, 복합 효과, 기존 화상 런타임 연결과 0 피해 공격 시도 계약 | 이서영 | WEAPON-CARD-002, STATUS-003 | 미구현 | 미검증 |
+| WEAPON-CARD-004 | 카드 진입 통합, 레거시·보상 마이그레이션, 테스트와 액션 담당 인계 | 이서영·민정기 | WEAPON-CARD-003 | 미구현 | 미검증 |
+
+실제 `WeaponData` 3종, 투사체, 연사·분사, 무기 선택 UI는 액션 담당 후속
+작업이다. 구현 완료 시 `docs/progress/WEAPON_BASED_BASIC_ATTACK_2026-07-27.md`
+에 API, 검증 결과와 후속 연결 절차를 기록한다.
+
+### 11.4.2 카드 모드 데모 UI·상태 흐름 tranche
 
 `CARD-DEMO-*`는 기존 `CARD-*` 최소 루프를 대체하지 않고 실제 데모 프레젠테이션과 자동 흐름을 완성하는 후속 작업이다. 작업 기준은 `CARD_MODE_DEMO_UI_FLOW_SPEC.md`다.
 
 | ID | 작업 | 담당자 | 선행 | 구현 상태 | 검증 상태 |
 |---|---|---|---|---|---|
-| CARD-DEMO-001 | 정지·암전된 현재 방 위의 카드 전용 1:1 View와 양측 체력 HUD | 이서영 | CARD-008, MODE-010 | 미구현 | 미검증 |
+| CARD-DEMO-001 | 정지·암전된 현재 방 위의 카드 전용 1:1 View와 양측 체력 HUD | 이서영 | CARD-008, MODE-010, WEAPON-CARD-004 | 미구현 | 미검증 |
 | CARD-DEMO-002 | 적 의도 아이콘·수치·추상 tooltip과 행동 전환 강조 | 이서영 | CARD-DEMO-001, CARD-007 | 미구현 | 미검증 |
 | CARD-DEMO-003 | 양측 Block 방패 생성·강조·수치·획득 popup | 이서영 | CARD-DEMO-001, CARD-006 | 미구현 | 미검증 |
 | CARD-DEMO-004 | 적 행동 1회 해결, 1초 순차 연출, 입력 잠금과 오류 복구 | 이서영 | CARD-007, CARD-DEMO-002 | 미구현 | 미검증 |
@@ -1007,7 +1026,7 @@ docs: update battle state flow
 | CONTENT-004 | 카드 정의 4종 및 시작 덱 12장 | A | CARD-005 |
 | CONTENT-005 | 총기 추가 | B | ACT-003 |
 | CONTENT-006 | 상태 타이밍 공통 구조 | A | CORE-003 |
-| CONTENT-006A | 화상 구현 | A | CONTENT-006 |
+| CONTENT-006A | 화상 콘텐츠 데이터·수치 설정(`STATUS-003` 런타임 사용) | A | STATUS-003 |
 | CONTENT-006B | 둔화 구현 | A | CONTENT-006 |
 | CONTENT-006C | 약화 구현 | A | CONTENT-006 |
 | CONTENT-007 | 시간 만료형 방어도 | A | CONTENT-006 |
@@ -1302,7 +1321,7 @@ URL 접속
 - 아트·사운드 에셋 확보 방식
 - 배포 플랫폼
 - 정확한 Unity 버전
-- 총기 교체 방식과 실제 탄약 밸런스 수치
+- 무기 선택 UI·액션 공격 방식과 세 무기의 실제 탄약·연사·분사 밸런스
 
 ---
 
@@ -1316,7 +1335,7 @@ WEAPON-001 WeaponRuntime 탄창·예비 탄약
 WEAPON-002 ReloadPolicy 및 카드 모드 타이머 진행
 STATUS-001 StatusTimingConfig
 STATUS-002 중첩 기반 StatusEffectRuntime
-STATUS-003 화상
+STATUS-003 화상 런타임·모드별 tick
 STATUS-004 둔화
 STATUS-005 약화
 BLOCK-001 시간 만료형 방어도
@@ -1352,12 +1371,22 @@ CARD-009 카드 모드 세션 재초기화
 ### 21.5 카드 모드 데모 UI tranche 상태 (2026-07-27)
 
 - 계획 ID: `CARD-DEMO-001`~`CARD-DEMO-010`
+- 선행 Gate: `WEAPON-CARD-004` 구현·검증 완료
 - 구현 상태: 전 항목 미구현
 - 검증 상태: 전 항목 미검증
-- 기준 명세: `CARD_MODE_DEMO_UI_FLOW_SPEC.md` 0.3.0
+- 기준 명세: `CARD_MODE_DEMO_UI_FLOW_SPEC.md` 0.4.0
 - 개발·통합 Scene: `Dev_CoreCard.unity`, `Dev_Integration.unity`
 - `Dev_Integration.unity`에서 실제 입력, 실제 에셋, Scene 전환, PlayMode와 수동 절차가 통과해야 playable 완료로 판정
 - 별도 통합 승인 전에는 `Game.unity`를 수정하지 않음
+
+### 21.6 무기 기반 기본 공격 tranche 상태 (2026-07-27)
+
+- 계획 ID: `WEAPON-CARD-001`~`WEAPON-CARD-004`
+- 문서 상태: 상위 명세 반영 완료
+- 구현 상태: 전 항목 미구현
+- 검증 상태: 전 항목 미검증
+- 브랜치: `feature/weapon-based-basic-attack`
+- 실제 액션 무기 구현과 `WeaponData` 3종 제작은 범위 밖
 
 ---
 
@@ -1367,5 +1396,6 @@ CARD-009 카드 모드 세션 재초기화
 |---|---|---|---|
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
-| 0.2.0 | 2026-07-24 | MVP 카드 구성을 4종·12장 시작 덱으로 확정 | Codex |
+| 0.2.0 | 2026-07-24 | MVP 카드 구성을 4종·12장 시작 덱으로 확정 | 이서영 |
 | 0.3.0 | 2026-07-27 | `CARD-DEMO-001`~`010` 데모 UI·상태 흐름 tranche와 구현·검증 상태, M3·M9 연결 추가 | 이서영 |
+| 0.4.0 | 2026-07-27 20:15 KST | `WEAPON-CARD-001`~`004` 무기 기반 기본 공격 선행 tranche, 공동 담당과 5/8/3 액션 공격·선택 UI 후속 인계 범위 추가 | 이서영·민정기 |
