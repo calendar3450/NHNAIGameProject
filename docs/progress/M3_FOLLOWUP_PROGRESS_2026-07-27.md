@@ -1,4 +1,19 @@
-# M3 Follow-up Progress — 2026-07-27
+# M3 공유 전투 후속 통합 진행 보고서 — 2026-07-27
+
+## 0. 문서 정보
+
+| 항목 | 내용 |
+|---|---|
+| 문서 상태 | 최신 완료본 |
+| 버전 | 1.1.1 |
+| 큰 기능 단위 | M3 공유 전투 상태·방어도·통합 Gate |
+| 최초 작성일 | 2026-07-27 |
+| 최종 수정 시간 | 2026-07-27 14:07 KST |
+| 담당자 | 이서영, 민정기 |
+| 담당 영역 | 카드 모드·통합: 이서영 / 액션 모드: 민정기 |
+| 관련 브랜치 | `codex/m3-followup-gates` |
+| 관련 작업 범위 | `FOLLOWUP-M3-ACCEPTANCE`, `STATUS-001/002/004`, `BLOCK-001` |
+| 검증 Scene | `Assets/Scenes/Development/Dev_Integration.unity` |
 
 ## FOLLOWUP-M3-ACCEPTANCE
 
@@ -74,3 +89,11 @@
 - Victory 보상 패널의 의도적인 `Time.timeScale = 0`이 뒤따르는 물리 PlayMode 테스트에 누출되지 않도록 `M3IntegrationScenePlayModeTests`의 fixture teardown에서 전역 시간 배율을 복원했다.
 - 전체 EditMode: 424 passed, 0 failed (job `03dea8214ebc4e7c9c89c27c90d048d4`).
 - 전체 PlayMode: 75 passed, 0 failed (job `2e2253990b074db69aac7c8fe656f63c`).
+
+## 변경 이력
+
+| 버전 | 수정 시간 | 담당자 | 변경 내용 |
+|---|---|---|---|
+| 1.0.0 | 2026-07-27 KST | 이서영, 민정기 | M3 acceptance, 상태 시간 환산, Slow 만료, Block 공유 수명주기와 통합 Gate 결과 기록 |
+| 1.1.0 | 2026-07-27 13:58 KST | 이서영 | 큰 기능 단위를 공유 전투 상태·방어도·통합 Gate로 명시하고 표준 문서 정보·변경 이력 추가 |
+| 1.1.1 | 2026-07-27 14:07 KST | 이서영 | 카드 모드·통합과 액션 모드의 실제 담당자 구분을 문서 정보에 반영 |
