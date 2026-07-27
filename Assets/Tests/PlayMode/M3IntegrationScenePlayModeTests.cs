@@ -80,6 +80,28 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator IntegrationScene_DoorSlideDistanceUsesWorldUnits()
+        {
+            yield return LoadIntegrationScene();
+
+            DoorCloseVisual closeVisual =
+                Object.FindFirstObjectByType<DoorCloseVisual>(
+                    FindObjectsInactive.Include);
+            Assert.That(closeVisual, Is.Not.Null);
+            Transform visual = ReadPrivateField<Transform>(
+                closeVisual,
+                "_visual");
+            Assert.That(visual, Is.Not.Null);
+
+            closeVisual.gameObject.SetActive(true);
+            float worldOffset = visual.position.y - closeVisual.transform.position.y;
+            Assert.That(
+                worldOffset,
+                Is.EqualTo(6f).Within(0.01f),
+                "Door opening offset must remain six world units under a scaled parent.");
+        }
+
+        [UnityTest]
         public IEnumerator SelectedTargetDeath_TransitionsToSurvivorThenVictory()
         {
             yield return LoadIntegrationScene();

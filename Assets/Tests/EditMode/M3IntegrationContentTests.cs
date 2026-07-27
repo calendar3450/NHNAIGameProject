@@ -355,6 +355,38 @@ namespace Game.Tests.EditMode
             }
         }
 
+        [TestCase(ActionScenePath)]
+        [TestCase(ScenePath)]
+        public void DevelopmentScene_DoorVisualKeepsAuthoredWorldSize(string scenePath)
+        {
+            Scene scene = EditorSceneManager.OpenPreviewScene(scenePath);
+            try
+            {
+                AssertDoorVisualWorldSize(scene, "Door_Room2");
+                AssertDoorVisualWorldSize(scene, "Door_Room3");
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        private static void AssertDoorVisualWorldSize(Scene scene, string doorName)
+        {
+            GameObject door = FindGameObject(scene, doorName);
+            Assert.That(door, Is.Not.Null);
+            Transform visual = door.transform.Find("DoorVisual");
+            Assert.That(visual, Is.Not.Null);
+            SpriteRenderer renderer = visual.GetComponent<SpriteRenderer>();
+            Assert.That(renderer, Is.Not.Null);
+            Assert.That(renderer.sprite, Is.Not.Null);
+            Assert.That(renderer.bounds.size.x, Is.EqualTo(1f).Within(0.01f));
+            Assert.That(renderer.bounds.size.y, Is.EqualTo(6f).Within(0.01f));
+        }
+
         private static void AssertPlaceholderViewHidden(GameObject owner)
         {
             Transform view = owner.transform.Find("View");

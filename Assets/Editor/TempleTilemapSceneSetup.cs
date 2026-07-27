@@ -215,6 +215,14 @@ namespace Game.EditorTools
 
             var visual = new GameObject("DoorVisual");
             visual.transform.SetParent(door.transform, worldPositionStays: false);
+            // Door_Room uses transform scale to size its collision-only rectangle.
+            // Cancel that inherited world scale so the 1x6 temple door Sprite keeps
+            // its authored world size instead of becoming 2.5x63 units.
+            Vector3 parentScale = door.transform.lossyScale;
+            visual.transform.localScale = new Vector3(
+                SafeReciprocal(parentScale.x),
+                SafeReciprocal(parentScale.y),
+                SafeReciprocal(parentScale.z));
             var renderer = visual.AddComponent<SpriteRenderer>();
             renderer.sprite = doorSprite;
             renderer.sortingOrder = -6;   // 바닥(-9) 위, 벽(-4) 아래 — 내려오는 동안 벽 뒤에 숨는다
@@ -230,6 +238,11 @@ namespace Game.EditorTools
             FieldInfo field = typeof(DoorCloseVisual).GetField("_visual", BindingFlags.Instance | BindingFlags.NonPublic);
             field?.SetValue(closeVisual, visual.transform);
             EditorUtility.SetDirty(door);
+        }
+
+        private static float SafeReciprocal(float value)
+        {
+            return Mathf.Approximately(value, 0f) ? 1f : 1f / Mathf.Abs(value);
         }
 
         /// <summary>시트의 슬라이스 스프라이트들로 Tile 에셋을 만들거나 갱신한다.</summary>
