@@ -53,6 +53,14 @@ namespace Game.Weapons
         }
 
         /// <summary>
+        /// Returns a detached immutable copy suitable for atomic session initialization.
+        /// </summary>
+        public WeaponInventorySnapshot CreateSnapshot()
+        {
+            return new WeaponInventorySnapshot(EquippedWeaponId, _registeredWeaponIds);
+        }
+
+        /// <summary>
         /// Ensures a valid ID is registered and equipped. This is safe to call when a
         /// composition root reuses an inventory that already contains the weapon.
         /// </summary>

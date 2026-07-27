@@ -5,10 +5,14 @@ namespace Game.Cards
     /// </summary>
     public enum CardType
     {
-        Attack,
-        Defense,
-        Utility,
-        Debuff
+        // Explicit values preserve existing serialized CardData assets.
+        Attack = 0,
+        Defense = 1,
+        Utility = 2,
+        Debuff = 3,
+
+        // Permanent-deck placeholder. Slot cards must be resolved before DeckRuntime.
+        Slot = 4
     }
 
     /// <summary>

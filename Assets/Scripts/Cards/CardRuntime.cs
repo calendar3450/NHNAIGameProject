@@ -27,6 +27,13 @@ namespace Game.Cards
                     nameof(data));
             }
 
+            if (!data.IsPlayable)
+            {
+                throw new ArgumentException(
+                    "Slot CardData must be resolved before creating a runtime card.",
+                    nameof(data));
+            }
+
             Data = data;
         }
     }
