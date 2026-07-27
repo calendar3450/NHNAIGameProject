@@ -203,6 +203,33 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator DevActionEnemy_OpenRoomDoorwayHasNoSolidCollider()
+        {
+            yield return LoadScene("Dev_ActionEnemy");
+            yield return new WaitForFixedUpdate();
+
+            Collider2D[] overlaps = Physics2D.OverlapBoxAll(
+                new Vector2(21f, 0f),
+                new Vector2(0.5f, 3.5f),
+                0f);
+            var blockingNames = new List<string>();
+            for (int index = 0; index < overlaps.Length; index++)
+            {
+                Collider2D overlap = overlaps[index];
+                if (overlap != null && !overlap.isTrigger)
+                {
+                    blockingNames.Add(overlap.name);
+                }
+            }
+
+            Assert.That(
+                blockingNames,
+                Is.Empty,
+                "The open Room1-to-Room2 doorway is blocked by: "
+                + string.Join(", ", blockingNames));
+        }
+
+        [UnityTest]
         public IEnumerator KeyboardMouseAndHudButtons_CompleteCardModeInputPath()
         {
             Keyboard keyboard = null;

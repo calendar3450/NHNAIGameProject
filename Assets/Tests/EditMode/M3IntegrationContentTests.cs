@@ -273,6 +273,57 @@ namespace Game.Tests.EditMode
             }
         }
 
+        [Test]
+        public void DevActionEnemy_DungeonGeometryUsesSolidRectsAndWorldSizedColliders()
+        {
+            Scene scene = EditorSceneManager.OpenPreviewScene(ActionScenePath);
+            try
+            {
+                GameObject floor = FindGameObject(scene, "Floor_Room1");
+                Assert.That(floor, Is.Not.Null);
+                SpriteRenderer floorRenderer = floor.GetComponent<SpriteRenderer>();
+                Assert.That(floorRenderer, Is.Not.Null);
+                Assert.That(floorRenderer.sprite, Is.Not.Null);
+                Assert.That(
+                    floorRenderer.sprite.name,
+                    Is.EqualTo("dev_solid_rect"));
+                Assert.That(
+                    floorRenderer.sprite.rect.size,
+                    Is.EqualTo(
+                        new Vector2(
+                            floorRenderer.sprite.texture.width,
+                            floorRenderer.sprite.texture.height)));
+
+                AssertWorldSizedCollider(scene, "Divider_Upper", new Vector2(1f, 10.4f));
+                AssertWorldSizedCollider(scene, "Divider_Lower", new Vector2(1f, 10.4f));
+                AssertWorldSizedCollider(scene, "Wall_Top", new Vector2(127f, 1f));
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        private static void AssertWorldSizedCollider(
+            Scene scene,
+            string objectName,
+            Vector2 expectedSize)
+        {
+            GameObject gameObject = FindGameObject(scene, objectName);
+            Assert.That(gameObject, Is.Not.Null);
+            BoxCollider2D collider = gameObject.GetComponent<BoxCollider2D>();
+            Assert.That(collider, Is.Not.Null);
+            Assert.That(
+                collider.bounds.size.x,
+                Is.EqualTo(expectedSize.x).Within(0.01f));
+            Assert.That(
+                collider.bounds.size.y,
+                Is.EqualTo(expectedSize.y).Within(0.01f));
+        }
+
         private static T ReadPrivateField<T>(Component component, string fieldName)
         {
             FieldInfo field = component.GetType().GetField(fieldName,

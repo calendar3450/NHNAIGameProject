@@ -49,6 +49,7 @@ namespace Game.EditorTools
         private const string KoreanFontTtfPath = "Assets/Art/Fonts/NanumGothic-Regular.ttf";
         private const string KoreanFontAssetPath = "Assets/Art/Fonts/NanumGothic SDF.asset";
         private const string TmpSettingsPath = "Assets/TextMesh Pro/Resources/TMP Settings.asset";
+        private const string SolidRectSpritePath = "Assets/Art/Sprites/Environment/dev_solid_rect.png";
         private const string CardsFolder = "Assets/ScriptableObjects/Cards";
         private const string CardViewPrefabPath = "Assets/Prefabs/UI/CardView.prefab";
         private const string RewardsFolder = "Assets/ScriptableObjects/Rewards";
@@ -543,7 +544,9 @@ namespace Game.EditorTools
         {
             GameObject wall = CreateSpriteRect(parent, name, center, size, color, sortingOrder: -5);
             var collider = wall.AddComponent<BoxCollider2D>();
-            collider.size = Vector2.one;
+            // The transform scales the sprite to its requested world size, so the
+            // collider must retain the sprite's local size to match that world size.
+            collider.size = wall.GetComponent<SpriteRenderer>().sprite.bounds.size;
             return wall;
         }
 
@@ -552,7 +555,13 @@ namespace Game.EditorTools
             GameObject go = CreateChild(parent, name);
             go.transform.position = center;
             var renderer = go.AddComponent<SpriteRenderer>();
-            renderer.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Background.psd");
+            renderer.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(SolidRectSpritePath);
+            if (renderer.sprite == null)
+            {
+                throw new System.InvalidOperationException(
+                    $"Required solid rectangle sprite is missing: {SolidRectSpritePath}");
+            }
+
             renderer.drawMode = SpriteDrawMode.Simple;
             Vector2 spriteSize = renderer.sprite.bounds.size;
             go.transform.localScale = new Vector3(size.x / spriteSize.x, size.y / spriteSize.y, 1f);
