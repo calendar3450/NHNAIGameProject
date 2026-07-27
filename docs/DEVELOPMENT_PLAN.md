@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.4.0 |
-| 최종 수정일 | 2026-07-27 20:15 KST |
+| 버전 | 0.4.1 |
+| 최종 수정일 | 2026-07-27 23:28 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -966,10 +966,10 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 
 | ID | 작업 | 담당자 | 선행 | 구현 상태 | 검증 상태 |
 |---|---|---|---|---|---|
-| WEAPON-CARD-001 | 최소형 `WeaponInventory`, 권총 기본 장착과 오류 fallback | 이서영·민정기 | WEAPON-001 | 미구현 | 미검증 |
-| WEAPON-CARD-002 | `BasicAttackCardCatalog`와 영구 슬롯 4장 세션 치환 Resolver | 이서영 | WEAPON-CARD-001, CARD-009 | 미구현 | 미검증 |
-| WEAPON-CARD-003 | 권총·소총·화염방사기 카드, 복합 효과, 기존 화상 런타임 연결과 0 피해 공격 시도 계약 | 이서영 | WEAPON-CARD-002, STATUS-003 | 미구현 | 미검증 |
-| WEAPON-CARD-004 | 카드 진입 통합, 레거시·보상 마이그레이션, 테스트와 액션 담당 인계 | 이서영·민정기 | WEAPON-CARD-003 | 미구현 | 미검증 |
+| WEAPON-CARD-001 | 최소형 `WeaponInventory`, 권총 기본 장착과 오류 fallback | 이서영·민정기 | WEAPON-001 | 구현 완료 | EditMode 검증 완료 |
+| WEAPON-CARD-002 | `BasicAttackCardCatalog`와 영구 슬롯 4장 세션 치환 Resolver | 이서영 | WEAPON-CARD-001, CARD-009 | 구현 완료 | EditMode 검증 완료 |
+| WEAPON-CARD-003 | 권총·소총·화염방사기 카드, 복합 효과, 기존 화상 런타임 연결과 0 피해 공격 시도 계약 | 이서영 | WEAPON-CARD-002, STATUS-003 | 구현 완료 | EditMode·PlayMode 검증 완료 |
+| WEAPON-CARD-004 | 카드 진입 통합, 레거시·보상 마이그레이션, 테스트와 액션 담당 인계 | 이서영·민정기 | WEAPON-CARD-003 | 구현 완료 | EditMode·PlayMode·개발 Scene 검증 완료 |
 
 실제 `WeaponData` 3종, 투사체, 연사·분사, 무기 선택 UI는 액션 담당 후속
 작업이다. 구현 완료 시 `docs/progress/WEAPON_BASED_BASIC_ATTACK_2026-07-27.md`
@@ -1382,11 +1382,13 @@ CARD-009 카드 모드 세션 재초기화
 ### 21.6 무기 기반 기본 공격 tranche 상태 (2026-07-27)
 
 - 계획 ID: `WEAPON-CARD-001`~`WEAPON-CARD-004`
-- 문서 상태: 상위 명세 반영 완료
-- 구현 상태: 전 항목 미구현
-- 검증 상태: 전 항목 미검증
+- 문서 상태: 구현·검증 결과 반영 완료
+- 구현 상태: 전 항목 구현 완료
+- 검증 상태: Unity Test Runner EditMode 552/552, PlayMode 82/82 통과
 - 브랜치: `feature/weapon-based-basic-attack`
 - 실제 액션 무기 구현과 `WeaponData` 3종 제작은 범위 밖
+- 상세 구현 범위와 액션 담당 인계:
+  `docs/progress/WEAPON_BASED_BASIC_ATTACK_2026-07-27.md`
 
 ---
 
@@ -1399,3 +1401,4 @@ CARD-009 카드 모드 세션 재초기화
 | 0.2.0 | 2026-07-24 | MVP 카드 구성을 4종·12장 시작 덱으로 확정 | 이서영 |
 | 0.3.0 | 2026-07-27 | `CARD-DEMO-001`~`010` 데모 UI·상태 흐름 tranche와 구현·검증 상태, M3·M9 연결 추가 | 이서영 |
 | 0.4.0 | 2026-07-27 20:15 KST | `WEAPON-CARD-001`~`004` 무기 기반 기본 공격 선행 tranche, 공동 담당과 5/8/3 액션 공격·선택 UI 후속 인계 범위 추가 | 이서영·민정기 |
+| 0.4.1 | 2026-07-27 23:28 KST | `WEAPON-CARD-001`~`004` 구현 완료, 전체 EditMode·PlayMode 및 개발 Scene 검증 결과 반영 | 이서영 |
