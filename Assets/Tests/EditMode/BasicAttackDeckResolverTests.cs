@@ -155,6 +155,25 @@ namespace Game.Tests.EditMode
             AssertResolutionFails(permanentDeck, StandardWeaponIds.Pistol, catalog, "null");
         }
 
+        [TestCase("card.basic_attack")]
+        [TestCase("card-basicattack")]
+        [TestCase(BasicAttackCardCatalog.PistolCardId)]
+        [TestCase(BasicAttackCardCatalog.RifleCardId)]
+        [TestCase(BasicAttackCardCatalog.FlamethrowerCardId)]
+        public void Resolve_ConcreteOrLegacyBasicAttackInPermanentDeck_FailsAtomically(
+            string forbiddenCardId)
+        {
+            BasicAttackCardCatalog catalog = CreateValidCatalog();
+            List<CardData> permanentDeck = CreateFourSlotDeck(catalog);
+            permanentDeck.Add(CreateAttackCard(forbiddenCardId));
+
+            AssertResolutionFails(
+                permanentDeck,
+                StandardWeaponIds.Pistol,
+                catalog,
+                "basic attack");
+        }
+
         [Test]
         public void Resolve_DifferentValidSlotObjectWithCanonicalId_Succeeds()
         {

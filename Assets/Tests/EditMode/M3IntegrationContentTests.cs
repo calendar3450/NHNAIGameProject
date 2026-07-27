@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Reflection;
 using Game.Battle;
 using Game.Cards;
+using Game.Core.Runtime;
 using Game.Development;
 using Game.Enemies;
 using Game.GameFlow;
 using Game.UI.Cards;
+using Game.Weapons;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -19,6 +21,8 @@ namespace Game.Tests.EditMode
     public sealed class M3IntegrationContentTests
     {
         private const string ScenePath = "Assets/Scenes/Development/Dev_Integration.unity";
+        private const string ActionScenePath =
+            "Assets/Scenes/Development/Dev_ActionEnemy.unity";
         private const string CardsFolder = "Assets/ScriptableObjects/Cards/";
         private const string EffectsFolder = "Assets/ScriptableObjects/CardEffects/";
         private const string BasicEnemyActionPath =
@@ -26,7 +30,6 @@ namespace Game.Tests.EditMode
 
         private static readonly ExpectedCard[] ExpectedCards =
         {
-            new ExpectedCard("card.basic_attack", 1, CardType.Attack, CardTargetType.SingleEnemy, CardEffectType.Damage, CardTargetRule.SelectedTarget, 5),
             new ExpectedCard("card.basic_defense", 1, CardType.Defense, CardTargetType.Self, CardEffectType.GainBlock, CardTargetRule.Self, 5),
             new ExpectedCard("card.extra_draw", 1, CardType.Utility, CardTargetType.Self, CardEffectType.Draw, CardTargetRule.Self, 2),
             new ExpectedCard("card.slow", 1, CardType.Debuff, CardTargetType.SingleEnemy, CardEffectType.ApplyStatus, CardTargetRule.SelectedTarget, 0)
@@ -57,6 +60,37 @@ namespace Game.Tests.EditMode
                 Assert.That(effect.TargetRule, Is.EqualTo(expected.TargetRule));
                 Assert.That(effect.BaseValue, Is.EqualTo(expected.Value));
             }
+        }
+
+        [Test]
+        public void WeaponBasicAttackCatalog_ContainsSlotAndAllSessionCards()
+        {
+            BasicAttackCardCatalog catalog =
+                AssetDatabase.LoadAssetAtPath<BasicAttackCardCatalog>(
+                    CardsFolder + "BasicAttackCardCatalog.asset");
+            Assert.That(catalog, Is.Not.Null);
+            Assert.That(catalog.TryValidate(out string error), Is.True, error);
+            Assert.That(catalog.BasicAttackSlotCard.Id,
+                Is.EqualTo(BasicAttackCardCatalog.SlotCardId));
+            Assert.That(
+                catalog.TryGetAttackCard(StandardWeaponIds.Pistol, out CardData pistol),
+                Is.True);
+            Assert.That(pistol.Effects[0].BaseValue, Is.EqualTo(4));
+            Assert.That(
+                catalog.TryGetAttackCard(StandardWeaponIds.Rifle, out CardData rifle),
+                Is.True);
+            Assert.That(rifle.Effects[0].BaseValue, Is.EqualTo(7));
+            Assert.That(
+                catalog.TryGetAttackCard(
+                    StandardWeaponIds.Flamethrower,
+                    out CardData flamethrower),
+                Is.True);
+            Assert.That(flamethrower.Effects, Has.Length.EqualTo(2));
+            Assert.That(flamethrower.Effects[0].BaseValue, Is.EqualTo(2));
+            Assert.That(flamethrower.Effects[1].StatusEffectId,
+                Is.EqualTo(StatusEffects.BurnId));
+            Assert.That(flamethrower.Effects[1].BaseValue, Is.EqualTo(4));
+            Assert.That(flamethrower.Effects[1].Duration, Is.EqualTo(3f));
         }
 
         [Test]
@@ -92,11 +126,18 @@ namespace Game.Tests.EditMode
                 CardData[] starterDeck =
                     ReadPrivateField<CardData[]>(mode, "_starterDeck");
                 Assert.That(starterDeck, Has.Length.EqualTo(12));
-                Assert.That(CountCards(starterDeck, "card.basic_attack"), Is.EqualTo(4));
+                Assert.That(
+                    CountCards(starterDeck, BasicAttackCardCatalog.SlotCardId),
+                    Is.EqualTo(4));
                 Assert.That(CountCards(starterDeck, "card.basic_defense"), Is.EqualTo(4));
                 Assert.That(CountCards(starterDeck, "card.extra_draw"), Is.EqualTo(2));
                 Assert.That(CountCards(starterDeck, "card.slow"), Is.EqualTo(2));
                 Assert.That(ReadPrivateField<CardBattleHudPresenter>(mode, "_cardBattleHud"), Is.SameAs(hud));
+                Assert.That(
+                    ReadPrivateField<BasicAttackCardCatalog>(
+                        mode,
+                        "_basicAttackCardCatalog"),
+                    Is.Not.Null);
                 Assert.That(ReadPrivateField<float>(mode, "_actionSecondsBeforeCardMode"), Is.EqualTo(20f));
                 CardDuelRunner cardDuel = FindComponent<CardDuelRunner>(scene);
                 Assert.That(cardDuel, Is.Not.Null);
@@ -150,6 +191,78 @@ namespace Game.Tests.EditMode
                         Is.Not.Null,
                         propertyName + " must be wired.");
                 }
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        [Test]
+        public void DevActionEnemy_UsesSlotDeckAndValidWeaponCatalog()
+        {
+            Scene scene = EditorSceneManager.OpenPreviewScene(ActionScenePath);
+            try
+            {
+                BattleModeController mode =
+                    FindComponent<BattleModeController>(scene);
+                Assert.That(mode, Is.Not.Null);
+
+                CardData[] starterDeck =
+                    ReadPrivateField<CardData[]>(mode, "_starterDeck");
+                Assert.That(starterDeck, Has.Length.EqualTo(12));
+                Assert.That(
+                    CountCards(starterDeck, BasicAttackCardCatalog.SlotCardId),
+                    Is.EqualTo(4));
+                Assert.That(
+                    CountCards(starterDeck, "card.basic_defense"),
+                    Is.EqualTo(4));
+                Assert.That(
+                    CountCards(starterDeck, "card.extra_draw"),
+                    Is.EqualTo(2));
+                Assert.That(
+                    CountCards(starterDeck, "card.slow"),
+                    Is.EqualTo(2));
+                Assert.That(
+                    CountCards(starterDeck, "card.basic_attack"),
+                    Is.Zero);
+                Assert.That(
+                    CountCards(
+                        starterDeck,
+                        BasicAttackCardCatalog.PistolCardId),
+                    Is.Zero);
+                Assert.That(
+                    CountCards(
+                        starterDeck,
+                        BasicAttackCardCatalog.RifleCardId),
+                    Is.Zero);
+                Assert.That(
+                    CountCards(
+                        starterDeck,
+                        BasicAttackCardCatalog.FlamethrowerCardId),
+                    Is.Zero);
+
+                BasicAttackCardCatalog catalog =
+                    ReadPrivateField<BasicAttackCardCatalog>(
+                        mode,
+                        "_basicAttackCardCatalog");
+                Assert.That(catalog, Is.Not.Null);
+                Assert.That(
+                    catalog.TryValidate(out string catalogError),
+                    Is.True,
+                    catalogError);
+
+                CardDuelRunner cardDuel =
+                    FindComponent<CardDuelRunner>(scene);
+                Assert.That(cardDuel, Is.Not.Null);
+                Assert.That(
+                    ReadPrivateField<CardData[]>(
+                        cardDuel,
+                        "_deckComposition"),
+                    Is.EqualTo(starterDeck));
             }
             finally
             {

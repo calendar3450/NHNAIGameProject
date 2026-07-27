@@ -18,6 +18,8 @@ namespace Game.Cards
         public const string PistolCardId = "card.basic_attack.pistol";
         public const string RifleCardId = "card.basic_attack.rifle";
         public const string FlamethrowerCardId = "card.basic_attack.flamethrower";
+        public const string LegacyBasicAttackCardId = "card.basic_attack";
+        public const string LegacyHyphenBasicAttackCardId = "card-basicattack";
 
         private static readonly string[] SupportedWeaponIds =
         {
@@ -183,6 +185,28 @@ namespace Game.Cards
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Concrete session attacks and both legacy basic attacks are transient or
+        /// retired content, so they cannot be stored in a permanent player deck.
+        /// </summary>
+        public static bool IsConcreteOrLegacyBasicAttackCardId(string cardId)
+        {
+            return string.Equals(
+                       cardId,
+                       LegacyBasicAttackCardId,
+                       StringComparison.Ordinal)
+                   || string.Equals(
+                       cardId,
+                       LegacyHyphenBasicAttackCardId,
+                       StringComparison.Ordinal)
+                   || string.Equals(cardId, PistolCardId, StringComparison.Ordinal)
+                   || string.Equals(cardId, RifleCardId, StringComparison.Ordinal)
+                   || string.Equals(
+                       cardId,
+                       FlamethrowerCardId,
+                       StringComparison.Ordinal);
         }
 
         private static bool IsSupportedWeaponId(string weaponId)

@@ -160,6 +160,30 @@ namespace Game.Tests.EditMode
                 Throws.TypeOf<ArgumentOutOfRangeException>());
         }
 
+        [TestCase(BasicAttackCardCatalog.SlotCardId)]
+        [TestCase("card.basic_attack")]
+        [TestCase("card-basicattack")]
+        [TestCase(BasicAttackCardCatalog.PistolCardId)]
+        [TestCase(BasicAttackCardCatalog.RifleCardId)]
+        [TestCase(BasicAttackCardCatalog.FlamethrowerCardId)]
+        public void Constructor_ForbiddenBasicAttackContent_Throws(string cardId)
+        {
+            List<CardData> pool = CreatePool(1);
+            pool[0].Id = cardId;
+            if (cardId == BasicAttackCardCatalog.SlotCardId)
+            {
+                pool[0].CardType = CardType.Slot;
+            }
+
+            Assert.That(
+                () => new RewardRoller(
+                    new FakeRandomProvider(),
+                    pool,
+                    0.75f,
+                    1),
+                Throws.TypeOf<ArgumentException>());
+        }
+
         [Test]
         public void Roll_OutOfRangeRandomResult_Throws()
         {

@@ -5,6 +5,7 @@ using Game.Enemies;
 using Game.GameFlow;
 using Game.Infrastructure.Randomness;
 using Game.UI.Cards;
+using Game.Weapons;
 using UnityEngine;
 
 namespace Game.Battle
@@ -45,41 +46,29 @@ namespace Game.Battle
                 : new PlayerDeck(_deckComposition ?? Array.Empty<CardData>());
         }
 
-        public bool StartDuel(
-            BattleContext context,
-            EnemyActionData enemyAction)
-        {
-            return StartDuel(
-                context,
-                context != null ? context.SelectedCardTarget : null,
-                enemyAction);
-        }
-
-        public bool StartDuel(
-            BattleContext context,
-            EnemyState target,
-            EnemyActionData enemyAction)
-        {
-            return StartDuelCore(
-                context,
-                target,
-                enemyAction,
-                playerBlockRuntime: null);
-        }
-
         /// <summary>
-        /// Starts a duel over the block runtime owned by the surrounding battle mode.
+        /// Starts a duel using dependencies owned by the surrounding battle composition.
+        /// The runner never creates a second DamageResolver or weapon authority.
         /// </summary>
         public bool StartDuel(
             BattleContext context,
             EnemyState target,
             EnemyActionData enemyAction,
+            WeaponInventory weaponInventory,
+            DamageResolver damageResolver,
+            BasicAttackCardCatalog basicAttackCardCatalog,
+            BasicAttackDeckResolver basicAttackDeckResolver,
             BlockRuntime playerBlockRuntime)
         {
-            if (playerBlockRuntime == null)
+            if (weaponInventory == null
+                || damageResolver == null
+                || basicAttackCardCatalog == null
+                || basicAttackDeckResolver == null
+                || playerBlockRuntime == null)
             {
                 Debug.LogError(
-                    "[CardDuelRunner] Player block runtime is not assigned.",
+                    "[CardDuelRunner] Weapon, damage, catalog, deck resolver, "
+                    + "or player block dependency is not assigned.",
                     this);
                 return false;
             }
@@ -88,6 +77,10 @@ namespace Game.Battle
                 context,
                 target,
                 enemyAction,
+                weaponInventory,
+                damageResolver,
+                basicAttackCardCatalog,
+                basicAttackDeckResolver,
                 playerBlockRuntime);
         }
 
@@ -95,6 +88,10 @@ namespace Game.Battle
             BattleContext context,
             EnemyState target,
             EnemyActionData enemyAction,
+            WeaponInventory weaponInventory,
+            DamageResolver damageResolver,
+            BasicAttackCardCatalog basicAttackCardCatalog,
+            BasicAttackDeckResolver basicAttackDeckResolver,
             BlockRuntime playerBlockRuntime)
         {
             if (context == null || target == null || enemyAction == null)
@@ -119,21 +116,18 @@ namespace Game.Battle
             CardModeSession session = null;
             try
             {
-                var initializer = new CardModeSessionInitializer();
-                session = playerBlockRuntime == null
-                    ? initializer.Create(
-                        context,
-                        _playerDeck.Cards,
-                        target,
-                        enemyAction,
-                        new UnityRandomProvider())
-                    : initializer.Create(
-                        context,
-                        _playerDeck.Cards,
-                        target,
-                        enemyAction,
-                        new UnityRandomProvider(),
-                        playerBlockRuntime);
+                var initializer = new CardModeSessionInitializer(
+                    damageResolver,
+                    basicAttackCardCatalog,
+                    basicAttackDeckResolver);
+                session = initializer.Create(
+                    context,
+                    _playerDeck.Cards,
+                    weaponInventory,
+                    target,
+                    enemyAction,
+                    new UnityRandomProvider(),
+                    playerBlockRuntime);
 
                 if (!_hud.Bind(
                         context,

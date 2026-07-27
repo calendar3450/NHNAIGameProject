@@ -225,10 +225,9 @@ namespace Game.UI.Cards
         private void OnDestroy()
         {
             UnregisterListeners();
-            if (handPresenter != null)
-            {
-                handPresenter.Unbind();
-            }
+            // OnDisable already unbinds the hand while the hierarchy is still valid.
+            // Calling Unbind again during scene destruction can try to reactivate
+            // child UI objects that Unity is currently destroying.
         }
 
         private void RegisterListeners()

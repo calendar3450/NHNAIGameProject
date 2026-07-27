@@ -1,4 +1,5 @@
 using Game.Cards;
+using System;
 using UnityEngine;
 
 namespace Game.Rewards
@@ -45,6 +46,12 @@ namespace Game.Rewards
                     error = $"CardPool[{i}]가 비어 있습니다.";
                     return false;
                 }
+
+                if (IsForbiddenRewardCard(CardPool[i], out string reason))
+                {
+                    error = $"CardPool[{i}]는 보상으로 사용할 수 없습니다: {reason}.";
+                    return false;
+                }
             }
 
             if (CardProbability < 0f || CardProbability > 1f)
@@ -61,6 +68,33 @@ namespace Game.Rewards
 
             error = string.Empty;
             return true;
+        }
+
+        /// <summary>
+        /// 영구 기본 공격 슬롯, 레거시 기본 공격, 세션 전용 무기 카드는
+        /// 보상으로 덱 수량을 늘릴 수 없다.
+        /// </summary>
+        public static bool IsForbiddenRewardCard(CardData card, out string reason)
+        {
+            if (card == null)
+            {
+                reason = "카드가 비어 있음";
+                return true;
+            }
+
+            string id = card.Id;
+            bool isForbiddenId =
+                string.Equals(id, BasicAttackCardCatalog.SlotCardId, StringComparison.Ordinal)
+                || BasicAttackCardCatalog
+                    .IsConcreteOrLegacyBasicAttackCardId(id);
+            if (card.CardType == CardType.Slot || isForbiddenId)
+            {
+                reason = string.IsNullOrWhiteSpace(id) ? "Slot 카드" : id;
+                return true;
+            }
+
+            reason = string.Empty;
+            return false;
         }
     }
 }

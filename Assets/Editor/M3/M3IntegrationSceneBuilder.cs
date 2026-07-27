@@ -34,9 +34,6 @@ namespace Game.EditorTools
 
         private static readonly CardDefinition[] Definitions =
         {
-            new CardDefinition("card.basic_attack", "Basic Attack", "Deal 5 damage.", 1,
-                CardType.Attack, CardTargetType.SingleEnemy, CardEffectType.Damage,
-                CardTargetRule.SelectedTarget, 5),
             new CardDefinition("card.basic_defense", "Basic Defense", "Gain 5 block.", 1,
                 CardType.Defense, CardTargetType.Self, CardEffectType.GainBlock,
                 CardTargetRule.Self, 5),
@@ -48,15 +45,13 @@ namespace Game.EditorTools
                 CardTargetRule.SelectedTarget, 0, StatusEffects.SlowId, 2f)
         };
 
-        // Demo deck keeps five distinct persistent card definitions while using
-        // duplicate copies to leave seven cards in the draw pile after the
-        // five-card opening hand.
+        // Permanent deck: attack slot 4 / defense 4 / draw 2 / slow 2.
         private static readonly string[] StarterDeckCardIds =
         {
-            "card.basic_attack",
-            "card.basic_attack",
-            "card.basic_attack",
-            "card.basic_attack",
+            BasicAttackCardCatalog.SlotCardId,
+            BasicAttackCardCatalog.SlotCardId,
+            BasicAttackCardCatalog.SlotCardId,
+            BasicAttackCardCatalog.SlotCardId,
             "card.basic_defense",
             "card.basic_defense",
             "card.basic_defense",
@@ -152,37 +147,23 @@ namespace Game.EditorTools
 
         private static void EnsureCardAssets()
         {
-            EnsureFolder(CardsFolder);
-            EnsureFolder(EffectsFolder);
-
             for (int index = 0; index < Definitions.Length; index++)
             {
                 CardDefinition definition = Definitions[index];
-                CardEffectData effect = LoadOrCreate<CardEffectData>(EffectPath(definition.Id));
-                effect.name = definition.Id + " Effect";
-                effect.EffectType = definition.EffectType;
-                effect.BaseValue = definition.Value;
-                effect.Duration = definition.Duration;
-                effect.StackCount = 1;
-                effect.StatusEffectId = definition.StatusEffectId;
-                effect.TargetRule = definition.TargetRule;
-                EditorUtility.SetDirty(effect);
-
-                CardData card = LoadOrCreate<CardData>(CardPath(definition.Id));
-                card.name = definition.Id;
-                card.Id = definition.Id;
-                card.DisplayName = definition.DisplayName;
-                card.Description = definition.Description;
-                card.Cost = definition.Cost;
-                card.CardType = definition.CardType;
-                card.TargetType = definition.TargetType;
-                card.Effects = new[] { effect };
-                card.Rarity = CardRarity.Common;
-                card.Tags = Array.Empty<string>();
-                card.Artwork = null;
-                EditorUtility.SetDirty(card);
+                WeaponBasicAttackContentBuilder.EnsureSharedPersistentCard(
+                    definition.Id,
+                    definition.DisplayName,
+                    definition.Description,
+                    definition.CardType,
+                    definition.TargetType,
+                    definition.EffectType,
+                    definition.TargetRule,
+                    definition.Value,
+                    definition.StatusEffectId,
+                    definition.Duration);
             }
 
+            WeaponBasicAttackContentBuilder.EnsureContent();
             AssetDatabase.SaveAssets();
         }
 
@@ -237,7 +218,10 @@ namespace Game.EditorTools
             }
 
             CardData[] starterDeck = LoadStarterDeckArray();
+            BasicAttackCardCatalog catalog =
+                WeaponBasicAttackContentBuilder.EnsureContent();
             SetPrivateField(modeController, "_starterDeck", starterDeck);
+            SetPrivateField(modeController, "_basicAttackCardCatalog", catalog);
             SetPrivateField(modeController, "_cardBattleHud", cardHud);
             SetPrivateField(modeController, "_cardModePanel", panel);
             SetPrivateField(modeController, "_actionSecondsBeforeCardMode", 20f);
@@ -515,7 +499,7 @@ namespace Game.EditorTools
                 }
             }
 
-            if (ids.Count != Definitions.Length)
+            if (ids.Count != Definitions.Length + 1)
             {
                 throw new InvalidOperationException(
                     "Starter deck must include every persistent card definition.");
@@ -544,6 +528,23 @@ namespace Game.EditorTools
                     || room3 == null)
                 {
                     throw new InvalidOperationException("Dev_Integration wiring validation failed.");
+                }
+
+                BasicAttackCardCatalog catalog =
+                    (BasicAttackCardCatalog)GetField(
+                        mode,
+                        "_basicAttackCardCatalog").GetValue(mode);
+                if (catalog == null)
+                {
+                    throw new InvalidOperationException(
+                        "Dev_Integration basic attack catalog is missing.");
+                }
+
+                if (!catalog.TryValidate(out string catalogError))
+                {
+                    throw new InvalidOperationException(
+                        "Dev_Integration basic attack catalog is invalid: "
+                        + catalogError);
                 }
 
                 CardBattleHudPresenter modeHud =

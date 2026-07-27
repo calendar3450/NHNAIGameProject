@@ -8,6 +8,7 @@ using Game.Enemies;
 using Game.Infrastructure.Randomness;
 using Game.UI;
 using Game.UI.Cards;
+using Game.Weapons;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -169,13 +170,30 @@ namespace Game.Development
             };
 
             CardData attack = CreateCard(
-                "card-dev-attack",
+                BasicAttackCardCatalog.PistolCardId,
                 "Basic Attack",
                 CardType.Attack,
                 CardTargetType.SingleEnemy,
                 CardEffectType.Damage,
                 CardTargetRule.SelectedTarget,
                 AttackDamage);
+            CardData rifleAttack = CreateCard(
+                BasicAttackCardCatalog.RifleCardId,
+                "Rifle Attack",
+                CardType.Attack,
+                CardTargetType.SingleEnemy,
+                CardEffectType.Damage,
+                CardTargetRule.SelectedTarget,
+                7);
+            CardData flamethrowerAttack = CreateCard(
+                BasicAttackCardCatalog.FlamethrowerCardId,
+                "Flamethrower Attack",
+                CardType.Attack,
+                CardTargetType.SingleEnemy,
+                CardEffectType.Damage,
+                CardTargetRule.SelectedTarget,
+                2);
+            CardData attackSlot = CreateSlotCard();
             CardData defense = CreateCard(
                 "card-dev-defense",
                 "Basic Defense",
@@ -196,28 +214,57 @@ namespace Game.Development
             enemyAttackAction = CreateEnemyAttackAction();
             SelectEnemyAttackIntent();
             IReadOnlyList<CardData> starterDeck = cardBattleHud == null
-                ? new[] { attack, attack, attack, defense, defense }
+                ? new[] { attackSlot, attackSlot, attackSlot, attackSlot, defense }
                 : new[]
                 {
-                    attack,
-                    attack,
-                    attack,
-                    attack,
+                    attackSlot,
+                    attackSlot,
+                    attackSlot,
+                    attackSlot,
                     defense,
                     defense,
                     draw,
-                    attack,
                     defense,
                     draw,
-                    attack,
-                    defense
+                    defense,
+                    draw,
+                    draw
                 };
+            BasicAttackCardCatalog catalog =
+                ScriptableObject.CreateInstance<BasicAttackCardCatalog>();
+            runtimeDefinitions.Add(catalog);
+            catalog.BasicAttackSlotCard = attackSlot;
+            catalog.WeaponMappings = new[]
+            {
+                new BasicAttackCardCatalog.WeaponCardMapping
+                {
+                    WeaponId = StandardWeaponIds.Pistol,
+                    AttackCard = attack
+                },
+                new BasicAttackCardCatalog.WeaponCardMapping
+                {
+                    WeaponId = StandardWeaponIds.Rifle,
+                    AttackCard = rifleAttack
+                },
+                new BasicAttackCardCatalog.WeaponCardMapping
+                {
+                    WeaponId = StandardWeaponIds.Flamethrower,
+                    AttackCard = flamethrowerAttack
+                }
+            };
+            var weaponInventory = new WeaponInventory();
+            weaponInventory.TryRegister(StandardWeaponIds.Pistol);
+            weaponInventory.TryRegister(StandardWeaponIds.Rifle);
+            weaponInventory.TryRegister(StandardWeaponIds.Flamethrower);
             CardModeSession = new CardModeSessionInitializer(
                     damageResolver,
+                    catalog,
+                    new BasicAttackDeckResolver(),
                     Mathf.Max(1, playerBlockDurationTurns))
                 .Create(
                     BattleContext,
                     starterDeck,
+                    weaponInventory,
                     EnemyState,
                     enemyAttackAction,
                     new UnityRandomProvider());
@@ -249,6 +296,19 @@ namespace Game.Development
                 }
 
             }
+        }
+
+        private CardData CreateSlotCard()
+        {
+            CardData card = ScriptableObject.CreateInstance<CardData>();
+            card.Id = BasicAttackCardCatalog.SlotCardId;
+            card.DisplayName = "Basic Attack Slot";
+            card.Cost = 0;
+            card.CardType = CardType.Slot;
+            card.TargetType = CardTargetType.SingleEnemy;
+            card.Effects = Array.Empty<CardEffectData>();
+            runtimeDefinitions.Add(card);
+            return card;
         }
 
         public void Shuffle()

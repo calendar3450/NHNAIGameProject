@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Game.Cards;
 using Game.Core.Runtime;
 using Game.Enemies;
 using Game.Infrastructure.Randomness;
+using Game.Weapons;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -32,6 +34,7 @@ namespace Game.Tests.EditMode
             using (CardModeSession session = fixture.Initializer.Create(
                        fixture.Context,
                        fixture.StarterDeck,
+                       fixture.Inventory,
                        fixture.Target,
                        fixture.EnemyAction,
                        new FixedRandom()))
@@ -59,6 +62,7 @@ namespace Game.Tests.EditMode
             using (CardModeSession session = fixture.Initializer.Create(
                        fixture.Context,
                        fixture.StarterDeck,
+                       fixture.Inventory,
                        fixture.Target,
                        fixture.EnemyAction,
                        new FixedRandom()))
@@ -78,6 +82,7 @@ namespace Game.Tests.EditMode
             CardModeSession session = fixture.Initializer.Create(
                 fixture.Context,
                 fixture.StarterDeck,
+                fixture.Inventory,
                 fixture.Target,
                 fixture.EnemyAction,
                 new FixedRandom());
@@ -105,6 +110,7 @@ namespace Game.Tests.EditMode
             CardModeSession first = fixture.Initializer.Create(
                 fixture.Context,
                 fixture.StarterDeck,
+                fixture.Inventory,
                 fixture.Target,
                 fixture.EnemyAction,
                 new FixedRandom());
@@ -120,6 +126,7 @@ namespace Game.Tests.EditMode
             CardModeSession second = fixture.Initializer.Create(
                 fixture.Context,
                 fixture.StarterDeck,
+                fixture.Inventory,
                 fixture.Target,
                 fixture.EnemyAction,
                 new FixedRandom());
@@ -155,6 +162,7 @@ namespace Game.Tests.EditMode
             Assert.Throws<InvalidOperationException>(() => fixture.Initializer.Create(
                 fixture.Context,
                 fixture.StarterDeck,
+                fixture.Inventory,
                 fixture.Target,
                 fixture.EnemyAction,
                 new FixedRandom()));
@@ -162,6 +170,182 @@ namespace Game.Tests.EditMode
             Assert.That(fixture.Context.CardModeCompletedTurns, Is.EqualTo(2));
             Assert.That(fixture.Context.IsCardTurnResolving, Is.False);
             Assert.That(fixture.Target.CurrentActionId, Is.Null);
+        }
+
+        [Test]
+        public void Create_WithEmptyEquippedId_DelaysPistolRecoveryUntilEntryCommit()
+        {
+            Fixture fixture = CreateFixture();
+            SetEquippedWeaponId(fixture.Inventory, null);
+
+            using (CardModeSession session = fixture.Initializer.Create(
+                       fixture.Context,
+                       fixture.StarterDeck,
+                       fixture.Inventory,
+                       fixture.Target,
+                       fixture.EnemyAction,
+                       new FixedRandom()))
+            {
+                Assert.That(session.RequiresPistolRecovery, Is.True);
+                Assert.That(
+                    session.EffectiveWeaponId,
+                    Is.EqualTo(StandardWeaponIds.Pistol));
+                Assert.That(fixture.Inventory.EquippedWeaponId, Is.Null);
+                Assert.That(session.TryCommitWeaponRecovery(out string error), Is.True, error);
+                Assert.That(
+                    fixture.Inventory.EquippedWeaponId,
+                    Is.EqualTo(StandardWeaponIds.Pistol));
+            }
+        }
+
+        [Test]
+        public void Create_WhenSlotCountInvalid_LeavesInventoryAndTurnStateUntouched()
+        {
+            Fixture fixture = CreateFixture();
+            SetEquippedWeaponId(fixture.Inventory, null);
+            fixture.Context.CardModeCompletedTurns = 2;
+            var invalidDeck = new List<CardData>(fixture.StarterDeck);
+            invalidDeck[0] = invalidDeck[4];
+
+            Assert.Throws<InvalidOperationException>(() => fixture.Initializer.Create(
+                fixture.Context,
+                invalidDeck,
+                fixture.Inventory,
+                fixture.Target,
+                fixture.EnemyAction,
+                new FixedRandom()));
+
+            Assert.That(fixture.Inventory.EquippedWeaponId, Is.Null);
+            Assert.That(fixture.Context.CardModeCompletedTurns, Is.EqualTo(2));
+            Assert.That(fixture.Context.IsCardTurnResolving, Is.False);
+            Assert.That(fixture.Target.CurrentActionId, Is.Null);
+        }
+
+        [Test]
+        public void SessionSnapshot_DoesNotChangeWhenInventoryIsReequipped()
+        {
+            Fixture fixture = CreateFixture();
+            using (CardModeSession session = fixture.Initializer.Create(
+                       fixture.Context,
+                       fixture.StarterDeck,
+                       fixture.Inventory,
+                       fixture.Target,
+                       fixture.EnemyAction,
+                       new FixedRandom()))
+            {
+                Assert.That(
+                    fixture.Inventory.TryEquip(StandardWeaponIds.Rifle),
+                    Is.True);
+                Assert.That(
+                    session.WeaponSnapshot.EquippedWeaponId,
+                    Is.EqualTo(StandardWeaponIds.Pistol));
+                Assert.That(
+                    session.EffectiveWeaponId,
+                    Is.EqualTo(StandardWeaponIds.Pistol));
+                int pistolCount = 0;
+                for (int index = 0;
+                     index < session.DeckRuntime.Hand.Count;
+                     index++)
+                {
+                    if (session.DeckRuntime.Hand[index].Data.Id
+                        == BasicAttackCardCatalog.PistolCardId)
+                    {
+                        pistolCount++;
+                    }
+                }
+
+                Assert.That(pistolCount, Is.EqualTo(4));
+            }
+        }
+
+        [TestCase(StandardWeaponIds.Pistol, BasicAttackCardCatalog.PistolCardId)]
+        [TestCase(StandardWeaponIds.Rifle, BasicAttackCardCatalog.RifleCardId)]
+        [TestCase(
+            StandardWeaponIds.Flamethrower,
+            BasicAttackCardCatalog.FlamethrowerCardId)]
+        public void Create_EquippedWeapon_ResolvesAllFourSlotsForWholeSession(
+            string weaponId,
+            string expectedCardId)
+        {
+            Fixture fixture = CreateFixture();
+            Assert.That(fixture.Inventory.TryEquip(weaponId), Is.True);
+
+            using (CardModeSession session = fixture.Initializer.Create(
+                       fixture.Context,
+                       fixture.StarterDeck,
+                       fixture.Inventory,
+                       fixture.Target,
+                       fixture.EnemyAction,
+                       new FixedRandom()))
+            {
+                Assert.That(session.EffectiveWeaponId, Is.EqualTo(weaponId));
+                int resolvedAttackCount = 0;
+                for (int index = 0;
+                     index < session.DeckRuntime.Hand.Count;
+                     index++)
+                {
+                    string id = session.DeckRuntime.Hand[index].Data.Id;
+                    Assert.That(
+                        id,
+                        Is.Not.EqualTo(BasicAttackCardCatalog.SlotCardId));
+                    if (id == expectedCardId)
+                    {
+                        resolvedAttackCount++;
+                    }
+                }
+
+                Assert.That(resolvedAttackCount, Is.EqualTo(4));
+            }
+        }
+
+        [Test]
+        public void Create_BlankEquipmentAndFailedStart_RollsBackWithoutPistolRecovery()
+        {
+            Fixture fixture = CreateFixture();
+            SetEquippedWeaponId(fixture.Inventory, null);
+            fixture.Context.CardModeCompletedTurns = 2;
+            fixture.EnemyAction.DamagePerHit = 0;
+
+            Assert.Throws<InvalidOperationException>(() =>
+                fixture.Initializer.Create(
+                    fixture.Context,
+                    fixture.StarterDeck,
+                    fixture.Inventory,
+                    fixture.Target,
+                    fixture.EnemyAction,
+                    new FixedRandom()));
+
+            Assert.That(fixture.Inventory.EquippedWeaponId, Is.Null);
+            Assert.That(fixture.Context.CardModeCompletedTurns, Is.EqualTo(2));
+            Assert.That(fixture.Context.IsCardTurnResolving, Is.False);
+            Assert.That(fixture.Target.CurrentActionId, Is.Null);
+        }
+
+        [Test]
+        public void Constructor_MissingDependency_ThrowsBeforeBattleMutation()
+        {
+            Fixture fixture = CreateFixture();
+            fixture.Context.CardModeCompletedTurns = 2;
+
+            Assert.Throws<ArgumentNullException>(() =>
+                new CardModeSessionInitializer(
+                    null,
+                    CreateCatalog(),
+                    new BasicAttackDeckResolver()));
+
+            Assert.That(fixture.Context.CardModeCompletedTurns, Is.EqualTo(2));
+            Assert.That(fixture.Context.IsCardTurnResolving, Is.False);
+        }
+
+        private static void SetEquippedWeaponId(
+            WeaponInventory inventory,
+            string weaponId)
+        {
+            PropertyInfo property = typeof(WeaponInventory).GetProperty(
+                nameof(WeaponInventory.EquippedWeaponId),
+                BindingFlags.Instance | BindingFlags.Public);
+            Assert.That(property, Is.Not.Null);
+            property.SetValue(inventory, weaponId);
         }
 
         private Fixture CreateFixture()
@@ -175,36 +359,115 @@ namespace Game.Tests.EditMode
                 IsCardDuelActive = true,
                 SelectedCardTarget = target
             };
+            BasicAttackCardCatalog catalog = CreateCatalog();
+            var inventory = new WeaponInventory();
+            inventory.TryRegister(StandardWeaponIds.Pistol);
+            inventory.TryRegister(StandardWeaponIds.Rifle);
+            inventory.TryRegister(StandardWeaponIds.Flamethrower);
             return new Fixture(
                 context,
                 target,
-                CreateStarterDeck(),
+                CreateStarterDeck(catalog),
                 CreateEnemyAction(),
-                new CardModeSessionInitializer(new DamageResolver()));
+                inventory,
+                new CardModeSessionInitializer(
+                    new DamageResolver(),
+                    catalog,
+                    new BasicAttackDeckResolver()));
         }
 
-        private IReadOnlyList<CardData> CreateStarterDeck()
+        private IReadOnlyList<CardData> CreateStarterDeck(
+            BasicAttackCardCatalog catalog)
         {
             CardData[] cards = new CardData[5];
-            for (int i = 0; i < cards.Length; i++)
+            for (int i = 0; i < 4; i++)
             {
-                CardEffectData effect = ScriptableObject.CreateInstance<CardEffectData>();
-                effect.EffectType = CardEffectType.Damage;
-                effect.TargetRule = CardTargetRule.SelectedTarget;
-                effect.BaseValue = 5;
-                _assets.Add(effect);
-
                 CardData card = ScriptableObject.CreateInstance<CardData>();
-                card.Id = "session-card-" + i;
+                card.Id = BasicAttackCardCatalog.SlotCardId;
                 card.DisplayName = card.Id;
-                card.CardType = CardType.Attack;
+                card.Cost = 0;
+                card.CardType = CardType.Slot;
                 card.TargetType = CardTargetType.SingleEnemy;
-                card.Effects = new[] { effect };
+                card.Effects = Array.Empty<CardEffectData>();
                 _assets.Add(card);
                 cards[i] = card;
             }
 
+            cards[4] = CreateDefenseCard();
             return cards;
+        }
+
+        private CardData CreateDefenseCard()
+        {
+            CardEffectData effect =
+                ScriptableObject.CreateInstance<CardEffectData>();
+            effect.EffectType = CardEffectType.GainBlock;
+            effect.TargetRule = CardTargetRule.Self;
+            effect.BaseValue = 3;
+            _assets.Add(effect);
+
+            CardData card = ScriptableObject.CreateInstance<CardData>();
+            card.Id = "card.test.defense";
+            card.DisplayName = "테스트 방어";
+            card.Cost = 1;
+            card.CardType = CardType.Defense;
+            card.TargetType = CardTargetType.Self;
+            card.Effects = new[] { effect };
+            _assets.Add(card);
+            return card;
+        }
+
+        private BasicAttackCardCatalog CreateCatalog()
+        {
+            BasicAttackCardCatalog catalog =
+                ScriptableObject.CreateInstance<BasicAttackCardCatalog>();
+            _assets.Add(catalog);
+            catalog.BasicAttackSlotCard = CreateSlotDefinition();
+            catalog.WeaponMappings = new[]
+            {
+                CreateMapping(StandardWeaponIds.Pistol, BasicAttackCardCatalog.PistolCardId),
+                CreateMapping(StandardWeaponIds.Rifle, BasicAttackCardCatalog.RifleCardId),
+                CreateMapping(
+                    StandardWeaponIds.Flamethrower,
+                    BasicAttackCardCatalog.FlamethrowerCardId)
+            };
+            return catalog;
+        }
+
+        private CardData CreateSlotDefinition()
+        {
+            CardData card = ScriptableObject.CreateInstance<CardData>();
+            card.Id = BasicAttackCardCatalog.SlotCardId;
+            card.DisplayName = "slot";
+            card.Cost = 0;
+            card.CardType = CardType.Slot;
+            card.TargetType = CardTargetType.SingleEnemy;
+            card.Effects = Array.Empty<CardEffectData>();
+            _assets.Add(card);
+            return card;
+        }
+
+        private BasicAttackCardCatalog.WeaponCardMapping CreateMapping(
+            string weaponId,
+            string cardId)
+        {
+            CardEffectData effect = ScriptableObject.CreateInstance<CardEffectData>();
+            effect.EffectType = CardEffectType.Damage;
+            effect.TargetRule = CardTargetRule.SelectedTarget;
+            effect.BaseValue = 5;
+            _assets.Add(effect);
+            CardData card = ScriptableObject.CreateInstance<CardData>();
+            card.Id = cardId;
+            card.DisplayName = cardId;
+            card.CardType = CardType.Attack;
+            card.TargetType = CardTargetType.SingleEnemy;
+            card.Effects = new[] { effect };
+            _assets.Add(card);
+            return new BasicAttackCardCatalog.WeaponCardMapping
+            {
+                WeaponId = weaponId,
+                AttackCard = card
+            };
         }
 
         private EnemyActionData CreateEnemyAction()
@@ -231,12 +494,14 @@ namespace Game.Tests.EditMode
                 EnemyState target,
                 IReadOnlyList<CardData> starterDeck,
                 EnemyActionData enemyAction,
+                WeaponInventory inventory,
                 CardModeSessionInitializer initializer)
             {
                 Context = context;
                 Target = target;
                 StarterDeck = starterDeck;
                 EnemyAction = enemyAction;
+                Inventory = inventory;
                 Initializer = initializer;
             }
 
@@ -244,6 +509,7 @@ namespace Game.Tests.EditMode
             public EnemyState Target { get; }
             public IReadOnlyList<CardData> StarterDeck { get; }
             public EnemyActionData EnemyAction { get; }
+            public WeaponInventory Inventory { get; }
             public CardModeSessionInitializer Initializer { get; }
         }
     }

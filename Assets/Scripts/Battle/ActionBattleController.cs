@@ -46,6 +46,11 @@ namespace Game.Battle
         /// </summary>
         public WeaponInventory WeaponInventory => _weaponInventory;
 
+        /// <summary>
+        /// 전투 전체가 공유하는 피해 해결자. 카드 모드도 같은 인스턴스를 사용한다.
+        /// </summary>
+        public DamageResolver DamageResolver => _damageResolver;
+
         /// <summary>방 클리어(적 전멸) 시 발행 — 보상 흐름(M7)이 구독한다. 인자는 클리어된 전투의 컨텍스트.</summary>
         public event Action<BattleContext> OnRoomCleared;
 

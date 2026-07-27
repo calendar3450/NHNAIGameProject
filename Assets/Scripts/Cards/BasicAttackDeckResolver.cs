@@ -126,6 +126,15 @@ namespace Game.Cards
                         return false;
                     }
 
+                    if (BasicAttackCardCatalog
+                        .IsConcreteOrLegacyBasicAttackCardId(card.Id))
+                    {
+                        error =
+                            $"Permanent deck card at index {index} is a session-only "
+                            + $"or legacy basic attack card: {card.Id}.";
+                        return false;
+                    }
+
                     resolvedCards.Add(card);
                 }
             }
@@ -145,6 +154,5 @@ namespace Game.Cards
             error = string.Empty;
             return true;
         }
-
     }
 }
