@@ -199,6 +199,28 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void Create_ShufflesResolvedDeckBeforeDrawingOpeningHand()
+        {
+            Fixture fixture = CreateFixture();
+
+            using (CardModeSession session = fixture.Initializer.Create(
+                       fixture.Context,
+                       fixture.StarterDeck,
+                       fixture.Inventory,
+                       fixture.Target,
+                       fixture.EnemyAction,
+                       new FixedRandom()))
+            {
+                Assert.That(
+                    session.DeckRuntime.Hand[0].Data.Id,
+                    Is.EqualTo(BasicAttackCardCatalog.PistolCardId));
+                Assert.That(
+                    session.DeckRuntime.Hand[1].Data.Id,
+                    Is.EqualTo("card.test.defense"));
+            }
+        }
+
+        [Test]
         public void Create_WhenSlotCountInvalid_LeavesInventoryAndTurnStateUntouched()
         {
             Fixture fixture = CreateFixture();

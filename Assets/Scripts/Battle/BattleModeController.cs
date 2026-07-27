@@ -398,7 +398,7 @@ namespace Game.Battle
                         _battle.WeaponInventory,
                         target.State,
                         enemyAction,
-                        new UnityRandomProvider(),
+                        new SessionRandomProvider(),
                         playerBlockRuntime);
 
                     if (!_cardBattleHud.Bind(

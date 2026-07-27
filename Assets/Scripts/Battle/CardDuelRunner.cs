@@ -126,7 +126,7 @@ namespace Game.Battle
                     weaponInventory,
                     target,
                     enemyAction,
-                    new UnityRandomProvider(),
+                    new SessionRandomProvider(),
                     playerBlockRuntime);
 
                 if (!_hud.Bind(

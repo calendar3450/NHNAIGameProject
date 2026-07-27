@@ -131,6 +131,9 @@ namespace Game.Cards
             {
                 DeckRuntime deckRuntime =
                     new DeckRuntime(deckResolution.Cards, randomProvider);
+                // A card-mode entry always starts from a freshly shuffled draw pile.
+                // This must happen before StartTurn draws the opening hand.
+                deckRuntime.ShuffleDrawPile();
                 CardBattleController cardBattleController = new CardBattleController(
                     battleContext,
                     deckRuntime,

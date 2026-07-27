@@ -267,7 +267,7 @@ namespace Game.Development
                     weaponInventory,
                     EnemyState,
                     enemyAttackAction,
-                    new UnityRandomProvider());
+                    new SessionRandomProvider());
             DeckRuntime = CardModeSession.DeckRuntime;
             CardBattleController = CardModeSession.CardBattleController;
             CardTurnController = CardModeSession.CardTurnController;
