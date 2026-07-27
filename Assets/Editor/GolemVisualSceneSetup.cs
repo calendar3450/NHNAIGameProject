@@ -20,6 +20,9 @@ namespace Game.EditorTools
         private const string SoldierDir = "Assets/Art/Sprites/Soldier";
         private const string VisualRootName = "GolemVisual";
 
+        // 셋업 스크립트들이 서로 만든 비주얼까지 지워 중복 장착을 막는다
+        private static readonly string[] KnownVisualRootNames = { "GolemVisual", "WatcherVisual", "BossVisual" };
+
         // 몸통 피벗은 발밑(BottomCenter). 적 중심에 몸 중앙이 오도록 반 높이(24px/20ppu/2) 내린다.
         private static readonly Vector3 BodyLocalPosition = new Vector3(0f, -0.6f, 0f);
 
@@ -68,10 +71,13 @@ namespace Game.EditorTools
                 viewRenderer.enabled = false;
             }
 
-            Transform existing = turret.transform.Find(VisualRootName);
-            if (existing != null)
+            foreach (string rootName in KnownVisualRootNames)
             {
-                Object.DestroyImmediate(existing.gameObject);
+                Transform existing = turret.transform.Find(rootName);
+                if (existing != null)
+                {
+                    Object.DestroyImmediate(existing.gameObject);
+                }
             }
 
             BuildVisual(turret.transform, idle, fire, out Transform firePoint);
@@ -171,16 +177,20 @@ namespace Game.EditorTools
             return frames;
         }
 
+        /// <summary>베이스 클래스(EnemySpriteVisual 등)에 선언된 private 필드까지 거슬러 올라가며 찾는다.</summary>
         private static void SetPrivateField(object target, string fieldName, object value)
         {
-            FieldInfo field = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
-            if (field == null)
+            for (System.Type type = target.GetType(); type != null; type = type.BaseType)
             {
-                Debug.LogError($"[GolemVisualSceneSetup] 필드를 찾지 못함: {fieldName}");
-                return;
+                FieldInfo field = type.GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+                if (field != null)
+                {
+                    field.SetValue(target, value);
+                    return;
+                }
             }
 
-            field.SetValue(target, value);
+            Debug.LogError($"[GolemVisualSceneSetup] 필드를 찾지 못함: {fieldName}");
         }
     }
 }
