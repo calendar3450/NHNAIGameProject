@@ -204,17 +204,21 @@ namespace Game.Battle
 
             float elapsedSeconds = _battle.Context.ActionModeElapsedTime;
             int candidateCount = CollectCandidates();
+            bool hasCooldownBypass =
+                _battle.Context.HasCardModeCooldownBypass;
             bool canEnter = _policy.CanEnterCardMode(
                 elapsedSeconds,
                 candidateCount,
-                _isTransitioning);
+                _isTransitioning,
+                hasCooldownBypass);
 
             SetHint(BuildActionPhaseHint(
                 elapsedSeconds,
                 _policy.ActionSecondsBeforeCardMode,
                 candidateCount,
                 _isTransitioning,
-                _targetSearchRadius));
+                _targetSearchRadius,
+                hasCooldownBypass));
             if (canEnter && _requestCardMode.WasPressedThisFrame())
             {
                 BeginTargetSelection();
@@ -226,14 +230,16 @@ namespace Game.Battle
             float requiredSeconds,
             int candidateCount,
             bool isTransitioning,
-            float targetSearchRadius)
+            float targetSearchRadius,
+            bool hasCooldownBypass)
         {
             if (isTransitioning)
             {
                 return "Card mode: switching...";
             }
 
-            bool timerReady = elapsedSeconds >= requiredSeconds;
+            bool timerReady =
+                elapsedSeconds >= requiredSeconds || hasCooldownBypass;
             bool enemyReady = candidateCount > 0;
             if (timerReady && enemyReady)
             {
@@ -420,6 +426,9 @@ namespace Game.Battle
                 context.CurrentBattleMode = BattleMode.CardMode;
                 _cardModePanel?.SetActive(true);
                 SetHint(null);
+                // Consume only after the session, camera, HUD, and final mode
+                // state have all committed successfully.
+                context.ConsumeCardModeCooldownBypass();
                 _isTransitioning = false;
             }
             catch (Exception exception)
@@ -502,6 +511,8 @@ namespace Game.Battle
                 context.CurrentBattleMode =
                     BattleMode.ModeTransitionToAction;
                 CleanupCardMode(returnToAction: true, terminal: false);
+                // A nonterminal target death guarantees at least one survivor.
+                context.GrantCardModeCooldownBypass();
             }
 
             return true;

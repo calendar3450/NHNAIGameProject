@@ -183,6 +183,9 @@ namespace Game.Battle
 
             Context = new BattleContext(_playerState, enemyStates);
             Context.CurrentBattleMode = BattleMode.ActionMode;
+            // Each room starts with one immediate card-mode opportunity while
+            // the normal action clock still begins at zero.
+            Context.GrantCardModeCooldownBypass();
 
             _tracker = new RoomBattleTracker(enemyStates);
             _tracker.OnAllEnemiesDead += HandleRoomCleared;

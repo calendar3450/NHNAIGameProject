@@ -56,9 +56,24 @@ namespace Game.Tests.EditMode
             Assert.That(context.SelectedCardTarget, Is.Null);
             Assert.That(context.CardModeCompletedTurns, Is.Zero);
             Assert.That(context.ActionModeElapsedTime, Is.Zero);
+            Assert.That(context.HasCardModeCooldownBypass, Is.False);
             Assert.That(context.EnemyStates, Has.Count.EqualTo(2));
             Assert.That(context.FrozenNonSelectedEnemies, Is.Empty);
             Assert.That(context.ActiveStatusEffects, Is.Empty);
+        }
+
+        [Test]
+        public void CardModeCooldownBypass_GrantAndConsume_AreIdempotent()
+        {
+            BattleContext context = CreateContext();
+
+            context.GrantCardModeCooldownBypass();
+            context.GrantCardModeCooldownBypass();
+            Assert.That(context.HasCardModeCooldownBypass, Is.True);
+
+            context.ConsumeCardModeCooldownBypass();
+            context.ConsumeCardModeCooldownBypass();
+            Assert.That(context.HasCardModeCooldownBypass, Is.False);
         }
 
         [Test]

@@ -73,6 +73,12 @@ namespace Game.Core.Runtime
         /// <summary>현재 액션 구간 경과 시간(초). Controller가 계산해 값을 주입한다 (Time 직접 접근 금지).</summary>
         public float ActionModeElapsedTime { get; set; }
 
+        /// <summary>
+        /// True when the next successful card-mode entry may ignore the action
+        /// cooldown. Cancellation and failed setup do not consume this grant.
+        /// </summary>
+        public bool HasCardModeCooldownBypass { get; private set; }
+
         public BattleResult BattleResult { get; private set; }
 
         /// <summary>보상 중복 지급 방지 플래그. 지급 로직은 M7에서 구현한다.</summary>
@@ -82,6 +88,18 @@ namespace Game.Core.Runtime
         public List<StatusEffectRuntime> ActiveStatusEffects { get; }
 
         public BattleStatistics BattleStatistics { get; }
+
+        /// <summary>Grants the one-shot cooldown bypass idempotently.</summary>
+        public void GrantCardModeCooldownBypass()
+        {
+            HasCardModeCooldownBypass = true;
+        }
+
+        /// <summary>Consumes the one-shot cooldown bypass idempotently.</summary>
+        public void ConsumeCardModeCooldownBypass()
+        {
+            HasCardModeCooldownBypass = false;
+        }
 
         public bool AreAllEnemiesDead()
         {

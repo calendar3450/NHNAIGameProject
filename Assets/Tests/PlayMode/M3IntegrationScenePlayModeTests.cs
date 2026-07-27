@@ -50,8 +50,10 @@ namespace Game.Tests.PlayMode
             IReadOnlyList<EnemyController> enemies = battle.ActiveRoom.Enemies;
             Assert.That(enemies.Count, Is.EqualTo(3));
             Assert.That(battle.Context.EnemyStates.Count, Is.EqualTo(enemies.Count));
+            Assert.That(battle.Context.HasCardModeCooldownBypass, Is.True);
 
             EnterCardMode(mode, enemies[0]);
+            Assert.That(battle.Context.HasCardModeCooldownBypass, Is.False);
             Assert.That(mode.HasActiveCardSession, Is.True);
             AssertVisibleCardHudIsBound();
             Assert.That(
@@ -65,6 +67,11 @@ namespace Game.Tests.PlayMode
             Assert.That(
                 battle.Context.CurrentBattleMode,
                 Is.EqualTo(BattleMode.ActionMode));
+            Assert.That(
+                battle.Context.ActionModeElapsedTime,
+                Is.LessThan(0.2f),
+                "The death return should reset the clock before the next action tick.");
+            Assert.That(battle.Context.HasCardModeCooldownBypass, Is.True);
             Assert.That(mode.HasActiveCardSession, Is.False);
             Assert.That(mode.SuppressionLeaseCount, Is.Zero);
 
@@ -79,6 +86,9 @@ namespace Game.Tests.PlayMode
 
                 EnterCardMode(mode, survivor);
                 Assert.That(
+                    battle.Context.HasCardModeCooldownBypass,
+                    Is.False);
+                Assert.That(
                     mode.SuppressionLeaseCount,
                     Is.EqualTo(CountLivingEnemies(enemies) - 1));
                 survivor.State.ApplyDamage(survivor.State.CurrentHealth);
@@ -91,10 +101,14 @@ namespace Game.Tests.PlayMode
                     Assert.That(
                         battle.Context.CurrentBattleMode,
                         Is.EqualTo(BattleMode.ActionMode));
+                    Assert.That(
+                        battle.Context.HasCardModeCooldownBypass,
+                        Is.True);
                 }
             }
 
             Assert.That(battle.Context.BattleResult, Is.EqualTo(BattleResult.Victory));
+            Assert.That(battle.Context.HasCardModeCooldownBypass, Is.False);
             Assert.That(
                 battle.Context.CurrentBattleMode,
                 Is.EqualTo(BattleMode.BattleResolving));
@@ -165,7 +179,12 @@ namespace Game.Tests.PlayMode
                 // Keep the selected Room2 target inside the controller's configured
                 // search radius so the public input path, rather than reflection, opens it.
                 battle.Player.transform.position = target.transform.position + Vector3.left;
-                battle.Context.ActionModeElapsedTime = 20f;
+                Assert.That(
+                    battle.Context.ActionModeElapsedTime,
+                    Is.LessThan(20f));
+                Assert.That(
+                    battle.Context.HasCardModeCooldownBypass,
+                    Is.True);
                 yield return null;
 
                 for (int attempt = 0;
@@ -201,6 +220,9 @@ namespace Game.Tests.PlayMode
 
                 CardModeSession session = GetCardSession(mode);
                 Assert.That(session, Is.Not.Null, "Mouse target click did not start card mode.");
+                Assert.That(
+                    battle.Context.HasCardModeCooldownBypass,
+                    Is.False);
                 Assert.That(Time.timeScale, Is.Zero);
                 Assert.That(session.DeckRuntime.Hand.Count, Is.EqualTo(5));
                 Assert.That(session.DeckRuntime.DrawPile.Count, Is.EqualTo(7));
@@ -255,6 +277,7 @@ namespace Game.Tests.PlayMode
                 "IsCardTurnResolving",
                 true);
             battle.Context.ActionModeElapsedTime = 23f;
+            Assert.That(battle.Context.HasCardModeCooldownBypass, Is.True);
             LogAssert.Expect(
                 LogType.Exception,
                 new System.Text.RegularExpressions.Regex(
@@ -268,6 +291,7 @@ namespace Game.Tests.PlayMode
             Assert.That(battle.Context.IsCardTurnResolving, Is.True);
             Assert.That(battle.Context.CardModeCompletedTurns, Is.EqualTo(2));
             Assert.That(battle.Context.ActionModeElapsedTime, Is.EqualTo(23f));
+            Assert.That(battle.Context.HasCardModeCooldownBypass, Is.True);
             Assert.That(mode.HasActiveCardSession, Is.False);
             Assert.That(mode.SuppressionLeaseCount, Is.Zero);
             Assert.That(runner.Session, Is.Null);
@@ -283,6 +307,76 @@ namespace Game.Tests.PlayMode
                 ReadPrivateField<GameObject>(mode, "_cardModePanel").activeSelf,
                 Is.False);
             Assert.That(Time.timeScale, Is.EqualTo(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator TargetSelectionCancel_PreservesRoomEntryBypass()
+        {
+            yield return LoadIntegrationScene();
+            ActionBattleController battle = FindBattle();
+            BattleModeController mode = FindMode();
+            yield return WaitForBattleContext(battle);
+
+            Assert.That(battle.Context.HasCardModeCooldownBypass, Is.True);
+            InvokePrivateNoArgs(mode, "BeginTargetSelection");
+            Assert.That(
+                battle.Context.CurrentBattleMode,
+                Is.EqualTo(BattleMode.CardTargetSelection));
+
+            InvokePrivateNoArgs(mode, "CancelTargetSelection");
+
+            Assert.That(
+                battle.Context.CurrentBattleMode,
+                Is.EqualTo(BattleMode.ActionMode));
+            Assert.That(battle.Context.HasCardModeCooldownBypass, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator ManualReturn_DoesNotGrantBypassOrAllowEarlyReentry()
+        {
+            Keyboard keyboard = null;
+            try
+            {
+                yield return LoadIntegrationScene();
+                ActionBattleController battle = FindBattle();
+                BattleModeController mode = FindMode();
+                yield return WaitForBattleContext(battle);
+                EnemyController target = battle.ActiveRoom.Enemies[0];
+
+                EnterCardMode(mode, target);
+                Assert.That(
+                    battle.Context.HasCardModeCooldownBypass,
+                    Is.False);
+                battle.Context.CardModeCompletedTurns = 3;
+                Assert.That(mode.TryReturnToActionMode(), Is.True);
+                Assert.That(battle.Context.ActionModeElapsedTime, Is.Zero);
+                Assert.That(
+                    battle.Context.HasCardModeCooldownBypass,
+                    Is.False);
+
+                keyboard = InputSystem.AddDevice<Keyboard>();
+                battle.Player.transform.position =
+                    target.transform.position + Vector3.left;
+                yield return null;
+                InputSystem.QueueStateEvent(
+                    keyboard,
+                    new KeyboardState(Key.Tab));
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+
+                Assert.That(
+                    battle.Context.ActionModeElapsedTime,
+                    Is.LessThan(20f));
+                Assert.That(
+                    battle.Context.CurrentBattleMode,
+                    Is.EqualTo(BattleMode.ActionMode));
+            }
+            finally
+            {
+                RemoveDevice(keyboard);
+                Time.timeScale = 1f;
+            }
         }
 
         [UnityTest]
@@ -457,6 +551,17 @@ namespace Game.Tests.PlayMode
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(enter, Is.Not.Null);
             enter.Invoke(mode, new object[] { target });
+        }
+
+        private static void InvokePrivateNoArgs(
+            BattleModeController mode,
+            string methodName)
+        {
+            MethodInfo method = typeof(BattleModeController).GetMethod(
+                methodName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+            method.Invoke(mode, null);
         }
 
         private static CardModeSession GetCardSession(BattleModeController mode)

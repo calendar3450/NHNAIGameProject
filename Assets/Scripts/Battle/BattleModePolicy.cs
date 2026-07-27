@@ -44,8 +44,26 @@ namespace Game.Battle
 
         public bool CanEnterCardMode(float elapsedSeconds, int candidateCount, bool isTransitioning)
         {
+            return CanEnterCardMode(
+                elapsedSeconds,
+                candidateCount,
+                isTransitioning,
+                hasCooldownBypass: false);
+        }
+
+        /// <summary>
+        /// A one-shot room-entry or card-kill grant replaces only the cooldown
+        /// requirement. Candidate and transition gates still apply.
+        /// </summary>
+        public bool CanEnterCardMode(
+            float elapsedSeconds,
+            int candidateCount,
+            bool isTransitioning,
+            bool hasCooldownBypass)
+        {
             return !isTransitioning
-                && elapsedSeconds >= ActionSecondsBeforeCardMode
+                && (elapsedSeconds >= ActionSecondsBeforeCardMode
+                    || hasCooldownBypass)
                 && candidateCount > 0;
         }
 

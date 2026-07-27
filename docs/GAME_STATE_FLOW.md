@@ -399,11 +399,16 @@ BattleInitializing
 
 액션 모드 진입 후 20초 이상
 → 카드 모드 전환 요청 가능
+
+다음 카드 모드 진입 1회 면제 보유
+→ 20초 미만이어도 카드 모드 전환 요청 가능
 ```
 
 20초는 자동 전환 시간이 아니다.
 
-20초가 지나도 액션 모드는 계속 유지되며, 플레이어가 직접 카드 모드 진입을 요청해야 한다.
+20초가 지나거나 면제를 보유해도 액션 모드는 계속 유지되며, 플레이어가 직접 카드 모드 진입을 요청해야 한다.
+
+면제는 각 방의 전투가 처음 시작될 때 부여한다. 카드 모드에서 선택 적을 처치하고 다른 생존 적이 있으면 액션 모드 자동 복귀 시 다시 부여한다. 모든 적 처치로 Victory가 결정되면 부여하지 않는다.
 
 ## 12.5 카드 모드 진입 요청
 
@@ -414,7 +419,7 @@ BattleInitializing
 ```text
 ActionMode
 → 카드 모드 진입 요청
-→ 액션 모드 경과 시간 확인
+→ 액션 모드 경과 시간 또는 다음 1회 면제 확인
 → 주변 대상 탐색
 → CardTargetSelection
 ```
@@ -423,7 +428,7 @@ ActionMode
 
 다음 조건에서는 카드 모드로 진입할 수 없다.
 
-- 액션 모드 진입 후 20초가 지나지 않음
+- 액션 모드 진입 후 20초가 지나지 않았고 다음 1회 면제도 없음
 - 일정 반경 내 선택 가능한 적이 없음
 - 플레이어가 사망 상태임
 - 전투 종료 처리 중임
@@ -467,7 +472,7 @@ ActionMode
 
 ## 13.2 진입 조건
 
-- 액션 모드 진입 후 20초 이상 경과
+- 액션 모드 진입 후 20초 이상 경과 또는 다음 1회 면제 보유
 - 플레이어가 카드 모드 진입을 요청
 - 일정 반경 내 선택 가능한 적이 한 명 이상 존재
 
@@ -501,6 +506,8 @@ ActionMode
 ```text
 CardTargetSelection
 → ModeTransitionToCard
+→ CardMode 진입 성공
+→ 다음 1회 면제 소비
 ```
 
 선택 취소:
@@ -509,6 +516,8 @@ CardTargetSelection
 CardTargetSelection
 → ActionMode
 ```
+
+대상 선택 취소 또는 카드 세션 시작 실패로 `CardMode` 진입이 완료되지 않으면 보유한 면제를 소비하지 않는다.
 
 선택 중 대상이 사망하거나 유효 범위를 벗어남:
 
@@ -770,6 +779,7 @@ ModeTransitionToAction
 → 카드 입력 차단
 → ModeTransitionToAction
 → ActionMode
+→ 다음 카드 모드 진입 1회 면제 부여
 ```
 
 ```text
@@ -1154,7 +1164,7 @@ CardTargetSelection 중 포커스 상실
 | `RunInitializing` | 런 준비 완료 | `RoomEntering` |
 | `RoomEntering` | 전투 방 준비 완료 | `BattleInitializing` |
 | `BattleInitializing` | 전투 준비 완료 | `ActionMode` |
-| `ActionMode` | 20초 이상 경과 후 카드 진입 요청 | `CardTargetSelection` |
+| `ActionMode` | 20초 이상 경과 또는 다음 1회 면제 보유 후 카드 진입 요청 | `CardTargetSelection` |
 | `ActionMode` | 모든 적 사망 | `BattleResolving` |
 | `CardTargetSelection` | 적 선택 성공 | `ModeTransitionToCard` |
 | `CardTargetSelection` | 선택 취소 | `ActionMode` |
@@ -1355,6 +1365,7 @@ MainMenu
 
 - 전투는 액션 모드에서 시작
 - 액션 모드 진입 후 20초 이상 지나야 카드 모드 진입 가능
+- 각 방의 첫 전투와 카드 모드 적 처치 후에는 다음 카드 모드 성공 진입 1회에 한해 20초 조건 면제
 - 카드 모드 진입 시 플레이어 반경 내 적 한 명 선택
 - 대상 선택 중 불릿 타임 적용
 - 카드 모드는 선택 적과 1:1로 진행하며 비선택 적은 정지
