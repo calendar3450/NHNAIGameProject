@@ -5,9 +5,9 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.1.1 |
-| 최종 수정일 | 2026-07-23 |
-| 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `TEST_PLAN.md` |
+| 버전 | 0.2.0 |
+| 최종 수정일 | 2026-07-27 |
+| 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
 ---
@@ -581,7 +581,9 @@ ModeTransitionToCard
 ## 15.2 카드 모드 진입 처리
 
 - 선택 대상 적을 주요 타깃으로 설정
-- 카드 UI 활성화
+- 현재 방과 월드 전투 오브젝트의 위치는 유지하고 액션 시뮬레이션을 정지
+- 현재 방을 어둡게 처리하고 기존 캐릭터 Sprite를 재사용한 카드 전용 플레이어·적 View 활성화
+- 카드 UI와 플레이용 HUD 활성화, Debug HUD는 기본 비활성
 - 액션 HUD 축소 또는 비활성화
 - 실시간 액션 입력 비활성화
 - 액션 전투 오브젝트 정지 또는 비활성화
@@ -619,12 +621,44 @@ PlayerCardPhase
 ```text
 TurnEndRequested
 → 사용하지 않은 손패 처리
-→ 적 행동 처리
-→ 턴 종료 효과
-→ 사망 판정
-→ 카드 모드 경과 턴 증가
-→ 다음 CardTurnStart
+→ EnemyActionPhase.Windup
+→ 현재 의도 0.2~0.35초 강조 후 숨김
+→ impact에서 적 행동·턴 종료 효과·사망·완료 턴 1회 해결
+→ EnemyActionPhase.ResolvedAndPresenting
+→ 타격별 방어도·체력·상태 결과를 총 1초 안에 순차 표시
+→ EnemyActionPhase.PresentationCompleted
+├── 비terminal: Block 단위 처리 후 다음 CardTurnStart
+└── terminal: BattleResolving
 ```
+
+`EnemyActionPhase`는 새로운 최상위 전투 상태가 아니라 `CardMode` 내부 phase다.
+
+```text
+EnemyActionPhase
+├── Windup
+├── ResolvedAndPresenting
+└── PresentationCompleted
+```
+
+- `Windup` 진입부터 카드 사용, 턴 종료, 더미 모달 열기, 모드 전환 요청을 차단한다.
+- impact에서 행동·턴 종료 효과·사망·완료 턴을 한 번 해결한 뒤에는 표시 callback이 피해·Block·상태·사망·턴 수를 다시 계산하지 않는다.
+- 다단 행동은 한 번의 해결에서 반환된 타격 결과를 원래 순서대로 재생한다.
+- Pause 중에는 연출 시계와 입력 잠금을 유지하고 Resume 후 남은 구간부터 진행한다.
+- 비terminal 결과는 표시 완료 후 다음 `CardTurnStart`로 진행한다.
+- terminal 결과는 표시 완료 후 `BattleResolving`으로 진행한다.
+- 해결 전 데이터 오류는 카드 세션 정리 경로로 이동해 입력·카메라·월드 정지를 복원하고 `ActionMode`로 안전 복귀한다.
+- impact 이후 표시만 실패하면 행동을 재실행하지 않고 최종 상태를 즉시 반영한 뒤 표시 완료 경로를 실행한다.
+
+### 15.3.1 카드 모드 보조 UI 입력 상태
+
+더미 목록 모달은 `CardMode` 안의 UI overlay이며 별도 게임 상태나 Pause가 아니다.
+
+- 모달이 열리면 카드 사용, 턴 종료, 모드 전환 요청을 잠근다.
+- 닫기 버튼, `Esc`, 모달 바깥 클릭으로 닫는다.
+- 더미 목록은 읽기 전용 스냅샷만 사용하고 실제 덱 순서나 카드 상태를 변경하지 않는다.
+- 적 행동 연출과 전환·전투 결과 처리 중에는 새 모달을 열지 않는다.
+
+Debug HUD는 전투 상태와 독립된 표시 토글이다. 모든 데모 빌드에서 기본 OFF이며 `F8` 입력으로 전환하고, 토글이 전투 상태나 플레이용 HUD를 변경하지 않는다.
 
 ## 15.4 카드 모드 경과 턴
 
@@ -1415,3 +1449,4 @@ Pause
 |---|---|---|---|
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
+| 0.2.0 | 2026-07-27 | 카드 전용 View 진입, 적 행동 내부 phase·1초 표시 gate, 보조 UI 입력 잠금과 오류 복구 흐름 추가 | 이서영 |

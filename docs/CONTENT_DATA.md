@@ -9,9 +9,9 @@
 | 항목     | 내용                                                          |
 | ------ | ----------------------------------------------------------- |
 | 문서 상태  | 초안 (뼈대)                                                     |
-| 버전     | 0.2.0                                                       |
-| 최종 수정일 | 2026-07-24                                                  |
-| 관련 문서  | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md` |
+| 버전     | 0.3.0                                                       |
+| 최종 수정일 | 2026-07-27                                                  |
+| 관련 문서  | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자    | 민정기, 이서영                                                    |
 
 
@@ -80,17 +80,32 @@
 | ------------- | ------ | ------------------- |
 | `Id`          | ID     | 카드 식별자              |
 | `DisplayName` | string | 표시 이름               |
-| `Description` | string | 설명 텍스트              |
+| `Description` | string | 기존 직렬화 호환·개발 확인용 텍스트. 플레이어용 효과 설명의 기준은 아님 |
 | `Cost`        | `int`  | 사용 비용 (0~3)         |
 | `CardType`    | enum   | 공격 / 방어 / 유틸 / 디버프  |
 | `TargetType`  | enum   | 단일 대상 / 자신 / 전체     |
 | `Effects`     | 목록     | `CardEffectData` 참조 |
 | `Rarity`      | enum   | 일반 / 희귀 (MVP는 일반만)  |
 | `Tags`        | 목록     | 분류 태그               |
-| `Artwork`     | 참조     | 카드 아트               |
+| `Artwork`     | 참조     | 카드 아트. 데모 카드에서는 필수이며 누락 시 명시적 대체 이미지와 검증 오류 제공 |
 
 
-> 액션 모드 연동은 별도 필드가 아니라 `CardEffectData.EffectType = ModifyActionMode`로 표현한다. (TECH 9.2 기준)
+> `ModifyActionMode` enum 값은 남아 있지만 현재 Resolver와 구체적 데이터 계약이 없으므로 데모 카드에서 미지원이다. 플레이 가능한 카드에 포함되면 콘텐츠 검증 실패로 처리하며, 의미를 추측해 설명이나 동작을 만들지 않는다.
+
+플레이어용 카드 효과 설명은 `CardData.Description`을 직접 표시하지 않고 `Effects` 순서대로 `CardEffectData`를 해석해 전체 자동 생성한다.
+
+| 효과 타입 | 한글 자동 생성 기본 형식 |
+|---|---|
+| `Damage` | `적에게 N 피해를 줍니다.` |
+| `GainBlock` | `방어도를 N 얻습니다.` |
+| `Draw` | `카드를 N장 뽑습니다.` |
+| `ApplyStatus` | `적에게 효과명{효과 Sprite}를 N턴 동안 적용합니다.` |
+
+- 대상 표현은 실제 `TargetRule`에 맞춰 생성한다.
+- 여러 효과는 `Effects` 순서를 유지해 효과당 한 문장을 생성한다.
+- `ApplyStatus`의 표시 턴은 Resolver와 공유하는 `ceil(Duration)` 정규화 결과다.
+- 상태 효과 이름과 inline Sprite는 `StatusEffectId`로 조회한 `StatusEffectData` 또는 동등한 Presentation Catalog의 표시 데이터를 사용한다.
+- 지원하지 않는 타입·대상 또는 상태 매핑 누락은 콘텐츠 검증 실패다.
 
 
 
@@ -120,8 +135,10 @@
 | `BaseValue`        | 기본 수치                                                      |
 | `Duration`         | 지속(턴/초)                                                    |
 | `StackCount`       | 중첩 수                                                       |
-| `StatusEffectData` | 부여할 상태 이상 참조 (해당 시)                                        |
+| `StatusEffectId`   | 부여할 상태 이상 ID. 런타임과 표시 Catalog의 연결 키 |
 | `TargetRule`       | 적용 대상 규칙                                                   |
+
+현재 데모 Resolver 지원 타입은 `Damage`, `GainBlock`, `Draw`, `ApplyStatus`다. `ModifyActionMode`의 실제 동작·대상·단위가 별도 승인되어 이 표에 추가되기 전까지 미지원 상태를 유지한다.
 
 
 ---
@@ -209,12 +226,22 @@
 | `IntentType`        | 공격 / 방어 / 상태부여 |
 | `DamagePerHit`      | 1회 피해          |
 | `HitCount`          | 타격 횟수          |
+| `BlockAmount`       | 방어 행동의 Block 획득량 |
 | `StatusEffects`     | 부여 상태 이상       |
 | `BulletPatternData` | 액션 모드 탄막 패턴 참조 |
 | `SelectionWeight`   | 행동 선택 가중치      |
 
+카드 모드 의도 표시에 필요한 데이터는 다음을 제공해야 한다.
 
-> **문서 간 불일치(확정 필요):** `COMBAT_RULES.md` 10절은 `actionType`·`blockAmount`·`cardIntentIcon`·`actionPatternId` 등 다른 필드명을 사용한다. 방어도(`blockAmount`)를 적 행동에 둘지 여부를 포함해 **세 문서(TECH·COMBAT·CONTENT)의 필드를 하나로 통일해야 한다.** 현재는 TECH 9.4 기준.
+- 공격: 칼 Sprite와 `DamagePerHit`, `HitCount`
+- 방어: 방패 Sprite와 `BlockAmount`
+- 상태 부여: 대응 상태 Sprite와 표시 가능한 지속 단위 또는 중첩 수
+- tooltip 범주: 공격, 방어, 해로운 효과, 이로운 효과
+
+의도 Sprite를 `EnemyActionData`가 직접 참조할지 공용 Presentation Catalog가 `IntentType`을 매핑할지는 구현 전에 하나로 확정한다. 어느 방식을 선택하더라도 플레이어용 tooltip에는 정확한 행동명이나 추가 수치를 저장하지 않는다.
+
+
+> 필드명과 소유권은 `TECH_ARCHITECTURE.md` 9.4의 PascalCase 계약을 따른다. 의도 Sprite의 직접 소유 여부만 아래 Presentation 매핑 결정으로 남긴다.
 
 
 | Id  | 소속 적 | 행동 이름 | 피해 × 횟수 | 상태부여 | 탄막 패턴ID | 상태    |
@@ -284,12 +311,17 @@
 | -------------------- | -------------------- |
 | `Id`                 | 상태 이상 식별자            |
 | `DisplayName`        | 표시 이름                |
+| `Description`        | tooltip용 한글 상세 설명 |
+| `Polarity`           | Buff / Debuff |
 | `DurationType`       | 지속 방식 (턴 / 초 / 피격횟수) |
 | `BaseDuration`       | 기본 지속값               |
 | `StackRule`          | 중첩 규칙                |
 | `CardModeBehavior`   | 카드 모드 동작             |
 | `ActionModeBehavior` | 액션 모드 동작             |
-| `Icon`               | 아이콘                  |
+| `Icon`               | 체력바 아래 HUD용 Sprite |
+| `InlineSpriteName`   | 카드 설명 inline Sprite 식별자 |
+| `DisplayPriority`    | 같은 Buff/Debuff 그룹 내부 정렬 우선순위 |
+| `CounterDisplayMode` | 강도, 지속 시간 또는 두 값의 표시 방식 |
 
 
 > MVP 상태 이상은 **둔화** 1종으로 확정한다. 둔화가 적용된 적은 카드
@@ -297,6 +329,15 @@
 > 발사하는 탄환 속도가 25% 감소한다. 기본 지속시간은 카드 모드 2턴,
 > 액션 모드 6초이다. 재적용 시 남은 지속시간을 합산하며 감소 배율은
 > 중첩하지 않는다.
+
+표시 카운터 규칙:
+
+- 지속 시간만 있으면 `{Sprite} × N턴`
+- 강도만 있으면 `{Sprite} {작은 강도 숫자}`
+- 둘 다 있으면 `{Sprite} {작은 강도 숫자} × N턴`
+- 현재 `status.slow`의 `StackCount`는 강도가 아니라 남은 지속 단위다.
+
+버프를 먼저, 디버프를 다음에 표시하며 각 그룹은 `DisplayPriority` 내림차순이다. 새 적용과 재적용의 표시 변화량 popup 데이터는 정의하지 않는다.
 
 
 
@@ -392,7 +433,7 @@
 
 ## 12. 미결정 항목 (구현 전 확정 필요)
 
-- [ ] `EnemyActionData` 필드명을 TECH·COMBAT·CONTENT 세 문서에서 하나로 통일
+- [ ] 의도 Sprite 소유 위치를 `EnemyActionData` 직접 참조 또는 공용 Presentation Catalog 중 하나로 확정
 - [ ] `WeaponData` 탄약 모델 필드(`AmmoModel` 등) 추가 여부
 - [ ] `EnemyData` `MoveSpeed`·`ActionSelection` 필드 추가 여부
 - [ ] 보스 페이즈 유무 및 페이즈 수
@@ -413,4 +454,5 @@
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성                                           | 민정기 |
 | 0.1.1 | 2026-07-22 | 필드명을 `TECH_ARCHITECTURE.md` 9절 기준(PascalCase)으로 정합 | 민정기 |
 | 0.2.0 | 2026-07-24 | MVP 카드 4종·12장 덱, 둔화 1종, 방어도와 보호막의 동일 Block 계약 확정 | Codex |
+| 0.3.0 | 2026-07-27 | 카드 설명 자동 생성, 의도 표시 데이터, 상태 효과 Presentation 필드와 `ModifyActionMode` 미지원 정책 추가 | 이서영 |
 

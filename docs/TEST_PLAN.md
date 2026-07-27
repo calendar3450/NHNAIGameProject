@@ -5,9 +5,9 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.2.0 |
-| 최종 수정일 | 2026-07-24 |
-| 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `DEVELOPMENT_PLAN.md` |
+| 버전 | 0.3.0 |
+| 최종 수정일 | 2026-07-27 |
+| 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
 ---
@@ -2150,6 +2150,67 @@ Window
 | CARD-E-064 | 재진입 | 완료 턴 0 초기화 |
 | CARD-E-065 | 소멸 카드 존재 | 재구성 덱에 포함되지 않음 |
 
+### 36.5 카드 모드 데모 UI·상태 흐름
+
+기준 명세는 `CARD_MODE_DEMO_UI_FLOW_SPEC.md`이며 계획 ID `CARD-DEMO-001`~`010`과 아래 테스트 ID를 혼용하지 않는다.
+
+#### EditMode — 순수 규칙과 결과 계약
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| CARD-E-100 | 적 행동 Sequence 정상 진행 | 해결과 연출 완료 명령을 각각 정확히 1회 요청 |
+| CARD-E-101 | 1초 이전·완료 경계 | 이전에는 다음 턴 미시작, 완료 후에만 전환 |
+| CARD-E-102 | Pause와 Resume | Pause delta 0, Resume 후 남은 연출 계속 |
+| CARD-E-103 | 중복 턴 종료 | 행동·피해·완료 턴 중복 없음 |
+| CARD-E-104 | 다단 행동 | 한 번 해결된 ordered `DamageResult`를 원래 순서로 반환 |
+| CARD-E-105 | 해결 전 오류 | 상태 불변과 안전한 카드 세션 중단 결과 |
+| CARD-E-106 | impact 이후 표시 실패 | 행동 재실행 없이 완료 경로 진행 |
+| CARD-E-107 | 카드 설명 Generator 기본 타입 | Damage·GainBlock·Draw·ApplyStatus 한글 형식과 효과 순서 일치 |
+| CARD-E-108 | 상태 설명 inline Sprite | 내부 ID 대신 한글명과 대응 Sprite token 생성 |
+| CARD-E-109 | 소수 Duration 경계 | Resolver와 Generator가 같은 `ceil(Duration)` 턴 사용 |
+| CARD-E-110 | 미지원 `ModifyActionMode` | 의미 추측 없이 콘텐츠 검증 실패 |
+| STATUS-E-100 | 상태 표시 정렬 | 버프 우선, 디버프 후순위, 그룹 내 `DisplayPriority` 내림차순 |
+| STATUS-E-101 | 상태 카운터 모드 | 강도·지속 시간·병행 형식이 데이터와 일치 |
+| STATUS-E-102 | 상태 변경 이벤트 | 적용·재적용·감소·제거마다 정확히 한 번 발행 |
+| STATUS-E-103 | 상태 아이콘 피드백 | 새 적용은 생성, 재적용은 pulse 신호만 생성하고 변화량 popup 없음 |
+| UI-E-100 | 피해 피드백 분기 | 체력 피해·완전 Block·0 피해가 서로 다른 표시 신호 생성 |
+| UI-E-101 | 피해 popup 정렬 | Block 흡수량이 방패색으로 먼저, 체력 피해가 붉은색으로 다음 |
+| UI-E-102 | 더미 스냅샷 그룹화 | 같은 `CardData`를 묶고 원본 순서·상태 불변 |
+
+#### PlayMode — View·입력·수명주기
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| UI-P-100 | 카드 모드 전용 View | 현재 방·월드 Transform 유지, 암전, 기존 idle Sprite 기반 좌우 View 표시 |
+| UI-P-101 | 양측 체력·Block HUD | `현재 / 최대` 상시 표시와 방패 생성·강조·`+N` |
+| UI-P-102 | 적 의도 | 선택 적 위 아이콘·수치, 추상 tooltip, 0.2~0.35초 강조 후 행동 전환 |
+| UI-P-103 | 상태 HUD 배치 | 체력바 아래 Sprite, 버프·디버프 정렬, 폭 초과 시 다음 줄 |
+| UI-P-104 | 공용 tooltip | 0.2초 후 대상 위, 화면 경계 보정, 한 번에 하나, exit/disable 시 제거 |
+| UI-P-105 | 상태 적용·재적용 | 새 아이콘 확대와 기존 아이콘 pulse만 표시 |
+| UI-P-106 | 손패 layout·hover | 하단 부채꼴, 대상 카드만 상승·1.15배·최상단, siblings 고정 |
+| UI-P-107 | 카드 필수 정보 | 비용·한글명·Generator 설명·일러스트 표시, legacy 설명 불일치에도 Generator 우선 |
+| UI-P-108 | 더미 hover·모달 | 수량 tooltip, 카드명별 묶음, 드로우 순서 비공개 |
+| UI-P-109 | 더미 모달 입력 잠금 | 카드·턴 종료·모드 전환 차단, 닫기·Esc·외부 클릭, 전체 Pause 없음 |
+| UI-P-110 | 적 행동 자동 진행 | 턴 종료 후 추가 입력 없이 1초 연출과 다음 턴 진행 |
+| UI-P-111 | 다단 피격 표시 | 한 번 계산된 결과를 타격별 순차 재생 |
+| UI-P-112 | 피격 결과 분기 | 체력 피해는 shake+red, 완전 Block은 shake+shield, 0 피해는 무연출 |
+| UI-P-113 | Disable·종료·재진입 | Sprite 원상복구, callback·이벤트 구독 잔존 없음 |
+| UI-P-114 | Debug HUD | 모든 데모 빌드에서 기본 OFF, F8 전환, 전투 상태 불변 |
+| UI-P-115 | 해상도 경계 | 1920×1080·1280×720에서 잘림·겹침·클릭 영역 오류 없음 |
+| UI-P-116 | 적 행동 1초 gate 입력 잠금 | 카드 사용·턴 종료·더미 열기·모드 전환이 모두 차단되고 gate 완료 후 복구 |
+
+#### 통합·수동 Gate
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| FLOW-P-100 | `Dev_Integration` 실제 입력 E2E | 카드 진입→카드 사용→자동 적 행동→다음 턴→Victory/Defeat 진행 |
+| FLOW-P-101 | terminal 적 행동 | 마지막 시각 결과 후에만 `BattleResolving` 전환 |
+| FLOW-P-102 | 해결 전 오류 복구 | 공유 상태·입력·카메라·비선택 적 정지 복원 후 안전 복귀 |
+| FLOW-P-103 | 카드 대상 사망·rollback | overlay와 입력 잠금 해제, 월드 시각 상태 복원 |
+| WEB-P-100 | Web Debug HUD·pointer | Development Web과 Release Web 양쪽에서 기본 OFF·F8, hover 지연, 모달 외부 클릭과 화면 경계 보정 정상 |
+
+`Dev_Integration.unity`의 실제 입력·실제 에셋·Scene 전환·PlayMode와 수동 절차를 모두 통과하기 전에는 카드 모드 데모를 playable 완료로 판정하지 않는다. 별도 통합 승인 전에는 `Game.unity`를 변경하거나 검증 기준 Scene으로 사용하지 않는다.
+
 ---
 
 ## 38. 변경 이력
@@ -2159,3 +2220,4 @@ Window
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
 | 0.2.0 | 2026-07-24 | MVP 둔화 카드의 정상·실패·경계·HUD 테스트 계약 확정 | Codex |
+| 0.3.0 | 2026-07-27 | 카드 데모 UI·적 행동 Presentation·자동 설명·상태·더미·피격의 EditMode·PlayMode·통합 Gate 추가 | 이서영 |
