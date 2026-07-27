@@ -5,9 +5,9 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.2.0 |
-| 최종 수정일 | 2026-07-24 |
-| 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md` |
+| 버전 | 0.3.0 |
+| 최종 수정일 | 2026-07-27 |
+| 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
 ---
@@ -732,6 +732,8 @@ docs: update battle state flow
 - 총기 발사 효과
 - 플레이어 피격 효과
 - 적 피격 효과
+- 카드 모드 Block 생성·강조와 방어도·체력 피해 수치 분리
+- 상태 효과 아이콘 생성·재적용 강조
 - 적 사망 효과
 - 모드 전환 연출
 - 불릿 타임 연출
@@ -953,6 +955,25 @@ docs: update battle state flow
 | CARD-006 | 방어 카드 | A | CORE-001 |
 | CARD-007 | 턴 종료와 적 행동 | A | CARD-003 |
 | CARD-008 | 카드 UI | 공동 | CARD-003 |
+
+### 11.4.1 카드 모드 데모 UI·상태 흐름 tranche
+
+`CARD-DEMO-*`는 기존 `CARD-*` 최소 루프를 대체하지 않고 실제 데모 프레젠테이션과 자동 흐름을 완성하는 후속 작업이다. 작업 기준은 `CARD_MODE_DEMO_UI_FLOW_SPEC.md`다.
+
+| ID | 작업 | 담당자 | 선행 | 구현 상태 | 검증 상태 |
+|---|---|---|---|---|---|
+| CARD-DEMO-001 | 정지·암전된 현재 방 위의 카드 전용 1:1 View와 양측 체력 HUD | 이서영 | CARD-008, MODE-010 | 미구현 | 미검증 |
+| CARD-DEMO-002 | 적 의도 아이콘·수치·추상 tooltip과 행동 전환 강조 | 이서영 | CARD-DEMO-001, CARD-007 | 미구현 | 미검증 |
+| CARD-DEMO-003 | 양측 Block 방패 생성·강조·수치·획득 popup | 이서영 | CARD-DEMO-001, CARD-006 | 미구현 | 미검증 |
+| CARD-DEMO-004 | 적 행동 1회 해결, 1초 순차 연출, 입력 잠금과 오류 복구 | 이서영 | CARD-007, CARD-DEMO-002 | 미구현 | 미검증 |
+| CARD-DEMO-005 | 하단 부채꼴 손패, 1.15배 hover, 한글 카드 정보와 일러스트 | 이서영 | CARD-008 | 미구현 | 미검증 |
+| CARD-DEMO-006 | 좌·우 더미 tooltip, 카드명별 묶음 모달과 전투 입력 잠금 | 이서영 | CARD-DEMO-005 | 미구현 | 미검증 |
+| CARD-DEMO-007 | 모든 데모 빌드의 기본 OFF·F8 Debug HUD | 이서영 | CARD-008 | 미구현 | 미검증 |
+| CARD-DEMO-008 | 상태 표시 데이터·변경 이벤트, 양측 상태 HUD·tooltip·아이콘 연출 | 이서영 | CARD-DEMO-001, STATUS-002, STATUS-004 | 미구현 | 미검증 |
+| CARD-DEMO-009 | 전체 데모 `CardEffectData` 자동 한글 설명과 상태 inline Sprite | 이서영 | CARD-DEMO-005, CARD-DEMO-008 | 미구현 | 미검증 |
+| CARD-DEMO-010 | `DamageResult` 기반 양측 피격·완전 Block·피해 수치 연출 | 이서영 | CORE-004, CARD-DEMO-001, CARD-DEMO-003 | 미구현 | 미검증 |
+
+권장 구현 순서는 `001 → 002·003·005·007 → 004·006·008·010 → 009 → 통합 검증`이다. M9의 플레이어·적 피격 효과와 `CARD-DEMO-010`은 같은 카드 모드 결과물을 가리키며 중복 구현하지 않는다.
 
 ## 11.5 모드 전환
 
@@ -1328,6 +1349,16 @@ CARD-009 카드 모드 세션 재초기화
 - M3: 카드 세션 재초기화, 방어도, 상태 이상 공통 구조
 - M6: 모드 전환 중 지속 상태 및 재장전 통합 검증
 
+### 21.5 카드 모드 데모 UI tranche 상태 (2026-07-27)
+
+- 계획 ID: `CARD-DEMO-001`~`CARD-DEMO-010`
+- 구현 상태: 전 항목 미구현
+- 검증 상태: 전 항목 미검증
+- 기준 명세: `CARD_MODE_DEMO_UI_FLOW_SPEC.md` 0.3.0
+- 개발·통합 Scene: `Dev_CoreCard.unity`, `Dev_Integration.unity`
+- `Dev_Integration.unity`에서 실제 입력, 실제 에셋, Scene 전환, PlayMode와 수동 절차가 통과해야 playable 완료로 판정
+- 별도 통합 승인 전에는 `Game.unity`를 수정하지 않음
+
 ---
 
 ## 22. 변경 이력
@@ -1337,3 +1368,4 @@ CARD-009 카드 모드 세션 재초기화
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
 | 0.2.0 | 2026-07-24 | MVP 카드 구성을 4종·12장 시작 덱으로 확정 | Codex |
+| 0.3.0 | 2026-07-27 | `CARD-DEMO-001`~`010` 데모 UI·상태 흐름 tranche와 구현·검증 상태, M3·M9 연결 추가 | 이서영 |

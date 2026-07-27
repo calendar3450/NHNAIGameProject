@@ -5,9 +5,9 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.2.0 |
-| 최종 수정일 | 2026-07-24 |
-| 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md` |
+| 버전 | 0.3.0 |
+| 최종 수정일 | 2026-07-27 |
+| 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
 ---
@@ -611,7 +611,7 @@ WeaponRuntime
 CardData
 - Id
 - DisplayName
-- Description
+- Description (기존 직렬화 호환·개발 확인용)
 - Cost
 - CardType
 - TargetType
@@ -621,6 +621,8 @@ CardData
 - Artwork
 ```
 
+플레이어용 효과 설명은 `Description` 원문이 아니라 `Effects`를 입력으로 하는 `CardEffectDescriptionGenerator` 결과를 사용한다. 기존 필드명은 호환성을 위해 유지한다.
+
 ## 9.2 `CardEffectData`
 
 ```text
@@ -629,7 +631,7 @@ CardEffectData
 - BaseValue
 - Duration
 - StackCount
-- StatusEffectData
+- StatusEffectId
 - TargetRule
 ```
 
@@ -641,7 +643,10 @@ MVP에서는 `EffectType` 기반의 단순 Resolver를 사용한다.
 - GainBlock
 - Draw
 - ApplyStatus
-- ModifyActionMode
+
+`ModifyActionMode` enum 값은 현재 Resolver와 세부 데이터 계약이 없으므로 플레이 가능한 데모 카드에서 지원하지 않는다. 콘텐츠 검증은 이를 오류로 처리하며, UI가 의미를 추측해 설명을 생성하지 않는다.
+
+`ApplyStatus.Duration`은 UI와 Resolver가 공유하는 순수 정규화 규칙에서 `ceil(Duration)` 턴으로 변환한다. Resolver와 카드 설명 Generator가 반올림 공식을 각각 소유해서는 안 된다.
 
 ## 9.3 `EnemyData`
 
@@ -697,15 +702,22 @@ WeaponData
 StatusEffectData
 - Id
 - DisplayName
+- Description
+- Polarity
 - DurationType
 - BaseDuration
 - StackRule
 - CardModeBehavior
 - ActionModeBehavior
 - Icon
+- InlineSpriteName
+- DisplayPriority
+- CounterDisplayMode
 ```
 
 MVP 상태 이상은 중첩과 단위 시간 기반으로 구현한다. 중첩 1개는 카드 1턴 또는 기본 액션 3초에 대응하며, 액션 단위 시간은 설정값으로 조절한다.
+
+`CounterDisplayMode`는 강도, 지속 시간 또는 두 값의 병행 표시를 지정한다. 런타임의 효과 강도와 남은 지속 시간은 의미가 다른 값이며 미래 효과에서는 별도 필드로 제공한다. 현재 `status.slow`의 `StackCount`는 효과 강도가 아니라 남은 지속 단위로 해석한다.
 
 ---
 
@@ -759,7 +771,30 @@ CardView
 
 CardBattleController
 - 카드 사용 요청과 효과 처리
+
+CardEffectDescriptionGenerator
+- CardEffectData 순서 기반 한글 설명 token 생성
+- StatusEffectData의 한글명과 inline Sprite 식별자 결합
+- 지원하지 않는 효과의 콘텐츠 검증 실패 반환
 ```
+
+### 카드 모드 전투원 View
+
+```text
+CardCombatantView
+- 기존 PlayerView/EnemyView의 대표 idle Sprite 참조
+- 카드 전용 프레임
+- 피격·방어 표시 전용 Transform과 시각 상태
+
+CardCombatantHudPresenter
+- PlayerState 또는 선택 EnemyState 이벤트 구독
+- 현재/최대 체력, Block, 상태 효과를 View에 반영
+```
+
+- 월드 플레이어·적 GameObject와 `CardCombatantView`는 동일한 Runtime State를 표시한다.
+- 카드 모드 진입 시 월드 Transform을 카드 구도로 이동하지 않는다.
+- 카드 전용 View는 정적 idle 이미지를 기본으로 사용하고 공격·피격·방어 순간에만 이동·흔들림·flash를 적용한다.
+- Presenter는 Bind/Unbind와 Disable/Destroy에서 이벤트와 animation callback을 해제하고 원래 Sprite 상태를 복원한다.
 
 ---
 
@@ -831,6 +866,32 @@ CardBattleController
 - 선택 적 사망 시 자동 액션 복귀 요청
 - 카드 모드 턴 카운트
 - 카드 효과 Resolver 호출
+
+적 행동 해결과 다음 턴 시작은 분리된 명령이어야 한다.
+
+```text
+RequestEndTurn
+→ EnemyActionPhase 진입과 입력 잠금
+
+ResolveEnemyAction
+→ 검증과 행동·턴 종료 효과·승패·완료 턴 1회 계산
+→ ordered hit/status/block result 반환
+→ 다음 턴을 시작하지 않음
+
+CompleteEnemyActionPresentation
+→ 비terminal이면 다음 CardTurnStart
+→ terminal이면 BattleResolving 요청
+```
+
+기존 동기식 `CompleteEnemyTurn()`이 필요하면 위 두 단계를 순서대로 호출하는 개발·테스트 호환 wrapper로만 유지하며 플레이어 UI는 직접 호출하지 않는다.
+
+### 11.5.1 카드 턴 Presentation Coordinator
+
+- 순수 C# Presentation Sequence와 주입형 Clock이 Windup, impact, 결과 표시, 완료 gate를 소유한다.
+- `MonoBehaviour` Coordinator는 Sequence가 요청한 Controller 명령과 View 애니메이션만 연결한다.
+- Sequence는 적 행동 해결과 연출 완료를 각각 정확히 한 번 요청한다.
+- 기본 표시 시간은 1초이며 Pause 중 clock delta는 0이다.
+- 카드 사용, 턴 종료, 더미 모달, 모드 전환 잠금은 phase와 overlay 상태를 함께 검사한다.
 
 ## 11.6 `ActionBattleController`
 
@@ -1009,6 +1070,7 @@ DamageResult
 - RequestedDamage
 - FinalDamage
 - BlockedDamage
+- HealthDamage
 - RemainingHealth
 - IsKilled
 ```
@@ -1021,6 +1083,9 @@ DamageResult
 - View 충돌은 피해 요청을 만들 뿐 체력을 직접 수정하지 않는다.
 - 모든 사망 판정은 상태 변경 이후 한 경로로 처리한다.
 - UI는 `HealthChanged` 이벤트를 받아 표시만 갱신한다.
+- 피격 연출은 회복과 완전 Block을 구분할 수 있도록 `DamageResult`를 포함한 읽기 전용 전투 피드백 이벤트를 구독한다.
+- 체력 피해는 shake와 붉은 flash, 완전 Block은 shake와 방패 반응, 0 피해는 무연출 신호로 변환한다.
+- 다단 행동의 ordered `DamageResult`는 표시에서 소비할 뿐 다시 Resolver에 전달하지 않는다.
 
 ---
 
@@ -1030,7 +1095,7 @@ DamageResult
 
 ```text
 StatusEffectRuntime
-- Data
+- StatusEffectId
 - StackCount
 - UnitProgressSeconds
 - SourceId
@@ -1044,7 +1109,11 @@ MVP 권장:
 
 - `PlayerState`와 `EnemyState`가 상태 이상 목록 소유
 - `StatusEffectService`가 적용, 제거, 틱 처리
-- UI는 상태 변경 이벤트 구독
+- Runtime은 `StatusEffectId`와 수치만 소유하고 Sprite·한글명·설명을 참조하지 않음
+- Presenter가 `StatusEffectId`로 `StatusEffectData` 또는 동등한 Presentation Catalog를 조회
+- 외부에는 읽기 전용 상태 컬렉션을 제공
+- 새 적용, 재적용, 단위 감소, 제거 논리 변경마다 `OnStatusEffectsChanged` 계열 이벤트를 정확히 한 번 발행
+- UI는 상태 변경 이벤트를 구독하고 `Update`에서 상태 목록을 polling하지 않음
 
 ### 15.3 MVP 처리 정책
 
@@ -1234,12 +1303,37 @@ UI가 직접 수행하지 않는 것:
 CommonHudPresenter
 ActionHudPresenter
 CardHudPresenter
+CardCombatantHudPresenter
+EnemyIntentPresenter
+StatusEffectHudPresenter
+CardPilePresenter
+CombatHitFeedbackPresenter
+DebugHudTogglePresenter
+TooltipPresenter
 CardTargetSelectionPresenter
 RewardPresenter
 GameResultPresenter
 ```
 
 각 Presenter는 필요한 Runtime 상태와 이벤트를 구독한다.
+
+## 19.3 카드 모드 UI Presenter 계약
+
+| 책임 | 소유자 | 계약 |
+|---|---|---|
+| 좌우 카드 전투원 View | `CardCombatantHudPresenter` | 기존 Sprite 재사용, 현재/최대 체력과 Block·상태 표시 |
+| 적 의도 | `EnemyIntentPresenter` | `EnemyActionData` 읽기 전용, 아이콘·수치·추상 tooltip·행동 전환 강조 |
+| 상태 효과 행 | `StatusEffectHudPresenter` | 버프 우선, `DisplayPriority` 내림차순, 체력바 폭 기준 줄바꿈 |
+| 카드 설명 | `CardEffectDescriptionGenerator` | `CardEffectData`에서 한글 문장 전체 자동 생성 |
+| 손패 | `CardHandPresenter`, `CardView` | 하단 중앙 완만한 부채꼴, 카드 수 증가 시 겹침 확대, hover 대상만 상승·1.15배·최상단 |
+| 더미 | `CardPilePresenter` | 읽기 전용 snapshot, 같은 `CardData` 묶음, 순서 비공개 |
+| 피격 | `CombatHitFeedbackPresenter` | `DamageResult` 기반 shake·flash·방패 및 수치 표시 |
+| Debug HUD | `DebugHudTogglePresenter` | 기본 OFF, F8, 표시 상태만 소유 |
+| 공용 설명 | `TooltipPresenter` | hover 0.2초, 대상 위, 화면 경계 보정, 한 번에 하나 |
+
+상태 아이콘의 새 적용은 생성·확대, 재적용은 기존 아이콘 pulse만 실행하며 변화량 popup을 만들지 않는다. Block 획득은 별도 전투 피드백으로 0→양수일 때 방패 생성, 기존 값 증가 시 강조하고 두 경우 모두 방패색 `+N`을 표시한다.
+
+더미 모달은 전체 Pause를 요청하지 않고 카드 사용·턴 종료·모드 전환 명령만 잠근다. 닫기·`Esc`·외부 클릭은 overlay를 닫을 뿐 덱 상태를 변경하지 않는다.
 
 ---
 
@@ -2071,3 +2165,4 @@ BlockRuntime
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
 | 0.2.0 | 2026-07-24 | 공격자 피해 배율과 방어도·보호막의 공유 Block 계약 명시 | Codex |
+| 0.3.0 | 2026-07-27 | 카드 전용 View, 적 행동 Presentation Sequence, 자동 카드 설명과 전투·상태 UI Presenter 책임 추가 | 이서영 |
