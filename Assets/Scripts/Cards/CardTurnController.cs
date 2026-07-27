@@ -17,6 +17,7 @@ namespace Game.Cards
         private readonly EnemyActionData _enemyAction;
         private readonly EnemyCardActionResolver _enemyActionResolver;
         private readonly BlockRuntime _playerBlockRuntime;
+        private readonly bool _ownsPlayerBlockRuntime;
         private EnemyState _intentOwner;
         private bool _isDisposed;
 
@@ -41,6 +42,8 @@ namespace Game.Cards
             EnemyCardActionResolver enemyActionResolver,
             int playerBlockDurationTurns)
         {
+            // Validate every dependency before subscribing the owned BlockRuntime so
+            // a failed construction cannot leak an OnBlockChanged subscription.
             _battleContext = battleContext
                 ?? throw new ArgumentNullException(nameof(battleContext));
             _deckRuntime = deckRuntime
@@ -52,6 +55,58 @@ namespace Game.Cards
             _playerBlockRuntime = new BlockRuntime(
                 _battleContext.PlayerState,
                 playerBlockDurationTurns);
+            _ownsPlayerBlockRuntime = true;
+            Phase = CardTurnPhase.NotStarted;
+        }
+
+        /// <summary>
+        /// Creates a transient card-turn controller over a battle-owned block runtime.
+        /// Disposing this controller does not dispose the injected shared runtime.
+        /// </summary>
+        public CardTurnController(
+            BattleContext battleContext,
+            DeckRuntime deckRuntime,
+            EnemyActionData enemyAction,
+            EnemyCardActionResolver enemyActionResolver,
+            BlockRuntime playerBlockRuntime)
+            : this(
+                battleContext,
+                deckRuntime,
+                enemyAction,
+                enemyActionResolver,
+                playerBlockRuntime,
+                ownsPlayerBlockRuntime: false)
+        {
+        }
+
+        private CardTurnController(
+            BattleContext battleContext,
+            DeckRuntime deckRuntime,
+            EnemyActionData enemyAction,
+            EnemyCardActionResolver enemyActionResolver,
+            BlockRuntime playerBlockRuntime,
+            bool ownsPlayerBlockRuntime)
+        {
+            _battleContext = battleContext
+                ?? throw new ArgumentNullException(nameof(battleContext));
+            _deckRuntime = deckRuntime
+                ?? throw new ArgumentNullException(nameof(deckRuntime));
+            _enemyAction = enemyAction
+                ?? throw new ArgumentNullException(nameof(enemyAction));
+            _enemyActionResolver = enemyActionResolver
+                ?? throw new ArgumentNullException(nameof(enemyActionResolver));
+            _playerBlockRuntime = playerBlockRuntime
+                ?? throw new ArgumentNullException(nameof(playerBlockRuntime));
+            if (!ReferenceEquals(
+                    _playerBlockRuntime.Owner,
+                    _battleContext.PlayerState))
+            {
+                throw new ArgumentException(
+                    "The block runtime must belong to the battle player.",
+                    nameof(playerBlockRuntime));
+            }
+
+            _ownsPlayerBlockRuntime = ownsPlayerBlockRuntime;
             Phase = CardTurnPhase.NotStarted;
         }
 
@@ -174,7 +229,11 @@ namespace Game.Cards
                 return;
             }
 
-            _playerBlockRuntime.Dispose();
+            if (_ownsPlayerBlockRuntime)
+            {
+                _playerBlockRuntime.Dispose();
+            }
+
             ClearIntent();
             _battleContext.IsCardTurnResolving = false;
             _isDisposed = true;

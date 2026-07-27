@@ -9,6 +9,8 @@ namespace Game.Core.Runtime
     /// </summary>
     public sealed class BlockRuntime : IDisposable
     {
+        private const double UnitBoundaryToleranceFactor = 0.000001d;
+
         private readonly CombatantState owner;
         private bool isDisposed;
 
@@ -37,7 +39,13 @@ namespace Game.Core.Runtime
         public int RemainingUnits { get; private set; }
 
         /// <summary>
+        /// Action-mode seconds accumulated toward the next shared duration unit.
+        /// </summary>
+        public float UnitProgressSeconds { get; private set; }
+
+        /// <summary>
         /// Advances one completed card-turn duration unit.
+        /// Partial action-mode progress is preserved across the mode boundary.
         /// </summary>
         public void AdvanceUnit()
         {
@@ -45,6 +53,7 @@ namespace Game.Core.Runtime
             if (owner.Block == 0)
             {
                 RemainingUnits = 0;
+                UnitProgressSeconds = 0f;
                 return;
             }
 
@@ -57,6 +66,72 @@ namespace Game.Core.Runtime
             {
                 owner.ClearBlock();
             }
+        }
+
+        /// <summary>
+        /// Advances the shared block lifetime by injected action-mode time.
+        /// Completed units are consumed in one calculation so large deltas stay O(1).
+        /// </summary>
+        public void AdvanceActionTime(
+            float deltaSeconds,
+            StatusTimingConfig timingConfig)
+        {
+            ThrowIfDisposed();
+            if (timingConfig == null)
+            {
+                throw new ArgumentNullException(nameof(timingConfig));
+            }
+
+            if (float.IsNaN(deltaSeconds)
+                || float.IsInfinity(deltaSeconds)
+                || deltaSeconds < 0f)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(deltaSeconds),
+                    deltaSeconds,
+                    "Block time delta must be finite and non-negative.");
+            }
+
+            // Zero is an explicit no-op and must not normalize stored progress.
+            if (deltaSeconds == 0f)
+            {
+                return;
+            }
+
+            if (owner.Block == 0 || RemainingUnits == 0)
+            {
+                RemainingUnits = 0;
+                UnitProgressSeconds = 0f;
+                return;
+            }
+
+            double unitSeconds = timingConfig.ActionSecondsPerUnit;
+            double accumulatedSeconds =
+                UnitProgressSeconds + (double)deltaSeconds;
+            double completedUnits = Math.Floor(accumulatedSeconds / unitSeconds);
+            double unitProgressSeconds =
+                accumulatedSeconds - (completedUnits * unitSeconds);
+
+            // Repeated float ticks can land just below a mathematical boundary.
+            // Snap within a unit-relative tolerance and keep progress in [0, unit).
+            double boundaryTolerance =
+                unitSeconds * UnitBoundaryToleranceFactor;
+            if (unitSeconds - unitProgressSeconds <= boundaryTolerance)
+            {
+                completedUnits++;
+                unitProgressSeconds = 0d;
+            }
+
+            if (completedUnits >= RemainingUnits)
+            {
+                // ClearBlock publishes the single expiry event; its subscription also
+                // resets both duration fields before this method returns.
+                owner.ClearBlock();
+                return;
+            }
+
+            RemainingUnits -= (int)completedUnits;
+            UnitProgressSeconds = (float)unitProgressSeconds;
         }
 
         public void Dispose()
@@ -75,10 +150,12 @@ namespace Game.Core.Runtime
             if (args.Current == 0)
             {
                 RemainingUnits = 0;
+                UnitProgressSeconds = 0f;
             }
             else if (args.Current > args.Previous)
             {
                 RemainingUnits = DurationUnits;
+                UnitProgressSeconds = 0f;
             }
         }
 

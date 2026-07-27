@@ -44,6 +44,49 @@ namespace Game.Cards
             EnemyActionData enemyAction,
             IRandomProvider randomProvider)
         {
+            return CreateCore(
+                battleContext,
+                starterDeck,
+                target,
+                enemyAction,
+                randomProvider,
+                playerBlockRuntime: null);
+        }
+
+        /// <summary>
+        /// Creates a card session over the battle-owned player block runtime.
+        /// The returned session observes but never owns the injected runtime.
+        /// </summary>
+        public CardModeSession Create(
+            BattleContext battleContext,
+            IReadOnlyList<CardData> starterDeck,
+            EnemyState target,
+            EnemyActionData enemyAction,
+            IRandomProvider randomProvider,
+            BlockRuntime playerBlockRuntime)
+        {
+            if (playerBlockRuntime == null)
+            {
+                throw new ArgumentNullException(nameof(playerBlockRuntime));
+            }
+
+            return CreateCore(
+                battleContext,
+                starterDeck,
+                target,
+                enemyAction,
+                randomProvider,
+                playerBlockRuntime);
+        }
+
+        private CardModeSession CreateCore(
+            BattleContext battleContext,
+            IReadOnlyList<CardData> starterDeck,
+            EnemyState target,
+            EnemyActionData enemyAction,
+            IRandomProvider randomProvider,
+            BlockRuntime playerBlockRuntime)
+        {
             ValidateEntry(
                 battleContext,
                 starterDeck,
@@ -53,6 +96,7 @@ namespace Game.Cards
 
             int previousCompletedTurns = battleContext.CardModeCompletedTurns;
             bool previousResolving = battleContext.IsCardTurnResolving;
+            BattleMode entryMode = battleContext.CurrentBattleMode;
             CardModeSession session = null;
 
             try
@@ -62,12 +106,22 @@ namespace Game.Cards
                     battleContext,
                     deckRuntime,
                     new CardEffectResolver(_damageResolver));
-                CardTurnController cardTurnController = new CardTurnController(
-                    battleContext,
-                    deckRuntime,
-                    enemyAction,
-                    new EnemyCardActionResolver(_damageResolver),
-                    _playerBlockDurationTurns);
+                EnemyCardActionResolver enemyActionResolver =
+                    new EnemyCardActionResolver(_damageResolver);
+                CardTurnController cardTurnController =
+                    playerBlockRuntime == null
+                        ? new CardTurnController(
+                            battleContext,
+                            deckRuntime,
+                            enemyAction,
+                            enemyActionResolver,
+                            _playerBlockDurationTurns)
+                        : new CardTurnController(
+                            battleContext,
+                            deckRuntime,
+                            enemyAction,
+                            enemyActionResolver,
+                            playerBlockRuntime);
 
                 session = new CardModeSession(
                     deckRuntime,
@@ -76,7 +130,20 @@ namespace Game.Cards
                 battleContext.CardModeCompletedTurns = 0;
                 battleContext.IsCardTurnResolving = false;
 
-                CardTurnResult startResult = cardTurnController.StartTurn();
+                // StartTurn validates the live card-mode contract. During atomic entry,
+                // expose that contract only for this synchronous initialization call and
+                // restore the transition marker before control returns to the mode owner.
+                battleContext.CurrentBattleMode = BattleMode.CardMode;
+                CardTurnResult startResult;
+                try
+                {
+                    startResult = cardTurnController.StartTurn();
+                }
+                finally
+                {
+                    battleContext.CurrentBattleMode = entryMode;
+                }
+
                 if (!startResult.Succeeded)
                 {
                     throw new InvalidOperationException(
@@ -134,7 +201,10 @@ namespace Game.Cards
                 throw new ArgumentNullException(nameof(randomProvider));
             }
 
-            if (battleContext.CurrentBattleMode != BattleMode.CardMode
+            bool isCardEntryMode =
+                battleContext.CurrentBattleMode == BattleMode.ModeTransitionToCard
+                || battleContext.CurrentBattleMode == BattleMode.CardMode;
+            if (!isCardEntryMode
                 || !battleContext.IsCardDuelActive
                 || !ReferenceEquals(battleContext.SelectedCardTarget, target)
                 || !ContainsReference(battleContext.EnemyStates, target))

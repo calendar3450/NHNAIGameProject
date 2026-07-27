@@ -37,7 +37,7 @@ namespace Game.Tests.EditMode
 
             IReadOnlyList<RewardCandidate> candidates = roller.Roll();
 
-            Assert.That(candidates, Has.Count.EqualTo(3));
+            Assert.That(candidates.Count, Is.EqualTo(3));
         }
 
         [Test]

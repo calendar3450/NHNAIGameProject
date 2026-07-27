@@ -44,6 +44,12 @@ namespace Game.Battle
         public event Action<BattleContext> OnRoomCleared;
 
         /// <summary>
+        /// Raised from the single accepted action-time path after status progression.
+        /// Battle-owned duration services subscribe instead of running a second Update clock.
+        /// </summary>
+        internal event Action<float, StatusTimingConfig> OnActionTimeAdvanced;
+
+        /// <summary>
         /// Once set, action simulation remains stopped for the rest of this battle.
         /// </summary>
         public bool IsTerminalSimulationLatched { get; private set; }
@@ -101,16 +107,55 @@ namespace Game.Battle
 
         private void Update()
         {
-            if (IsTerminalSimulationLatched)
+            // Unscaled time lets the timing policy decide whether a game pause advances
+            // status durations instead of making that choice implicitly through timeScale.
+            AdvanceActionSimulation(
+                Time.unscaledDeltaTime,
+                Mathf.Approximately(Time.timeScale, 0f));
+        }
+
+        /// <summary>
+        /// Advances the shared action clock and unit-based status durations from an
+        /// injected delta so tests do not need to wait for wall-clock time.
+        /// </summary>
+        private void AdvanceActionSimulation(float deltaSeconds, bool isGamePaused)
+        {
+            BattleContext context = Context;
+            if (context == null
+                || IsTerminalSimulationLatched
+                || context.BattleResult != BattleResult.None
+                || context.PlayerState.IsDead
+                || context.CurrentBattleMode != BattleMode.ActionMode)
             {
                 return;
             }
 
-            // 액션 경과 시간 기록 — 20초 전환 조건(M4)이 이 값을 사용한다.
-            if (_activeRoom != null && Context != null && Context.BattleResult == BattleResult.None)
+            StatusTimingConfig timingConfig = context.StatusTimingConfig;
+            if (isGamePaused && timingConfig.PauseDuringGamePause)
             {
-                Context.ActionModeElapsedTime += Time.deltaTime;
+                return;
             }
+
+            StatusEffects.AdvanceActionTime(
+                context.PlayerState,
+                deltaSeconds,
+                timingConfig);
+            for (int index = 0; index < context.EnemyStates.Count; index++)
+            {
+                EnemyState enemy = context.EnemyStates[index];
+                if (!enemy.IsDead)
+                {
+                    StatusEffects.AdvanceActionTime(
+                        enemy,
+                        deltaSeconds,
+                        timingConfig);
+                }
+            }
+
+            OnActionTimeAdvanced?.Invoke(deltaSeconds, timingConfig);
+
+            // The card-entry clock follows the same mode, terminal, and pause gate.
+            context.ActionModeElapsedTime += deltaSeconds;
         }
 
         public void HandleHit(Projectile projectile, CombatantBinder target)
@@ -138,6 +183,9 @@ namespace Game.Battle
 
             Context = new BattleContext(_playerState, enemyStates);
             Context.CurrentBattleMode = BattleMode.ActionMode;
+            // Each room starts with one immediate card-mode opportunity while
+            // the normal action clock still begins at zero.
+            Context.GrantCardModeCooldownBypass();
 
             _tracker = new RoomBattleTracker(enemyStates);
             _tracker.OnAllEnemiesDead += HandleRoomCleared;

@@ -497,6 +497,7 @@ BattleContext
 - CurrentBattleMode
 - CardModeCompletedTurns
 - ActionModeElapsedTime
+- HasCardModeCooldownBypass
 - BattleResult
 - RewardGranted
 - ActiveStatusEffects
@@ -509,6 +510,7 @@ BattleContext
 - 현재 전투 대상과 참여 적 관리
 - 전투 종료 판정에 필요한 상태 제공
 - 모드 전환 상태 기록
+- 다음 카드 모드 성공 진입 1회의 20초 잠금 면제 상태 소유
 
 ## 8.3 `PlayerState`
 
@@ -808,6 +810,8 @@ CardBattleController
 - 카드 진입 가능 여부 확인
 - 액션 진입 가능 여부 확인
 - 전환 쿨다운과 턴 제한 확인
+- 방 첫 전투와 카드 모드 적 처치 후의 다음 1회 쿨다운 면제 적용
+- 성공적인 `CardMode` 진입 후 면제 소비
 - 전환 중 입력 잠금
 - 카메라와 UI 전환 조정
 - `GAME_STATE_FLOW.md`의 전환 상태 실행
@@ -1475,7 +1479,7 @@ BattleModeController MonoBehaviour
 `BattleModePolicy`:
 
 ```text
-CanEnterCardMode(elapsedTime, candidateCount, isTransitioning)
+CanEnterCardMode(elapsedTime, candidateCount, isTransitioning, hasCooldownBypass)
 CanEnterActionMode(completedTurns, currentEnergy, isResolving)
 ```
 
@@ -1525,10 +1529,11 @@ if (Time.time - _enteredAt >= 20f)
 bool canEnter = _battleModePolicy.CanEnterCardMode(
     elapsedSeconds,
     candidateCount,
-    isTransitioning);
+    isTransitioning,
+    hasCooldownBypass);
 ```
 
-이를 통해 액션 모드의 20초 조건을 실제 20초 대기 없이 EditMode에서 검증할 수 있다.
+이를 통해 액션 모드의 20초 조건과 다음 1회 면제를 실제 20초 대기 없이 EditMode에서 검증할 수 있다.
 
 ## 25.5 랜덤 의존성의 테스트 가능성
 
@@ -1792,7 +1797,7 @@ Projectile Collision
 ```text
 RequestEnterCardMode
 → BattleModeController
-→ 20초 조건 확인
+→ 20초 조건 또는 다음 1회 면제 확인
 → TargetSelectionService
 → CardTargetSelection
 → ModeTransitionToCard
@@ -1800,7 +1805,10 @@ RequestEnterCardMode
 → TimeController 복구
 → CardBattleController 활성화
 → CardMode
+→ 면제 보유 시 소비
 ```
+
+대상 선택 취소 또는 카드 세션 시작 실패로 `CardMode` 진입이 완료되지 않으면 면제를 보존한다. 카드 모드에서 선택 적을 처치하고 다른 생존 적이 있을 때만 자동 액션 복귀 후 면제를 다시 부여하며, Victory에서는 부여하지 않는다.
 
 ## 29.4 카드에서 액션 전환
 
@@ -1933,7 +1941,7 @@ CardHUD
 Game.unity 로드
 → BattleContext 생성
 → ActionMode
-→ 20초 경과
+→ 방 첫 전투 면제로 즉시 요청 또는 20초 경과
 → 주변 적 선택
 → CardMode
 → 카드 피해
@@ -1968,7 +1976,7 @@ Game.unity 로드
 - UI가 Runtime State를 직접 수정하지 않는다.
 - 카드와 탄환 피해가 동일한 피해 처리 경로를 사용한다.
 - 탄환이 풀링된다.
-- 카드 진입 20초 조건이 중앙에서 검증된다.
+- 카드 진입 20초 조건과 다음 1회 면제가 중앙에서 검증된다.
 - 액션 진입 3턴 및 에너지 3 조건이 중앙에서 검증된다.
 - 상태 전환 로그를 통해 흐름을 추적할 수 있다.
 - EditMode 및 PlayMode 테스트가 가능한 구조다.

@@ -60,6 +60,43 @@ namespace Game.Battle
             EnemyState target,
             EnemyActionData enemyAction)
         {
+            return StartDuelCore(
+                context,
+                target,
+                enemyAction,
+                playerBlockRuntime: null);
+        }
+
+        /// <summary>
+        /// Starts a duel over the block runtime owned by the surrounding battle mode.
+        /// </summary>
+        public bool StartDuel(
+            BattleContext context,
+            EnemyState target,
+            EnemyActionData enemyAction,
+            BlockRuntime playerBlockRuntime)
+        {
+            if (playerBlockRuntime == null)
+            {
+                Debug.LogError(
+                    "[CardDuelRunner] Player block runtime is not assigned.",
+                    this);
+                return false;
+            }
+
+            return StartDuelCore(
+                context,
+                target,
+                enemyAction,
+                playerBlockRuntime);
+        }
+
+        private bool StartDuelCore(
+            BattleContext context,
+            EnemyState target,
+            EnemyActionData enemyAction,
+            BlockRuntime playerBlockRuntime)
+        {
             if (context == null || target == null || enemyAction == null)
             {
                 Debug.LogError(
@@ -83,12 +120,20 @@ namespace Game.Battle
             try
             {
                 var initializer = new CardModeSessionInitializer();
-                session = initializer.Create(
-                    context,
-                    _playerDeck.Cards,
-                    target,
-                    enemyAction,
-                    new UnityRandomProvider());
+                session = playerBlockRuntime == null
+                    ? initializer.Create(
+                        context,
+                        _playerDeck.Cards,
+                        target,
+                        enemyAction,
+                        new UnityRandomProvider())
+                    : initializer.Create(
+                        context,
+                        _playerDeck.Cards,
+                        target,
+                        enemyAction,
+                        new UnityRandomProvider(),
+                        playerBlockRuntime);
 
                 if (!_hud.Bind(
                         context,

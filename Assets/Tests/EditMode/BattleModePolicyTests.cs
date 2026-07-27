@@ -43,6 +43,48 @@ namespace Game.Tests.EditMode
             Assert.That(policy.CanEnterCardMode(30f, candidateCount: 2, isTransitioning: true), Is.False);
         }
 
+        [Test]
+        public void CanEnterCardMode_BeforeCooldown_WithBypass_True()
+        {
+            var policy = new BattleModePolicy(20f);
+
+            Assert.That(
+                policy.CanEnterCardMode(
+                    0f,
+                    candidateCount: 1,
+                    isTransitioning: false,
+                    hasCooldownBypass: true),
+                Is.True);
+        }
+
+        [Test]
+        public void CanEnterCardMode_BypassWithoutCandidate_False()
+        {
+            var policy = new BattleModePolicy(20f);
+
+            Assert.That(
+                policy.CanEnterCardMode(
+                    0f,
+                    candidateCount: 0,
+                    isTransitioning: false,
+                    hasCooldownBypass: true),
+                Is.False);
+        }
+
+        [Test]
+        public void CanEnterCardMode_BypassDuringTransition_False()
+        {
+            var policy = new BattleModePolicy(20f);
+
+            Assert.That(
+                policy.CanEnterCardMode(
+                    0f,
+                    candidateCount: 1,
+                    isTransitioning: true,
+                    hasCooldownBypass: true),
+                Is.False);
+        }
+
         [TestCase(0)]
         [TestCase(1)]
         [TestCase(2)]
@@ -182,7 +224,27 @@ namespace Game.Tests.EditMode
                     requiredSeconds: 20f,
                     candidateCount,
                     isTransitioning: false,
-                    targetSearchRadius: 8f),
+                    targetSearchRadius: 8f,
+                    hasCooldownBypass: false),
+                Is.EqualTo(expected));
+        }
+
+        [TestCase(1, "TAB: enter card mode")]
+        [TestCase(
+            0,
+            "Card mode: ready | Nearby enemy: required (within 8m)")]
+        public void ActionPhaseHint_BypassReportsReady(
+            int candidateCount,
+            string expected)
+        {
+            Assert.That(
+                BuildActionPhaseHint(
+                    elapsedSeconds: 0f,
+                    requiredSeconds: 20f,
+                    candidateCount,
+                    isTransitioning: false,
+                    targetSearchRadius: 8f,
+                    hasCooldownBypass: true),
                 Is.EqualTo(expected));
         }
 
@@ -195,7 +257,8 @@ namespace Game.Tests.EditMode
                     requiredSeconds: 20f,
                     candidateCount: 1,
                     isTransitioning: true,
-                    targetSearchRadius: 8f),
+                    targetSearchRadius: 8f,
+                    hasCooldownBypass: true),
                 Is.EqualTo("Card mode: switching..."));
         }
 
@@ -326,7 +389,8 @@ namespace Game.Tests.EditMode
             float requiredSeconds,
             int candidateCount,
             bool isTransitioning,
-            float targetSearchRadius)
+            float targetSearchRadius,
+            bool hasCooldownBypass)
         {
             MethodInfo method = typeof(BattleModeController).GetMethod(
                 "BuildActionPhaseHint",
@@ -340,7 +404,8 @@ namespace Game.Tests.EditMode
                     requiredSeconds,
                     candidateCount,
                     isTransitioning,
-                    targetSearchRadius
+                    targetSearchRadius,
+                    hasCooldownBypass
                 });
         }
 
