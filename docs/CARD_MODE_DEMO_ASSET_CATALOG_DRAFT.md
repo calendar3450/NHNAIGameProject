@@ -5,11 +5,11 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 임시 초안 · 에셋 제작 전 |
-| 버전 | 0.2.0 |
+| 버전 | 0.3.0 |
 | 최초 작성일 | 2026-07-27 |
-| 최종 수정일 | 2026-07-27 17:38 KST |
+| 최종 수정일 | 2026-07-27 20:15 KST |
 | 담당자 | 이서영 |
-| 기준 문서 | `CARD_MODE_DEMO_UI_FLOW_SPEC.md` 0.3.2 |
+| 기준 문서 | `CARD_MODE_DEMO_UI_FLOW_SPEC.md` 0.4.0 |
 | 대상 기준 해상도 | 1920 × 1080 |
 | 보조 검증 해상도 | 1280 × 720 |
 | 기본 신규 에셋 경로 | `Assets/Art/UI/CardMode/` |
@@ -155,15 +155,17 @@
 
 ### 3.5 사용자 제작 에셋 소유권과 인계 규격
 
-다음 6개 이미지는 **사용자가 ComfyUI로 직접 생성**하고 지정 경로에 저장한다. Codex는 사용자의 별도 재생성 요청 없이 이 파일을 생성하거나 덮어쓰지 않으며, 전달 후 크기·alpha·색상·Unity Import와 실제 표시 결과만 검증한다.
+다음 8개 이미지는 **사용자가 ComfyUI로 직접 생성**하고 지정 경로에 저장한다. Codex는 사용자의 별도 재생성 요청 없이 이 파일을 생성하거나 덮어쓰지 않으며, 전달 후 크기·alpha·색상·Unity Import와 실제 표시 결과만 검증한다.
 
 | ID | 파일명 | 제작 주체 | 저장 경로 | 필수 인계 조건 |
 |---|---|---|---|---|
-| CARDART-005 | `art_card_basic_attack.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Cards/Artwork/` | 512×336, 글자 없음, 공격 행동이 축소 후에도 식별됨 |
+| CARDART-005 | `art_card_basic_attack_pistol.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Cards/Artwork/` | 512×336, 글자 없음, 권총 단발 행동이 축소 후에도 식별됨 |
 | CARDART-006 | `art_card_basic_defense.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Cards/Artwork/` | 512×336, 글자 없음, 방패·방어 행동이 명확함 |
 | CARDART-007 | `art_card_extra_draw.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Cards/Artwork/` | 512×336, 글자 없음, 카드 추가 획득 의미가 명확함 |
 | CARDART-008 | `art_card_slow.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Cards/Artwork/` | 512×336, 글자 없음, 둔화 상태 아이콘과 시각 언어가 연결됨 |
 | CARDART-009 | `art_card_missing.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Cards/Artwork/` | 512×336, 글자 없음, 정상 원화로 오인되지 않는 fallback |
+| CARDART-010 | `art_card_basic_attack_rifle.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Cards/Artwork/` | 512×336, 글자 없음, 소총의 강한 사격이 명확함 |
+| CARDART-011 | `art_card_basic_attack_flamethrower.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Cards/Artwork/` | 512×336, 글자 없음, 화염 분사와 화상 의미가 명확함 |
 | COMMON-001 | `ui_card_back.png` | 사용자 (ComfyUI) | `Assets/Art/UI/CardMode/Common/` | 192×256 RGBA, 2단 계단형 alpha, 원본 4px 외곽선 |
 
 공통 인계 조건:
@@ -172,7 +174,7 @@
 - 카드 일러스트에는 카드명·비용·효과 설명을 넣지 않는다.
 - 피사체의 얼굴, 무기, 방패 등 핵심 정보는 가장자리 24px 안전 영역 안쪽에 둔다.
 - 200×131 축소본에서 피사체와 행동이 식별되어야 한다.
-- 첫 style sample은 `art_card_basic_attack.png`와 `ui_card_back.png`로 한다. 두 파일의 검수 후 같은 토큰과 외곽선 규칙을 나머지 4개 카드 일러스트에 적용한다.
+- 첫 style sample은 `art_card_basic_attack_pistol.png`와 `ui_card_back.png`로 한다. 두 파일의 검수 후 같은 토큰과 외곽선 규칙을 나머지 6개 카드 일러스트에 적용한다.
 - 검수 과정에서 팔레트를 변경하면 이 문서의 버전을 먼저 올리고, 이미 제작된 사용자 에셋을 동일 버전으로 함께 맞춘다.
 
 ---
@@ -230,6 +232,7 @@
 | ICON-003 | `icon_intent_harmful.png` | 64×64 | 48~64px | 필수 | 해로운 효과 의도 fallback | 미제작 | **Good** |
 | ICON-004 | `icon_intent_beneficial.png` | 64×64 | 48~64px | 필수 | 이로운 효과 의도 fallback | 미제작 | **Good** |
 | ICON-006 | `icon_status_slow.png` | 64×64 | HUD 48px, inline 24~32px | 필수 | 둔화 HUD·의도·카드 설명 공용 원본 | 미제작 | **Good** |
+| ICON-007 | `icon_status_burn.png` | 64×64 | HUD 48px, inline 24~32px | 필수 | 화상 HUD·카드 설명 공용 원본 | 미제작 | **Good** |
 | ICON-009 | `icon_energy.png` | 64×64 | 40~48px | 필수 | 카드 비용·현재 에너지 공용 표식 | 미제작 | **Good** |
 
 복합 의도용 별도 bitmap은 만들지 않는다. 관련 의도 아이콘을 UI에서 나란히 조합한다.
@@ -247,13 +250,18 @@
 | CARDART-001 | `ui_card_frame_common.png` | 256×384 | 기본 256×384 | 필수 | 모든 데모 카드 공용 프레임 | 미제작 | **Good** |
 | CARDART-002 | `ui_card_description_panel.png` | 64×32 | 약 192×96 | 필수, border 8 | 카드 효과 설명 배경 | 미제작 | **Good** |
 | CARDART-003 | `ui_card_cost_badge.png` | 64×64 | 48×48 | 필수 | 비용 숫자 배경 | 미제작 | **Good** |
-| CARDART-005 | `art_card_basic_attack.png` | 512×336 | 200×131 | 불투명 허용 | 기본 공격 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
+| CARDART-005 | `art_card_basic_attack_pistol.png` | 512×336 | 200×131 | 불투명 허용 | 권총 사격 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
 | CARDART-006 | `art_card_basic_defense.png` | 512×336 | 200×131 | 불투명 허용 | 기본 방어 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
 | CARDART-007 | `art_card_extra_draw.png` | 512×336 | 200×131 | 불투명 허용 | 추가 드로우 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
 | CARDART-008 | `art_card_slow.png` | 512×336 | 200×131 | 불투명 허용 | 둔화 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
 | CARDART-009 | `art_card_missing.png` | 512×336 | 200×131 | 불투명 허용 | Artwork 누락 개발용 fallback | 사용자 제작 예정 | **Good** |
+| CARDART-010 | `art_card_basic_attack_rifle.png` | 512×336 | 200×131 | 불투명 허용 | 소총 사격 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
+| CARDART-011 | `art_card_basic_attack_flamethrower.png` | 512×336 | 200×131 | 불투명 허용 | 화염 방사 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
 
-현재 데모 카드 ScriptableObject의 `Artwork`는 모두 비어 있다. 카드 타입별 프레임은 필수가 아니며 공용 프레임 tint로 대체한다.
+현재 데모 카드 ScriptableObject의 `Artwork`는 모두 비어 있다. 공용 기본
+공격 슬롯과 레거시 기본 공격에는 플레이용 Artwork를 연결하지 않는다.
+권총·소총·화염방사기 세션 카드가 각 전용 원화를 사용한다. 카드 타입별
+프레임은 필수가 아니며 공용 프레임 tint로 대체한다.
 
 ### 5.4 더미, tooltip과 모달
 
@@ -315,7 +323,7 @@
 | ID | 권장 파일명 | 타입 | 역할 | 필수도 | 선행 조건 | 제작 상태 | 생성 가능성 |
 |---|---|---|---|---|---|---|---|
 | UNITYASSET-001 | `CardModeUI.spriteatlasv2` | Sprite Atlas | 카드 모드 UI Sprite batching | 권장·Web 성능 Gate에서 결정 | 신규 Sprite 완료 | 미제작 | **Good** |
-| UNITYASSET-002 | `CardModeInlineStatus.spriteasset` | TMP Sprite Asset | 카드 설명의 inline 상태 Sprite | TMP inline renderer 선택 시 필수 | `icon_status_slow.png` | 미제작 | **Good** |
+| UNITYASSET-002 | `CardModeInlineStatus.spriteasset` | TMP Sprite Asset | 카드 설명의 inline 상태 Sprite | TMP inline renderer 선택 시 필수 | `icon_status_slow.png`, `icon_status_burn.png` | 미제작 | **Good** |
 | UNITYASSET-003 | `CardModeVisualStyle.asset` | ScriptableObject 또는 설정 에셋 | 색상, 표시 크기, popup 색상, 연출 시간 | 조건부·동등한 설정 객체 허용 | 구현 타입 정의 | 미제작 | **Good** |
 | UNITYASSET-004 | `IntentPresentationCatalog.asset` | Presentation Catalog | 의도 범주와 Sprite 매핑 | Catalog 소유 방식 선택 시 필수 | 소유 위치 결정 | 미제작 | **Good** |
 | UNITYASSET-005 | `StatusEffectPresentationCatalog.asset` | Presentation Catalog | 상태 ID와 한글명·설명·Sprite·priority 매핑 | 별도 Catalog 방식 선택 시 필수 | 구현 타입 정의 | 미제작 | **Good** |
@@ -356,14 +364,14 @@
 
 이 후처리 때문에 전체 파이프라인은 `Best`가 아니라 `Good`이다.
 
-CARDART-005~009와 COMMON-001은 기술적으로 Codex가 `Good` 수준으로 생성·후처리할 수 있지만, 제작 소유권이 사용자에게 확정되었으므로 Codex의 기본 생성 대상에서는 제외한다. Codex 담당 범위는 전달 파일의 규격 검사, Unity Import, 연결과 시각 검증이다.
+CARDART-005~011과 COMMON-001은 기술적으로 Codex가 `Good` 수준으로 생성·후처리할 수 있지만, 제작 소유권이 사용자에게 확정되었으므로 Codex의 기본 생성 대상에서는 제외한다. Codex 담당 범위는 전달 파일의 규격 검사, Unity Import, 연결과 시각 검증이다.
 
 ### 8.2 항목별 집계
 
 | 등급 | 해당 항목 | 결론 |
 |---|---|---|
 | Best | 연결이 이미 존재하는 캐릭터·폰트 재사용, Transform/tint 기반 연출 | 바로 수행 가능 |
-| Good | 신규 Sprite 전부, 사용자 제작 card art 5종·card back 1종의 검수, 9-slice, atlas, TMP와 Catalog | 생성 또는 검수 가능하나 후처리·Unity 설정·시각 검수 필요 |
+| Good | 신규 Sprite 전부, 사용자 제작 card art 7종·card back 1종의 검수, 9-slice, atlas, TMP와 Catalog | 생성 또는 검수 가능하나 후처리·Unity 설정·시각 검수 필요 |
 | Impossible | 없음 | 현재 정의된 필수 에셋 중 생성 불가능한 항목 없음 |
 
 ### 8.3 보장할 수 없는 것
@@ -376,9 +384,9 @@ Codex는 나머지 에셋 파일과 여러 후보를 만들 수 있지만, 아�
 
 | 순서 | 묶음 | 이유 |
 |---:|---|---|
-| 1 | 사용자 sample `art_card_basic_attack`, `ui_card_back` | ComfyUI 제작분의 구도·팔레트·외곽선 규격 확인 |
-| 2 | `ui_card_frame_common`, `icon_intent_attack`, `icon_status_slow` | Codex 제작 카드·아이콘 style sample 확정 |
-| 3 | 사용자 제작 나머지 카드 일러스트 4종 | 승인된 사용자 sample 기준으로 일괄 제작 |
+| 1 | 사용자 sample `art_card_basic_attack_pistol`, `ui_card_back` | ComfyUI 제작분의 구도·팔레트·외곽선 규격 확인 |
+| 2 | `ui_card_frame_common`, `icon_intent_attack`, `icon_status_slow`, `icon_status_burn` | Codex 제작 카드·아이콘 style sample 확정 |
+| 3 | 사용자 제작 나머지 카드 일러스트 6종 | 승인된 사용자 sample 기준으로 일괄 제작 |
 | 4 | 체력·Block HUD와 전투원 프레임 | `CARD-DEMO-001`~`003` 선행 |
 | 5 | 나머지 의도·상태·fallback 아이콘 | 의도·상태 Presenter 구현 선행 |
 | 6 | 비용 배지, pile, tooltip, modal, 턴 종료 버튼 | 카드·덱 상호작용과 공용 UI |
@@ -402,15 +410,16 @@ Codex는 나머지 에셋 파일과 여러 후보를 만들 수 있지만, 아�
 ## 10. 에셋 완료 Gate
 
 - [ ] 필수 신규 Sprite가 지정된 파일명과 경로에 존재한다.
-- [ ] 사용자 제작 카드 일러스트 5종이 3.5절의 크기·안전 영역·외곽선 규격을 만족한다.
+- [ ] 사용자 제작 카드 일러스트 7종이 3.5절의 크기·안전 영역·외곽선 규격을 만족한다.
 - [ ] 사용자 제작 `ui_card_back.png`가 3.1.2와 3.5절의 전체형 모서리·alpha·외곽선 규격을 만족한다.
 - [ ] UI와 사용자 제작 에셋이 3.1.1의 동일한 색상 토큰 버전을 사용한다.
-- [ ] 카드 일러스트 4종이 각 `CardData.Artwork`에 연결된다.
+- [ ] 플레이 가능한 카드 일러스트 6종이 각 `CardData.Artwork`에 연결된다.
 - [ ] 플레이어와 현재 데모 대상 적의 대표 idle Sprite가 카드 View에 연결된다.
 - [ ] `EnemyCardViewCatalog`가 실제 데모 적 ID를 정확한 `*_idle_0` sub-Sprite에 매핑한다.
 - [ ] 현재 방이 Unity 내장 사각형이 아니라 승인된 실제 room Sprite로 표시된다.
 - [ ] 공격·방어·해로운 효과·이로운 효과 의도에 Sprite가 존재한다.
 - [ ] `status.slow`가 HUD와 카드 inline 설명에서 같은 원본 아이콘을 사용한다.
+- [ ] `status.burn`이 HUD와 화염 방사 inline 설명에서 같은 원본 아이콘을 사용한다.
 - [ ] 체력·Block 프레임이 두 기준 해상도에서 늘어나거나 깨지지 않는다.
 - [ ] tooltip과 modal의 9-slice 모서리가 변형되지 않는다.
 - [ ] Point Filter, mipmap Off, compression None, alpha 설정이 용도별 규격과 일치한다.
@@ -439,5 +448,6 @@ Codex는 나머지 에셋 파일과 여러 후보를 만들 수 있지만, 아�
 
 | 버전 | 날짜 | 담당자 | 변경 내용 |
 |---|---|---|---|
+| 0.3.0 | 2026-07-27 20:15 KST | 이서영 | 단일 기본 공격 원화를 권총·소총·화염방사기 원화로 분리하고 화상 아이콘·inline Sprite·완료 Gate 추가 |
 | 0.2.0 | 2026-07-27 17:38 KST | 이서영 | 사용자 ComfyUI 제작 에셋 6종의 소유권·인계 규격을 정의하고 공통 색상, 외곽선 두께와 모서리 픽셀 패턴 확정 |
 | 0.1.0 | 2026-07-27 | 이서영 | 카드 모드 데모에 필요한 재사용·신규 Sprite, Unity 에셋, 규격, 제작 순서와 Codex 생성 가능성 초안 작성 |
