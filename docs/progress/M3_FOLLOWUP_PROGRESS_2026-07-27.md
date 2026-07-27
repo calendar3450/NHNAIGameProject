@@ -38,3 +38,18 @@
 
 - Unity 6000.5.4f1 스크립트 컴파일 완료, Console 컴파일 오류 0건.
 - EditMode `Game.Tests.EditMode.StatusEffectsTests`: 18 passed, 0 failed.
+
+## STATUS-004
+
+- `ActionBattleController`가 주입된 delta를 사용하는 단일 진행 경로에서만 액션 경과 시간과 PlayerState 및 생존 EnemyState의 상태 시간을 진행하도록 통합했다.
+- ActionMode, 비terminal 조건을 만족하고 Pause 정책이 진행을 허용할 때만 tick하며, CardTargetSelection/CardMode/ModeTransitionToCard/ModeTransitionToAction에서는 진행하지 않는다.
+- `BattleModeController`는 카드 진입과 액션 복귀 전에 전환 모드를 명시하고, 카드 세션과 HUD 바인딩 준비 뒤 패널을 활성화하기 직전에 최종 모드로 커밋한다. 실패 시 기존 정리 경로를 통해 ActionMode와 공유 상태를 rollback한다.
+- `CardModeSessionInitializer`는 ModeTransitionToCard 계약을 허용하고, 첫 카드 턴 초기화 중에만 동기적으로 CardMode 계약을 노출한 뒤 전환 상태를 복원한다.
+- Slow의 기존 탄환 속도 `x0.75` 경로는 유지되며, 기본 설정 6초 만료 후 `HasSlow`가 false로 복귀하는 것을 검증했다.
+
+검증 결과:
+
+- Unity 6000.5.4f1 스크립트 컴파일 완료, Console 컴파일 오류 0건.
+- PlayMode `Game.Tests.PlayMode.StatusActionProgressionPlayModeTests`: 4 passed, 0 failed.
+- EditMode `Game.Tests.EditMode.CardModeSessionTests`: 5 passed, 0 failed (job `515988a57cc944c7a72be27d9b7e36d6`).
+- 보정 후 PlayMode `StatusActionProgressionPlayModeTests`와 `M3IntegrationScenePlayModeTests` 조합 실행: 11 passed, 0 failed (job `fa7f0026b7ca4346bd073be1a3594c9c`).

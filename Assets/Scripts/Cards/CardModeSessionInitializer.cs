@@ -53,6 +53,7 @@ namespace Game.Cards
 
             int previousCompletedTurns = battleContext.CardModeCompletedTurns;
             bool previousResolving = battleContext.IsCardTurnResolving;
+            BattleMode entryMode = battleContext.CurrentBattleMode;
             CardModeSession session = null;
 
             try
@@ -76,7 +77,20 @@ namespace Game.Cards
                 battleContext.CardModeCompletedTurns = 0;
                 battleContext.IsCardTurnResolving = false;
 
-                CardTurnResult startResult = cardTurnController.StartTurn();
+                // StartTurn validates the live card-mode contract. During atomic entry,
+                // expose that contract only for this synchronous initialization call and
+                // restore the transition marker before control returns to the mode owner.
+                battleContext.CurrentBattleMode = BattleMode.CardMode;
+                CardTurnResult startResult;
+                try
+                {
+                    startResult = cardTurnController.StartTurn();
+                }
+                finally
+                {
+                    battleContext.CurrentBattleMode = entryMode;
+                }
+
                 if (!startResult.Succeeded)
                 {
                     throw new InvalidOperationException(
@@ -134,7 +148,10 @@ namespace Game.Cards
                 throw new ArgumentNullException(nameof(randomProvider));
             }
 
-            if (battleContext.CurrentBattleMode != BattleMode.CardMode
+            bool isCardEntryMode =
+                battleContext.CurrentBattleMode == BattleMode.ModeTransitionToCard
+                || battleContext.CurrentBattleMode == BattleMode.CardMode;
+            if (!isCardEntryMode
                 || !battleContext.IsCardDuelActive
                 || !ReferenceEquals(battleContext.SelectedCardTarget, target)
                 || !ContainsReference(battleContext.EnemyStates, target))

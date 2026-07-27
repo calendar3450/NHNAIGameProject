@@ -51,6 +51,27 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void Create_DuringCardTransition_AllowsAtomicSessionPreparation()
+        {
+            Fixture fixture = CreateFixture();
+            fixture.Context.CurrentBattleMode = BattleMode.ModeTransitionToCard;
+
+            using (CardModeSession session = fixture.Initializer.Create(
+                       fixture.Context,
+                       fixture.StarterDeck,
+                       fixture.Target,
+                       fixture.EnemyAction,
+                       new FixedRandom()))
+            {
+                Assert.That(session, Is.Not.Null);
+                Assert.That(
+                    fixture.Context.CurrentBattleMode,
+                    Is.EqualTo(BattleMode.ModeTransitionToCard),
+                    "The owning mode controller commits CardMode only after UI setup succeeds.");
+            }
+        }
+
+        [Test]
         public void Dispose_ClearsTurnIntentAndBlockSubscriptionWithoutChangingModeOrTarget()
         {
             Fixture fixture = CreateFixture();

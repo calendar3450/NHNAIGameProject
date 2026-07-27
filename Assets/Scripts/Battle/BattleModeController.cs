@@ -292,6 +292,8 @@ namespace Game.Battle
             }
 
             _isTransitioning = true;
+            _battle.Context.CurrentBattleMode =
+                BattleMode.ModeTransitionToAction;
             CleanupCardMode(returnToAction: true, terminal: false);
             return true;
         }
@@ -333,7 +335,7 @@ namespace Game.Battle
             int previousCompletedTurns = context.CardModeCompletedTurns;
             bool previousResolving = context.IsCardTurnResolving;
             float previousActionElapsedTime = context.ActionModeElapsedTime;
-            context.CurrentBattleMode = BattleMode.CardMode;
+            context.CurrentBattleMode = BattleMode.ModeTransitionToCard;
             context.SelectedCardTarget = target.State;
             context.IsCardDuelActive = true;
 
@@ -394,6 +396,9 @@ namespace Game.Battle
                     ((Vector2)_player.transform.position
                     + (Vector2)target.transform.position) / 2f;
                 _cameraController.SetFocusOverride(focus);
+                // Commit CardMode immediately before the prepared HUD becomes active so
+                // its OnEnable refresh evaluates card interaction against the final mode.
+                context.CurrentBattleMode = BattleMode.CardMode;
                 _cardModePanel?.SetActive(true);
                 SetHint(null);
                 _isTransitioning = false;
@@ -475,6 +480,8 @@ namespace Game.Battle
             {
                 _exitCommit.TryCommitAutomatic();
                 _isTransitioning = true;
+                context.CurrentBattleMode =
+                    BattleMode.ModeTransitionToAction;
                 CleanupCardMode(returnToAction: true, terminal: false);
             }
 
