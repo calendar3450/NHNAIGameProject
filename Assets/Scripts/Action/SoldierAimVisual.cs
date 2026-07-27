@@ -1,3 +1,5 @@
+using System;
+using Game.Weapons;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -94,7 +96,6 @@ namespace Game.ActionMode
 
             UpdateGun(angle);
             UpdateMuzzleFlash();
-            HandleWeaponSwitchInput();
         }
 
         private void OnProjectileFired()
@@ -232,26 +233,40 @@ namespace Game.ActionMode
             _flashElapsed += Time.deltaTime;
         }
 
-        private void HandleWeaponSwitchInput()
+        /// <summary>
+        /// Synchronizes the temporary debug Sprite with the authoritative weapon ID.
+        /// Keyboard input remains owned by ActionBattleController.
+        /// </summary>
+        public bool TryApplyDebugWeapon(string weaponId)
         {
-            Keyboard keyboard = Keyboard.current;
-            if (keyboard == null)
+            int index;
+            if (string.Equals(weaponId, StandardWeaponIds.Pistol, StringComparison.Ordinal))
             {
-                return;
+                index = 0;
+            }
+            else if (string.Equals(weaponId, StandardWeaponIds.Rifle, StringComparison.Ordinal))
+            {
+                index = 1;
+            }
+            else if (string.Equals(
+                         weaponId,
+                         StandardWeaponIds.Flamethrower,
+                         StringComparison.Ordinal))
+            {
+                index = 2;
+            }
+            else
+            {
+                return false;
             }
 
-            if (keyboard.digit1Key.wasPressedThisFrame)
+            if (_weapons == null || index >= _weapons.Length)
             {
-                ApplyWeapon(0);
+                return false;
             }
-            else if (keyboard.digit2Key.wasPressedThisFrame)
-            {
-                ApplyWeapon(1);
-            }
-            else if (keyboard.digit3Key.wasPressedThisFrame)
-            {
-                ApplyWeapon(2);
-            }
+
+            ApplyWeapon(index);
+            return true;
         }
 
         private void ApplyWeapon(int index)

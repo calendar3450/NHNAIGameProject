@@ -6,6 +6,7 @@ using Game.Infrastructure.Pooling;
 using Game.UI;
 using Game.Weapons;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Game.Battle
 {
@@ -30,6 +31,7 @@ namespace Game.Battle
         private PlayerState _playerState;
         private Room _activeRoom;
         private RoomBattleTracker _tracker;
+        private SoldierAimVisual _soldierAimVisual;
         private bool _defeatAnnounced;
 
         /// <summary>현재 진행 중인 방 전투의 공유 상태. 전투 중이 아니면 마지막 전투의 것이 남는다.</summary>
@@ -88,6 +90,8 @@ namespace Game.Battle
             _playerState.OnDied += HandlePlayerDied;
 
             _player.Initialize(_playerState, weapon, _playerProjectilePool, this);
+            _soldierAimVisual =
+                _player.GetComponentInChildren<SoldierAimVisual>(includeInactive: true);
             if (_player.TryGetComponent<CombatantBinder>(out CombatantBinder playerBinder))
             {
                 playerBinder.Bind("player", _playerState, ProjectileTeam.Player);
@@ -127,12 +131,65 @@ namespace Game.Battle
 
         private void Update()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            HandleDebugWeaponHotkeys();
+#endif
+
             // Unscaled time lets the timing policy decide whether a game pause advances
             // status durations instead of making that choice implicitly through timeScale.
             AdvanceActionSimulation(
                 Time.unscaledDeltaTime,
                 Mathf.Approximately(Time.timeScale, 0f));
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>
+        /// Temporary card-mode verification shortcut. It changes only the authoritative
+        /// equipped ID; action WeaponRuntime stats, ammunition, and firing remain unchanged.
+        /// </summary>
+        private void HandleDebugWeaponHotkeys()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard == null
+                || (Context != null
+                    && Context.CurrentBattleMode != BattleMode.ActionMode))
+            {
+                return;
+            }
+
+            string weaponId = null;
+            if (keyboard.digit1Key.wasPressedThisFrame)
+            {
+                weaponId = StandardWeaponIds.Pistol;
+            }
+            else if (keyboard.digit2Key.wasPressedThisFrame)
+            {
+                weaponId = StandardWeaponIds.Rifle;
+            }
+            else if (keyboard.digit3Key.wasPressedThisFrame)
+            {
+                weaponId = StandardWeaponIds.Flamethrower;
+            }
+
+            if (weaponId == null)
+            {
+                return;
+            }
+
+            if (!_weaponInventory.TryRegisterAndEquip(weaponId))
+            {
+                Debug.LogError(
+                    $"[ActionBattleController] Debug weapon equip failed: {weaponId}",
+                    this);
+                return;
+            }
+
+            Debug.Log(
+                $"[ActionBattleController] Debug card weapon equipped: {weaponId}",
+                this);
+            _soldierAimVisual?.TryApplyDebugWeapon(weaponId);
+        }
+#endif
 
         /// <summary>
         /// Advances the shared action clock and unit-based status durations from an

@@ -230,6 +230,150 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator DebugWeaponHotkeys_EquipAuthorityAndLockDuringCardSession()
+        {
+            Keyboard keyboard = null;
+            try
+            {
+                yield return LoadIntegrationScene();
+                ActionBattleController battle = FindBattle();
+                BattleModeController mode = FindMode();
+                yield return WaitForBattleContext(battle);
+
+                keyboard = InputSystem.AddDevice<Keyboard>();
+                keyboard.MakeCurrent();
+                yield return null;
+                InputSystem.QueueStateEvent(
+                    keyboard,
+                    new KeyboardState(Key.Digit2));
+                yield return null;
+                Assert.That(
+                    battle.WeaponInventory.EquippedWeaponId,
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Rifle),
+                    "Digit2 must equip rifle before the card session starts.");
+                Assert.That(
+                    battle.WeaponInventory.IsRegistered(
+                        Game.Weapons.StandardWeaponIds.Rifle),
+                    Is.True);
+
+                EnterCardMode(mode, battle.ActiveRoom.Enemies[0]);
+                Assert.That(mode.HasActiveCardSession, Is.True);
+                CardModeSession session = GetCardSession(mode);
+                Assert.That(
+                    session.EffectiveWeaponId,
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Rifle),
+                    "The next card session must snapshot the rifle authority.");
+                Assert.That(
+                    CountSessionCards(
+                        session,
+                        BasicAttackCardCatalog.RifleCardId),
+                    Is.EqualTo(4));
+
+                InputSystem.QueueStateEvent(
+                    keyboard,
+                    new KeyboardState(Key.Digit3));
+                yield return null;
+                Assert.That(
+                    battle.WeaponInventory.EquippedWeaponId,
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Rifle),
+                    "A running card session must keep its entry weapon snapshot authoritative.");
+            }
+            finally
+            {
+                if (keyboard != null && keyboard.added)
+                {
+                    InputSystem.RemoveDevice(keyboard);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DebugWeaponHotkey_FlamethrowerResolvesNextCardSession()
+        {
+            Keyboard keyboard = null;
+            try
+            {
+                yield return LoadIntegrationScene();
+                ActionBattleController battle = FindBattle();
+                BattleModeController mode = FindMode();
+                yield return WaitForBattleContext(battle);
+
+                keyboard = InputSystem.AddDevice<Keyboard>();
+                keyboard.MakeCurrent();
+                yield return null;
+                InputSystem.QueueStateEvent(
+                    keyboard,
+                    new KeyboardState(Key.Digit3));
+                yield return null;
+                Assert.That(
+                    battle.WeaponInventory.EquippedWeaponId,
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Flamethrower));
+                Assert.That(
+                    battle.WeaponInventory.IsRegistered(
+                        Game.Weapons.StandardWeaponIds.Flamethrower),
+                    Is.True);
+
+                EnterCardMode(mode, battle.ActiveRoom.Enemies[0]);
+                CardModeSession session = GetCardSession(mode);
+                Assert.That(
+                    session.EffectiveWeaponId,
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Flamethrower));
+                Assert.That(
+                    CountSessionCards(
+                        session,
+                        BasicAttackCardCatalog.FlamethrowerCardId),
+                    Is.EqualTo(4));
+            }
+            finally
+            {
+                if (keyboard != null && keyboard.added)
+                {
+                    InputSystem.RemoveDevice(keyboard);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DebugWeaponHotkey_PistolRestoresAuthority()
+        {
+            Keyboard keyboard = null;
+            try
+            {
+                yield return LoadIntegrationScene();
+                ActionBattleController battle = FindBattle();
+                yield return WaitForBattleContext(battle);
+
+                keyboard = InputSystem.AddDevice<Keyboard>();
+                keyboard.MakeCurrent();
+                yield return null;
+                InputSystem.QueueStateEvent(
+                    keyboard,
+                    new KeyboardState(Key.Digit2));
+                yield return null;
+                Assert.That(
+                    battle.WeaponInventory.EquippedWeaponId,
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Rifle));
+
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+                InputSystem.QueueStateEvent(
+                    keyboard,
+                    new KeyboardState(Key.Digit1));
+                yield return null;
+                Assert.That(
+                    battle.WeaponInventory.EquippedWeaponId,
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Pistol));
+            }
+            finally
+            {
+                if (keyboard != null && keyboard.added)
+                {
+                    InputSystem.RemoveDevice(keyboard);
+                }
+            }
+        }
+
+        [UnityTest]
         public IEnumerator KeyboardMouseAndHudButtons_CompleteCardModeInputPath()
         {
             Keyboard keyboard = null;
@@ -909,6 +1053,17 @@ namespace Game.Tests.PlayMode
             }
 
             return count;
+        }
+
+        private static int CountSessionCards(
+            CardModeSession session,
+            string cardId)
+        {
+            DeckRuntime deck = session.DeckRuntime;
+            return CountRuntimeCards(deck.Hand, cardId)
+                + CountRuntimeCards(deck.DrawPile, cardId)
+                + CountRuntimeCards(deck.DiscardPile, cardId)
+                + CountRuntimeCards(deck.ExhaustPile, cardId);
         }
     }
 }
