@@ -80,6 +80,12 @@ namespace Game.ActionMode
                 return;   // 아군 통과
             }
 
+            // 무적(대시 등) 대상은 피격 자체가 없다 — 탄환이 소멸하지 않고 그대로 통과한다 (COMBAT_RULES 12.2).
+            if (binder.State != null && binder.State.IsInvincible)
+            {
+                return;
+            }
+
             _hitSink?.HandleHit(this, binder);
             ReturnToPool();
         }

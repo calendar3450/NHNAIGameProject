@@ -54,6 +54,9 @@ namespace Game.ActionMode
 
         public bool IsDashing => _dashTimeRemaining > 0f;
 
+        /// <summary>대시 진행률 0→1. 대시 중이 아니면 1. 표현 계층의 프레임 선택용.</summary>
+        public float DashProgress => 1f - _dashTimeRemaining / _dashDurationSeconds;
+
         public bool IsInvincible => _invincibleTimeRemaining > 0f;
 
         public bool CanDash => !IsDashing && _cooldownRemaining <= 0f;

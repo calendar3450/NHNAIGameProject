@@ -34,6 +34,11 @@ namespace Game.ActionMode
         [SerializeField] private Sprite[] _side;
         [SerializeField] private Sprite[] _frontDiag;
         [SerializeField] private Sprite[] _backDiag;
+        [SerializeField] private Sprite[] _dashFront;
+        [SerializeField] private Sprite[] _dashBack;
+        [SerializeField] private Sprite[] _dashSide;
+        [SerializeField] private Sprite[] _dashFrontDiag;
+        [SerializeField] private Sprite[] _dashBackDiag;
         [SerializeField] private WeaponVisual[] _weapons;
         [SerializeField] private int _bodySortingOrder = 10;
 
@@ -82,7 +87,11 @@ namespace Game.ActionMode
         private void Update()
         {
             float angle = ReadAimAngleDegrees();
-            UpdateBody(angle);
+            if (!TryUpdateDashBody())
+            {
+                UpdateBody(angle);
+            }
+
             UpdateGun(angle);
             UpdateMuzzleFlash();
             HandleWeaponSwitchInput();
@@ -108,7 +117,7 @@ namespace Game.ActionMode
 
         private void UpdateBody(float angle)
         {
-            Sprite[] sheet = PickSheet(angle, out bool flip);
+            Sprite[] sheet = PickSheet(angle, _front, _back, _side, _frontDiag, _backDiag, out bool flip);
             if (sheet == null || sheet.Length == 0)
             {
                 return;
@@ -119,8 +128,33 @@ namespace Game.ActionMode
             _bodyRenderer.flipX = flip;
         }
 
-        /// <summary>조준각을 45° 8구간으로 나눠 5방향 시트에 매핑한다. 왼쪽 절반은 flipX로 커버.</summary>
-        private Sprite[] PickSheet(float angle, out bool flip)
+        /// <summary>대시 중이면 대시 '이동 방향' 기준으로 대시 시트를 진행률에 맞춰 재생한다. 처리했으면 true.</summary>
+        private bool TryUpdateDashBody()
+        {
+            if (_player == null || !_player.Dash.IsDashing)
+            {
+                return false;
+            }
+
+            Vector2 direction = _player.Dash.DashDirection;
+            float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+            Sprite[] sheet = PickSheet(angle, _dashFront, _dashBack, _dashSide, _dashFrontDiag, _dashBackDiag, out bool flip);
+            if (sheet == null || sheet.Length == 0)
+            {
+                return false;   // 대시 시트 미장착 리그에서는 idle 표시로 폴백
+            }
+
+            int frame = Mathf.Min(Mathf.FloorToInt(_player.Dash.DashProgress * sheet.Length), sheet.Length - 1);
+            _bodyRenderer.sprite = sheet[frame];
+            _bodyRenderer.flipX = flip;
+            return true;
+        }
+
+        /// <summary>각도를 45° 8구간으로 나눠 5방향 시트에 매핑한다. 왼쪽 절반은 flipX로 커버.</summary>
+        private static Sprite[] PickSheet(
+            float angle,
+            Sprite[] front, Sprite[] back, Sprite[] side, Sprite[] frontDiag, Sprite[] backDiag,
+            out bool flip)
         {
             float abs = Mathf.Abs(angle);
             bool up = angle > 0f;
@@ -128,29 +162,29 @@ namespace Game.ActionMode
             if (abs <= 22.5f)
             {
                 flip = false;
-                return _side;
+                return side;
             }
 
             if (abs >= 157.5f)
             {
                 flip = true;
-                return _side;
+                return side;
             }
 
             if (abs <= 67.5f)
             {
                 flip = false;
-                return up ? _backDiag : _frontDiag;
+                return up ? backDiag : frontDiag;
             }
 
             if (abs < 112.5f)
             {
                 flip = false;
-                return up ? _back : _front;
+                return up ? back : front;
             }
 
             flip = true;
-            return up ? _backDiag : _frontDiag;
+            return up ? backDiag : frontDiag;
         }
 
         private void UpdateGun(float angle)
