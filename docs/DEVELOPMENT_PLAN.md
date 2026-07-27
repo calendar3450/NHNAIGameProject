@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.4.4 |
-| 최종 수정일 | 2026-07-28 00:25 KST |
+| 버전 | 0.4.5 |
+| 최종 수정일 | 2026-07-28 00:48 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -1415,6 +1415,19 @@ CARD-009 카드 모드 세션 재초기화
 - 상세 기록:
   `docs/progress/CARD_MODE_DEBUG_WEAPON_HOTKEYS_2026-07-28.md`
 
+### 21.9 개발 Scene 픽셀 아트 회귀 수정 상태 (2026-07-28)
+
+- 대상 Scene: `Dev_ActionEnemy.unity`, `Dev_Integration.unity`
+- 복구 범위: 사원 바닥·벽·문 Tilemap, 플레이어 군인, 골렘 포탑,
+  감시 코어, 보스 신상 Sprite Visual
+- 기본 도형 처리: 충돌용 바닥·벽과 전투원 `View`는 유지하되 Renderer 비활성화
+- 재발 방지: 액션 Scene 생성기와 M3 통합 Scene 생성기가 저장 전에 공통
+  픽셀 아트 장착 절차를 자동 실행
+- 검증 상태: 시각 구성 집중 EditMode 3/3, 집중 PlayMode 1/1,
+  전체 EditMode 558/558, 전체 PlayMode 87/87 통과
+- 상세 기록:
+  `docs/progress/DEVELOPMENT_SCENE_VISUAL_REGRESSION_2026-07-28.md`
+
 ---
 
 ## 22. 변경 이력
@@ -1430,3 +1443,4 @@ CARD-009 카드 모드 세션 재초기화
 | 0.4.2 | 2026-07-27 23:45 KST | 개발 Scene 재생성으로 확대된 벽 Collider와 투명 가장자리 Sprite 회귀 수정, 전체 검증 수치 갱신 | 이서영 |
 | 0.4.3 | 2026-07-28 00:02 KST | 카드 세션 첫 드로우 전 초기 셔플과 세션별 고유 Seed RNG 적용 및 전체 검증 결과 반영 | 이서영 |
 | 0.4.4 | 2026-07-28 00:25 KST | Editor·Development Build용 1/2/3 임시 무기 전환, 카드 세션 입력 잠금과 검증 결과 반영 | 이서영 |
+| 0.4.5 | 2026-07-28 00:48 KST | 개발 Scene의 타일맵·전투원 픽셀 아트 복구와 생성기 재발 방지 연결, 전체 검증 결과 반영 | 이서영·민정기 |
