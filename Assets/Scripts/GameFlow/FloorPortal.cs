@@ -73,10 +73,13 @@ namespace Game.GameFlow
 
             _isTransitioning = true;
             int nextFloor = RunProgress.CurrentFloor + 1;
-            RunProgress.AdvanceFloor(_cardDuel != null && _cardDuel.PlayerDeck != null
-                ? _cardDuel.PlayerDeck.Cards
-                : null);
-            Debug.Log($"[FloorPortal] {nextFloor - 1}층 완료 — {nextFloor}층으로 이동 (보유 덱 유지)");
+            RunProgress.AdvanceFloor(
+                _cardDuel != null && _cardDuel.PlayerDeck != null
+                    ? _cardDuel.PlayerDeck.Cards
+                    : null,
+                binder.State.CurrentHealth);
+            Debug.Log($"[FloorPortal] {nextFloor - 1}층 완료 — {nextFloor}층으로 이동 " +
+                $"(보유 덱·체력 {binder.State.CurrentHealth} 유지)");
             LoadNextFloorScene();
         }
 
