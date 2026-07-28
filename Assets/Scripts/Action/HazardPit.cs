@@ -3,68 +3,76 @@ using UnityEngine;
 namespace Game.ActionMode
 {
     /// <summary>
-    /// 낙하 구멍 (환경 위험 지형): 플레이어의 중심이 구멍 위에 오면 낙하 연출
+    /// 낙하 구멍 (환경 위험 지형): 플레이어의 "발"이 구멍 위에 오면 낙하 연출
     /// (PitFallSequence — 빨려들며 축소, 약 1.2초)을 재생한 뒤 낙하 피해를 주고
-    /// 진입 직전 가장자리 위치로 되돌린다. 대시 중에는 위를 지나갈 수 있다 (건너뛰기).
-    /// 플레이어 팀만 판정하므로 적·탄환은 영향을 받지 않는다 (부유·석상 적의 컨셉 유지).
+    /// 마지막 안전 지점으로 되돌린다. 대시 중에는 위를 지나갈 수 있다 (건너뛰기).
+    ///
+    /// 판정은 물리 트리거가 아니라 매 프레임 발 위치 폴링이다 — 병사 스프라이트의 발은
+    /// 중심보다 0.5유닛 아래라(SoldierVisualSceneSetup), 중심·콜라이더 기준 트리거로는
+    /// 위쪽에서 접근할 때 발이 허공에 올라가도 접촉조차 발생하지 않는 사각이 있었다.
+    /// 플레이어만 판정하므로 적·탄환은 영향을 받지 않는다 (부유·석상 적의 컨셉 유지).
     /// 시각 표현은 TempleTilemapSceneSetup이 이 콜라이더 범위에 허공 타일을 깐다.
     /// </summary>
     [RequireComponent(typeof(BoxCollider2D))]
     public sealed class HazardPit : MonoBehaviour
     {
+        /// <summary>병사 비주얼의 발 위치 — 플레이어 중심 기준 아래 오프셋 (SoldierVisualSceneSetup 관례).</summary>
+        private const float FeetOffsetUnits = 0.5f;
+
         [Tooltip("낙하 시 체력 피해 — 방어도 차감 후 적용된다 (최대 체력 100 기준 10%)")]
         [Min(1)]
         [SerializeField] private int _fallDamage = 10;
 
         private BoxCollider2D _area;
+        private PlayerActionController _player;
+        private CombatantBinder _playerBinder;
         private Vector2 _lastSafePosition;
         private bool _hasSafePosition;
 
         private void Awake()
         {
             _area = GetComponent<BoxCollider2D>();
-            _area.isTrigger = true;
+            _area.isTrigger = true;   // 판정은 폴링이지만, 솔리드 충돌로 이동을 막지 않게 유지한다
         }
 
-        private void OnTriggerEnter2D(Collider2D other)
+        private void Update()
         {
-            if (IsPlayer(other))
+            if (!TryResolvePlayer() || _playerBinder.State == null || _playerBinder.State.IsDead)
             {
-                // 가장자리에 닿은 순간의 위치 — 중심은 아직 구멍 밖이라 안전 지점으로 쓴다
-                _lastSafePosition = other.transform.position;
-                _hasSafePosition = true;
+                return;
             }
-        }
 
-        private void OnTriggerStay2D(Collider2D other)
-        {
-            // 콜라이더가 걸치기만 한 상태는 낙하가 아니다 — 중심이 구멍 위일 때만 판정
-            if (!IsPlayer(other) || !_area.OverlapPoint(other.transform.position))
+            // 낙하 연출 중에는 판정·안전 지점 갱신 모두 중단 — 연출 경로가 기록되면 안 된다
+            if (_player.TryGetComponent(out PitFallSequence activeSequence) && activeSequence.IsFalling)
             {
+                return;
+            }
+
+            Vector2 playerPosition = _player.transform.position;
+            Vector2 feet = playerPosition + Vector2.down * FeetOffsetUnits;
+            if (!_area.OverlapPoint(feet))
+            {
+                // 발이 구멍 밖인 마지막 위치를 안전 지점으로 계속 갱신한다 — 복귀 지점
+                _lastSafePosition = playerPosition;
+                _hasSafePosition = true;
                 return;
             }
 
             // 대시 중에는 구멍을 건너뛸 수 있다 (COMBAT_RULES 7.1 대시 지속 0.25초 × 속도 12 ≈ 3유닛)
-            if (other.TryGetComponent(out PlayerActionController player) && player.Dash.IsDashing)
+            if (_player.Dash.IsDashing)
             {
                 return;
             }
 
-            Fall(other);
+            Fall();
         }
 
-        private void Fall(Collider2D other)
+        private void Fall()
         {
-            other.TryGetComponent(out CombatantBinder binder);   // IsPlayer 통과가 보장한다
-            if (binder.State.IsDead)
-            {
-                return;
-            }
-
             // 연출 컴포넌트는 첫 낙하 때 플레이어에 부착해 재사용한다 (씬 배선 불필요)
-            if (!other.TryGetComponent(out PitFallSequence sequence))
+            if (!_player.TryGetComponent(out PitFallSequence sequence))
             {
-                sequence = other.gameObject.AddComponent<PitFallSequence>();
+                sequence = _player.gameObject.AddComponent<PitFallSequence>();
             }
 
             if (sequence.IsFalling)
@@ -75,17 +83,29 @@ namespace Game.ActionMode
             // 진입 기록이 없는 예외 상황(구멍 안 스폰 등)이면 구멍 아래쪽 가장자리로 밀어낸다
             Vector2 safePosition = _hasSafePosition
                 ? _lastSafePosition
-                : (Vector2)transform.position + Vector2.down * (_area.size.y * 0.5f + 0.5f);
+                : (Vector2)transform.position + Vector2.down * (_area.bounds.extents.y + 1f);
 
             Vector2 pitCenter = (Vector2)transform.position + _area.offset;
-            sequence.Play(pitCenter, safePosition, _fallDamage, binder.State);
+            sequence.Play(pitCenter, safePosition, _fallDamage, _playerBinder.State);
         }
 
-        private static bool IsPlayer(Collider2D other)
+        /// <summary>씬의 플레이어를 지연 캐싱한다 — 데모 리그 등 플레이어가 없는 씬이면 false.</summary>
+        private bool TryResolvePlayer()
         {
-            return other.TryGetComponent(out CombatantBinder binder)
-                && binder.State != null
-                && binder.Team == ProjectileTeam.Player;
+            if (_player != null && _playerBinder != null)
+            {
+                return true;
+            }
+
+            _player = FindAnyObjectByType<PlayerActionController>();
+            if (_player == null || !_player.TryGetComponent(out _playerBinder))
+            {
+                _player = null;
+                _playerBinder = null;
+                return false;
+            }
+
+            return true;
         }
     }
 }
