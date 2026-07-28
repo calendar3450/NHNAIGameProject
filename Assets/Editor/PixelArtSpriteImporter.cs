@@ -47,8 +47,10 @@ public sealed class PixelArtSpriteImporter : AssetPostprocessor
         provider.InitSpriteEditorDataProvider();
 
         var existing = provider.GetSpriteRects();
-        if (existing.Length == frames)
-            return; // already sliced — keep stable sprite IDs
+        bool sameSlicing = existing.Length == frames && existing.All(r =>
+            (int)r.rect.width == height && (int)r.rect.height == height);
+        if (sameSlicing)
+            return; // already sliced — keep stable sprite IDs (resized frames fall through and reslice)
 
         var rects = Enumerable.Range(0, frames).Select(i => new SpriteRect
         {

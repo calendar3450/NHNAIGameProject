@@ -25,7 +25,8 @@ namespace Game.EditorTools
         {
             Tile[] wallTiles = EnsureTiles("temple_wall_sheet.png", "temple_wall");
             Tile[] floorTiles = EnsureTiles("temple_floor_sheet.png", "temple_floor");
-            if (wallTiles == null || floorTiles == null)
+            Tile[] pitTiles = EnsureTiles("temple_pit_sheet.png", "temple_pit");
+            if (wallTiles == null || floorTiles == null || pitTiles == null)
             {
                 return;   // EnsureTiles가 이미 오류 대화상자를 띄웠다
             }
@@ -39,6 +40,7 @@ namespace Game.EditorTools
             var root = new GameObject(RootName);
             root.AddComponent<Grid>();
             Tilemap floorMap = CreateLayer(root.transform, "FloorTilemap", -9);
+            Tilemap pitMap = CreateLayer(root.transform, "PitTilemap", -8);   // 바닥 위, 벽 아래
             Tilemap wallMap = CreateLayer(root.transform, "WallTilemap", -4);
 
             var random = new System.Random(20260726);   // 고정 시드 — 재실행해도 같은 배치
@@ -59,6 +61,7 @@ namespace Game.EditorTools
                     FillWallColumn(wallMap, wallTiles, random, x, -12, -3);
                 }
 
+                PaintPits(pitMap, pitTiles, random);
                 DisableFlatGeometryRenderers();
                 SnapDividersAndDressDoors();
             }
@@ -123,6 +126,39 @@ namespace Game.EditorTools
             for (int y = y0; y <= y1; y++)
             {
                 map.SetTile(new Vector3Int(x, y, 0), tiles[WallPoolSolid[random.Next(WallPoolSolid.Length)]]);
+            }
+        }
+
+        /// <summary>
+        /// 씬의 모든 낙하 구멍(HazardPit) 콜라이더 범위에 허공 타일을 깐다.
+        /// 구멍은 정수 좌표·짝수 크기로 배치되므로 셀 경계와 정확히 맞는다.
+        /// 구멍의 단색 자리표시 렌더러는 타일이 대신하므로 끈다.
+        /// </summary>
+        private static void PaintPits(Tilemap pitMap, Tile[] pitTiles, System.Random random)
+        {
+            HazardPit[] pits = Object.FindObjectsByType<HazardPit>(FindObjectsSortMode.None);
+            foreach (HazardPit pit in pits)
+            {
+                var area = pit.GetComponent<BoxCollider2D>();
+                Vector2 center = (Vector2)pit.transform.position + area.offset;
+                Vector2 half = Vector2.Scale(area.size, pit.transform.lossyScale) * 0.5f;
+                int x0 = Mathf.RoundToInt(center.x - half.x);
+                int x1 = Mathf.RoundToInt(center.x + half.x) - 1;
+                int y0 = Mathf.RoundToInt(center.y - half.y);
+                int y1 = Mathf.RoundToInt(center.y + half.y) - 1;
+
+                for (int x = x0; x <= x1; x++)
+                {
+                    for (int y = y0; y <= y1; y++)
+                    {
+                        pitMap.SetTile(new Vector3Int(x, y, 0), pitTiles[random.Next(pitTiles.Length)]);
+                    }
+                }
+
+                if (pit.TryGetComponent(out SpriteRenderer flatRenderer))
+                {
+                    flatRenderer.enabled = false;
+                }
             }
         }
 
