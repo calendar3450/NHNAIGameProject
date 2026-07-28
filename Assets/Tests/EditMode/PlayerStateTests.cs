@@ -29,6 +29,26 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void Constructor_CarriedHealth_StartsBelowMax()
+        {
+            var player = new PlayerState(currentHealth: 42);
+
+            Assert.That(player.MaxHealth, Is.EqualTo(100));
+            Assert.That(player.CurrentHealth, Is.EqualTo(42));
+            Assert.That(player.IsDead, Is.False);
+        }
+
+        [TestCase(0, 1)]      // 0 이하로 시작할 수 없다 — 최소 1로 잘라낸다
+        [TestCase(-5, 1)]
+        [TestCase(150, 100)]  // 최대 체력을 넘길 수 없다
+        public void Constructor_CarriedHealth_IsClamped(int carried, int expected)
+        {
+            var player = new PlayerState(currentHealth: carried);
+
+            Assert.That(player.CurrentHealth, Is.EqualTo(expected));
+        }
+
+        [Test]
         public void Heal_AfterDamage_RestoresHealth()
         {
             var player = new PlayerState();

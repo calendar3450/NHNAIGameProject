@@ -73,6 +73,56 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void AdvanceFloor_CarriesPlayerHealth_SingleUse()
+        {
+            RunProgress.AdvanceFloor(null, playerHealth: 42);
+
+            Assert.That(RunProgress.ConsumeCarriedPlayerHealth(), Is.EqualTo(42));
+            Assert.That(RunProgress.ConsumeCarriedPlayerHealth(), Is.Null);
+        }
+
+        [Test]
+        public void AdvanceFloor_WithoutHealth_LeavesNoCarriedHealth()
+        {
+            RunProgress.AdvanceFloor(null);
+
+            Assert.That(RunProgress.ConsumeCarriedPlayerHealth(), Is.Null);
+        }
+
+        [Test]
+        public void ResetRun_ClearsCarriedHealth()
+        {
+            RunProgress.AdvanceFloor(null, playerHealth: 42);
+
+            RunProgress.ResetRun();
+
+            Assert.That(RunProgress.ConsumeCarriedPlayerHealth(), Is.Null);
+        }
+
+        [Test]
+        public void FloorOne_UsesBaseEnemyStats()
+        {
+            Assert.That(RunProgress.ScaleEnemyHealth(30), Is.EqualTo(30));
+            Assert.That(RunProgress.EnemyDamageMultiplier, Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void HigherFloor_ScalesEnemyHealthAndDamage()
+        {
+            RunProgress.AdvanceFloor(null);   // 2층: 체력 +25%, 공격력 +15%
+
+            Assert.That(RunProgress.CurrentFloor, Is.EqualTo(2));
+            Assert.That(RunProgress.ScaleEnemyHealth(30), Is.EqualTo(38));   // 30 × 1.25 = 37.5 → 반올림 38
+            Assert.That(RunProgress.EnemyDamageMultiplier, Is.EqualTo(1.15f).Within(0.0001f));
+        }
+
+        [Test]
+        public void ScaleEnemyHealth_NeverDropsBelowOne()
+        {
+            Assert.That(RunProgress.ScaleEnemyHealth(1), Is.GreaterThanOrEqualTo(1));
+        }
+
+        [Test]
         public void ResetRun_RestoresInitialState()
         {
             RunProgress.AdvanceFloor(new[] { CreateCard("a") });

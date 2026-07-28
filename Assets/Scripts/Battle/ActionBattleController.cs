@@ -76,7 +76,8 @@ namespace Game.Battle
                 return;
             }
 
-            _playerState = new PlayerState();
+            // 층 이월 체력이 있으면 그 체력으로 시작한다 (없으면 최대 체력 — GameFlow.RunProgress)
+            _playerState = new PlayerState(currentHealth: RunProgress.ConsumeCarriedPlayerHealth());
             if (!_weaponInventory.TryRegisterAndEquip(_weaponData.Id))
             {
                 Debug.LogError(

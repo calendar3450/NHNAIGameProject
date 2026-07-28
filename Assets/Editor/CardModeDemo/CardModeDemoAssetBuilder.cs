@@ -127,7 +127,17 @@ namespace Game.EditorTools
                         "enemy-boss-1",
                         LoadSpriteFrame(
                             "Assets/Art/Sprites/Enemies/boss_idol_idle_sheet.png",
-                            "boss_idol_idle_0"))
+                            "boss_idol_idle_0")),
+                    new EnemyCardViewCatalog.Entry(
+                        "enemy-sentinel-1",
+                        LoadSpriteFrame(
+                            "Assets/Art/Sprites/Enemies/sentinel_statue_idle_sheet.png",
+                            "sentinel_statue_idle_0")),
+                    new EnemyCardViewCatalog.Entry(
+                        "enemy-wisp-1",
+                        LoadSpriteFrame(
+                            "Assets/Art/Sprites/Enemies/flame_wisp_idle_sheet.png",
+                            "flame_wisp_idle_0"))
                 });
             EditorUtility.SetDirty(enemyCatalog);
 

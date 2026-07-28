@@ -82,9 +82,19 @@ namespace Game.GameFlow
             {
                 EnemyData data = _enemies[i].Data;
                 string enemyId = $"{name}:{data.Id}#{i}";   // 방·인스턴스별 고유 ID
-                var state = new EnemyState(enemyId, data.Id, data.MaxHealth);
+                // Preserve the content definition ID for shared card/action views
+                // while applying the current floor's combat scaling.
+                var state = new EnemyState(
+                    enemyId,
+                    data.Id,
+                    RunProgress.ScaleEnemyHealth(data.MaxHealth));
                 states.Add(state);
-                _enemies[i].Initialize(state, playerTransform, enemyProjectilePool, hitSink);
+                _enemies[i].Initialize(
+                    state,
+                    playerTransform,
+                    enemyProjectilePool,
+                    hitSink,
+                    RunProgress.EnemyDamageMultiplier);
 
                 if (_enemies[i].TryGetComponent<CombatantBinder>(out CombatantBinder binder))
                 {

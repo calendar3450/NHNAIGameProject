@@ -22,3 +22,7 @@ MonoBehaviour:
     portrait: {fileID: 1204817401, guid: 8ca7c6284bdc4ae487703657022fd4a5, type: 3}
   - enemyId: enemy-boss-1
     portrait: {fileID: 1204817401, guid: 8ca7c6284bdc4ae487703657022fd4a5, type: 3}
+  - enemyId: enemy-sentinel-1
+    portrait: {fileID: -92778123, guid: b507dd7ce4b244283a96329b964a819c, type: 3}
+  - enemyId: enemy-wisp-1
+    portrait: {fileID: 191998034, guid: bba3060c23aa1470ba17c223c68b1e87, type: 3}

@@ -518,10 +518,11 @@ namespace Game.EditorTools
                     : panel.GetComponent<CardBattleHudPresenter>();
                 Room room2 = FindGameObject(preview, "Room2")?.GetComponent<Room>();
                 Room room3 = FindGameObject(preview, "Room3")?.GetComponent<Room>();
+                Room room4 = FindGameObject(preview, "Room4")?.GetComponent<Room>();
                 ActionBattleController battle = FindComponent<ActionBattleController>(preview);
                 BattleModeController mode = FindComponent<BattleModeController>(preview);
                 CardDuelRunner cardDuel = FindComponent<CardDuelRunner>(preview);
-                if (FindComponents<EnemyController>(preview).Count != 4
+                if (FindComponents<EnemyController>(preview).Count != 8
                     || hud == null
                     || FindComponent<EventSystem>(preview) == null
                     || mode == null
@@ -529,7 +530,8 @@ namespace Game.EditorTools
                     || battle == null
                     || panel == null
                     || room2 == null
-                    || room3 == null)
+                    || room3 == null
+                    || room4 == null)
                 {
                     throw new InvalidOperationException("Dev_Integration wiring validation failed.");
                 }
@@ -567,15 +569,22 @@ namespace Game.EditorTools
                     "enemy-normal-1",
                     "enemy-normal-1",
                     "enemy-territory-1");
-                ValidateRoomEnemies(room3, 1, "enemy-chaser-1");
+                ValidateRoomEnemies(
+                    room3,
+                    3,
+                    "enemy-sentinel-1",
+                    "enemy-wisp-1",
+                    "enemy-wisp-1");
+                ValidateRoomEnemies(room4, 2, "enemy-chaser-1", "enemy-sentinel-1");
                 Room[] configuredRooms = (Room[])GetField(battle, "_rooms").GetValue(battle);
                 if (configuredRooms == null
-                    || configuredRooms.Length != 2
+                    || configuredRooms.Length != 3
                     || configuredRooms[0] != room2
-                    || configuredRooms[1] != room3)
+                    || configuredRooms[1] != room3
+                    || configuredRooms[2] != room4)
                 {
                     throw new InvalidOperationException(
-                        "Dev_Integration must configure Room2 then Room3 on ActionBattleController.");
+                        "Dev_Integration must configure Room2, Room3, then Room4 on ActionBattleController.");
                 }
 
                 var serializedHud = new SerializedObject(hud);

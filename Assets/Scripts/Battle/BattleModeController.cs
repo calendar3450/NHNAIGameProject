@@ -399,7 +399,11 @@ namespace Game.Battle
 
             try
             {
-                EnemyActionData enemyAction = target.Data.ActionList[0];
+                // 현재 순환 중인 액션을 카드 세션 의도로 사용한다 — 액션 모드 탄막과 카드 모드
+                // 의도가 같은 행동을 가리키게 정합 (미초기화 시 첫 행동으로 폴백).
+                EnemyActionData enemyAction = target.CurrentAction != null
+                    ? target.CurrentAction
+                    : target.Data.ActionList[0];
                 BlockRuntime playerBlockRuntime =
                     EnsureSharedPlayerBlockRuntime(context);
                 CardModeSession session;

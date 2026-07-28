@@ -221,6 +221,85 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator CardModeEntry_UsesCurrentActionWhenItDiffersFromDataDefault()
+        {
+            yield return LoadIntegrationScene();
+            ActionBattleController battle = FindBattle();
+            BattleModeController mode = FindMode();
+            yield return WaitForBattleContext(battle);
+
+            IReadOnlyList<EnemyController> enemies = battle.ActiveRoom.Enemies;
+            Assert.That(enemies, Is.Not.Empty);
+            EnemyController target = enemies[0];
+            Assert.That(target, Is.Not.Null);
+            Assert.That(target.CurrentAction, Is.Not.Null);
+
+            EnemyActionData currentAction = target.CurrentAction;
+            EnemyActionData replacementDefault = null;
+            for (int index = 1; index < enemies.Count; index++)
+            {
+                EnemyController candidate = enemies[index];
+                if (candidate != null
+                    && candidate.CurrentAction != null
+                    && !ReferenceEquals(candidate.CurrentAction, currentAction))
+                {
+                    replacementDefault = candidate.CurrentAction;
+                    break;
+                }
+            }
+
+            if (replacementDefault == null)
+            {
+                EnemyActionData[] loadedActions =
+                    Resources.FindObjectsOfTypeAll<EnemyActionData>();
+                for (int index = 0; index < loadedActions.Length; index++)
+                {
+                    if (loadedActions[index] != null
+                        && !ReferenceEquals(loadedActions[index], currentAction))
+                    {
+                        replacementDefault = loadedActions[index];
+                        break;
+                    }
+                }
+            }
+
+            Assert.That(
+                replacementDefault,
+                Is.Not.Null,
+                "The multi-action enemy needs a distinct non-current action.");
+
+            // Establish the same selection boundary as a cycled enemy without
+            // waiting on frame timing or invoking EnemyController internals.
+            EnemyActionData[] originalActions = target.Data.ActionList;
+            target.Data.ActionList = new[] { replacementDefault };
+            try
+            {
+                Assert.That(
+                    target.CurrentAction,
+                    Is.SameAs(currentAction));
+                Assert.That(
+                    target.CurrentAction,
+                    Is.Not.SameAs(target.Data.ActionList[0]));
+
+                EnterCardMode(mode, target);
+                CardModeSession session = GetCardSession(mode);
+
+                Assert.That(session, Is.Not.Null);
+                Assert.That(
+                    session.CardTurnController.CurrentIntent,
+                    Is.SameAs(currentAction),
+                    "Card entry must preserve the target's active action instead of resetting to ActionList[0].");
+                Assert.That(
+                    session.CardTurnController.CurrentIntent.Id,
+                    Is.EqualTo(target.State.CurrentActionId));
+            }
+            finally
+            {
+                target.Data.ActionList = originalActions;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator PlayerDeath_CleansCardSessionAndRemainsTerminal()
         {
             yield return LoadIntegrationScene();

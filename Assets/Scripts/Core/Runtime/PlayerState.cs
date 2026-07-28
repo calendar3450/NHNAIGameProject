@@ -10,8 +10,9 @@ namespace Game.Core.Runtime
     public sealed class PlayerState : CombatantState
     {
         /// <param name="maxHealth">기본 100 (COMBAT_RULES 16 초기 밸런스).</param>
-        public PlayerState(int maxHealth = 100)
-            : base(maxHealth)
+        /// <param name="currentHealth">시작 체력 — null이면 최대 체력 (층 이월용).</param>
+        public PlayerState(int maxHealth = 100, int? currentHealth = null)
+            : base(maxHealth, currentHealth)
         {
             TemporaryModifiers = new List<RuntimeModifier>();
         }

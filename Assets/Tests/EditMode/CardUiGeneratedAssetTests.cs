@@ -224,6 +224,14 @@ namespace Game.Tests.EditMode
             "enemy-boss-1",
             "Assets/Art/Sprites/Enemies/boss_idol_idle_sheet.png",
             "boss_idol_idle_0")]
+        [TestCase(
+            "enemy-sentinel-1",
+            "Assets/Art/Sprites/Enemies/sentinel_statue_idle_sheet.png",
+            "sentinel_statue_idle_0")]
+        [TestCase(
+            "enemy-wisp-1",
+            "Assets/Art/Sprites/Enemies/flame_wisp_idle_sheet.png",
+            "flame_wisp_idle_0")]
         public void EnemyCardViewCatalog_UsesActionModeIdlePortrait(
             string definitionId,
             string idleSheetPath,
