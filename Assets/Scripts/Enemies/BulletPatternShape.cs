@@ -10,6 +10,12 @@ namespace Game.Enemies
         Fan,
 
         /// <summary>360도 전방위 N발.</summary>
-        Ring
+        Ring,
+
+        /// <summary>첫 조준 방향 기준 N개 팔이 발사마다 회전 — 나선 궤적.</summary>
+        Spiral,
+
+        /// <summary>월드 축 기준 N개 팔이 발사마다 회전 — 틈으로 피하는 십자 탄막.</summary>
+        Cross
     }
 }

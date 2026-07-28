@@ -8,10 +8,19 @@ namespace Game.Enemies
     /// </summary>
     public sealed class EnemySimulationClock
     {
-        private readonly BurstFireSchedule _schedule;
+        private BurstFireSchedule _schedule;
         private int _suppressionCount;
 
         public EnemySimulationClock(BurstFireSchedule schedule)
+        {
+            _schedule = schedule ?? throw new ArgumentNullException(nameof(schedule));
+        }
+
+        /// <summary>
+        /// 발사 스케줄을 교체한다 (다중 액션 순환용) — 억제 리스 카운트는 그대로 유지된다.
+        /// 새 스케줄의 진행 상태 초기화는 호출자 책임이다 (BurstFireSchedule.Reset).
+        /// </summary>
+        public void ReplaceSchedule(BurstFireSchedule schedule)
         {
             _schedule = schedule ?? throw new ArgumentNullException(nameof(schedule));
         }
