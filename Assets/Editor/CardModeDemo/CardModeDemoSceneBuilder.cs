@@ -3,6 +3,7 @@ using System.Reflection;
 using Game.Battle;
 using Game.Cards;
 using Game.GameFlow;
+using Game.UI;
 using Game.UI.Cards;
 using Game.UI.Cards.Demo;
 using TMPro;
@@ -77,8 +78,10 @@ namespace Game.EditorTools
 
             BattleModeController mode = FindComponent<BattleModeController>(scene);
             CardDuelRunner duel = FindComponent<CardDuelRunner>(scene);
+            ActionHudPresenter actionHud = FindComponent<ActionHudPresenter>(scene);
             SetPrivate(mode, "_cardBattleHud", hud);
             SetPrivate(mode, "_cardModePanel", panel);
+            SetPrivate(mode, "_actionHud", actionHud);
             SetPrivate(duel, "_hud", hud);
 
             EditorSceneManager.MarkSceneDirty(scene);
@@ -111,14 +114,30 @@ namespace Game.EditorTools
             vignette.raycastTarget = false;
 
             TMP_Text title = Tmp(root.transform, "Title", "CARD MODE", 30, font);
-            Place(title.rectTransform, new Vector2(0f, 492f), new Vector2(520f, 52f));
+            title.rectTransform.anchorMin = new Vector2(0.5f, 1f);
+            title.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            title.rectTransform.pivot = new Vector2(0.5f, 1f);
+            title.rectTransform.anchoredPosition = new Vector2(0f, -18f);
+            title.rectTransform.sizeDelta = new Vector2(520f, 52f);
             title.color = new Color32(230, 184, 74, 255);
 
             TooltipPresenter tooltip = BuildTooltip(root.transform, font);
             CombatantBundle player = BuildCombatant(
-                root.transform, "Player", new Vector2(-570f, 170f), font, statusCatalog, tooltip);
+                root.transform,
+                "Player",
+                new Vector2(-570f, 170f),
+                font,
+                statusCatalog,
+                tooltip,
+                visualStyle);
             CombatantBundle enemy = BuildCombatant(
-                root.transform, "Enemy", new Vector2(570f, 170f), font, statusCatalog, tooltip);
+                root.transform,
+                "Enemy",
+                new Vector2(570f, 170f),
+                font,
+                statusCatalog,
+                tooltip,
+                visualStyle);
 
             EnemyIntentHudPresenter intentHud =
                 BuildIntent(
@@ -136,7 +155,7 @@ namespace Game.EditorTools
 
             CardHandPresenter hand = BuildHand(root.transform, font);
             Text energy = LegacyText(root.transform, "Energy", "Energy: 0 / 0", 23);
-            Place(energy.rectTransform, new Vector2(-50f, 454f), new Vector2(360f, 38f));
+            Place(energy.rectTransform, new Vector2(-650f, 454f), new Vector2(360f, 38f));
             energy.color = new Color32(230, 184, 74, 255);
             Button endTurn = BuildButton(
                 root.transform, "EndTurnButton", "턴 종료",
@@ -152,7 +171,7 @@ namespace Game.EditorTools
                 CardPileKind.Draw, Sprite("Common/ui_card_back.png"), modal, font);
             CardPilePresenter discardPile = BuildPile(
                 root.transform, "DiscardPile", new Vector2(815f, -405f),
-                CardPileKind.Discard, Sprite("Common/ui_pile_discard.png"), modal, font);
+                CardPileKind.Discard, Sprite("Common/ui_card_back.png"), modal, font);
 
             DebugFields debug = BuildDebugRoot(root.transform);
             CardDebugHudTogglePresenter debugToggle =
@@ -199,7 +218,8 @@ namespace Game.EditorTools
             Vector2 position,
             TMP_FontAsset font,
             StatusEffectPresentationCatalog catalog,
-            TooltipPresenter tooltip)
+            TooltipPresenter tooltip,
+            CardModeVisualStyle visualStyle)
         {
             GameObject root = Ui(prefix + "Combatant", parent);
             Place(root.GetComponent<RectTransform>(), position, new Vector2(420f, 430f));
@@ -216,22 +236,39 @@ namespace Game.EditorTools
             portrait.preserveAspect = true;
             portrait.raycastTarget = false;
 
+            GameObject blockRoot = Ui("Block", root.transform);
+            Place(
+                blockRoot.GetComponent<RectTransform>(),
+                new Vector2(0f, -122f),
+                new Vector2(330f, 58f));
+            Image blockImage = blockRoot.AddComponent<Image>();
+            blockImage.sprite = Sprite("Hud/ui_cardmode_block_frame.png");
+            blockImage.type = Image.Type.Sliced;
+            blockImage.raycastTarget = false;
+            TMP_Text blockText = Tmp(blockRoot.transform, "Value", "0", 21, font);
+            float blockValueX = prefix == "Player" ? 176f : -176f;
+            Place(
+                blockText.rectTransform,
+                new Vector2(blockValueX, 0f),
+                new Vector2(54f, 42f));
+            BlockHudPresenter block = root.AddComponent<BlockHudPresenter>();
+            block.Initialize(blockRoot, blockText);
+            var blockSerialized = new SerializedObject(block);
+            Set(blockSerialized, "visualStyle", visualStyle);
+            blockSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+            // The shield frame is behind the health fill/text while still wrapping it.
+            blockRoot.transform.SetSiblingIndex(
+                portraitRoot.transform.GetSiblingIndex() + 1);
             Slider health = Slider(root.transform, new Vector2(0f, -122f));
             TMP_Text healthText = Tmp(root.transform, "HealthText", "- / -", 22, font);
             Place(healthText.rectTransform, new Vector2(0f, -122f), new Vector2(280f, 38f));
 
-            GameObject blockRoot = Ui("Block", root.transform);
-            Place(blockRoot.GetComponent<RectTransform>(), new Vector2(0f, -168f), new Vector2(150f, 46f));
-            Image blockImage = blockRoot.AddComponent<Image>();
-            blockImage.sprite = Sprite("Hud/ui_cardmode_block_frame.png");
-            blockImage.type = Image.Type.Sliced;
-            TMP_Text blockText = Tmp(blockRoot.transform, "Value", "0", 21, font);
-            Stretch(blockText.rectTransform);
-            BlockHudPresenter block = root.AddComponent<BlockHudPresenter>();
-            block.Initialize(blockRoot, blockText);
-
             GameObject statusRootObject = Ui("Statuses", root.transform);
-            Place(statusRootObject.GetComponent<RectTransform>(), new Vector2(0f, -215f), new Vector2(320f, 58f));
+            Place(
+                statusRootObject.GetComponent<RectTransform>(),
+                new Vector2(0f, -178f),
+                new Vector2(320f, 52f));
             HorizontalLayoutGroup statusLayout =
                 statusRootObject.AddComponent<HorizontalLayoutGroup>();
             statusLayout.spacing = 6f;
@@ -255,12 +292,26 @@ namespace Game.EditorTools
                 root.AddComponent<CardModeCombatantHudPresenter>();
             hud.Initialize(portrait, health, healthText, block);
 
+            GameObject feedbackRoot = Ui("HitFeedbackOverlay", root.transform);
+            Place(
+                feedbackRoot.GetComponent<RectTransform>(),
+                new Vector2(0f, 158f),
+                new Vector2(300f, 64f));
             Text blockPopup = LegacyText(
-                portraitRoot.transform, "BlockPopup", string.Empty, 26);
-            Place(blockPopup.rectTransform, new Vector2(-80f, 30f), new Vector2(120f, 44f));
+                feedbackRoot.transform, "BlockPopup", string.Empty, 26);
+            blockPopup.raycastTarget = false;
+            Place(
+                blockPopup.rectTransform,
+                new Vector2(-66f, 0f),
+                new Vector2(132f, 52f));
             Text healthPopup = LegacyText(
-                portraitRoot.transform, "HealthPopup", string.Empty, 26);
-            Place(healthPopup.rectTransform, new Vector2(80f, 30f), new Vector2(120f, 44f));
+                feedbackRoot.transform, "HealthPopup", string.Empty, 26);
+            healthPopup.raycastTarget = false;
+            Place(
+                healthPopup.rectTransform,
+                new Vector2(66f, 0f),
+                new Vector2(132f, 52f));
+            feedbackRoot.transform.SetAsLastSibling();
             CombatHitFeedbackPresenter hit =
                 root.AddComponent<CombatHitFeedbackPresenter>();
             var hitSerialized = new SerializedObject(hit);
@@ -268,6 +319,7 @@ namespace Game.EditorTools
             Set(hitSerialized, "tintGraphic", portrait);
             Set(hitSerialized, "blockPopup", blockPopup);
             Set(hitSerialized, "healthPopup", healthPopup);
+            Set(hitSerialized, "visualStyle", visualStyle);
             hitSerialized.ApplyModifiedPropertiesWithoutUndo();
 
             return new CombatantBundle(root, hud, status, hit);
@@ -290,8 +342,10 @@ namespace Game.EditorTools
             icon.preserveAspect = true;
             TMP_Text value = Tmp(intentRoot.transform, "Value", string.Empty, 23, font);
             Place(value.rectTransform, new Vector2(35f, 0f), new Vector2(92f, 58f));
+            // The presenter stays enabled for the card panel lifetime. It only hides
+            // the visual child at impact so the next-turn intent subscription survives.
             EnemyIntentHudPresenter presenter =
-                intentRoot.AddComponent<EnemyIntentHudPresenter>();
+                parent.gameObject.AddComponent<EnemyIntentHudPresenter>();
             presenter.Initialize(
                 intentRoot,
                 icon,
@@ -328,7 +382,9 @@ namespace Game.EditorTools
             Image image = root.AddComponent<Image>();
             image.sprite = Sprite("Common/ui_tooltip_panel.png");
             image.type = Image.Type.Sliced;
+            image.raycastTarget = false;
             TMP_Text text = Tmp(root.transform, "Text", string.Empty, 18, font);
+            text.raycastTarget = false;
             Stretch(text.rectTransform);
             text.rectTransform.offsetMin = new Vector2(18f, 14f);
             text.rectTransform.offsetMax = new Vector2(-18f, -14f);

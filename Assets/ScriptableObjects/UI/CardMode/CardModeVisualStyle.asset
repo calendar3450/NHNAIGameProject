@@ -21,3 +21,6 @@ MonoBehaviour:
   enemyActionPresentationSeconds: 1
   tooltipDelaySeconds: 0.2
   blockPulseSeconds: 0.25
+  hitEffectSeconds: 0.18
+  hitPopupHoldSeconds: 0.65
+  hitPopupFadeSeconds: 0.1
