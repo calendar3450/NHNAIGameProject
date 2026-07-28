@@ -20,8 +20,8 @@ namespace Game.ActionMode
         /// <summary>연출 끝에서의 크기 배율 — 0이면 스프라이트가 한 프레임 일찍 사라져 보인다.</summary>
         private const float EndScale = 0.05f;
 
-        /// <summary>연출 동안 도는 총 회전각 — 한 바퀴 돌며 떨어진다.</summary>
-        private const float SpinDegrees = 360f;
+        /// <summary>연출 동안 도는 총 회전각 — 두 바퀴 돌며 떨어진다.</summary>
+        private const float SpinDegrees = 720f;
 
         public bool IsFalling { get; private set; }
 
