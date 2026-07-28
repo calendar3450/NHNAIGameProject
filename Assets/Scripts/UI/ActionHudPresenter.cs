@@ -18,6 +18,23 @@ namespace Game.UI
         private PlayerState _player;
         private WeaponRuntime _weapon;
 
+        /// <summary>
+        /// Shows only the action-mode combat stats. The shared ActionHUD Canvas also
+        /// owns the card panel, so the Canvas itself must remain active.
+        /// </summary>
+        public void SetActionStatsVisible(bool visible)
+        {
+            if (_healthText != null)
+            {
+                _healthText.gameObject.SetActive(visible);
+            }
+
+            if (_ammoText != null)
+            {
+                _ammoText.gameObject.SetActive(visible);
+            }
+        }
+
         public void Bind(PlayerState player, WeaponRuntime weapon)
         {
             Unbind();

@@ -25,4 +25,4 @@ MonoBehaviour:
   Rarity: 0
   Tags:
   - weapon.flamethrower
-  Artwork: {fileID: 0}
+  Artwork: {fileID: 21300000, guid: 5c990270c7de4c8448dc21f95af45832, type: 3}

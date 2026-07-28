@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using Game.ActionMode;
 using Game.Cards;
+using Game.Cards.Presentation;
 using Game.Core.Runtime;
 using Game.Enemies;
 using Game.GameFlow;
 using Game.Infrastructure;
 using Game.Infrastructure.Randomness;
+using Game.UI;
 using Game.UI.Cards;
 using Game.Weapons;
 using TMPro;
@@ -36,6 +38,7 @@ namespace Game.Battle
         [SerializeField] private TimeScaleController _timeScale;
         [SerializeField] private CardDuelRunner _cardDuel;
         [SerializeField] private BasicAttackCardCatalog _basicAttackCardCatalog;
+        [SerializeField] private ActionHudPresenter _actionHud;
 
         [Tooltip("카드 모드 UI 컨테이너 (배경 + 카드 HUD)")]
         [SerializeField] private GameObject _cardModePanel;
@@ -102,11 +105,19 @@ namespace Game.Battle
         private void OnEnable()
         {
             SubscribeToActionTime();
+            if (_cardBattleHud != null)
+            {
+                _cardBattleHud.OnEnemyTurnPresentationFailed +=
+                    HandleEnemyTurnPresentationFailed;
+            }
         }
 
         private void Awake()
         {
             _policy = new BattleModePolicy(_actionSecondsBeforeCardMode, _cardTurnsBeforeActionMode, _actionModeEnergyCost);
+            _cardBattleHud?.ConfigureActionModeReturn(
+                _policy,
+                TryReturnToActionMode);
             _camera = Camera.main;
 
             if (_inputActions == null)
@@ -134,12 +145,18 @@ namespace Game.Battle
                 "Point", throwIfNotFound: true);
 
             _cardModePanel?.SetActive(false);
+            _actionHud?.SetActionStatsVisible(true);
             SetHint(null);
         }
 
         private void OnDisable()
         {
             UnsubscribeFromActionTime();
+            if (_cardBattleHud != null)
+            {
+                _cardBattleHud.OnEnemyTurnPresentationFailed -=
+                    HandleEnemyTurnPresentationFailed;
+            }
             if (!_isShuttingDown && (_cardSession != null || _phase != ModePhase.Action))
             {
                 CleanupForComponentShutdown();
@@ -155,6 +172,23 @@ namespace Game.Battle
             CleanupForComponentShutdown();
             ReleaseSharedPlayerBlockRuntime();
             _cardMap?.Disable();
+        }
+
+        private void HandleEnemyTurnPresentationFailed(
+            CardEnemyTurnPresentationState state,
+            CardTurnResult result)
+        {
+            string failure = result == null
+                ? "exception before result"
+                : result.FailureReason.ToString();
+            Debug.LogError(
+                $"[BattleModeController] Enemy turn presentation failed "
+                + $"({state}): {failure}",
+                this);
+            if (_phase == ModePhase.Card && _cardSession != null)
+            {
+                CleanupCardMode(returnToAction: true, terminal: false);
+            }
         }
 
         private void Update()
@@ -324,6 +358,7 @@ namespace Game.Battle
         {
             _phase = ModePhase.TargetSelection;
             _battle.Context.CurrentBattleMode = BattleMode.CardTargetSelection;
+            _actionHud?.SetActionStatsVisible(false);
             _player.SuppressCombatInput = true;
             _cardMap.Enable();
             _timeScale.RequestBulletTime();
@@ -338,6 +373,7 @@ namespace Game.Battle
                 _battle.Context.CurrentBattleMode = BattleMode.ActionMode;
             }
 
+            _actionHud?.SetActionStatsVisible(true);
             _player.SuppressCombatInput = false;
             _cardMap.Disable();
             _actionMap.Enable();
@@ -425,13 +461,20 @@ namespace Game.Battle
                     session.DeckRuntime,
                     session.CardTurnController,
                     _policy);
+                _cardBattleHud?.ConfigureActionModeReturn(
+                    _policy,
+                    TryReturnToActionMode);
                 _activeSessionGeneration = ++_nextSessionGeneration;
                 SubscribeToTargetDeath(target.State, _activeSessionGeneration);
                 AcquireNonSelectedSuppression(target);
 
                 _phase = ModePhase.Card;
+                _actionHud?.SetActionStatsVisible(false);
                 _player.SuppressCombatInput = false;
                 _actionMap.Disable();
+                // Card mode owns its input map after the transition commits.
+                // Do not rely on target selection having enabled it earlier.
+                _cardMap.Enable();
                 _timeScale.RequestWorldFreeze();
                 Vector2 focus =
                     ((Vector2)_player.transform.position
@@ -630,6 +673,7 @@ namespace Game.Battle
             if (terminal)
             {
                 _phase = ModePhase.Terminal;
+                _actionHud?.SetActionStatsVisible(false);
                 if (_player != null)
                 {
                     _player.SuppressCombatInput = true;
@@ -639,6 +683,7 @@ namespace Game.Battle
             }
 
             _phase = ModePhase.Action;
+            _actionHud?.SetActionStatsVisible(true);
             if (_player != null)
             {
                 _player.SuppressCombatInput = false;
@@ -650,6 +695,7 @@ namespace Game.Battle
         private void ResetForNewBattle()
         {
             _phase = ModePhase.Action;
+            _actionHud?.SetActionStatsVisible(true);
             _isTransitioning = false;
             _player.SuppressCombatInput = false;
             _cardMap.Disable();

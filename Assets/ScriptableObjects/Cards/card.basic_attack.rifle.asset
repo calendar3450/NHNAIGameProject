@@ -23,4 +23,4 @@ MonoBehaviour:
   Rarity: 0
   Tags:
   - weapon.rifle
-  Artwork: {fileID: 0}
+  Artwork: {fileID: 21300000, guid: 46676f1f3f6fe724696d9ebb4b65d096, type: 3}

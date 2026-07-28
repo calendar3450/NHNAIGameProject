@@ -1,8 +1,11 @@
 using System;
+using Game.Battle;
 using Game.Cards;
+using Game.Cards.Presentation;
 using Game.Core.Events;
 using Game.Core.Runtime;
 using Game.Enemies;
+using Game.UI.Cards.Demo;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -28,15 +31,54 @@ namespace Game.UI.Cards
         [SerializeField] private Text resultText;
         [SerializeField] private Button endTurnButton;
         [SerializeField] private Button completeEnemyTurnButton;
+        [SerializeField] private Button actionModeButton;
+        [SerializeField] private TMPro.TMP_Text actionModeRequirementText;
         [SerializeField] private bool requireCombatantHud;
+        [SerializeField] private CardEnemyTurnPresentationCoordinator
+            enemyTurnCoordinator;
+        [Header("Card Mode Demo")]
+        [SerializeField] private Sprite playerPortrait;
+        [SerializeField] private EnemyCardViewCatalog enemyViewCatalog;
+        [SerializeField] private CardModeCombatantHudPresenter playerCombatantHud;
+        [SerializeField] private CardModeCombatantHudPresenter enemyCombatantHud;
+        [SerializeField] private EnemyIntentHudPresenter enemyIntentHud;
+        [SerializeField] private CombatantStatusHudPresenter playerStatusHud;
+        [SerializeField] private CombatantStatusHudPresenter enemyStatusHud;
+        [SerializeField] private CombatHitFeedbackPresenter playerHitFeedback;
+        [SerializeField] private CombatHitFeedbackPresenter enemyHitFeedback;
+        [SerializeField] private CardPilePresenter drawPilePresenter;
+        [SerializeField] private CardPilePresenter discardPilePresenter;
+        [SerializeField] private CardPileModalPresenter pileModalPresenter;
 
         private BattleContext battleContext;
         private DeckRuntime deckRuntime;
         private CardBattleController cardBattleController;
         private CardTurnController cardTurnController;
+        private DamageResolver damageResolver;
         private PlayerState registeredPlayerState;
         private EnemyState registeredEnemyState;
         private bool areListenersRegistered;
+        private bool isPileModalOpen;
+        private bool isCoordinatorListenerRegistered;
+        private BattleModePolicy actionModePolicy;
+        private Func<bool> actionModeReturnRequested;
+
+        public event Action<
+            CardEnemyTurnPresentationState,
+            CardTurnResult> OnEnemyTurnPresentationFailed;
+
+        /// <summary>
+        /// Connects the optional action-return affordance to the controller-owned
+        /// transition path. The HUD only presents policy state and requests action.
+        /// </summary>
+        public void ConfigureActionModeReturn(
+            BattleModePolicy policy,
+            Func<bool> onReturnRequested)
+        {
+            actionModePolicy = policy;
+            actionModeReturnRequested = onReturnRequested;
+            RefreshActionModeReturn();
+        }
 
         public bool Initialize(
             CardHandPresenter hand,
@@ -146,7 +188,8 @@ namespace Game.UI.Cards
             BattleContext context,
             DeckRuntime deck,
             CardBattleController battleController,
-            CardTurnController turnController)
+            CardTurnController turnController,
+            DamageResolver sharedDamageResolver = null)
         {
             if (context == null
                 || deck == null
@@ -173,6 +216,9 @@ namespace Game.UI.Cards
             deckRuntime = deck;
             cardBattleController = battleController;
             cardTurnController = turnController;
+            damageResolver = sharedDamageResolver;
+            enemyTurnCoordinator?.Bind(cardTurnController);
+            RegisterCoordinatorListener();
 
             if (!handPresenter.Bind(deckRuntime, HandleCardClicked, CanPlayCard))
             {
@@ -180,9 +226,11 @@ namespace Game.UI.Cards
                 deckRuntime = null;
                 cardBattleController = null;
                 cardTurnController = null;
+                damageResolver = null;
                 return false;
             }
 
+            BindDemoPresenters();
             RegisterListeners();
             SetResult("Card battle HUD bound.");
             RefreshAll();
@@ -197,7 +245,26 @@ namespace Game.UI.Cards
             deckRuntime = null;
             cardBattleController = null;
             cardTurnController = null;
+            damageResolver = null;
+            UnregisterCoordinatorListener();
+            enemyTurnCoordinator?.Unbind();
+            UnbindDemoPresenters();
             ClearDisplays();
+        }
+
+        public void SetEnemyTurnCoordinator(
+            CardEnemyTurnPresentationCoordinator coordinator)
+        {
+            UnregisterCoordinatorListener();
+            enemyTurnCoordinator?.Unbind();
+            enemyTurnCoordinator = coordinator;
+            if (enemyTurnCoordinator != null && cardTurnController != null)
+            {
+                enemyTurnCoordinator.Bind(cardTurnController);
+            }
+
+            RegisterCoordinatorListener();
+            RefreshButtons();
         }
 
         private void OnEnable()
@@ -210,16 +277,20 @@ namespace Game.UI.Cards
                     deckRuntime,
                     HandleCardClicked,
                     CanPlayCard);
+                BindDemoPresenters();
             }
 
             RegisterListeners();
+            RegisterCoordinatorListener();
             RefreshAll();
         }
 
         private void OnDisable()
         {
             UnregisterListeners();
+            UnregisterCoordinatorListener();
             handPresenter?.Unbind();
+            UnbindDemoPresenters();
         }
 
         private void OnDestroy()
@@ -265,6 +336,8 @@ namespace Game.UI.Cards
             endTurnButton.onClick.AddListener(HandleEndTurnClicked);
             completeEnemyTurnButton.onClick.AddListener(
                 HandleCompleteEnemyTurnClicked);
+            actionModeButton?.onClick.AddListener(
+                HandleActionModeReturnClicked);
             areListenersRegistered = true;
         }
 
@@ -309,7 +382,17 @@ namespace Game.UI.Cards
             endTurnButton?.onClick.RemoveListener(HandleEndTurnClicked);
             completeEnemyTurnButton?.onClick.RemoveListener(
                 HandleCompleteEnemyTurnClicked);
+            actionModeButton?.onClick.RemoveListener(
+                HandleActionModeReturnClicked);
             areListenersRegistered = false;
+        }
+
+        private void HandleActionModeReturnClicked()
+        {
+            // Both TAB and this button converge on BattleModeController's
+            // idempotent transition commit; the view never spends energy itself.
+            actionModeReturnRequested?.Invoke();
+            RefreshAll();
         }
 
         private void HandleCardClicked(CardRuntime card)
@@ -361,7 +444,12 @@ namespace Game.UI.Cards
                 return;
             }
 
+            pileModalPresenter?.Close();
             CardTurnResult result = cardTurnController.RequestEndTurn();
+            if (result.Succeeded && enemyTurnCoordinator != null)
+            {
+                enemyTurnCoordinator.TryStart();
+            }
             SetResult(result.Succeeded
                 ? $"End turn requested: discarded {result.CardsDiscarded} card(s)."
                 : $"End turn failed: {result.FailureReason}.");
@@ -462,6 +550,7 @@ namespace Game.UI.Cards
                 && battleContext.CurrentBattleMode == BattleMode.CardMode
                 && battleContext.IsCardDuelActive
                 && !battleContext.IsCardTurnResolving
+                && !isPileModalOpen
                 && battleContext.SelectedCardTarget != null
                 && !battleContext.SelectedCardTarget.IsDead
                 && cardTurnController.Phase == CardTurnPhase.PlayerCardPhase
@@ -496,7 +585,11 @@ namespace Game.UI.Cards
             intentText.text = FormatIntent(
                 cardTurnController.CurrentIntent,
                 battleContext.SelectedCardTarget);
+            handPresenter.SetEmptyHandMessageVisible(
+                cardTurnController.Phase == CardTurnPhase.PlayerCardPhase
+                && !battleContext.IsCardTurnResolving);
             handPresenter.Refresh();
+            RefreshPiles();
             RefreshButtons();
         }
 
@@ -593,13 +686,200 @@ namespace Game.UI.Cards
                 && !battleContext.SelectedCardTarget.IsDead;
             endTurnButton.interactable =
                 battleOngoing
+                && !isPileModalOpen
                 && !battleContext.IsCardTurnResolving
                 && cardTurnController.Phase == CardTurnPhase.PlayerCardPhase;
             completeEnemyTurnButton.interactable =
-                battleContext != null
+                enemyTurnCoordinator == null
+                && battleContext != null
                 && battleContext.BattleResult == BattleResult.None
                 && battleContext.IsCardTurnResolving
                 && cardTurnController.Phase == CardTurnPhase.EnemyActionPhase;
+            completeEnemyTurnButton.gameObject.SetActive(
+                enemyTurnCoordinator == null);
+            RefreshActionModeReturn();
+        }
+
+        private void RefreshActionModeReturn()
+        {
+            if (actionModeButton == null)
+            {
+                return;
+            }
+
+            bool hasState = battleContext != null
+                && deckRuntime != null
+                && cardTurnController != null
+                && actionModePolicy != null;
+            bool canReturn = hasState
+                && battleContext.BattleResult == BattleResult.None
+                && battleContext.CurrentBattleMode == BattleMode.CardMode
+                && battleContext.IsCardDuelActive
+                && actionModePolicy.CanReturnToActionMode(
+                    battleContext.CardModeCompletedTurns,
+                    deckRuntime.CurrentEnergy,
+                    cardTurnController.Phase,
+                    battleContext.IsCardTurnResolving,
+                    isTransitioning: false);
+            actionModeButton.interactable = canReturn;
+
+            if (actionModeRequirementText != null)
+            {
+                actionModeRequirementText.text = !hasState
+                    ? string.Empty
+                    : canReturn
+                        ? "액션 모드 전환 가능 (TAB)"
+                        : $"완료 턴 {battleContext.CardModeCompletedTurns}"
+                            + $" / {actionModePolicy.CardTurnsBeforeActionMode}"
+                            + $"  ·  에너지 {deckRuntime.CurrentEnergy}"
+                            + $" / {actionModePolicy.ActionModeEnergyCost}";
+            }
+        }
+
+        private void BindDemoPresenters()
+        {
+            if (battleContext == null || deckRuntime == null || cardTurnController == null)
+            {
+                return;
+            }
+
+            PlayerState player = battleContext.PlayerState;
+            EnemyState enemy = battleContext.SelectedCardTarget;
+            Sprite enemyPortrait = null;
+            enemyViewCatalog?.TryResolve(enemy?.DefinitionId, out enemyPortrait);
+
+            playerCombatantHud?.Bind(player, playerPortrait);
+            enemyCombatantHud?.Bind(enemy, enemyPortrait);
+            playerStatusHud?.Bind(player);
+            enemyStatusHud?.Bind(enemy);
+            enemyIntentHud?.Bind(cardTurnController);
+            enemyIntentHud?.BindPresentationCoordinator(enemyTurnCoordinator);
+
+            if (damageResolver != null)
+            {
+                playerHitFeedback?.Bind(damageResolver, player);
+                enemyHitFeedback?.Bind(damageResolver, enemy);
+            }
+
+            drawPilePresenter?.Bind(
+                deckRuntime,
+                CardPileKind.Draw,
+                HandlePileOpenRequested,
+                CanOpenPileModal);
+            discardPilePresenter?.Bind(
+                deckRuntime,
+                CardPileKind.Discard,
+                HandlePileOpenRequested,
+                CanOpenPileModal);
+        }
+
+        private void RegisterCoordinatorListener()
+        {
+            if (isCoordinatorListenerRegistered
+                || !isActiveAndEnabled
+                || enemyTurnCoordinator == null)
+            {
+                return;
+            }
+
+            enemyTurnCoordinator.OnFailed += HandleEnemyTurnPresentationFailed;
+            enemyTurnCoordinator.OnCompleted +=
+                HandleEnemyTurnPresentationCompleted;
+            isCoordinatorListenerRegistered = true;
+        }
+
+        private void UnregisterCoordinatorListener()
+        {
+            if (!isCoordinatorListenerRegistered)
+            {
+                return;
+            }
+
+            if (enemyTurnCoordinator != null)
+            {
+                enemyTurnCoordinator.OnFailed -= HandleEnemyTurnPresentationFailed;
+                enemyTurnCoordinator.OnCompleted -=
+                    HandleEnemyTurnPresentationCompleted;
+            }
+
+            isCoordinatorListenerRegistered = false;
+        }
+
+        private void HandleEnemyTurnPresentationFailed(
+            CardEnemyTurnPresentationState state,
+            CardTurnResult result)
+        {
+            string failure = result == null
+                ? "exception before result"
+                : result.FailureReason.ToString();
+            SetResult(
+                $"Enemy presentation failed: {state} ({failure})");
+            OnEnemyTurnPresentationFailed?.Invoke(state, result);
+        }
+
+        private void HandleEnemyTurnPresentationCompleted()
+        {
+            // The next PlayerCardPhase is committed inside the coordinator's
+            // completion callback while IsRunning is still true. Refresh once
+            // the sequence is terminal so pile buttons use the settled state.
+            RefreshPiles();
+            RefreshButtons();
+        }
+
+        private void UnbindDemoPresenters()
+        {
+            pileModalPresenter?.Close();
+            isPileModalOpen = false;
+            drawPilePresenter?.Unbind();
+            discardPilePresenter?.Unbind();
+            playerCombatantHud?.Unbind();
+            enemyCombatantHud?.Unbind();
+            playerStatusHud?.Unbind();
+            enemyStatusHud?.Unbind();
+            enemyIntentHud?.Unbind();
+            playerHitFeedback?.Unbind();
+            enemyHitFeedback?.Unbind();
+        }
+
+        private void HandlePileOpenRequested(CardPileSnapshot snapshot)
+        {
+            if (!CanOpenPileModal())
+            {
+                return;
+            }
+
+            pileModalPresenter?.Open(snapshot, HandlePileModalVisibilityChanged);
+        }
+
+        private void HandlePileModalVisibilityChanged(bool visible)
+        {
+            isPileModalOpen = visible;
+            handPresenter?.Refresh();
+            RefreshPiles();
+            RefreshButtons();
+        }
+
+        /// <summary>
+        /// Re-evaluates pile interaction against the latest committed battle mode.
+        /// Deck events alone are insufficient because mode entry can change the
+        /// predicate without changing any pile contents.
+        /// </summary>
+        private void RefreshPiles()
+        {
+            drawPilePresenter?.RefreshPresentation();
+            discardPilePresenter?.RefreshPresentation();
+        }
+
+        private bool CanOpenPileModal()
+        {
+            return battleContext != null
+                && cardTurnController != null
+                && battleContext.BattleResult == BattleResult.None
+                && battleContext.CurrentBattleMode == BattleMode.CardMode
+                && battleContext.IsCardDuelActive
+                && !battleContext.IsCardTurnResolving
+                && (enemyTurnCoordinator == null || !enemyTurnCoordinator.IsRunning)
+                && !isPileModalOpen;
         }
 
         private static string FormatIntent(EnemyActionData intent, EnemyState owner)
@@ -714,6 +994,14 @@ namespace Game.UI.Cards
             if (endTurnButton != null)
             {
                 endTurnButton.interactable = false;
+            }
+            if (actionModeButton != null)
+            {
+                actionModeButton.interactable = false;
+            }
+            if (actionModeRequirementText != null)
+            {
+                actionModeRequirementText.text = string.Empty;
             }
 
             if (completeEnemyTurnButton != null)

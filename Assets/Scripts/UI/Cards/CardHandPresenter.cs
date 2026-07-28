@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Game.Cards;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -14,6 +15,10 @@ namespace Game.UI.Cards
         [SerializeField] private RectTransform cardContainer;
         [SerializeField] private GameObject cardViewPrefab;
         [SerializeField] private Text emptyHandText;
+        [SerializeField] private TMP_Text emptyHandTmpText;
+        [SerializeField, Min(0f)] private float maximumFanStep = 150f;
+        [SerializeField, Min(0f)] private float fanRotationStep = 4f;
+        [SerializeField, Min(0f)] private float fanVerticalDrop = 8f;
 
         private readonly List<CardView> viewPool = new List<CardView>();
         private readonly List<RectTransform> viewRectPool = new List<RectTransform>();
@@ -22,6 +27,7 @@ namespace Game.UI.Cards
         private Func<CardRuntime, bool> interactionEvaluator;
         private HorizontalLayoutGroup cachedLayout;
         private bool isSubscribed;
+        private bool showEmptyHandMessage = true;
         private float lastLayoutWidth = -1f;
 
         public int VisibleCardCount { get; private set; }
@@ -174,6 +180,16 @@ namespace Game.UI.Cards
             return viewPool[index];
         }
 
+        /// <summary>
+        /// Controls whether an empty hand is player-facing in the current phase.
+        /// The HUD owns phase knowledge so this presenter remains a deck view only.
+        /// </summary>
+        public void SetEmptyHandMessageVisible(bool visible)
+        {
+            showEmptyHandMessage = visible;
+            RefreshEmptyHandDisplay();
+        }
+
         private void OnEnable()
         {
             Subscribe();
@@ -254,9 +270,15 @@ namespace Game.UI.Cards
 
         private void RefreshEmptyHandDisplay()
         {
+            bool visible = showEmptyHandMessage && VisibleCardCount == 0;
             if (emptyHandText != null)
             {
-                emptyHandText.gameObject.SetActive(VisibleCardCount == 0);
+                emptyHandText.gameObject.SetActive(visible);
+            }
+
+            if (emptyHandTmpText != null)
+            {
+                emptyHandTmpText.gameObject.SetActive(visible);
             }
         }
 
@@ -274,7 +296,6 @@ namespace Game.UI.Cards
                 return;
             }
 
-            float spacing = layout != null ? layout.spacing : 0f;
             int paddingLeft = layout != null ? layout.padding.left : 0;
             int paddingRight = layout != null ? layout.padding.right : 0;
             float availableWidth = cardContainer.rect.width - paddingLeft - paddingRight;
@@ -285,26 +306,23 @@ namespace Game.UI.Cards
                 return;
             }
 
-            float totalSpacing = spacing * (VisibleCardCount - 1);
-            float availableCardWidth = availableWidth - totalSpacing;
-            float scale = availableCardWidth >= cardWidth * VisibleCardCount
+            float scale = availableWidth >= cardWidth
                 ? 1f
-                : Mathf.Clamp01(availableCardWidth / (cardWidth * VisibleCardCount));
-
-            // HorizontalLayoutGroup uses a different calculation for child width
-            // and position. Place the scaled card roots ourselves so those values
-            // always describe one centered, bounded hand.
+                : Mathf.Clamp01(availableWidth / cardWidth);
             if (layout != null)
             {
                 layout.enabled = false;
             }
 
-            SetVisibleCardScale(scale);
-            float scaledCardWidth = cardWidth * scale;
-            float totalWidth = scaledCardWidth * VisibleCardCount + totalSpacing;
-            float firstCenter = cardContainer.rect.xMin + paddingLeft
-                + (availableWidth - totalWidth) * 0.5f
-                + scaledCardWidth * 0.5f;
+            IReadOnlyList<CardFanLayout.Pose> poses = CardFanLayout.Calculate(
+                VisibleCardCount,
+                availableWidth,
+                cardWidth,
+                maximumFanStep,
+                fanRotationStep,
+                fanVerticalDrop,
+                scale);
+            CurrentCardScale = scale;
             for (int index = 0; index < VisibleCardCount; index++)
             {
                 RectTransform cardRect = viewRectPool[index];
@@ -316,9 +334,12 @@ namespace Game.UI.Cards
                 cardRect.anchorMin = new Vector2(0.5f, 0.5f);
                 cardRect.anchorMax = new Vector2(0.5f, 0.5f);
                 cardRect.pivot = new Vector2(0.5f, 0.5f);
-                cardRect.anchoredPosition = new Vector2(
-                    firstCenter + index * (scaledCardWidth + spacing),
-                    0f);
+                CardFanLayout.Pose pose = poses[index];
+                viewPool[index].SetLayoutPose(
+                    pose.Position,
+                    pose.RotationDegrees,
+                    pose.Scale,
+                    index);
             }
 
             lastLayoutWidth = cardContainer.rect.width;
@@ -384,7 +405,12 @@ namespace Game.UI.Cards
                 CardView view = viewPool[index];
                 if (view != null && view.gameObject.activeSelf)
                 {
-                    view.transform.localScale = Vector3.one * scale;
+                    RectTransform rect = view.GetComponent<RectTransform>();
+                    view.SetLayoutPose(
+                        rect.anchoredPosition,
+                        rect.localEulerAngles.z,
+                        scale,
+                        view.transform.GetSiblingIndex());
                 }
             }
         }

@@ -120,7 +120,7 @@ namespace Game.Tests.EditMode
                     : panel.GetComponent<CardBattleHudPresenter>();
                 Assert.That(hud, Is.Not.Null);
                 Assert.That(FindComponent<EventSystem>(scene), Is.Not.Null);
-                Assert.That(FindComponents<EnemyController>(scene), Has.Count.EqualTo(4));
+                Assert.That(FindComponents<EnemyController>(scene), Has.Count.EqualTo(8));
                 Assert.That(FindComponent<CardRuntimeDemoController>(scene), Is.Null,
                     "Integration scene must not use the runtime-created CARD-008 fixture.");
 
@@ -159,19 +159,25 @@ namespace Game.Tests.EditMode
                 Assert.That(FindGameObject(scene, "EndTurnButton"), Is.Not.Null);
                 Assert.That(FindGameObject(scene, "CompleteEnemyTurnButton"), Is.Not.Null);
 
-                Room room2 = FindGameObject(scene, "Room2").GetComponent<Room>();
-                Room room3 = FindGameObject(scene, "Room3").GetComponent<Room>();
+                Room room2 = FindGameObject(scene, "Room2")?.GetComponent<Room>();
+                Room room3 = FindGameObject(scene, "Room3")?.GetComponent<Room>();
+                Room room4 = FindGameObject(scene, "Room4")?.GetComponent<Room>();
                 Assert.That(room2, Is.Not.Null);
                 Assert.That(room3, Is.Not.Null);
+                Assert.That(room4, Is.Not.Null);
                 Assert.That(room2.Enemies.Count, Is.EqualTo(3));
-                Assert.That(room3.Enemies.Count, Is.EqualTo(1));
+                Assert.That(room3.Enemies.Count, Is.EqualTo(3));
+                Assert.That(room4.Enemies.Count, Is.EqualTo(2));
                 Assert.That(CountEnemyId(room2.Enemies, "enemy-normal-1"), Is.EqualTo(2));
                 Assert.That(CountEnemyId(room2.Enemies, "enemy-territory-1"), Is.EqualTo(1));
-                Assert.That(CountEnemyId(room3.Enemies, "enemy-chaser-1"), Is.EqualTo(1));
+                Assert.That(CountEnemyId(room3.Enemies, "enemy-sentinel-1"), Is.EqualTo(1));
+                Assert.That(CountEnemyId(room3.Enemies, "enemy-wisp-1"), Is.EqualTo(2));
+                Assert.That(CountEnemyId(room4.Enemies, "enemy-chaser-1"), Is.EqualTo(1));
+                Assert.That(CountEnemyId(room4.Enemies, "enemy-sentinel-1"), Is.EqualTo(1));
 
                 ActionBattleController actionBattle = FindComponent<ActionBattleController>(scene);
                 Room[] rooms = ReadPrivateField<Room[]>(actionBattle, "_rooms");
-                Assert.That(rooms, Is.EqualTo(new[] { room2, room3 }));
+                Assert.That(rooms, Is.EqualTo(new[] { room2, room3, room4 }));
 
                 var serializedHud = new SerializedObject(hud);
                 Assert.That(
@@ -302,7 +308,7 @@ namespace Game.Tests.EditMode
 
                 AssertWorldSizedCollider(scene, "Divider_Upper", new Vector2(1f, 10.4f));
                 AssertWorldSizedCollider(scene, "Divider_Lower", new Vector2(1f, 10.4f));
-                AssertWorldSizedCollider(scene, "Wall_Top", new Vector2(127f, 1f));
+                AssertWorldSizedCollider(scene, "Wall_Top", new Vector2(169f, 1f));
             }
             finally
             {
@@ -327,6 +333,9 @@ namespace Game.Tests.EditMode
                 Assert.That(
                     FindGameObject(scene, "WallTilemap")?.GetComponent<Tilemap>(),
                     Is.Not.Null);
+                Assert.That(
+                    FindGameObject(scene, "PitTilemap")?.GetComponent<Tilemap>(),
+                    Is.Not.Null);
 
                 GameObject player = FindGameObject(scene, "Player");
                 Assert.That(player, Is.Not.Null);
@@ -338,9 +347,11 @@ namespace Game.Tests.EditMode
                 Assert.That(FindComponents<GolemTurretVisual>(scene), Has.Count.EqualTo(2));
                 Assert.That(FindComponents<WatcherCoreVisual>(scene), Has.Count.EqualTo(1));
                 Assert.That(FindComponents<BossIdolVisual>(scene), Has.Count.EqualTo(1));
+                Assert.That(FindComponents<SentinelStatueVisual>(scene), Has.Count.EqualTo(2));
+                Assert.That(FindComponents<FlameWispVisual>(scene), Has.Count.EqualTo(2));
 
                 List<EnemyController> enemies = FindComponents<EnemyController>(scene);
-                Assert.That(enemies, Has.Count.EqualTo(4));
+                Assert.That(enemies, Has.Count.EqualTo(8));
                 for (int index = 0; index < enemies.Count; index++)
                 {
                     AssertPlaceholderViewHidden(enemies[index].gameObject);
@@ -364,6 +375,35 @@ namespace Game.Tests.EditMode
             {
                 AssertDoorVisualWorldSize(scene, "Door_Room2");
                 AssertDoorVisualWorldSize(scene, "Door_Room3");
+                AssertDoorVisualWorldSize(scene, "Door_Room4");
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        [TestCase(ActionScenePath)]
+        [TestCase(ScenePath)]
+        public void DevelopmentScene_HazardPitsRetainGameplayAndVisualWiring(
+            string scenePath)
+        {
+            Scene scene = EditorSceneManager.OpenPreviewScene(scenePath);
+            try
+            {
+                Assert.That(
+                    FindGameObject(scene, "PitTilemap")?.GetComponent<Tilemap>(),
+                    Is.Not.Null);
+                AssertHazardPit(scene, "Pit_Room2_A", new Vector2(2f, 4f));
+                AssertHazardPit(scene, "Pit_Room2_B", new Vector2(2f, 2f));
+                AssertHazardPit(scene, "Pit_Room3_A", new Vector2(2f, 4f));
+                AssertHazardPit(scene, "Pit_Room3_B", new Vector2(2f, 2f));
+                AssertHazardPit(scene, "Pit_Room4_A", new Vector2(2f, 4f));
+                AssertHazardPit(scene, "Pit_Room4_B", new Vector2(2f, 2f));
+                Assert.That(FindComponents<HazardPit>(scene), Has.Count.EqualTo(6));
             }
             finally
             {
@@ -385,6 +425,27 @@ namespace Game.Tests.EditMode
             Assert.That(renderer.sprite, Is.Not.Null);
             Assert.That(renderer.bounds.size.x, Is.EqualTo(1f).Within(0.01f));
             Assert.That(renderer.bounds.size.y, Is.EqualTo(6f).Within(0.01f));
+        }
+
+        private static void AssertHazardPit(
+            Scene scene,
+            string objectName,
+            Vector2 expectedSize)
+        {
+            GameObject pit = FindGameObject(scene, objectName);
+            Assert.That(pit, Is.Not.Null, objectName);
+            Assert.That(pit.GetComponent<HazardPit>(), Is.Not.Null, objectName);
+            BoxCollider2D area = pit.GetComponent<BoxCollider2D>();
+            Assert.That(area, Is.Not.Null, objectName);
+            Assert.That(area.isTrigger, Is.True, objectName);
+            Assert.That(
+                area.bounds.size.x,
+                Is.EqualTo(expectedSize.x).Within(0.01f),
+                objectName);
+            Assert.That(
+                area.bounds.size.y,
+                Is.EqualTo(expectedSize.y).Within(0.01f),
+                objectName);
         }
 
         private static void AssertPlaceholderViewHidden(GameObject owner)

@@ -15,6 +15,7 @@ namespace Game.Tests.PlayMode
         private RectTransform container;
         private CardHandPresenter presenter;
         private CardView prefab;
+        private Text emptyHandText;
 
         [SetUp]
         public void SetUp()
@@ -35,9 +36,16 @@ namespace Game.Tests.PlayMode
             layout.childForceExpandHeight = false;
             prefab = CreateCardViewPrefab();
             prefab.gameObject.SetActive(false);
+            emptyHandText = new GameObject(
+                "EmptyHand",
+                typeof(RectTransform),
+                typeof(Text)).GetComponent<Text>();
+            emptyHandText.transform.SetParent(root.transform, false);
 
             presenter = root.AddComponent<CardHandPresenter>();
-            Assert.That(presenter.Initialize(container, prefab), Is.True);
+            Assert.That(
+                presenter.Initialize(container, prefab, emptyHandText),
+                Is.True);
         }
 
         [TearDown]
@@ -124,7 +132,7 @@ namespace Game.Tests.PlayMode
         }
 
         [Test]
-        public void FiveCards_NarrowContainer_ScalesTheCenteredHandToFit()
+        public void FiveCards_NarrowContainer_UsesCenteredBoundedFan()
         {
             CardData shared = CreateAttackData("shared");
             var deck = new DeckRuntime(new[] { shared, shared, shared, shared, shared });
@@ -134,7 +142,7 @@ namespace Game.Tests.PlayMode
             Assert.That(presenter.VisibleCardCount, Is.EqualTo(5));
             Assert.That(
                 presenter.CurrentCardScale,
-                Is.EqualTo((800f - 4f * 12f) / (5f * 230f)).Within(0.001f));
+                Is.EqualTo(1f).Within(0.001f));
 
             for (int index = 0; index < presenter.VisibleCardCount; index++)
             {
@@ -152,6 +160,13 @@ namespace Game.Tests.PlayMode
             Assert.That(
                 firstLeft - container.rect.xMin,
                 Is.EqualTo(container.rect.xMax - lastRight).Within(0.01f));
+            Assert.That(first.localEulerAngles.z, Is.Not.EqualTo(0f));
+            Assert.That(last.localEulerAngles.z, Is.Not.EqualTo(0f));
+            Assert.That(
+                presenter.GetVisibleCardView(2)
+                    .GetComponent<RectTransform>()
+                    .anchoredPosition.y,
+                Is.GreaterThan(first.anchoredPosition.y));
         }
 
         [Test]
@@ -161,13 +176,37 @@ namespace Game.Tests.PlayMode
             var deck = new DeckRuntime(new[] { shared, shared, shared, shared, shared });
             deck.Draw(5);
             Assert.That(presenter.Bind(deck, _ => { }, _ => true), Is.True);
+            float previousFirstX = presenter.GetVisibleCardView(0)
+                .GetComponent<RectTransform>()
+                .anchoredPosition.x;
 
             container.sizeDelta = new Vector2(600f, 220f);
             presenter.SendMessage("LateUpdate", SendMessageOptions.RequireReceiver);
 
             Assert.That(
                 presenter.CurrentCardScale,
-                Is.EqualTo((600f - 4f * 12f) / (5f * 230f)).Within(0.001f));
+                Is.EqualTo(1f).Within(0.001f));
+            Assert.That(
+                presenter.GetVisibleCardView(0)
+                    .GetComponent<RectTransform>()
+                    .anchoredPosition.x,
+                Is.GreaterThan(previousFirstX));
+        }
+
+        [Test]
+        public void EmptyHandMessage_RequiresBothEmptyDeckViewAndPhasePermission()
+        {
+            var deck = new DeckRuntime(new[] { CreateAttackData("single") });
+            Assert.That(presenter.Bind(deck, _ => { }, _ => true), Is.True);
+            Assert.That(emptyHandText.gameObject.activeSelf, Is.True);
+
+            presenter.SetEmptyHandMessageVisible(false);
+            Assert.That(emptyHandText.gameObject.activeSelf, Is.False);
+
+            presenter.SetEmptyHandMessageVisible(true);
+            Assert.That(emptyHandText.gameObject.activeSelf, Is.True);
+            deck.Draw(1);
+            Assert.That(emptyHandText.gameObject.activeSelf, Is.False);
         }
 
         private CardData CreateAttackData(string id)

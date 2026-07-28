@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using Game.Core.Events;
 
 namespace Game.Core.Runtime
@@ -13,6 +14,7 @@ namespace Game.Core.Runtime
     public abstract class CombatantState : IHealthState
     {
         private bool _isDeathPending;
+        private readonly List<StatusEffectRuntime> _statusEffects;
 
         /// <param name="currentHealth">시작 체력 — null이면 최대 체력. 층 이월(RunProgress)처럼
         /// 최대 체력 미만으로 시작해야 할 때 사용하며 1 ~ 최대 체력으로 잘라낸다.</param>
@@ -27,7 +29,9 @@ namespace Game.Core.Runtime
             CurrentHealth = currentHealth.HasValue
                 ? Math.Clamp(currentHealth.Value, 1, maxHealth)
                 : maxHealth;
-            StatusEffects = new List<StatusEffectRuntime>();
+            _statusEffects = new List<StatusEffectRuntime>();
+            StatusEffects = new ReadOnlyCollection<StatusEffectRuntime>(
+                _statusEffects);
         }
 
         public int MaxHealth { get; }
@@ -46,7 +50,7 @@ namespace Game.Core.Runtime
         public bool IsInvincible { get; set; }
 
         /// <summary>적용 중인 상태 이상 목록. M1에서는 보관만 하며 처리 로직은 M8에서 구현한다.</summary>
-        public List<StatusEffectRuntime> StatusEffects { get; }
+        public IReadOnlyList<StatusEffectRuntime> StatusEffects { get; }
 
         /// <summary>체력이 실제로 변경된 경우에만 발행된다.</summary>
         public event Action<HealthChangedEventArgs> OnHealthChanged;
@@ -54,8 +58,32 @@ namespace Game.Core.Runtime
         /// <summary>방어도가 실제로 변경된 경우에만 발행된다.</summary>
         public event Action<BlockChangedEventArgs> OnBlockChanged;
 
+        /// <summary>
+        /// 상태 효과 적용·재적용·진행·제거의 논리 변경마다 정확히 한 번 발행한다.
+        /// </summary>
+        public event Action<StatusEffectsChangedEventArgs> OnStatusEffectsChanged;
+
         /// <summary>사망 전이 시 정확히 1회만 발행된다.</summary>
         public event Action OnDied;
+
+        internal void AddStatusEffect(StatusEffectRuntime effect)
+        {
+            _statusEffects.Add(
+                effect ?? throw new ArgumentNullException(nameof(effect)));
+        }
+
+        internal void RemoveStatusEffectAt(int index)
+        {
+            _statusEffects.RemoveAt(index);
+        }
+
+        internal void NotifyStatusEffectsChanged(
+            StatusEffectsChangeKind kind,
+            string statusEffectId = null)
+        {
+            OnStatusEffectsChanged?.Invoke(
+                new StatusEffectsChangedEventArgs(kind, statusEffectId));
+        }
 
         /// <summary>
         /// 체력을 회복한다. 최대 체력을 초과하지 않으며, 사망한 대상은 회복되지 않는다
@@ -97,7 +125,11 @@ namespace Game.Core.Runtime
 
             int previous = Block;
             Block += amount;
-            OnBlockChanged?.Invoke(new BlockChangedEventArgs(previous, Block));
+            OnBlockChanged?.Invoke(
+                new BlockChangedEventArgs(
+                    previous,
+                    Block,
+                    BlockChangeReason.Gain));
         }
 
         /// <summary>
@@ -113,7 +145,11 @@ namespace Game.Core.Runtime
 
             int previous = Block;
             Block = 0;
-            OnBlockChanged?.Invoke(new BlockChangedEventArgs(previous, Block));
+            OnBlockChanged?.Invoke(
+                new BlockChangedEventArgs(
+                    previous,
+                    Block,
+                    BlockChangeReason.Expired));
         }
 
         /// <summary>
@@ -173,7 +209,11 @@ namespace Game.Core.Runtime
             {
                 int previousBlock = Block;
                 Block -= blocked;
-                OnBlockChanged?.Invoke(new BlockChangedEventArgs(previousBlock, Block));
+                OnBlockChanged?.Invoke(
+                    new BlockChangedEventArgs(
+                        previousBlock,
+                        Block,
+                        BlockChangeReason.DamageAbsorbed));
             }
 
             int healthDamage = Math.Min(CurrentHealth, amount - blocked);

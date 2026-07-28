@@ -20,6 +20,7 @@ namespace Game.Cards
         private readonly BlockRuntime _playerBlockRuntime;
         private readonly bool _ownsPlayerBlockRuntime;
         private EnemyState _intentOwner;
+        private CardTurnResult _resolvedEnemyTurn;
         private bool _isDisposed;
 
         public CardTurnController(
@@ -172,6 +173,7 @@ namespace Game.Cards
         public CardTurnPhase Phase { get; private set; }
         public EnemyActionData CurrentIntent { get; private set; }
         public BlockRuntime PlayerBlockRuntime => _playerBlockRuntime;
+        public bool HasResolvedEnemyAction => _resolvedEnemyTurn != null;
 
         public event Action<CardTurnPhase> OnPhaseChanged;
         public event Action<EnemyActionData> OnEnemyIntentChanged;
@@ -227,11 +229,17 @@ namespace Game.Cards
             return Success(cardsDiscarded: discarded);
         }
 
-        public CardTurnResult CompleteEnemyTurn()
+        /// <summary>
+        /// Resolves the enemy action exactly once while keeping the turn locked for
+        /// presentation. The caller must finish the gate with
+        /// <see cref="CompleteResolvedEnemyTurn"/>.
+        /// </summary>
+        public CardTurnResult ResolveEnemyAction()
         {
             ThrowIfDisposed();
             if (Phase != CardTurnPhase.EnemyActionPhase
-                || !_battleContext.IsCardTurnResolving)
+                || !_battleContext.IsCardTurnResolving
+                || _resolvedEnemyTurn != null)
             {
                 return Failure(CardTurnFailureReason.InvalidPhase);
             }
@@ -263,10 +271,29 @@ namespace Game.Cards
             CardTurnResult completion = Success(
                 enemyActionResult: actionResult,
                 battleResult: battleResult);
+            _resolvedEnemyTurn = completion;
             OnTurnCompleted?.Invoke(completion);
+            return completion;
+        }
 
-            if (battleResult != BattleResult.None)
+        /// <summary>
+        /// Completes a previously resolved enemy turn after presentation has reached
+        /// its gate. This method never resolves the enemy action again.
+        /// </summary>
+        public CardTurnResult CompleteResolvedEnemyTurn()
+        {
+            ThrowIfDisposed();
+            if (Phase != CardTurnPhase.EnemyActionPhase
+                || !_battleContext.IsCardTurnResolving
+                || _resolvedEnemyTurn == null)
             {
+                return Failure(CardTurnFailureReason.InvalidPhase);
+            }
+
+            CardTurnResult completion = _resolvedEnemyTurn;
+            if (completion.BattleResult != BattleResult.None)
+            {
+                _resolvedEnemyTurn = null;
                 _battleContext.IsCardTurnResolving = false;
                 ClearIntent();
                 SetPhase(CardTurnPhase.BattleEnded);
@@ -274,8 +301,26 @@ namespace Game.Cards
             }
 
             _playerBlockRuntime.AdvanceUnit();
+            _resolvedEnemyTurn = null;
             StartTurnCore();
             return completion;
+        }
+
+        /// <summary>
+        /// Compatibility wrapper for existing tests and development controls.
+        /// New presentation code should call resolve and complete separately.
+        /// </summary>
+        public CardTurnResult CompleteEnemyTurn()
+        {
+            ThrowIfDisposed();
+            CardTurnResult resolution = _resolvedEnemyTurn
+                ?? ResolveEnemyAction();
+            if (!resolution.Succeeded)
+            {
+                return resolution;
+            }
+
+            return CompleteResolvedEnemyTurn();
         }
 
         /// <summary>
@@ -296,12 +341,14 @@ namespace Game.Cards
             }
 
             ClearIntent();
+            _resolvedEnemyTurn = null;
             _battleContext.IsCardTurnResolving = false;
             _isDisposed = true;
         }
 
         private CardTurnResult StartTurnCore()
         {
+            _resolvedEnemyTurn = null;
             _battleContext.IsCardTurnResolving = true;
             try
             {
@@ -400,6 +447,7 @@ namespace Game.Cards
 
         private CardTurnResult AbortEnemyPhase(CardTurnFailureReason reason)
         {
+            _resolvedEnemyTurn = null;
             _battleContext.IsCardTurnResolving = false;
             _battleContext.EvaluateBattleResult();
             ClearIntent();

@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.4.0 |
-| 최종 수정일 | 2026-07-27 20:15 KST |
+| 버전 | 0.5.0 |
+| 최종 수정일 | 2026-07-28 16:36 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -545,6 +545,7 @@ PlayerState
 ```text
 EnemyState
 - EnemyId
+- DefinitionId
 - MaxHealth
 - CurrentHealth
 - Block
@@ -557,6 +558,8 @@ EnemyState
 책임:
 
 - 적 공통 전투 상태
+- `EnemyId`로 방·인스턴스별 런타임 전투 대상을 식별
+- `DefinitionId`로 원본 `EnemyData.Id`를 보존하고 정적 콘텐츠·View catalog를 조회
 - 카드 모드와 액션 모드의 체력 공유
 - 현재 행동 데이터 참조
 - 상태 이상 관리
@@ -2256,3 +2259,4 @@ BlockRuntime
 | 0.2.0 | 2026-07-24 | 공격자 피해 배율과 방어도·보호막의 공유 Block 계약 명시 | Codex |
 | 0.3.0 | 2026-07-27 | 카드 전용 View, 적 행동 Presentation Sequence, 자동 카드 설명과 전투·상태 UI Presenter 책임 추가 | 이서영 |
 | 0.4.0 | 2026-07-27 20:15 KST | WeaponInventory 권위, 무기별 기본 공격 세션 치환, 화상·복합 효과, 0 피해 공격 시도와 피해 원인·Block 정책 계약 추가 | 이서영 |
+| 0.5.0 | 2026-07-28 16:36 KST | `EnemyState`의 런타임 `EnemyId`와 콘텐츠 `DefinitionId` 소유권 및 View catalog 매핑 기준 분리 | 이서영 |

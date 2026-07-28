@@ -4,18 +4,18 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 상태 | 구현 전 변경 명세 · 검토 대기 |
-| 버전 | 0.4.0 |
+| 문서 상태 | 구현 반영 · 통합 검증 진행 |
+| 버전 | 0.5.0 |
 | 큰 기능 단위 | 카드 모드 데모 플레이 UI·상태 흐름 |
 | 최초 작성일 | 2026-07-27 |
-| 최종 수정 시간 | 2026-07-27 20:15 KST |
+| 최종 수정 시간 | 2026-07-28 15:28 KST |
 | 담당자 | 이서영 |
 | 관련 작업 범위 | `WEAPON-CARD-001`~`004`, `CARD-DEMO-001`~`010` |
 | 기본 검증 Scene | `Assets/Scenes/Development/Dev_Integration.unity` |
 | 보조 검증 Scene | `Assets/Scenes/Development/Dev_CoreCard.unity` |
 | 관련 상위 문서 | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `TECH_ARCHITECTURE.md`, `CONTENT_DATA.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md` |
-| 관련 에셋 문서 | `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.3.0 |
-| 구현 승인 상태 | 미승인 — 이 문서는 구현을 시작하지 않는다 |
+| 관련 에셋 문서 | `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.4.0 |
+| 구현 승인 상태 | 승인·구현 반영 |
 
 ## 1. 목적
 
@@ -76,7 +76,9 @@
 | 덱 정보 | 전체 더미 수량을 한 줄 텍스트로 표시 | 좌하단 드로우 더미·우하단 버린 더미와 상세 목록 |
 | 디버그 정보 | 전투 UI와 함께 항상 노출 | 하나의 토글로 일괄 표시·숨김 |
 
-새 요구사항의 구현 상태와 검증 상태는 모두 `미구현 / 미검증`이다. 기존 기본 카드 루프의 완료 사실과 이번 데모 변경의 완료 여부를 혼동하지 않는다.
+새 요구사항은 `CARD-DEMO-001`~`010`으로 구현했으며, 세부 자동화·수동 검증
+상태는 11절 표와 당일 progress 문서를 따른다. 기존 기본 카드 루프의 완료
+사실과 이번 데모 변경의 검증 Gate를 혼동하지 않는다.
 
 ## 4. 카드 모드 화면 구성
 
@@ -534,16 +536,16 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 
 | 작업 ID | 내용 | 구현 상태 | 검증 상태 | 담당자 |
 |---|---|---|---|---|
-| `CARD-DEMO-001` | 방 배경을 포함한 1:1 레이아웃, 플레이어·선택 적 스프라이트, 양측 체력 HUD | 미구현 | 미검증 | 이서영 |
-| `CARD-DEMO-002` | 적 의도 아이콘·수치와 현재 행동 팝업 | 미구현 | 미검증 | 이서영 |
-| `CARD-DEMO-003` | 플레이어·적 방어도 방패 이펙트와 수치 | 미구현 | 미검증 | 이서영 |
-| `CARD-DEMO-004` | 적 행동 자동 진행, 1초 연출, 입력 잠금과 예외 처리 | 미구현 | 미검증 | 이서영 |
-| `CARD-DEMO-005` | 하단 손패, 카드 hover, 한글 카드 정보와 일러스트 | 미구현 | 미검증 | 이서영 |
-| `CARD-DEMO-006` | 좌·우 카드 더미, hover 수량, click 목록 모달 | 미구현 | 미검증 | 이서영 |
-| `CARD-DEMO-007` | 개발용 Debug HUD 일괄 토글 | 미구현 | 미검증 | 이서영 |
-| `CARD-DEMO-008` | 상태 효과 표시 데이터·변경 이벤트와 양측 버프·디버프 HUD·tooltip | 미구현 | 미검증 | 이서영 |
-| `CARD-DEMO-009` | 전체 데모 `CardEffectData` 자동 한글 설명과 상태 효과 inline Sprite | 미구현 | 미검증 | 이서영 |
-| `CARD-DEMO-010` | 플레이어·적 Sprite 피격 흔들림·붉은 flash | 미구현 | 미검증 | 이서영 |
+| `CARD-DEMO-001` | 방 배경을 포함한 1:1 레이아웃, 플레이어·선택 적 스프라이트, 양측 체력 HUD | 구현 완료 | Scene·시각 검증 완료 | 이서영 |
+| `CARD-DEMO-002` | 적 의도 아이콘·수치와 현재 행동 팝업 | 구현 완료 | Catalog·Scene 검증 완료 | 이서영 |
+| `CARD-DEMO-003` | 플레이어·적 방어도 방패 이펙트와 수치 | 구현 완료 | 단위·PlayMode 검증 완료 | 이서영 |
+| `CARD-DEMO-004` | 적 행동 자동 진행, 1초 연출, 입력 잠금과 예외 처리 | 구현 완료 | EditMode·단독 E2E 완료 | 이서영 |
+| `CARD-DEMO-005` | 하단 손패, 카드 hover, 한글 카드 정보와 일러스트 | 구현 완료 | PlayMode·시각 검증 완료 | 이서영 |
+| `CARD-DEMO-006` | 좌·우 카드 더미, hover 수량, click 목록 모달 | 구현 완료 | snapshot·Scene 검증 완료, 수동 전체 경로 잔여 | 이서영 |
+| `CARD-DEMO-007` | 개발용 Debug HUD 일괄 토글 | 구현 완료 | PlayMode 검증 완료 | 이서영 |
+| `CARD-DEMO-008` | 상태 효과 표시 데이터·변경 이벤트와 양측 버프·디버프 HUD·tooltip | 구현 완료 | EditMode·PlayMode 검증 완료 | 이서영 |
+| `CARD-DEMO-009` | 전체 데모 `CardEffectData` 자동 한글 설명과 상태 효과 inline Sprite | 구현 완료 | EditMode·시각 검증 완료, Web 검증 잔여 | 이서영 |
+| `CARD-DEMO-010` | 플레이어·적 Sprite 피격 흔들림·붉은 flash | 구현 완료 | Mapper·Scene 검증 완료, 분기별 수동 검증 잔여 | 이서영 |
 
 각 작업 ID는 별도 커밋으로 처리한다. 공통 UI Prefab이나 같은 파일을 연속해서 수정해야 한다면 같은 브랜치에서 작업하되 커밋 범위를 섞지 않는다.
 
@@ -702,3 +704,4 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 | 0.3.1 | 2026-07-27 17:23 KST | 이서영 | 임시 에셋 카탈로그를 그래픽 Gate·완료 조건에 연결하고 상위 6개 명세의 반영 상태 및 남은 에셋 결정을 갱신 |
 | 0.3.2 | 2026-07-27 17:45 KST | 이서영 | 사용자 ComfyUI 제작 에셋의 소유권·공통 시각 토큰을 확정한 에셋 카탈로그 0.2.0 참조로 동기화 |
 | 0.4.0 | 2026-07-27 20:15 KST | 이서영 | 무기별 기본 공격 선행 Gate, 화상 HUD·설명, 0 피해 Attack 반응과 상위 명세 0.4/0.5 계약 동기화 |
+| 0.5.0 | 2026-07-28 15:28 KST | 이서영 | `CARD-DEMO-001`~`010` 구현 상태, Unity 생성 에셋·Catalog·Prefab·`Dev_Integration` 연결과 현재 검증 결과 반영 |

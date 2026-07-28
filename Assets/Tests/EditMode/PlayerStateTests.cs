@@ -120,8 +120,28 @@ namespace Game.Tests.EditMode
             Assert.That(changes, Has.Count.EqualTo(2));
             Assert.That(changes[0].Previous, Is.EqualTo(0));
             Assert.That(changes[0].Current, Is.EqualTo(5));
+            Assert.That(changes[0].Reason, Is.EqualTo(BlockChangeReason.Gain));
             Assert.That(changes[1].Previous, Is.EqualTo(5));
             Assert.That(changes[1].Current, Is.EqualTo(12));
+            Assert.That(changes[1].Reason, Is.EqualTo(BlockChangeReason.Gain));
+        }
+
+        [Test]
+        public void ApplyDamage_BlockAbsorptionReportsDamageReason()
+        {
+            var player = new PlayerState();
+            BlockChangedEventArgs? received = null;
+            player.GainBlock(5);
+            player.OnBlockChanged += args => received = args;
+
+            player.ApplyDamage(3);
+
+            Assert.That(received, Is.Not.Null);
+            Assert.That(received.Value.Previous, Is.EqualTo(5));
+            Assert.That(received.Value.Current, Is.EqualTo(2));
+            Assert.That(
+                received.Value.Reason,
+                Is.EqualTo(BlockChangeReason.DamageAbsorbed));
         }
 
         [Test]

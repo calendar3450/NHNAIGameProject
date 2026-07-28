@@ -4,12 +4,12 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 상태 | 임시 초안 · 에셋 제작 전 |
-| 버전 | 0.3.0 |
+| 문서 상태 | 구현 결과 반영 · Web/기준 해상도 검증 대기 |
+| 버전 | 0.4.0 |
 | 최초 작성일 | 2026-07-27 |
-| 최종 수정일 | 2026-07-27 20:15 KST |
+| 최종 수정일 | 2026-07-28 15:28 KST |
 | 담당자 | 이서영 |
-| 기준 문서 | `CARD_MODE_DEMO_UI_FLOW_SPEC.md` 0.4.0 |
+| 기준 문서 | `CARD_MODE_DEMO_UI_FLOW_SPEC.md` 0.5.0 |
 | 대상 기준 해상도 | 1920 × 1080 |
 | 보조 검증 해상도 | 1280 × 720 |
 | 기본 신규 에셋 경로 | `Assets/Art/UI/CardMode/` |
@@ -190,11 +190,11 @@
 | REUSE-003 | `card_enemy_golem_idle` | `Assets/Art/Sprites/Enemies/golem_turret_idle_sheet.png` | 96×24 / 24×24 | 220~300px 높이 | 중형 선택 적 카드 View | 존재 | **Best** |
 | REUSE-004 | `card_enemy_boss_idle` | `Assets/Art/Sprites/Enemies/boss_idol_idle_sheet.png` | 128×32 / 32×32 | 260~360px 높이 | 보스 선택 적 카드 View | 존재 | **Best** |
 | REUSE-005 | `card_character_shadow` | `Assets/Art/Sprites/Soldier/shadow_blob.png` | 16×6 | 캐릭터 폭의 60~80% | 카드 전용 캐릭터 접지 그림자 | 존재 | **Best** |
-| REUSE-006 | `card_room_floor` | `Assets/Art/Sprites/Environment/temple_floor_sheet.png` | 120×20 / 20×20 tile | 현재 방 크기에 맞춤 | 현재 방 바닥의 실제 데모 Sprite | 존재·Scene 미연결 | **Good** |
-| REUSE-007 | `card_room_wall` | `Assets/Art/Sprites/Environment/temple_wall_sheet.png` | 120×20 / 20×20 tile | 현재 방 크기에 맞춤 | 현재 방 벽의 실제 데모 Sprite | 존재·Scene 미연결 | **Good** |
-| REUSE-008 | `card_room_door` | `Assets/Art/Sprites/Environment/temple_door.png` | 20×120 | 현재 출입구 크기에 맞춤 | 현재 방 식별 요소 | 존재·Scene 미연결 | **Good** |
+| REUSE-006 | `card_room_floor` | `Assets/Art/Sprites/Environment/temple_floor_sheet.png` | 120×20 / 20×20 tile | 현재 방 크기에 맞춤 | 현재 방 바닥의 실제 데모 Sprite | 존재·Scene 연결 완료 | **Good** |
+| REUSE-007 | `card_room_wall` | `Assets/Art/Sprites/Environment/temple_wall_sheet.png` | 120×20 / 20×20 tile | 현재 방 크기에 맞춤 | 현재 방 벽의 실제 데모 Sprite | 존재·Scene 연결 완료 | **Good** |
+| REUSE-008 | `card_room_door` | `Assets/Art/Sprites/Environment/temple_door.png` | 20×120 | 현재 출입구 크기에 맞춤 | 현재 방 식별 요소 | 존재·Scene 연결 완료 | **Good** |
 | REUSE-009 | `font_korean_main` | `Assets/Art/Fonts/NanumGothic-Regular.ttf` | vector font | TMP 크기별 사용 | 한글 원본 Font | 존재 | **Best** |
-| REUSE-010 | `font_korean_sdf` | `Assets/Art/Fonts/NanumGothic SDF.asset` | 1024×1024 atlas | TMP 크기별 사용 | 한글 UI용 TMP Font Asset | 존재·보강 필요 | **Good** |
+| REUSE-010 | `font_korean_sdf` | `Assets/Art/Fonts/NanumGothic SDF.asset` | 1024×1024 atlas | TMP 크기별 사용 | 기존 한글 UI용 TMP Font Asset | 존재·데모에서는 전용 Font로 대체 | **Good** |
 
 `NanumGothic SDF.asset`은 Dynamic 모드지만 현재 사전 등록된 한글이 제한적이다. 데모 전체 문구의 glyph가 Web에서도 깨지지 않도록 정적 atlas를 보강하거나 검증된 Dynamic 정책을 확정해야 한다.
 
@@ -210,14 +210,14 @@
 
 | ID | 파일명 | 파일 크기 | 표시 크기 | 9-slice / Alpha | 역할 | 제작 상태 | 생성 가능성 |
 |---|---|---:|---:|---|---|---|---|
-| HUD-001 | `ui_cardmode_combatant_frame.png` | 128×128 | 300×360 | L/R/T/B 16 / alpha | 양측 카드 View 공용 프레임. 플레이어·적 색상은 tint로 구분 | 미제작 | **Good** |
-| HUD-003 | `ui_cardmode_health_bg.png` | 64×16 | 320×40 | L/R 8, T/B 4 / alpha | 체력바 어두운 배경 | 미제작 | **Good** |
-| HUD-004 | `ui_cardmode_health_fill.png` | 64×16 | 최대 304×24 | L/R 8, T/B 4 / alpha | 붉은 체력 fill | 미제작 | **Good** |
-| HUD-005 | `ui_cardmode_health_frame.png` | 64×16 | 320×40 | L/R 8, T/B 4 / alpha | 양측 체력바 외곽선 | 미제작 | **Good** |
-| HUD-006 | `ui_cardmode_block_frame.png` | 96×24 | 352×56 | L/R 12, T/B 6 / alpha | 체력바를 감싸는 Block 방패 | 미제작 | **Good** |
-| HUD-007 | `ui_cardmode_block_glow.png` | 384×96 | 384×96 | 고정 / alpha gradient | Block 생성·추가·흡수 강조 | 미제작 | **Good** |
-| HUD-008 | `ui_cardmode_status_buff_frame.png` | 72×72 | 48×48 | 고정 / alpha | Buff 아이콘 보조 프레임 | 미제작 | **Good** |
-| HUD-009 | `ui_cardmode_status_debuff_frame.png` | 72×72 | 48×48 | 고정 / alpha | Debuff 아이콘 보조 프레임 | 미제작 | **Good** |
+| HUD-001 | `ui_cardmode_combatant_frame.png` | 128×128 | 300×360 | L/R/T/B 16 / alpha | 양측 카드 View 공용 프레임. 플레이어·적 색상은 tint로 구분 | 제작·연결 완료 | **Good** |
+| HUD-003 | `ui_cardmode_health_bg.png` | 64×16 | 320×40 | L/R 8, T/B 4 / alpha | 체력바 어두운 배경 | 제작·연결 완료 | **Good** |
+| HUD-004 | `ui_cardmode_health_fill.png` | 64×16 | 최대 304×24 | L/R 8, T/B 4 / alpha | 붉은 체력 fill | 제작·연결 완료 | **Good** |
+| HUD-005 | `ui_cardmode_health_frame.png` | 64×16 | 320×40 | L/R 8, T/B 4 / alpha | 양측 체력바 외곽선 | 제작·연결 완료 | **Good** |
+| HUD-006 | `ui_cardmode_block_frame.png` | 96×24 | 352×56 | L/R 12, T/B 6 / alpha | 체력바를 감싸는 Block 방패 | 제작·연결 완료 | **Good** |
+| HUD-007 | `ui_cardmode_block_glow.png` | 384×96 | 384×96 | 고정 / alpha gradient | Block 생성·추가·흡수 강조 | 제작·연결 완료 | **Good** |
+| HUD-008 | `ui_cardmode_status_buff_frame.png` | 72×72 | 48×48 | 고정 / alpha | Buff 아이콘 보조 프레임 | 제작·연결 완료 | **Good** |
+| HUD-009 | `ui_cardmode_status_debuff_frame.png` | 72×72 | 48×48 | 고정 / alpha | Debuff 아이콘 보조 프레임 | 제작·연결 완료 | **Good** |
 
 체력 수치, Block `+N/-N`, 체력 피해 `-N`은 TMP로 표시하므로 숫자 bitmap은 만들지 않는다.
 
@@ -227,13 +227,13 @@
 
 | ID | 파일명 | 파일 크기 | 표시 크기 | Alpha | 역할 | 제작 상태 | 생성 가능성 |
 |---|---|---:|---:|---|---|---|---|
-| ICON-001 | `icon_intent_attack.png` | 64×64 | 48~64px | 필수 | 칼 형태 공격 의도 | 미제작 | **Good** |
-| ICON-002 | `icon_intent_defense.png` | 64×64 | 48~64px | 필수 | 방패 형태 방어 의도 | 미제작 | **Good** |
-| ICON-003 | `icon_intent_harmful.png` | 64×64 | 48~64px | 필수 | 해로운 효과 의도 fallback | 미제작 | **Good** |
-| ICON-004 | `icon_intent_beneficial.png` | 64×64 | 48~64px | 필수 | 이로운 효과 의도 fallback | 미제작 | **Good** |
-| ICON-006 | `icon_status_slow.png` | 64×64 | HUD 48px, inline 24~32px | 필수 | 둔화 HUD·의도·카드 설명 공용 원본 | 미제작 | **Good** |
-| ICON-007 | `icon_status_burn.png` | 64×64 | HUD 48px, inline 24~32px | 필수 | 화상 HUD·카드 설명 공용 원본 | 미제작 | **Good** |
-| ICON-009 | `icon_energy.png` | 64×64 | 40~48px | 필수 | 카드 비용·현재 에너지 공용 표식 | 미제작 | **Good** |
+| ICON-001 | `icon_intent_attack.png` | 64×64 | 48~64px | 필수 | 칼 형태 공격 의도 | 제작·연결 완료 | **Good** |
+| ICON-002 | `icon_intent_defense.png` | 64×64 | 48~64px | 필수 | 방패 형태 방어 의도 | 제작·연결 완료 | **Good** |
+| ICON-003 | `icon_intent_harmful.png` | 64×64 | 48~64px | 필수 | 해로운 효과 의도 fallback | 제작·연결 완료 | **Good** |
+| ICON-004 | `icon_intent_beneficial.png` | 64×64 | 48~64px | 필수 | 이로운 효과 의도 fallback | 제작·연결 완료 | **Good** |
+| ICON-006 | `icon_status_slow.png` | 64×64 | HUD 48px, inline 24~32px | 필수 | 둔화 HUD·의도·카드 설명 공용 원본 | 제작·연결 완료 | **Good** |
+| ICON-007 | `icon_status_burn.png` | 64×64 | HUD 48px, inline 24~32px | 필수 | 화상 HUD·카드 설명 공용 원본 | 제작·연결 완료 | **Good** |
+| ICON-009 | `icon_energy.png` | 64×64 | 40~48px | 필수 | 카드 비용·현재 에너지 공용 표식 | 제작·연결 완료 | **Good** |
 
 복합 의도용 별도 bitmap은 만들지 않는다. 관련 의도 아이콘을 UI에서 나란히 조합한다.
 잘못된 의도·상태 매핑은 범주별 fallback을 따로 만들지 않고 `COMMON-012` 공용 누락 아이콘과 Buff/Debuff 프레임을 조합한다.
@@ -247,16 +247,16 @@
 
 | ID | 파일명 | 파일 크기 | 표시 크기 | Alpha | 역할 | 제작 상태 | 생성 가능성 |
 |---|---|---:|---:|---|---|---|---|
-| CARDART-001 | `ui_card_frame_common.png` | 256×384 | 기본 256×384 | 필수 | 모든 데모 카드 공용 프레임 | 미제작 | **Good** |
-| CARDART-002 | `ui_card_description_panel.png` | 64×32 | 약 192×96 | 필수, border 8 | 카드 효과 설명 배경 | 미제작 | **Good** |
-| CARDART-003 | `ui_card_cost_badge.png` | 64×64 | 48×48 | 필수 | 비용 숫자 배경 | 미제작 | **Good** |
-| CARDART-005 | `art_card_basic_attack_pistol.png` | 512×336 | 200×131 | 불투명 허용 | 권총 사격 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
-| CARDART-006 | `art_card_basic_defense.png` | 512×336 | 200×131 | 불투명 허용 | 기본 방어 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
-| CARDART-007 | `art_card_extra_draw.png` | 512×336 | 200×131 | 불투명 허용 | 추가 드로우 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
-| CARDART-008 | `art_card_slow.png` | 512×336 | 200×131 | 불투명 허용 | 둔화 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
-| CARDART-009 | `art_card_missing.png` | 512×336 | 200×131 | 불투명 허용 | Artwork 누락 개발용 fallback | 사용자 제작 예정 | **Good** |
-| CARDART-010 | `art_card_basic_attack_rifle.png` | 512×336 | 200×131 | 불투명 허용 | 소총 사격 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
-| CARDART-011 | `art_card_basic_attack_flamethrower.png` | 512×336 | 200×131 | 불투명 허용 | 화염 방사 카드 필수 일러스트 | 사용자 제작 예정 | **Good** |
+| CARDART-001 | `ui_card_frame_common.png` | 256×384 | 기본 256×384 | 필수 | 모든 데모 카드 공용 프레임 | 제작·연결 완료 | **Good** |
+| CARDART-002 | `ui_card_description_panel.png` | 64×32 | 약 192×96 | 필수, border 8 | 카드 효과 설명 배경 | 제작·연결 완료 | **Good** |
+| CARDART-003 | `ui_card_cost_badge.png` | 64×64 | 48×48 | 필수 | 비용 숫자 배경 | 제작·연결 완료 | **Good** |
+| CARDART-005 | `art_card_basic_attack_pistol.png` | 512×336 | 200×131 | 불투명 허용 | 권총 사격 카드 필수 일러스트 | 사용자 제작·연결 완료 | **Good** |
+| CARDART-006 | `art_card_basic_defense.png` | 512×336 | 200×131 | 불투명 허용 | 기본 방어 카드 필수 일러스트 | 사용자 제작·연결 완료 | **Good** |
+| CARDART-007 | `art_card_extra_draw.png` | 512×336 | 200×131 | 불투명 허용 | 추가 드로우 카드 필수 일러스트 | 사용자 제작·연결 완료 | **Good** |
+| CARDART-008 | `art_card_slow.png` | 512×336 | 200×131 | 불투명 허용 | 둔화 카드 필수 일러스트 | 사용자 제작·연결 완료 | **Good** |
+| CARDART-009 | `art_card_missing.png` | 512×336 | 200×131 | 불투명 허용 | Artwork 누락 개발용 fallback | 사용자 제작·fallback 연결 완료 | **Good** |
+| CARDART-010 | `art_card_basic_attack_rifle.png` | 512×336 | 200×131 | 불투명 허용 | 소총 사격 카드 필수 일러스트 | 사용자 제작·연결 완료 | **Good** |
+| CARDART-011 | `art_card_basic_attack_flamethrower.png` | 512×336 | 200×131 | 불투명 허용 | 화염 방사 카드 필수 일러스트 | 사용자 제작·연결 완료 | **Good** |
 
 현재 데모 카드 ScriptableObject의 `Artwork`는 모두 비어 있다. 공용 기본
 공격 슬롯과 레거시 기본 공격에는 플레이용 Artwork를 연결하지 않는다.
@@ -269,17 +269,17 @@
 
 | ID | 파일명 | 파일 크기 | 표시 크기 | 9-slice / Alpha | 역할 | 제작 상태 | 생성 가능성 |
 |---|---|---:|---:|---|---|---|---|
-| COMMON-001 | `ui_card_back.png` | 192×256 | 96×128 | 고정 / alpha | 드로우 더미 카드 뒷면 | 사용자 제작 예정 | **Good** |
-| COMMON-002 | `ui_pile_discard.png` | 192×256 | 96×128 | 고정 / alpha | 흐트러진 버린 카드 더미 | 미제작 | **Good** |
-| COMMON-003 | `ui_pile_empty.png` | 192×256 | 96×128 | 고정 / alpha | 빈 더미 outline | 미제작 | **Good** |
-| COMMON-005 | `ui_tooltip_panel.png` | 96×96 | 240~420px 가변 | border 16 / alpha | 상태·의도·더미 공용 tooltip | 미제작 | **Good** |
-| COMMON-006 | `ui_modal_panel.png` | 128×128 | 최대 760×720 | border 24 / alpha | 더미 카드 목록 모달 | 미제작 | **Good** |
-| COMMON-007 | `icon_modal_close.png` | 48×48 | 32×32 | 고정 / alpha | 모달 닫기 버튼 | 미제작 | **Good** |
-| COMMON-008 | `ui_scroll_track.png` | 16×64 | 16×가변 | 세로 border 6 / alpha | 카드 목록 scrollbar track | 미제작 | **Good** |
-| COMMON-009 | `ui_scroll_thumb.png` | 16×32 | 16×가변 | 세로 border 6 / alpha | 카드 목록 scrollbar thumb | 미제작 | **Good** |
-| COMMON-010 | `ui_turn_end_button.png` | 128×64 | 160×72 | border 16 / alpha | 턴 종료 버튼 normal 상태 | 미제작 | **Good** |
-| COMMON-011 | `ui_action_popup_panel.png` | 96×48 | 320×96 | border 12 / alpha | 적 행동 표시용 popup 배경 | 미제작 | **Good** |
-| COMMON-012 | `icon_missing_asset.png` | 64×64 | 용도별 32~64px | 필수 | Sprite 누락 개발용 fallback | 미제작 | **Good** |
+| COMMON-001 | `ui_card_back.png` | 192×256 | 96×128 | 고정 / alpha | 드로우 더미 카드 뒷면 | 사용자 제작·연결 완료 | **Good** |
+| COMMON-002 | `ui_pile_discard.png` | 192×256 | 96×128 | 고정 / alpha | 흐트러진 버린 카드 더미 | 제작·연결 완료 | **Good** |
+| COMMON-003 | `ui_pile_empty.png` | 192×256 | 96×128 | 고정 / alpha | 빈 더미 outline | 제작·연결 완료 | **Good** |
+| COMMON-005 | `ui_tooltip_panel.png` | 96×96 | 240~420px 가변 | border 16 / alpha | 상태·의도·더미 공용 tooltip | 제작·연결 완료 | **Good** |
+| COMMON-006 | `ui_modal_panel.png` | 128×128 | 최대 760×720 | border 24 / alpha | 더미 카드 목록 모달 | 제작·연결 완료 | **Good** |
+| COMMON-007 | `icon_modal_close.png` | 48×48 | 32×32 | 고정 / alpha | 모달 닫기 버튼 | 제작·연결 완료 | **Good** |
+| COMMON-008 | `ui_scroll_track.png` | 16×64 | 16×가변 | 세로 border 6 / alpha | 카드 목록 scrollbar track | 제작·연결 완료 | **Good** |
+| COMMON-009 | `ui_scroll_thumb.png` | 16×32 | 16×가변 | 세로 border 6 / alpha | 카드 목록 scrollbar thumb | 제작·연결 완료 | **Good** |
+| COMMON-010 | `ui_turn_end_button.png` | 128×64 | 160×72 | border 16 / alpha | 턴 종료 버튼 normal 상태 | 제작·연결 완료 | **Good** |
+| COMMON-011 | `ui_action_popup_panel.png` | 96×48 | 320×96 | border 12 / alpha | 적 행동 표시용 popup 배경 | 제작·연결 완료 | **Good** |
+| COMMON-012 | `icon_missing_asset.png` | 64×64 | 용도별 32~64px | 필수 | Sprite 누락 개발용 fallback | 제작·연결 완료 | **Good** |
 
 턴 종료 버튼의 hover·pressed·disabled는 별도 bitmap 4장을 만들기보다 하나의 9-slice Sprite와 색상·밝기 상태로 표현한다.
 
@@ -322,14 +322,14 @@
 
 | ID | 권장 파일명 | 타입 | 역할 | 필수도 | 선행 조건 | 제작 상태 | 생성 가능성 |
 |---|---|---|---|---|---|---|---|
-| UNITYASSET-001 | `CardModeUI.spriteatlasv2` | Sprite Atlas | 카드 모드 UI Sprite batching | 권장·Web 성능 Gate에서 결정 | 신규 Sprite 완료 | 미제작 | **Good** |
-| UNITYASSET-002 | `CardModeInlineStatus.spriteasset` | TMP Sprite Asset | 카드 설명의 inline 상태 Sprite | TMP inline renderer 선택 시 필수 | `icon_status_slow.png`, `icon_status_burn.png` | 미제작 | **Good** |
-| UNITYASSET-003 | `CardModeVisualStyle.asset` | ScriptableObject 또는 설정 에셋 | 색상, 표시 크기, popup 색상, 연출 시간 | 조건부·동등한 설정 객체 허용 | 구현 타입 정의 | 미제작 | **Good** |
-| UNITYASSET-004 | `IntentPresentationCatalog.asset` | Presentation Catalog | 의도 범주와 Sprite 매핑 | Catalog 소유 방식 선택 시 필수 | 소유 위치 결정 | 미제작 | **Good** |
-| UNITYASSET-005 | `StatusEffectPresentationCatalog.asset` | Presentation Catalog | 상태 ID와 한글명·설명·Sprite·priority 매핑 | 별도 Catalog 방식 선택 시 필수 | 구현 타입 정의 | 미제작 | **Good** |
-| UNITYASSET-006 | `CardModeAssetManifest.asset` | 검증용 Catalog | 필수 Sprite 누락 검사 | 권장·동등한 validator 허용 | 구현 타입 정의 | 미제작 | **Good** |
-| UNITYASSET-007 | `NanumGothic CardDemo SDF.asset` | TMP Font Asset | 데모 한글 문구가 포함된 검증용 atlas | 기존 SDF 보강을 선택하지 않을 때 필수 | 최종 문구 목록 | 미제작 | **Good** |
-| UNITYASSET-008 | `EnemyCardViewCatalog.asset` | Presentation Catalog | `EnemyData.Id`와 정확한 대표 idle sub-Sprite 매핑 | 필수·현재 `EnemyData` 구조 기준 | 데모 대상 적 확정 | 미제작 | **Good** |
+| UNITYASSET-001 | `CardModeUI.spriteatlasv2` | Sprite Atlas | 카드 모드 UI Sprite batching | 권장·Web 성능 Gate에서 결정 | 신규 Sprite 완료 | 미제작·Web 성능 확인 후 결정 | **Good** |
+| UNITYASSET-002 | `CardModeInlineStatus.asset` | TMP Sprite Asset | 카드 설명의 inline 상태 Sprite | TMP inline renderer 선택 시 필수 | `icon_status_slow.png`, `icon_status_burn.png` | 제작·연결 완료 | **Good** |
+| UNITYASSET-003 | `CardModeVisualStyle.asset` | ScriptableObject 또는 설정 에셋 | 색상, 표시 크기, popup 색상, 연출 시간 | 조건부·동등한 설정 객체 허용 | 구현 타입 정의 | 제작·연결 완료 | **Good** |
+| UNITYASSET-004 | `IntentPresentationCatalog.asset` | Presentation Catalog | 의도 범주와 Sprite 매핑 | Catalog 소유 방식 선택 시 필수 | 소유 위치 결정 | 제작·연결 완료 | **Good** |
+| UNITYASSET-005 | `StatusEffectPresentationCatalog.asset` | Presentation Catalog | 상태 ID와 한글명·설명·Sprite·priority 매핑 | 별도 Catalog 방식 선택 시 필수 | 구현 타입 정의 | 제작·연결 완료 | **Good** |
+| UNITYASSET-006 | `CardModeAssetManifest.asset` | 검증용 Catalog | 필수 Sprite 누락 검사 | 권장·동등한 validator 허용 | 구현 타입 정의 | 동등한 `CardUiGeneratedAssetTests` 구현 완료 | **Good** |
+| UNITYASSET-007 | `NanumGothic CardDemo SDF.asset` | TMP Font Asset | 데모 한글 문구가 포함된 검증용 atlas | 기존 SDF 보강을 선택하지 않을 때 필수 | 최종 문구 목록 | 제작·연결 완료 | **Good** |
+| UNITYASSET-008 | `EnemyCardViewCatalog.asset` | Presentation Catalog | `EnemyData.Id`와 정확한 대표 idle sub-Sprite 매핑 | 필수·현재 `EnemyData` 구조 기준 | 데모 대상 적 확정 | 제작·연결 완료 | **Good** |
 
 이 항목은 이미지 생성만으로 끝나지 않으며 Unity Editor에서 import, slicing, atlas packing과 직렬화 참조 설정이 필요하다. Scene·Prefab YAML을 직접 편집하지 않고 Unity MCP 또는 일회성 `Assets/Editor` 스크립트로 생성한다.
 
@@ -409,38 +409,40 @@ Codex는 나머지 에셋 파일과 여러 후보를 만들 수 있지만, 아�
 
 ## 10. 에셋 완료 Gate
 
-- [ ] 필수 신규 Sprite가 지정된 파일명과 경로에 존재한다.
+- [x] 필수 신규 Sprite가 지정된 파일명과 경로에 존재한다.
 - [ ] 사용자 제작 카드 일러스트 7종이 3.5절의 크기·안전 영역·외곽선 규격을 만족한다.
 - [ ] 사용자 제작 `ui_card_back.png`가 3.1.2와 3.5절의 전체형 모서리·alpha·외곽선 규격을 만족한다.
 - [ ] UI와 사용자 제작 에셋이 3.1.1의 동일한 색상 토큰 버전을 사용한다.
-- [ ] 플레이 가능한 카드 일러스트 6종이 각 `CardData.Artwork`에 연결된다.
-- [ ] 플레이어와 현재 데모 대상 적의 대표 idle Sprite가 카드 View에 연결된다.
-- [ ] `EnemyCardViewCatalog`가 실제 데모 적 ID를 정확한 `*_idle_0` sub-Sprite에 매핑한다.
-- [ ] 현재 방이 Unity 내장 사각형이 아니라 승인된 실제 room Sprite로 표시된다.
-- [ ] 공격·방어·해로운 효과·이로운 효과 의도에 Sprite가 존재한다.
-- [ ] `status.slow`가 HUD와 카드 inline 설명에서 같은 원본 아이콘을 사용한다.
-- [ ] `status.burn`이 HUD와 화염 방사 inline 설명에서 같은 원본 아이콘을 사용한다.
+- [x] 플레이 가능한 카드 일러스트 6종이 각 `CardData.Artwork`에 연결된다.
+- [x] 플레이어와 현재 데모 대상 적의 대표 idle Sprite가 카드 View에 연결된다.
+- [x] `EnemyCardViewCatalog`가 실제 데모 적 ID를 정확한 `*_idle_0` sub-Sprite에 매핑한다.
+- [x] 현재 방이 Unity 내장 사각형이 아니라 승인된 실제 room Sprite로 표시된다.
+- [x] 공격·방어·해로운 효과·이로운 효과 의도에 Sprite가 존재한다.
+- [x] `status.slow`가 HUD와 카드 inline 설명에서 같은 원본 아이콘을 사용한다.
+- [x] `status.burn`이 HUD와 화염 방사 inline 설명에서 같은 원본 아이콘을 사용한다.
 - [ ] 체력·Block 프레임이 두 기준 해상도에서 늘어나거나 깨지지 않는다.
 - [ ] tooltip과 modal의 9-slice 모서리가 변형되지 않는다.
-- [ ] Point Filter, mipmap Off, compression None, alpha 설정이 용도별 규격과 일치한다.
+- [x] Point Filter, mipmap Off, compression None, alpha 설정이 용도별 규격과 일치한다.
 - [ ] TMP 한글 문구가 Web에서 대체 문자나 빈 사각형 없이 표시된다.
 - [ ] Sprite Atlas와 TMP Sprite Asset에서 누락·중복 이름이 없다.
-- [ ] fallback Sprite가 개발 오류에는 표시되지만 데모 완료 검증은 실패시킨다.
-- [ ] Unity Console 오류 0건, missing Sprite 참조 0건이다.
+- [x] fallback Sprite가 개발 오류에는 표시되지만 데모 완료 검증은 실패시킨다.
+- [x] Unity Console 오류 0건, missing Sprite 참조 0건이다.
 
 ---
 
-## 11. 제작 전 남은 결정
+## 11. 구현 결정과 남은 검증
 
-- 의도 Sprite 소유 위치: `EnemyActionData` 직접 참조 또는 `IntentPresentationCatalog`
-- 카드 일러스트의 구도: 장면형 또는 단일 상징물형
-- `watcher`, `golem`, `boss` 중 실제 데모 대상 적 범위
-- NanumGothic SDF를 보강할지 카드 데모 전용 정적 SDF를 새로 만들지
-- 선택적 slash·spark Sprite를 첫 구현에 포함할지
+- 의도 Sprite는 `IntentPresentationCatalog`가 소유한다.
+- 카드 일러스트는 사용자가 제공한 장면형 이미지를 그대로 연결했다.
+- 일반·추격 적은 watcher, 영역 적은 golem, 보스는 boss 대표 idle Sprite로 매핑했다.
+- 기존 Font를 덮어쓰지 않고 `NanumGothic CardDemo SDF.asset`을 별도로 생성했다.
+- 선택적 slash·spark Sprite는 첫 구현에서 제외하고 Transform·tint 피드백을 사용했다.
+- `CardModeUI.spriteatlasv2` 생성 여부는 Web 프로파일링 뒤 확정한다.
+- 1920×1080, 1280×720 및 Web 빌드에서 TMP glyph·9-slice·atlas 필요성을 수동 검증한다.
 
 공통 팔레트, 기본 외곽선과 모서리 픽셀 패턴은 0.2.0에서 확정했다. 첫 사용자 sample은 이 규격의 적용 결과를 검수하는 단계이며, 변경이 필요하면 개별 파일만 예외 처리하지 않고 문서 버전과 전체 대상 에셋을 함께 갱신한다.
 
-남은 결정 중 카드 일러스트 구도, 실제 데모 대상 적, Font Asset 정책은 대량 제작 전에 확정해야 한다.
+위 구현 결정은 생성기와 Catalog에 반영했다. 남은 항목은 Web 성능과 두 기준 해상도의 수동 검증이다.
 
 ---
 
@@ -448,6 +450,7 @@ Codex는 나머지 에셋 파일과 여러 후보를 만들 수 있지만, 아�
 
 | 버전 | 날짜 | 담당자 | 변경 내용 |
 |---|---|---|---|
+| 0.4.0 | 2026-07-28 15:28 KST | 이서영 | 결정적 Unity 생성기로 필수 UI Sprite·Catalog·전용 TMP Font·inline Sprite를 제작하고 사용자 카드 원화 및 Scene 연결 상태와 잔여 Web Gate 반영 |
 | 0.3.0 | 2026-07-27 20:15 KST | 이서영 | 단일 기본 공격 원화를 권총·소총·화염방사기 원화로 분리하고 화상 아이콘·inline Sprite·완료 Gate 추가 |
 | 0.2.0 | 2026-07-27 17:38 KST | 이서영 | 사용자 ComfyUI 제작 에셋 6종의 소유권·인계 규격을 정의하고 공통 색상, 외곽선 두께와 모서리 픽셀 패턴 확정 |
 | 0.1.0 | 2026-07-27 | 이서영 | 카드 모드 데모에 필요한 재사용·신규 Sprite, Unity 에셋, 규격, 제작 순서와 Codex 생성 가능성 초안 작성 |

@@ -4,9 +4,9 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 상태 | 초안 |
-| 버전 | 0.4.8 |
-| 최종 수정일 | 2026-07-28 01:35 KST |
+| 문서 상태 | 구현·검증 결과 반영 |
+| 버전 | 0.4.9 |
+| 최종 수정일 | 2026-07-28 15:28 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -981,16 +981,16 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 
 | ID | 작업 | 담당자 | 선행 | 구현 상태 | 검증 상태 |
 |---|---|---|---|---|---|
-| CARD-DEMO-001 | 정지·암전된 현재 방 위의 카드 전용 1:1 View와 양측 체력 HUD | 이서영 | CARD-008, MODE-010, WEAPON-CARD-004 | 미구현 | 미검증 |
-| CARD-DEMO-002 | 적 의도 아이콘·수치·추상 tooltip과 행동 전환 강조 | 이서영 | CARD-DEMO-001, CARD-007 | 미구현 | 미검증 |
-| CARD-DEMO-003 | 양측 Block 방패 생성·강조·수치·획득 popup | 이서영 | CARD-DEMO-001, CARD-006 | 미구현 | 미검증 |
-| CARD-DEMO-004 | 적 행동 1회 해결, 1초 순차 연출, 입력 잠금과 오류 복구 | 이서영 | CARD-007, CARD-DEMO-002 | 미구현 | 미검증 |
-| CARD-DEMO-005 | 하단 부채꼴 손패, 1.15배 hover, 한글 카드 정보와 일러스트 | 이서영 | CARD-008 | 미구현 | 미검증 |
-| CARD-DEMO-006 | 좌·우 더미 tooltip, 카드명별 묶음 모달과 전투 입력 잠금 | 이서영 | CARD-DEMO-005 | 미구현 | 미검증 |
-| CARD-DEMO-007 | 모든 데모 빌드의 기본 OFF·F8 Debug HUD | 이서영 | CARD-008 | 미구현 | 미검증 |
-| CARD-DEMO-008 | 상태 표시 데이터·변경 이벤트, 양측 상태 HUD·tooltip·아이콘 연출 | 이서영 | CARD-DEMO-001, STATUS-002, STATUS-004 | 미구현 | 미검증 |
-| CARD-DEMO-009 | 전체 데모 `CardEffectData` 자동 한글 설명과 상태 inline Sprite | 이서영 | CARD-DEMO-005, CARD-DEMO-008 | 미구현 | 미검증 |
-| CARD-DEMO-010 | `DamageResult` 기반 양측 피격·완전 Block·피해 수치 연출 | 이서영 | CORE-004, CARD-DEMO-001, CARD-DEMO-003 | 미구현 | 미검증 |
+| CARD-DEMO-001 | 정지·암전된 현재 방 위의 카드 전용 1:1 View와 양측 체력 HUD | 이서영 | CARD-008, MODE-010, WEAPON-CARD-004 | 구현 완료 | Scene·시각 검증 완료 |
+| CARD-DEMO-002 | 적 의도 아이콘·수치·추상 tooltip과 행동 전환 강조 | 이서영 | CARD-DEMO-001, CARD-007 | 구현 완료 | Catalog·Scene 검증 완료 |
+| CARD-DEMO-003 | 양측 Block 방패 생성·강조·수치·획득 popup | 이서영 | CARD-DEMO-001, CARD-006 | 구현 완료 | EditMode·PlayMode 검증 완료 |
+| CARD-DEMO-004 | 적 행동 1회 해결, 1초 순차 연출, 입력 잠금과 오류 복구 | 이서영 | CARD-007, CARD-DEMO-002 | 구현 완료 | EditMode·단독 E2E 검증 완료 |
+| CARD-DEMO-005 | 하단 부채꼴 손패, 1.15배 hover, 한글 카드 정보와 일러스트 | 이서영 | CARD-008 | 구현 완료 | PlayMode·시각 검증 완료 |
+| CARD-DEMO-006 | 좌·우 더미 tooltip, 카드명별 묶음 모달과 전투 입력 잠금 | 이서영 | CARD-DEMO-005 | 구현 완료 | snapshot·Scene 검증 완료, 수동 전체 경로 잔여 |
+| CARD-DEMO-007 | 모든 데모 빌드의 기본 OFF·F8 Debug HUD | 이서영 | CARD-008 | 구현 완료 | PlayMode 검증 완료 |
+| CARD-DEMO-008 | 상태 표시 데이터·변경 이벤트, 양측 상태 HUD·tooltip·아이콘 연출 | 이서영 | CARD-DEMO-001, STATUS-002, STATUS-004 | 구현 완료 | EditMode·PlayMode 검증 완료 |
+| CARD-DEMO-009 | 전체 데모 `CardEffectData` 자동 한글 설명과 상태 inline Sprite | 이서영 | CARD-DEMO-005, CARD-DEMO-008 | 구현 완료 | EditMode·시각 검증 완료, Web 검증 잔여 |
+| CARD-DEMO-010 | `DamageResult` 기반 양측 피격·완전 Block·피해 수치 연출 | 이서영 | CORE-004, CARD-DEMO-001, CARD-DEMO-003 | 구현 완료 | Mapper·Scene 검증 완료, 분기별 수동 검증 잔여 |
 
 권장 구현 순서는 `001 → 002·003·005·007 → 004·006·008·010 → 009 → 통합 검증`이다. M9의 플레이어·적 피격 효과와 `CARD-DEMO-010`은 같은 카드 모드 결과물을 가리키며 중복 구현하지 않는다.
 
@@ -1368,13 +1368,13 @@ CARD-009 카드 모드 세션 재초기화
 - M3: 카드 세션 재초기화, 방어도, 상태 이상 공통 구조
 - M6: 모드 전환 중 지속 상태 및 재장전 통합 검증
 
-### 21.5 카드 모드 데모 UI tranche 상태 (2026-07-27)
+### 21.5 카드 모드 데모 UI tranche 상태 (2026-07-28)
 
 - 계획 ID: `CARD-DEMO-001`~`CARD-DEMO-010`
 - 선행 Gate: `WEAPON-CARD-004` 구현·검증 완료
-- 구현 상태: 전 항목 미구현
-- 검증 상태: 전 항목 미검증
-- 기준 명세: `CARD_MODE_DEMO_UI_FLOW_SPEC.md` 0.4.0
+- 구현 상태: 전 항목 구현 완료
+- 검증 상태: EditMode 전체 통과, UI 집중 PlayMode와 단독 입력 E2E 통과. 전체 PlayMode의 기존 계열 synthetic keyboard 순서 의존 실패와 Web·두 기준 해상도 수동 검증은 잔여
+- 기준 명세: `CARD_MODE_DEMO_UI_FLOW_SPEC.md` 0.5.0
 - 개발·통합 Scene: `Dev_CoreCard.unity`, `Dev_Integration.unity`
 - `Dev_Integration.unity`에서 실제 입력, 실제 에셋, Scene 전환, PlayMode와 수동 절차가 통과해야 playable 완료로 판정
 - 별도 통합 승인 전에는 `Game.unity`를 수정하지 않음
@@ -1451,3 +1451,4 @@ CARD-009 카드 모드 세션 재초기화
 | 0.4.6 | 2026-07-28 01:11 KST | 방 사이 문 Sprite의 부모 Scale 상속과 닫힘 이동 거리 회귀 수정, 전체 검증 결과 반영 | 이서영 |
 | 0.4.7 | 2026-07-28 01:25 KST | progress 문서를 날짜별 폴더로 재구성하고 같은 큰 기능의 세션 셔플·임시 무기 전환 보고서를 통합 | 이서영 |
 | 0.4.8 | 2026-07-28 01:35 KST | 문서 담당자와 변경 이력을 실제 문서 수정자 기준으로 정정하고 필수 공유 대상을 분리 | 이서영 |
+| 0.4.9 | 2026-07-28 15:28 KST | `CARD-DEMO-001`~`010` 구현 완료와 자동화·Scene·시각 검증 결과 및 잔여 Web·수동 Gate 반영 | 이서영 |

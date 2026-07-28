@@ -1,4 +1,5 @@
 using System;
+using Game.Core.Events;
 
 namespace Game.Core.Runtime
 {
@@ -24,11 +25,18 @@ namespace Game.Core.Runtime
             StatusEffectRuntime existing = Find(target, SlowId);
             if (existing == null)
             {
-                target.StatusEffects.Add(new StatusEffectRuntime(SlowId, turns, sourceId));
+                target.AddStatusEffect(
+                    new StatusEffectRuntime(SlowId, turns, sourceId));
+                target.NotifyStatusEffectsChanged(
+                    StatusEffectsChangeKind.Applied,
+                    SlowId);
                 return;
             }
 
             existing.RemainingUnits = checked(existing.RemainingUnits + turns);
+            target.NotifyStatusEffectsChanged(
+                StatusEffectsChangeKind.Reapplied,
+                SlowId);
         }
 
         public static bool HasBurn(CombatantState target)
@@ -60,8 +68,11 @@ namespace Game.Core.Runtime
             StatusEffectRuntime existing = Find(target, BurnId);
             if (existing == null)
             {
-                target.StatusEffects.Add(
+                target.AddStatusEffect(
                     new StatusEffectRuntime(BurnId, strength, units, sourceId));
+                target.NotifyStatusEffectsChanged(
+                    StatusEffectsChangeKind.Applied,
+                    BurnId);
                 return;
             }
 
@@ -69,6 +80,9 @@ namespace Game.Core.Runtime
             existing.RemainingUnits = Math.Max(existing.RemainingUnits, units);
             existing.UnitProgressSeconds = 0f;
             existing.TransferSource(sourceId);
+            target.NotifyStatusEffectsChanged(
+                StatusEffectsChangeKind.Reapplied,
+                BurnId);
         }
 
         /// <summary>
@@ -120,13 +134,16 @@ namespace Game.Core.Runtime
                 return;
             }
 
+            int initialCount = target.StatusEffects.Count;
+            bool changed = false;
             double unitSeconds = timingConfig.ActionSecondsPerUnit;
             for (int index = target.StatusEffects.Count - 1; index >= 0; index--)
             {
                 StatusEffectRuntime effect = target.StatusEffects[index];
                 if (effect.RemainingUnits <= 0)
                 {
-                    target.StatusEffects.RemoveAt(index);
+                    target.RemoveStatusEffectAt(index);
+                    changed = true;
                     continue;
                 }
 
@@ -139,9 +156,10 @@ namespace Game.Core.Runtime
                         deltaSeconds,
                         timingConfig.ActionSecondsPerUnit,
                         damageResolver);
+                    changed = true;
                     if (target.IsDead)
                     {
-                        return;
+                        break;
                     }
 
                     continue;
@@ -156,12 +174,22 @@ namespace Game.Core.Runtime
 
                 if (completedUnits >= effect.RemainingUnits)
                 {
-                    target.StatusEffects.RemoveAt(index);
+                    target.RemoveStatusEffectAt(index);
+                    changed = true;
                     continue;
                 }
 
                 effect.RemainingUnits -= (int)completedUnits;
                 effect.UnitProgressSeconds = (float)unitProgressSeconds;
+                changed = true;
+            }
+
+            if (changed)
+            {
+                target.NotifyStatusEffectsChanged(
+                    target.StatusEffects.Count < initialCount
+                        ? StatusEffectsChangeKind.Removed
+                        : StatusEffectsChangeKind.Advanced);
             }
         }
 
@@ -188,12 +216,15 @@ namespace Game.Core.Runtime
                 throw new ArgumentNullException(nameof(damageResolver));
             }
 
+            int initialCount = target.StatusEffects.Count;
+            bool changed = false;
             for (int index = target.StatusEffects.Count - 1; index >= 0; index--)
             {
                 StatusEffectRuntime effect = target.StatusEffects[index];
                 if (effect.RemainingUnits <= 0)
                 {
-                    target.StatusEffects.RemoveAt(index);
+                    target.RemoveStatusEffectAt(index);
+                    changed = true;
                     continue;
                 }
 
@@ -201,14 +232,15 @@ namespace Game.Core.Runtime
                 {
                     ResolveBurnTick(target, effect, damageResolver);
                     effect.RemainingUnits--;
+                    changed = true;
                     if (effect.RemainingUnits <= 0)
                     {
-                        target.StatusEffects.RemoveAt(index);
+                        target.RemoveStatusEffectAt(index);
                     }
 
                     if (target.IsDead)
                     {
-                        return;
+                        break;
                     }
 
                     continue;
@@ -220,10 +252,19 @@ namespace Game.Core.Runtime
                 }
 
                 effect.RemainingUnits--;
+                changed = true;
                 if (effect.RemainingUnits <= 0)
                 {
-                    target.StatusEffects.RemoveAt(index);
+                    target.RemoveStatusEffectAt(index);
                 }
+            }
+
+            if (changed)
+            {
+                target.NotifyStatusEffectsChanged(
+                    target.StatusEffects.Count < initialCount
+                        ? StatusEffectsChangeKind.Removed
+                        : StatusEffectsChangeKind.Advanced);
             }
         }
 
@@ -258,7 +299,7 @@ namespace Game.Core.Runtime
 
                 if (effect.RemainingUnits <= 0)
                 {
-                    target.StatusEffects.RemoveAt(effectIndex);
+                    target.RemoveStatusEffectAt(effectIndex);
                     return;
                 }
 

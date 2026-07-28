@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: card.slow
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.slow
-  DisplayName: Slow
+  DisplayName: "\uB454\uD654"
   Description: Weaken enemy attacks and bullets by 25% for 2 turns.
   Cost: 1
   CardType: 3
@@ -22,4 +22,4 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 8d1a5209a9a5428a8af48e9d8a6bc2f1, type: 2}
   Rarity: 0
   Tags: []
-  Artwork: {fileID: 0}
+  Artwork: {fileID: 21300000, guid: 5d8eb5e25a94f284d9111133909a9d6e, type: 3}
