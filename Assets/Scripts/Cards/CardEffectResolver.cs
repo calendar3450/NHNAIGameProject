@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using Game.Cards.Presentation;
 using Game.Core.Runtime;
 
 namespace Game.Cards
@@ -335,37 +336,17 @@ namespace Game.Cards
             ref long projectedSlowUnits,
             out string error)
         {
-            if (effect == null)
+            if (!CardStatusEffectRules.TryNormalize(
+                    effect,
+                    out CardStatusEffectValues values,
+                    out error))
             {
-                error = "Status effect is missing.";
                 return false;
             }
 
-            if (float.IsNaN(effect.Duration)
-                || float.IsInfinity(effect.Duration)
-                || effect.Duration <= 0f)
+            if (values.StatusEffectId == StatusEffects.SlowId)
             {
-                error = "Status duration must be finite and positive.";
-                return false;
-            }
-
-            double roundedDuration = Math.Ceiling(effect.Duration);
-            if (roundedDuration > int.MaxValue)
-            {
-                error = "Status duration exceeds the supported range.";
-                return false;
-            }
-
-            int durationUnits = (int)roundedDuration;
-            if (effect.StatusEffectId == StatusEffects.SlowId)
-            {
-                if (effect.BaseValue != 0)
-                {
-                    error = "Slow does not accept a strength value.";
-                    return false;
-                }
-
-                projectedSlowUnits += durationUnits;
+                projectedSlowUnits += values.DurationUnits;
                 if (projectedSlowUnits > int.MaxValue)
                 {
                     error = "Slow duration would exceed the supported range.";
@@ -376,20 +357,8 @@ namespace Game.Cards
                 return true;
             }
 
-            if (effect.StatusEffectId == StatusEffects.BurnId)
-            {
-                if (effect.BaseValue <= 0)
-                {
-                    error = "Burn strength must be positive.";
-                    return false;
-                }
-
-                error = string.Empty;
-                return true;
-            }
-
-            error = $"Unsupported status ID: {effect.StatusEffectId}.";
-            return false;
+            error = string.Empty;
+            return true;
         }
 
         private static void ApplyStatusEffect(
@@ -397,19 +366,29 @@ namespace Game.Cards
             EnemyState target,
             string sourceId)
         {
-            int durationUnits = (int)Math.Ceiling(effect.Duration);
-            if (effect.StatusEffectId == StatusEffects.SlowId)
+            if (!CardStatusEffectRules.TryNormalize(
+                    effect,
+                    out CardStatusEffectValues values,
+                    out string error))
             {
-                StatusEffects.ApplySlow(target, durationUnits, sourceId);
+                throw new InvalidOperationException(error);
+            }
+
+            if (values.StatusEffectId == StatusEffects.SlowId)
+            {
+                StatusEffects.ApplySlow(
+                    target,
+                    values.DurationUnits,
+                    sourceId);
                 return;
             }
 
-            if (effect.StatusEffectId == StatusEffects.BurnId)
+            if (values.StatusEffectId == StatusEffects.BurnId)
             {
                 StatusEffects.ApplyBurn(
                     target,
-                    effect.BaseValue,
-                    durationUnits,
+                    values.Strength,
+                    values.DurationUnits,
                     sourceId);
                 return;
             }

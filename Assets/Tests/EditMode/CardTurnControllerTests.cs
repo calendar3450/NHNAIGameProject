@@ -123,6 +123,56 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void ResolveEnemyAction_KeepsTurnLockedUntilExplicitCompletion()
+        {
+            Fixture fixture = CreateFixture(CreateAttackAction(3, 1), cardCount: 5);
+            fixture.Controller.StartTurn();
+            fixture.Controller.RequestEndTurn();
+
+            CardTurnResult resolution = fixture.Controller.ResolveEnemyAction();
+
+            Assert.That(resolution.Succeeded, Is.True);
+            Assert.That(fixture.Context.PlayerState.CurrentHealth, Is.EqualTo(97));
+            Assert.That(fixture.Context.CardModeCompletedTurns, Is.EqualTo(1));
+            Assert.That(fixture.Context.IsCardTurnResolving, Is.True);
+            Assert.That(fixture.Controller.HasResolvedEnemyAction, Is.True);
+            Assert.That(
+                fixture.Controller.Phase,
+                Is.EqualTo(CardTurnPhase.EnemyActionPhase));
+            Assert.That(fixture.Deck.Hand, Is.Empty);
+
+            CardTurnResult completion =
+                fixture.Controller.CompleteResolvedEnemyTurn();
+
+            Assert.That(completion, Is.SameAs(resolution));
+            Assert.That(fixture.Context.PlayerState.CurrentHealth, Is.EqualTo(97));
+            Assert.That(fixture.Controller.HasResolvedEnemyAction, Is.False);
+            Assert.That(fixture.Context.IsCardTurnResolving, Is.False);
+            Assert.That(
+                fixture.Controller.Phase,
+                Is.EqualTo(CardTurnPhase.PlayerCardPhase));
+            Assert.That(fixture.Deck.Hand, Has.Count.EqualTo(5));
+        }
+
+        [Test]
+        public void ResolveEnemyAction_DuplicateRequest_DoesNotApplyDamageAgain()
+        {
+            Fixture fixture = CreateFixture(CreateAttackAction(3, 1), cardCount: 5);
+            fixture.Controller.StartTurn();
+            fixture.Controller.RequestEndTurn();
+
+            CardTurnResult first = fixture.Controller.ResolveEnemyAction();
+            CardTurnResult duplicate = fixture.Controller.ResolveEnemyAction();
+
+            Assert.That(first.Succeeded, Is.True);
+            Assert.That(
+                duplicate.FailureReason,
+                Is.EqualTo(CardTurnFailureReason.InvalidPhase));
+            Assert.That(fixture.Context.PlayerState.CurrentHealth, Is.EqualTo(97));
+            Assert.That(fixture.Context.CardModeCompletedTurns, Is.EqualTo(1));
+        }
+
+        [Test]
         public void TurnPreparation_KeepsCardPlayLockedUntilPlayerPhaseEvent()
         {
             Fixture fixture = CreateFixture(CreateAttackAction(3, 1), cardCount: 5);

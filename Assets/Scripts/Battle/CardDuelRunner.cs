@@ -133,7 +133,8 @@ namespace Game.Battle
                         context,
                         session.DeckRuntime,
                         session.CardBattleController,
-                        session.CardTurnController))
+                        session.CardTurnController,
+                        damageResolver))
                 {
                     throw new InvalidOperationException(
                         "Card battle HUD could not bind to the new session.");

@@ -24,7 +24,7 @@ namespace Game.Tests.PlayMode
         [SetUp]
         public void SetUp()
         {
-            root = new GameObject("CardViewTestRoot");
+            root = new GameObject("CardViewTestRoot", typeof(RectTransform));
             createdObjects.Add(root);
             view = root.AddComponent<CardView>();
             button = CreateButton("PlayButton");
@@ -70,9 +70,47 @@ namespace Game.Tests.PlayMode
             Assert.That(cost.text, Is.EqualTo("1"));
             Assert.That(cardName.text, Is.EqualTo("Attack"));
             Assert.That(description.text, Is.EqualTo("Deal damage."));
-            Assert.That(cardType.text, Is.EqualTo("Attack"));
+            Assert.That(cardType.text, Is.Empty);
             Assert.That(artwork.sprite, Is.Null);
             Assert.That(artwork.enabled, Is.False);
+        }
+
+        [Test]
+        public void Hover_RaisesOnlyTheCardAndRestoresItsLayoutPose()
+        {
+            CardRuntime card = CreateCard("hover", artworkSprite: null);
+            Assert.That(view.Bind(card, _ => { }), Is.True);
+            view.SetLayoutPose(new Vector2(12f, -8f), 6f, 0.8f, 0);
+            RectTransform rect = view.GetComponent<RectTransform>();
+
+            view.OnPointerEnter(null);
+
+            Assert.That(view.IsHovered, Is.True);
+            Assert.That(rect.anchoredPosition.x, Is.EqualTo(12f).Within(0.001f));
+            Assert.That(rect.anchoredPosition.y, Is.GreaterThan(-8f));
+            Assert.That(rect.localScale.x, Is.EqualTo(0.92f).Within(0.001f));
+
+            view.OnPointerExit(null);
+
+            Assert.That(view.IsHovered, Is.False);
+            Assert.That(rect.anchoredPosition, Is.EqualTo(new Vector2(12f, -8f)));
+            Assert.That(rect.localScale.x, Is.EqualTo(0.8f).Within(0.001f));
+        }
+
+        [Test]
+        public void NonInteractableCard_StillAllowsHoverButDoesNotSendPlayRequest()
+        {
+            CardRuntime card = CreateCard("locked", artworkSprite: null);
+            int requests = 0;
+            Assert.That(view.Bind(card, _ => requests++), Is.True);
+            view.SetInteractable(false);
+
+            view.OnPointerEnter(null);
+            button.onClick.Invoke();
+
+            Assert.That(view.IsHovered, Is.True);
+            Assert.That(button.interactable, Is.False);
+            Assert.That(requests, Is.Zero);
         }
 
         [Test]

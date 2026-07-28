@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Reflection;
 using Game.Cards;
+using Game.Cards.Presentation;
 using Game.Core.Runtime;
 using Game.Enemies;
 using Game.UI.Cards;
@@ -35,6 +37,29 @@ namespace Game.Tests.PlayMode
         private DeckRuntime deck;
         private CardBattleController battleController;
         private CardTurnController turnController;
+
+        [Test]
+        public void EnemyTurnPresentationFailure_WithNoResult_StillRequestsRecovery()
+        {
+            bool recoveryRequested = false;
+            hud.OnEnemyTurnPresentationFailed += (_, __) =>
+                recoveryRequested = true;
+            MethodInfo handler = typeof(CardBattleHudPresenter).GetMethod(
+                "HandleEnemyTurnPresentationFailed",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+
+            Assert.That(handler, Is.Not.Null);
+            Assert.DoesNotThrow(
+                () => handler.Invoke(
+                    hud,
+                    new object[]
+                    {
+                        CardEnemyTurnPresentationState.FailedBeforeImpact,
+                        null
+                    }));
+            Assert.That(recoveryRequested, Is.True);
+            StringAssert.Contains("failed", resultText.text);
+        }
 
         [SetUp]
         public void SetUp()

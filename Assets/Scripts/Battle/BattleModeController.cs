@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Game.ActionMode;
 using Game.Cards;
+using Game.Cards.Presentation;
 using Game.Core.Runtime;
 using Game.Enemies;
 using Game.GameFlow;
@@ -102,6 +103,11 @@ namespace Game.Battle
         private void OnEnable()
         {
             SubscribeToActionTime();
+            if (_cardBattleHud != null)
+            {
+                _cardBattleHud.OnEnemyTurnPresentationFailed +=
+                    HandleEnemyTurnPresentationFailed;
+            }
         }
 
         private void Awake()
@@ -140,6 +146,11 @@ namespace Game.Battle
         private void OnDisable()
         {
             UnsubscribeFromActionTime();
+            if (_cardBattleHud != null)
+            {
+                _cardBattleHud.OnEnemyTurnPresentationFailed -=
+                    HandleEnemyTurnPresentationFailed;
+            }
             if (!_isShuttingDown && (_cardSession != null || _phase != ModePhase.Action))
             {
                 CleanupForComponentShutdown();
@@ -155,6 +166,23 @@ namespace Game.Battle
             CleanupForComponentShutdown();
             ReleaseSharedPlayerBlockRuntime();
             _cardMap?.Disable();
+        }
+
+        private void HandleEnemyTurnPresentationFailed(
+            CardEnemyTurnPresentationState state,
+            CardTurnResult result)
+        {
+            string failure = result == null
+                ? "exception before result"
+                : result.FailureReason.ToString();
+            Debug.LogError(
+                $"[BattleModeController] Enemy turn presentation failed "
+                + $"({state}): {failure}",
+                this);
+            if (_phase == ModePhase.Card && _cardSession != null)
+            {
+                CleanupCardMode(returnToAction: true, terminal: false);
+            }
         }
 
         private void Update()

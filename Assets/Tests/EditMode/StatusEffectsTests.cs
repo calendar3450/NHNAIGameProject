@@ -1,5 +1,7 @@
 using System;
 using System.Reflection;
+using System.Collections.Generic;
+using Game.Core.Events;
 using Game.Core.Runtime;
 using NUnit.Framework;
 
@@ -7,6 +9,71 @@ namespace Game.Tests.EditMode
 {
     public sealed class StatusEffectsTests
     {
+        [Test]
+        public void StatusEffects_ExposesReadOnlyCollectionView()
+        {
+            var enemy = new EnemyState("enemy", 20);
+
+            Assert.That(
+                enemy.StatusEffects,
+                Is.AssignableTo<IReadOnlyList<StatusEffectRuntime>>());
+            Assert.That(
+                enemy.StatusEffects,
+                Is.Not.AssignableTo<List<StatusEffectRuntime>>());
+        }
+
+        [Test]
+        public void StatusChangeNotifications_FireOnceForApplyReapplyAdvanceAndRemove()
+        {
+            var enemy = new EnemyState("enemy", 20);
+            var notifications = new List<StatusEffectsChangedEventArgs>();
+            enemy.OnStatusEffectsChanged += notifications.Add;
+
+            StatusEffects.ApplySlow(enemy, 2, "first");
+            Assert.That(notifications, Has.Count.EqualTo(1));
+            Assert.That(
+                notifications[0].Kind,
+                Is.EqualTo(StatusEffectsChangeKind.Applied));
+            Assert.That(notifications[0].StatusEffectId, Is.EqualTo(StatusEffects.SlowId));
+
+            StatusEffects.ApplySlow(enemy, 1, "second");
+            Assert.That(notifications, Has.Count.EqualTo(2));
+            Assert.That(
+                notifications[1].Kind,
+                Is.EqualTo(StatusEffectsChangeKind.Reapplied));
+
+            StatusEffects.AdvanceCardTurn(enemy);
+            Assert.That(notifications, Has.Count.EqualTo(3));
+            Assert.That(
+                notifications[2].Kind,
+                Is.EqualTo(StatusEffectsChangeKind.Advanced));
+
+            StatusEffects.AdvanceActionTime(
+                enemy,
+                6f,
+                new StatusTimingConfig());
+            Assert.That(notifications, Has.Count.EqualTo(4));
+            Assert.That(
+                notifications[3].Kind,
+                Is.EqualTo(StatusEffectsChangeKind.Removed));
+            Assert.That(enemy.StatusEffects, Is.Empty);
+        }
+
+        [Test]
+        public void AdvanceCardTurn_MixedStatusesPublishesOneLogicalNotification()
+        {
+            var enemy = new EnemyState("enemy", 30);
+            StatusEffects.ApplySlow(enemy, 2, "slow");
+            StatusEffects.ApplyBurn(enemy, 4, 2, "burn");
+            int notifications = 0;
+            enemy.OnStatusEffectsChanged += _ => notifications++;
+
+            StatusEffects.AdvanceCardTurn(enemy, new DamageResolver());
+
+            Assert.That(notifications, Is.EqualTo(1));
+            Assert.That(enemy.StatusEffects, Has.Count.EqualTo(2));
+        }
+
         [Test]
         public void Slow_LastForTwoCompletedEnemyTurns()
         {
