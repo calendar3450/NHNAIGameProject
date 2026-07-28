@@ -8,6 +8,7 @@ using Game.Enemies;
 using Game.GameFlow;
 using Game.Infrastructure;
 using Game.Infrastructure.Randomness;
+using Game.UI;
 using Game.UI.Cards;
 using Game.Weapons;
 using TMPro;
@@ -37,6 +38,7 @@ namespace Game.Battle
         [SerializeField] private TimeScaleController _timeScale;
         [SerializeField] private CardDuelRunner _cardDuel;
         [SerializeField] private BasicAttackCardCatalog _basicAttackCardCatalog;
+        [SerializeField] private ActionHudPresenter _actionHud;
 
         [Tooltip("카드 모드 UI 컨테이너 (배경 + 카드 HUD)")]
         [SerializeField] private GameObject _cardModePanel;
@@ -140,6 +142,7 @@ namespace Game.Battle
                 "Point", throwIfNotFound: true);
 
             _cardModePanel?.SetActive(false);
+            _actionHud?.SetActionStatsVisible(true);
             SetHint(null);
         }
 
@@ -352,6 +355,7 @@ namespace Game.Battle
         {
             _phase = ModePhase.TargetSelection;
             _battle.Context.CurrentBattleMode = BattleMode.CardTargetSelection;
+            _actionHud?.SetActionStatsVisible(false);
             _player.SuppressCombatInput = true;
             _cardMap.Enable();
             _timeScale.RequestBulletTime();
@@ -366,6 +370,7 @@ namespace Game.Battle
                 _battle.Context.CurrentBattleMode = BattleMode.ActionMode;
             }
 
+            _actionHud?.SetActionStatsVisible(true);
             _player.SuppressCombatInput = false;
             _cardMap.Disable();
             _actionMap.Enable();
@@ -454,6 +459,7 @@ namespace Game.Battle
                 AcquireNonSelectedSuppression(target);
 
                 _phase = ModePhase.Card;
+                _actionHud?.SetActionStatsVisible(false);
                 _player.SuppressCombatInput = false;
                 _actionMap.Disable();
                 _timeScale.RequestWorldFreeze();
@@ -654,6 +660,7 @@ namespace Game.Battle
             if (terminal)
             {
                 _phase = ModePhase.Terminal;
+                _actionHud?.SetActionStatsVisible(false);
                 if (_player != null)
                 {
                     _player.SuppressCombatInput = true;
@@ -663,6 +670,7 @@ namespace Game.Battle
             }
 
             _phase = ModePhase.Action;
+            _actionHud?.SetActionStatsVisible(true);
             if (_player != null)
             {
                 _player.SuppressCombatInput = false;
@@ -674,6 +682,7 @@ namespace Game.Battle
         private void ResetForNewBattle()
         {
             _phase = ModePhase.Action;
+            _actionHud?.SetActionStatsVisible(true);
             _isTransitioning = false;
             _player.SuppressCombatInput = false;
             _cardMap.Disable();

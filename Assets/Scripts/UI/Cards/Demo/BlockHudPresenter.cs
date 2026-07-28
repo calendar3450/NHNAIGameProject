@@ -15,6 +15,7 @@ namespace Game.UI.Cards.Demo
     {
         [SerializeField] private GameObject shieldRoot;
         [SerializeField] private TMP_Text valueText;
+        [SerializeField] private CardModeVisualStyle visualStyle;
 
         private CombatantState owner;
         private Coroutine presentationRoutine;
@@ -72,12 +73,14 @@ namespace Game.UI.Cards.Demo
         private void HandleBlockChanged(BlockChangedEventArgs args)
         {
             BlockPresentationSignal signal = BlockPresentationMapper.Map(args);
-            Refresh();
             if (signal.Type != BlockPresentationSignalType.None)
             {
                 OnPresentationRequested?.Invoke(signal);
                 PlayPresentation(signal);
+                return;
             }
+
+            Refresh();
         }
 
         private void PlayPresentation(BlockPresentationSignal signal)
@@ -93,11 +96,14 @@ namespace Game.UI.Cards.Demo
 
         private IEnumerator PresentSignal(BlockPresentationSignal signal)
         {
+            // Keep the previous value visible as part of the transition instead
+            // of replacing it with an ambiguous standalone delta such as "-3".
             shieldRoot.SetActive(true);
-            valueText.text = signal.PopupAmount > 0
-                ? $"+{signal.PopupAmount}"
-                : signal.PopupAmount.ToString();
-            const float duration = 0.3f;
+            valueText.text = signal.TransitionText;
+            float duration = visualStyle == null
+                ? 0.25f
+                : visualStyle.BlockPulseSeconds;
+            duration = Mathf.Max(0.01f, duration);
             float elapsed = 0f;
             while (elapsed < duration)
             {

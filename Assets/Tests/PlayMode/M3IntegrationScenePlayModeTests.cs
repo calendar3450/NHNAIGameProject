@@ -7,7 +7,9 @@ using Game.Cards;
 using Game.Core.Runtime;
 using Game.Enemies;
 using Game.GameFlow;
+using Game.UI;
 using Game.UI.Cards;
+using Game.UI.Cards.Demo;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -646,6 +648,92 @@ namespace Game.Tests.PlayMode
                 battle.Context.CurrentBattleMode,
                 Is.EqualTo(BattleMode.ActionMode));
             Assert.That(battle.Context.HasCardModeCooldownBypass, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator CardModeUi_IsInteractiveBeforeFirstCardAndRestoresActionHud()
+        {
+            yield return LoadIntegrationScene();
+            ActionBattleController battle = FindBattle();
+            BattleModeController mode = FindMode();
+            yield return WaitForBattleContext(battle);
+
+            ActionHudPresenter actionHud =
+                ReadPrivateField<ActionHudPresenter>(mode, "_actionHud");
+            Component healthText =
+                ReadPrivateField<Component>(actionHud, "_healthText");
+            Component ammoText =
+                ReadPrivateField<Component>(actionHud, "_ammoText");
+            Assert.That(healthText.gameObject.activeSelf, Is.True);
+            Assert.That(ammoText.gameObject.activeSelf, Is.True);
+
+            EnterCardMode(mode, battle.ActiveRoom.Enemies[0]);
+            Assert.That(healthText.gameObject.activeSelf, Is.False);
+            Assert.That(ammoText.gameObject.activeSelf, Is.False);
+
+            CardBattleHudPresenter hud = FindCardHud();
+            CardPilePresenter drawPile =
+                ReadPrivateField<CardPilePresenter>(hud, "drawPilePresenter");
+            CardPilePresenter discardPile =
+                ReadPrivateField<CardPilePresenter>(hud, "discardPilePresenter");
+            Button drawButton =
+                ReadPrivateField<Button>(drawPile, "openButton");
+            Button discardButton =
+                ReadPrivateField<Button>(discardPile, "openButton");
+            Assert.That(drawButton.interactable, Is.True);
+            Assert.That(discardButton.interactable, Is.True);
+            Image discardImage =
+                ReadPrivateField<Image>(discardPile, "pileImage");
+            Sprite discardPopulated =
+                ReadPrivateField<Sprite>(discardPile, "populatedSprite");
+            Sprite discardEmpty =
+                ReadPrivateField<Sprite>(discardPile, "emptySprite");
+            Assert.That(discardImage.sprite, Is.SameAs(discardEmpty));
+
+            CardPileModalPresenter modal =
+                ReadPrivateField<CardPileModalPresenter>(hud, "pileModalPresenter");
+            drawButton.onClick.Invoke();
+            Assert.That(modal.IsOpen, Is.True);
+            modal.Close();
+            discardButton.onClick.Invoke();
+            Assert.That(modal.IsOpen, Is.True);
+            modal.Close();
+
+            CardHandPresenter hand =
+                ReadPrivateField<CardHandPresenter>(hud, "handPresenter");
+            CardView playableCard = FindPlayableCard(hand);
+            ReadPrivateField<Button>(playableCard, "playButton").onClick.Invoke();
+            Assert.That(discardImage.sprite, Is.SameAs(discardPopulated));
+
+            EnemyIntentHudPresenter intent =
+                ReadPrivateField<EnemyIntentHudPresenter>(hud, "enemyIntentHud");
+            GameObject intentRoot =
+                ReadPrivateField<GameObject>(intent, "intentRoot");
+            CardTurnController turnController =
+                ReadPrivateField<CardTurnController>(hud, "cardTurnController");
+            Assert.That(turnController.CurrentIntent, Is.Not.Null);
+            Assert.That(intentRoot.activeSelf, Is.True);
+
+            Button endTurn = ReadPrivateField<Button>(hud, "endTurnButton");
+            endTurn.onClick.Invoke();
+            float deadline = Time.realtimeSinceStartup + 2f;
+            while (turnController.Phase != CardTurnPhase.PlayerCardPhase
+                && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+            }
+
+            Assert.That(battle.Context.CardModeCompletedTurns, Is.EqualTo(1));
+            Assert.That(
+                turnController.Phase,
+                Is.EqualTo(CardTurnPhase.PlayerCardPhase));
+            Assert.That(turnController.CurrentIntent, Is.Not.Null);
+            Assert.That(intentRoot.activeSelf, Is.True);
+
+            battle.Context.CardModeCompletedTurns = 3;
+            Assert.That(mode.TryReturnToActionMode(), Is.True);
+            Assert.That(healthText.gameObject.activeSelf, Is.True);
+            Assert.That(ammoText.gameObject.activeSelf, Is.True);
         }
 
         [UnityTest]

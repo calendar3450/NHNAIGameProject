@@ -556,6 +556,7 @@ namespace Game.UI.Cards
                 cardTurnController.CurrentIntent,
                 battleContext.SelectedCardTarget);
             handPresenter.Refresh();
+            RefreshPiles();
             RefreshButtons();
         }
 
@@ -675,7 +676,7 @@ namespace Game.UI.Cards
             PlayerState player = battleContext.PlayerState;
             EnemyState enemy = battleContext.SelectedCardTarget;
             Sprite enemyPortrait = null;
-            enemyViewCatalog?.TryResolve(enemy?.EnemyId, out enemyPortrait);
+            enemyViewCatalog?.TryResolve(enemy?.DefinitionId, out enemyPortrait);
 
             playerCombatantHud?.Bind(player, playerPortrait);
             enemyCombatantHud?.Bind(enemy, enemyPortrait);
@@ -771,7 +772,19 @@ namespace Game.UI.Cards
         {
             isPileModalOpen = visible;
             handPresenter?.Refresh();
+            RefreshPiles();
             RefreshButtons();
+        }
+
+        /// <summary>
+        /// Re-evaluates pile interaction against the latest committed battle mode.
+        /// Deck events alone are insufficient because mode entry can change the
+        /// predicate without changing any pile contents.
+        /// </summary>
+        private void RefreshPiles()
+        {
+            drawPilePresenter?.RefreshPresentation();
+            discardPilePresenter?.RefreshPresentation();
         }
 
         private bool CanOpenPileModal()

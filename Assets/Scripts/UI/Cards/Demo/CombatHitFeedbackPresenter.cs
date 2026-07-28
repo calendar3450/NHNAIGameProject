@@ -12,11 +12,17 @@ namespace Game.UI.Cards.Demo
     /// </summary>
     public sealed class CombatHitFeedbackPresenter : MonoBehaviour
     {
+        public const float MinimumPopupHoldSeconds = 0.65f;
+
         [SerializeField] private RectTransform spriteRoot;
         [SerializeField] private Graphic tintGraphic;
         [SerializeField] private Text blockPopup;
         [SerializeField] private Text healthPopup;
-        [SerializeField, Min(0f)] private float hitDuration = 0.16f;
+        [SerializeField] private CardModeVisualStyle visualStyle;
+        [SerializeField, Min(0f)] private float hitDuration = 0.18f;
+        [SerializeField, Min(MinimumPopupHoldSeconds)]
+        private float popupHoldDuration = MinimumPopupHoldSeconds;
+        [SerializeField, Min(0f)] private float popupFadeDuration = 0.1f;
         [SerializeField, Min(0f)] private float shakeDistance = 8f;
         [SerializeField] private Color healthFlashColor =
             new Color(1f, 0.25f, 0.25f, 1f);
@@ -94,7 +100,14 @@ namespace Game.UI.Cards.Demo
             }
 
             pending.Enqueue(feedback);
-            if (playback == null)
+        }
+
+        private void LateUpdate()
+        {
+            // DamageResolver emits every hit in one synchronous combat step.
+            // Starting in LateUpdate lets that burst form one readable total rather
+            // than extending the enemy-action gate by one hold duration per hit.
+            if (playback == null && pending.Count > 0)
             {
                 playback = StartCoroutine(PlayQueue());
             }
@@ -105,31 +118,63 @@ namespace Game.UI.Cards.Demo
             while (pending.Count > 0)
             {
                 CombatHitFeedback feedback = pending.Dequeue();
+                while (pending.Count > 0)
+                {
+                    feedback = feedback.Combine(pending.Dequeue());
+                }
+
                 ShowPopup(blockPopup, feedback.BlockedDamage, new Color(0.35f, 0.75f, 1f));
                 ShowPopup(healthPopup, feedback.HealthDamage, new Color(1f, 0.3f, 0.3f));
 
-                float duration = Mathf.Max(0.01f, hitDuration);
+                // Shake and tint are deliberately brief, while damage numbers
+                // remain readable. Both tracks use unscaled time and run in
+                // parallel so the default presentation stays within one second.
+                float effectDuration = Mathf.Max(0.01f, ResolveHitEffectDuration());
+                float popupHold = Mathf.Max(0f, ResolvePopupHoldDuration());
+                float popupFade = Mathf.Max(0f, ResolvePopupFadeDuration());
+                float popupDuration = popupHold + popupFade;
+                float duration = Mathf.Max(effectDuration, popupDuration);
                 float elapsed = 0f;
                 while (elapsed < duration)
                 {
                     elapsed += Time.unscaledDeltaTime;
-                    float normalized = Mathf.Clamp01(elapsed / duration);
-                    if (feedback.Shake && spriteRoot != null)
+                    float effectProgress =
+                        Mathf.Clamp01(elapsed / effectDuration);
+                    if (elapsed < effectDuration
+                        && feedback.Shake
+                        && spriteRoot != null)
                     {
-                        float offset = Mathf.Sin(normalized * Mathf.PI * 4f)
+                        float offset = Mathf.Sin(effectProgress * Mathf.PI * 4f)
                             * shakeDistance
-                            * (1f - normalized);
+                            * (1f - effectProgress);
                         spriteRoot.anchoredPosition =
                             originalPosition + Vector2.right * offset;
                     }
+                    else if (spriteRoot != null)
+                    {
+                        spriteRoot.anchoredPosition = originalPosition;
+                    }
 
-                    if (feedback.FlashHealth && tintGraphic != null)
+                    if (elapsed < effectDuration
+                        && feedback.FlashHealth
+                        && tintGraphic != null)
                     {
                         tintGraphic.color = Color.Lerp(
                             healthFlashColor,
                             originalColor,
-                            normalized);
+                            effectProgress);
                     }
+                    else if (tintGraphic != null)
+                    {
+                        tintGraphic.color = originalColor;
+                    }
+
+                    float popupAlpha = ResolvePopupAlpha(
+                        elapsed,
+                        popupHold,
+                        popupFade);
+                    SetPopupAlpha(blockPopup, popupAlpha);
+                    SetPopupAlpha(healthPopup, popupAlpha);
 
                     yield return null;
                 }
@@ -138,6 +183,59 @@ namespace Game.UI.Cards.Demo
             }
 
             playback = null;
+        }
+
+        private float ResolveHitEffectDuration()
+        {
+            return visualStyle == null
+                ? hitDuration
+                : visualStyle.HitEffectSeconds;
+        }
+
+        private float ResolvePopupHoldDuration()
+        {
+            float configured = visualStyle == null
+                ? popupHoldDuration
+                : visualStyle.HitPopupHoldSeconds;
+            return Mathf.Max(MinimumPopupHoldSeconds, configured);
+        }
+
+        private float ResolvePopupFadeDuration()
+        {
+            return visualStyle == null
+                ? popupFadeDuration
+                : visualStyle.HitPopupFadeSeconds;
+        }
+
+        private static float ResolvePopupAlpha(
+            float elapsed,
+            float holdDuration,
+            float fadeDuration)
+        {
+            if (elapsed <= holdDuration)
+            {
+                return 1f;
+            }
+
+            if (fadeDuration <= 0f)
+            {
+                return 0f;
+            }
+
+            return 1f - Mathf.Clamp01(
+                (elapsed - holdDuration) / fadeDuration);
+        }
+
+        private static void SetPopupAlpha(Text text, float alpha)
+        {
+            if (text == null || !text.gameObject.activeSelf)
+            {
+                return;
+            }
+
+            Color color = text.color;
+            color.a = alpha;
+            text.color = color;
         }
 
         private static void ShowPopup(Text text, int amount, Color color)

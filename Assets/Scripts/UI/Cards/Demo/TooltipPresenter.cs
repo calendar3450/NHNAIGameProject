@@ -1,6 +1,7 @@
 using System.Collections;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Game.UI.Cards.Demo
 {
@@ -19,6 +20,7 @@ namespace Game.UI.Cards.Demo
             tooltipRoot = root;
             tooltipText = text;
             delay = Mathf.Max(0f, showDelay);
+            DisableTooltipRaycasts();
             Hide();
         }
 
@@ -47,6 +49,12 @@ namespace Game.UI.Cards.Demo
             }
         }
 
+        private void Awake()
+        {
+            // Existing serialized scenes may not call Initialize at runtime.
+            DisableTooltipRaycasts();
+        }
+
         private void OnDisable()
         {
             Hide();
@@ -59,12 +67,36 @@ namespace Game.UI.Cards.Demo
                 yield return new WaitForSecondsRealtime(delay);
             }
 
+            if (target == null || tooltipRoot == null || tooltipText == null)
+            {
+                pending = null;
+                yield break;
+            }
+
             tooltipText.text = content ?? string.Empty;
             tooltipRoot.gameObject.SetActive(true);
+            // Tooltip is shared and may be created before other HUD sections.
+            // Promote it on every show so later siblings cannot cover it.
+            tooltipRoot.SetAsLastSibling();
             tooltipRoot.position = target.position;
             tooltipRoot.anchoredPosition += offset;
             ClampToParent();
             pending = null;
+        }
+
+        private void DisableTooltipRaycasts()
+        {
+            if (tooltipRoot == null)
+            {
+                return;
+            }
+
+            Graphic[] graphics =
+                tooltipRoot.GetComponentsInChildren<Graphic>(includeInactive: true);
+            for (int index = 0; index < graphics.Length; index++)
+            {
+                graphics[index].raycastTarget = false;
+            }
         }
 
         private void ClampToParent()

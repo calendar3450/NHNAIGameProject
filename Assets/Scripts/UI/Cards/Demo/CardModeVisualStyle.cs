@@ -23,6 +23,9 @@ namespace Game.UI.Cards.Demo
         [SerializeField, Min(0f)] private float enemyActionPresentationSeconds = 1f;
         [SerializeField, Min(0f)] private float tooltipDelaySeconds = 0.2f;
         [SerializeField, Min(0f)] private float blockPulseSeconds = 0.25f;
+        [SerializeField, Min(0f)] private float hitEffectSeconds = 0.18f;
+        [SerializeField, Min(0.65f)] private float hitPopupHoldSeconds = 0.65f;
+        [SerializeField, Min(0f)] private float hitPopupFadeSeconds = 0.1f;
 
         public Color Outline => outline;
         public Color PanelBase => panelBase;
@@ -34,5 +37,8 @@ namespace Game.UI.Cards.Demo
             enemyActionPresentationSeconds;
         public float TooltipDelaySeconds => tooltipDelaySeconds;
         public float BlockPulseSeconds => blockPulseSeconds;
+        public float HitEffectSeconds => hitEffectSeconds;
+        public float HitPopupHoldSeconds => hitPopupHoldSeconds;
+        public float HitPopupFadeSeconds => hitPopupFadeSeconds;
     }
 }

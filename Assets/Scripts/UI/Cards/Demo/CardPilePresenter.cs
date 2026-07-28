@@ -50,7 +50,7 @@ namespace Game.UI.Cards.Demo
             openRequested = onOpenRequested;
             canOpen = openAllowed;
             RegisterListeners();
-            Refresh();
+            RefreshPresentation();
             HideTooltip();
             return true;
         }
@@ -63,7 +63,36 @@ namespace Game.UI.Cards.Demo
             deck = null;
             openRequested = null;
             canOpen = null;
-            Refresh();
+            RefreshPresentation();
+        }
+
+        /// <summary>
+        /// Re-evaluates count, artwork, and the external interaction predicate.
+        /// Call this after a battle-mode or phase commit that does not change cards.
+        /// </summary>
+        public void RefreshPresentation()
+        {
+            int count = deck == null
+                ? 0
+                : (pileKind == CardPileKind.Draw
+                    ? deck.DrawPile.Count
+                    : deck.DiscardPile.Count);
+            if (countText != null)
+            {
+                countText.text = count.ToString();
+            }
+
+            if (pileImage != null)
+            {
+                pileImage.sprite = count > 0 ? populatedSprite : emptySprite;
+                pileImage.enabled = pileImage.sprite != null;
+            }
+
+            if (openButton != null)
+            {
+                openButton.interactable =
+                    deck != null && canOpen != null && canOpen();
+            }
         }
 
         public void OnPointerEnter(PointerEventData eventData)
@@ -81,7 +110,7 @@ namespace Game.UI.Cards.Demo
         private void OnEnable()
         {
             RegisterListeners();
-            Refresh();
+            RefreshPresentation();
         }
 
         private void OnDisable()
@@ -103,7 +132,7 @@ namespace Game.UI.Cards.Demo
                 return;
             }
 
-            deck.OnCardsChanged += Refresh;
+            deck.OnCardsChanged += RefreshPresentation;
             openButton?.onClick.AddListener(HandleOpenClicked);
             listenersRegistered = true;
         }
@@ -117,7 +146,7 @@ namespace Game.UI.Cards.Demo
 
             if (deck != null)
             {
-                deck.OnCardsChanged -= Refresh;
+                deck.OnCardsChanged -= RefreshPresentation;
             }
 
             openButton?.onClick.RemoveListener(HandleOpenClicked);
@@ -141,31 +170,6 @@ namespace Game.UI.Cards.Demo
                 pileKind == CardPileKind.Draw
                     ? deck.DrawPile
                     : deck.DiscardPile);
-        }
-
-        private void Refresh()
-        {
-            int count = deck == null
-                ? 0
-                : (pileKind == CardPileKind.Draw
-                    ? deck.DrawPile.Count
-                    : deck.DiscardPile.Count);
-            if (countText != null)
-            {
-                countText.text = count.ToString();
-            }
-
-            if (pileImage != null)
-            {
-                pileImage.sprite = count > 0 ? populatedSprite : emptySprite;
-                pileImage.enabled = pileImage.sprite != null;
-            }
-
-            if (openButton != null)
-            {
-                openButton.interactable =
-                    deck != null && canOpen != null && canOpen();
-            }
         }
 
         private IEnumerator ShowTooltipAfterDelay()

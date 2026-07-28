@@ -95,7 +95,7 @@ namespace Game.Tests.PlayMode
 
             player.ApplyDamage(5);
             Assert.That(shieldRoot.activeSelf, Is.True);
-            Assert.That(ReadText(blockText), Is.EqualTo("-5"));
+            Assert.That(ReadText(blockText), Is.EqualTo("5 - 5"));
             yield return new WaitForSecondsRealtime(0.35f);
             Assert.That(shieldRoot.activeSelf, Is.False);
             Assert.That(ReadText(blockText), Is.EqualTo("0"));

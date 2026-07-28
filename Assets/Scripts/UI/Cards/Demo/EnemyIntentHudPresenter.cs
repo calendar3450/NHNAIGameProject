@@ -28,6 +28,9 @@ namespace Game.UI.Cards.Demo
         private CardEnemyTurnPresentationCoordinator presentationCoordinator;
         private Coroutine emphasisRoutine;
         private Vector3 baseScale = Vector3.one;
+        private CanvasGroup selfHostedVisualGroup;
+        private float visibleAlpha = 1f;
+        private bool isVisualVisible;
 
         public IntentPresentationItem CurrentPresentation { get; private set; }
 
@@ -48,13 +51,15 @@ namespace Game.UI.Cards.Demo
             if (intentRoot != null)
             {
                 baseScale = intentRoot.transform.localScale;
+                ConfigureSelfHostedVisualGroup();
             }
             Refresh(null);
         }
 
         public void OnPointerEnter(PointerEventData eventData)
         {
-            if (intentRoot != null
+            if (isVisualVisible
+                && intentRoot != null
                 && !string.IsNullOrWhiteSpace(CurrentPresentation.Tooltip))
             {
                 tooltip?.Schedule(
@@ -136,10 +141,8 @@ namespace Game.UI.Cards.Demo
         private void HandleImpact(EnemyActionResult result)
         {
             StopEmphasis();
-            if (intentRoot != null)
-            {
-                intentRoot.SetActive(false);
-            }
+            tooltip?.Hide();
+            SetVisualVisible(false);
         }
 
         private void UnbindPresentationCoordinator()
@@ -157,7 +160,7 @@ namespace Game.UI.Cards.Demo
         private void PlayEmphasis()
         {
             StopEmphasis();
-            if (!isActiveAndEnabled || intentRoot == null || !intentRoot.activeSelf)
+            if (!isActiveAndEnabled || intentRoot == null || !isVisualVisible)
             {
                 return;
             }
@@ -202,10 +205,7 @@ namespace Game.UI.Cards.Demo
         {
             CurrentPresentation = IntentPresentationMapper.Map(action, catalog);
             bool visible = action != null;
-            if (intentRoot != null)
-            {
-                intentRoot.SetActive(visible);
-            }
+            SetVisualVisible(visible);
 
             if (iconImage != null)
             {
@@ -220,6 +220,55 @@ namespace Game.UI.Cards.Demo
                     ? CurrentPresentation.Value
                     : string.Empty;
             }
+        }
+
+        private void ConfigureSelfHostedVisualGroup()
+        {
+            if (intentRoot == null || !ReferenceEquals(intentRoot, gameObject))
+            {
+                selfHostedVisualGroup = null;
+                visibleAlpha = 1f;
+                return;
+            }
+
+            // The current generated scene hosts this Presenter on the same object
+            // as its visuals. A CanvasGroup lets impact hide only presentation
+            // without disabling the Presenter and dropping its subscriptions.
+            selfHostedVisualGroup = intentRoot.GetComponent<CanvasGroup>();
+            if (selfHostedVisualGroup == null)
+            {
+                selfHostedVisualGroup = intentRoot.AddComponent<CanvasGroup>();
+            }
+
+            visibleAlpha = selfHostedVisualGroup.alpha > 0f
+                ? selfHostedVisualGroup.alpha
+                : 1f;
+        }
+
+        private void SetVisualVisible(bool visible)
+        {
+            isVisualVisible = visible;
+            if (intentRoot == null)
+            {
+                return;
+            }
+
+            if (ReferenceEquals(intentRoot, gameObject))
+            {
+                if (selfHostedVisualGroup == null)
+                {
+                    ConfigureSelfHostedVisualGroup();
+                }
+
+                selfHostedVisualGroup.alpha = visible ? visibleAlpha : 0f;
+                selfHostedVisualGroup.interactable = visible;
+                selfHostedVisualGroup.blocksRaycasts = visible;
+                return;
+            }
+
+            // Future builders can place the Presenter on a stable host and assign
+            // a dedicated visual child, which is then safe to deactivate directly.
+            intentRoot.SetActive(visible);
         }
     }
 }

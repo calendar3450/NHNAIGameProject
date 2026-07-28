@@ -48,6 +48,72 @@ namespace Game.Tests.EditMode
             Assert.That(CombatHitFeedbackMapper.Map(args).HasVisual, Is.False);
         }
 
+        [TestCase(0, 5, "+5")]
+        [TestCase(5, 8, "5 + 3")]
+        [TestCase(5, 2, "5 - 3")]
+        public void BlockTransitionText_PreservesPreviousValue(
+            int previous,
+            int current,
+            string expected)
+        {
+            BlockPresentationSignal signal = BlockPresentationMapper.Map(
+                new Game.Core.Events.BlockChangedEventArgs(previous, current));
+
+            Assert.That(signal.TransitionText, Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void VisualStyle_DefaultHitFeedbackFitsEnemyActionGate()
+        {
+            CardModeVisualStyle style =
+                UnityEngine.ScriptableObject.CreateInstance<CardModeVisualStyle>();
+            try
+            {
+                Assert.That(
+                    style.HitPopupHoldSeconds,
+                    Is.GreaterThanOrEqualTo(
+                        CombatHitFeedbackPresenter.MinimumPopupHoldSeconds));
+                Assert.That(
+                    style.IntentEmphasisSeconds
+                        + style.HitPopupHoldSeconds
+                        + style.HitPopupFadeSeconds,
+                    Is.LessThanOrEqualTo(
+                        style.EnemyActionPresentationSeconds));
+                Assert.That(
+                    style.HitEffectSeconds,
+                    Is.LessThan(style.HitPopupHoldSeconds));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(style);
+            }
+        }
+
+        [Test]
+        public void Combine_MultiHitBurstPreservesReadableTotal()
+        {
+            var first = new CombatHitFeedback(
+                hitIndex: 0,
+                blockedDamage: 2,
+                healthDamage: 1,
+                shake: true,
+                flashHealth: false);
+            var second = new CombatHitFeedback(
+                hitIndex: 1,
+                blockedDamage: 0,
+                healthDamage: 3,
+                shake: false,
+                flashHealth: true);
+
+            CombatHitFeedback combined = first.Combine(second);
+
+            Assert.That(combined.HitIndex, Is.EqualTo(1));
+            Assert.That(combined.BlockedDamage, Is.EqualTo(2));
+            Assert.That(combined.HealthDamage, Is.EqualTo(4));
+            Assert.That(combined.Shake, Is.True);
+            Assert.That(combined.FlashHealth, Is.True);
+        }
+
         private static AttackResolvedEventArgs CreateArgs(
             int blocked,
             int health,
