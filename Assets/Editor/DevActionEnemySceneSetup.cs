@@ -411,6 +411,16 @@ namespace Game.EditorTools
             // 던전 지형: 방 4개 + 문 3개
             GameObject door = CreateDungeonGeometry(worldRoot, out GameObject room3Door, out GameObject room4Door);
 
+            // 낙하 구멍 — 밟으면 체력 10 소모 후 가장자리 복귀, 대시(약 3유닛)로 건너뛸 수 있게 폭 2 유지.
+            // 정수 좌표·짝수 크기로 배치해 타일 셀 경계와 맞춘다 (TempleTilemapSceneSetup.PaintPits).
+            GameObject pitsRoot = CreateChild(worldRoot, "PitsRoot");
+            CreatePit(pitsRoot, "Pit_Room2_A", new Vector2(40f, -6f), new Vector2(2f, 4f));
+            CreatePit(pitsRoot, "Pit_Room2_B", new Vector2(52f, 4f), new Vector2(2f, 2f));
+            CreatePit(pitsRoot, "Pit_Room3_A", new Vector2(78f, 2f), new Vector2(2f, 4f));
+            CreatePit(pitsRoot, "Pit_Room3_B", new Vector2(90f, -4f), new Vector2(2f, 2f));
+            CreatePit(pitsRoot, "Pit_Room4_A", new Vector2(116f, 5f), new Vector2(2f, 4f));
+            CreatePit(pitsRoot, "Pit_Room4_B", new Vector2(136f, -6f), new Vector2(2f, 2f));
+
             // 탄환 풀 (TECH 17.2: 플레이어 50, 적 150)
             ProjectilePool playerPool = CreatePool(poolRoot, "PlayerProjectilePool", playerProjectilePrefab, 50, 300);
             ProjectilePool enemyPool = CreatePool(poolRoot, "EnemyProjectilePool", enemyProjectilePrefab, 150, 300);
@@ -662,6 +672,22 @@ namespace Game.EditorTools
             room4Door = CreateWall(wallsRoot, "Door_Room4", new Vector2(105f, 0f), new Vector2(WallThickness, 4.2f), doorColor);
             room4Door.SetActive(false);
             return door;
+        }
+
+        /// <summary>
+        /// 낙하 구멍: 트리거 + HazardPit. 단색 자리표시 렌더러는 타일맵 셋업이
+        /// 허공 타일로 교체하며 끈다. 크기는 대시로 건너뛸 수 있게 최소 축 2를 유지한다.
+        /// </summary>
+        private static void CreatePit(GameObject parent, string name, Vector2 center, Vector2 size)
+        {
+            var voidColor = new Color(0.04f, 0.04f, 0.06f);
+            GameObject pit = CreateSpriteRect(parent, name, center, size, voidColor, sortingOrder: -9);
+            var trigger = pit.AddComponent<BoxCollider2D>();
+            trigger.isTrigger = true;
+            // The transform scales the sprite to its requested world size, so the
+            // collider must retain the sprite's local size to match that world size.
+            trigger.size = pit.GetComponent<SpriteRenderer>().sprite.bounds.size;
+            pit.AddComponent<HazardPit>();
         }
 
         private static GameObject CreateWall(GameObject parent, string name, Vector2 center, Vector2 size, Color color)
