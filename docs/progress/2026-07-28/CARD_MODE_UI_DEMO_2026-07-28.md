@@ -4,13 +4,13 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 상태 | 회귀 수정 구현·자동화 검증 완료 |
-| 버전 | 1.1.0 |
+| 문서 상태 | 다중 턴 더미 수정·PlayMode 수동 검증 완료 |
+| 버전 | 1.2.2 |
 | 큰 기능 단위 | 카드 모드 UI 데모 |
 | 최초 작성일 | 2026-07-28 |
-| 최종 수정 시간 | 2026-07-28 16:57 KST |
+| 최종 수정 시간 | 2026-07-28 18:49 KST |
 | 담당자 | 이서영 |
-| 관련 브랜치 또는 작업 범위 | `feature/card-mode-demo-ui`, `CARD-DEMO-001`~`CARD-DEMO-010` |
+| 관련 브랜치 또는 작업 범위 | `feature/card-mode-demo-ui`, `CARD-DEMO-001`~`CARD-DEMO-010`, `CARD-DEMO-FOLLOWUP-001`~`007` |
 | 필수 공유 대상 | 민정기 |
 
 ## 1. 현재 결과
@@ -28,6 +28,13 @@
 정렬, 다음 턴 의도 재표시, Block 전이 문구, 양쪽 더미 상시 접근과 카드 뒷면,
 상태·Block·피격 UI 배치, 액션 HUD 모드 분리, 피격 숫자 유지 시간을 수정했다.
 
+후속 점검 7건에서는 첫 카드 사용 전 실제 pointer 더미 접근, 적 의도 영역
+전용 tooltip, Block 자연 만료와 피해 흡수의 원인 분리, 둔화 카드의 실제
+TMP inline Sprite 렌더, 적 턴 빈 손패 문구 억제, 액션·카드 적 portrait 일치,
+카드 모드의 TAB·버튼 액션 복귀를 수정했다. 카드 모드 진입 커밋이
+`GameplayCard` InputActionMap을 직접 활성화하게 해 대상 선택 단계의
+부수 상태에 의존하지 않도록 했다.
+
 ## 2. 작업 ID별 구현
 
 | ID | 구현 결과 |
@@ -42,6 +49,13 @@
 | `CARD-DEMO-008` | 상태 변경 이벤트와 읽기 전용 snapshot, 상태 Catalog·HUD·tooltip 구현 |
 | `CARD-DEMO-009` | `CardEffectData` 기반 한글 설명과 둔화·화상 TMP inline Sprite 연결 |
 | `CARD-DEMO-010` | `DamageResult` 기반 흔들림·붉은 flash·Block/체력 피해 숫자 피드백 구현 |
+| `CARD-DEMO-FOLLOWUP-001` | 첫 카드 사용 전 draw·discard 실제 pointer click과 modal 표시 복구 |
+| `CARD-DEMO-FOLLOWUP-002` | 적 의도 Presenter의 pointer 범위를 intent root로 한정하고 비의도 영역 tooltip 차단 |
+| `CARD-DEMO-FOLLOWUP-003` | Block 변경 원인을 Gain·DamageAbsorbed·Expired로 분리하고 자연 만료 감소 연출 제거 |
+| `CARD-DEMO-FOLLOWUP-004` | 둔화·화상 inline glyph의 원본 Sprite 참조와 생성 CardView의 둔화 설명 렌더 복구 |
+| `CARD-DEMO-FOLLOWUP-005` | PlayerCardPhase의 실제 빈 손패에서만 안내 문구 표시 |
+| `CARD-DEMO-FOLLOWUP-006` | normal·territory·chaser portrait를 액션 모드 Golem·Watcher·Boss 대표 Sprite와 통일 |
+| `CARD-DEMO-FOLLOWUP-007` | 완료 턴·에너지 안내, 액션 모드 버튼과 실제 TAB 복귀, 입력 맵·HUD 복원 연결 |
 
 ## 3. 생성 에셋과 데이터 연결
 
@@ -71,15 +85,25 @@
 
 ## 5. 자동화 검증
 
-2026-07-28 16:57 KST 최신 Unity Test Runner 결과:
+2026-07-28 18:11 KST 최신 Unity Test Runner 결과:
 
 | 범위 | 결과 | 비고 |
 |---|---:|---|
-| 전체 EditMode | 604/604 통과 | enemy definition ID, Block 전이, feedback 시간·다단 합산 검증 포함 |
-| 카드 UI 회귀 집중 PlayMode | 17/17 통과 | HUD, 전투원, 최초 더미 접근, 다음 턴 의도, 액션 HUD 분리 포함 |
-| 전체 PlayMode | 97/97 통과 | 최초 전체 실행의 synthetic 입력 1건은 단독 재실행 통과 후 전체 재실행에서 해소 |
+| 전체 EditMode | 611/611 통과 | Block 변경 원인, portrait·inline Sprite 생성 계약 포함 |
+| 후속 실제 입력 집중 PlayMode | 3/3 통과 | 첫 카드 전 더미, TAB 복귀 임계값, 비의도 영역·의도 영역 hover 포함 |
+| 전체 PlayMode | 102/102 통과 | 입력 맵·HUD 복원, 빈 손패 phase, 실제 TMP 렌더와 기존 통합 회귀 포함 |
 
-Unity Console의 컴파일 오류와 테스트 종료 후 오류는 0개다.
+Unity Console을 전체 테스트 종료 후 비우고 idle 상태에서 다시 확인한 결과
+오류와 경고는 0개다.
+
+다중 턴 더미 수정 후 추가한 실제 pointer PlayMode는 단독 1/1 및 관련 입력
+집중 5/5가 통과했다. 이후 전체 PlayMode에서 MCP 실행 중 Game View focus에
+따라 같은 fixture의 입력 테스트가 불안정한 사실을 확인해 fixture가
+`InputSettings.BackgroundBehavior.IgnoreFocus`를 테스트 동안만 적용하고
+원복하도록 보강했다. 이 마지막 테스트 harness 보강 이후 사용자가 Unity
+Test Runner에서 PlayMode를 다시 실행해 이상 없음을 확인했다. 이 실행의
+세부 테스트 개수와 결과 파일은 Codex가 직접 수집하지 않았으므로 사용자
+수동 검증 결과로 구분해 기록한다.
 
 ## 6. 시각 검증
 
@@ -90,6 +114,11 @@ inline Sprite 표시를 확인했다. 제목이 화면 안에 있고 Energy와 �
 카드 사용 후 버린 더미에 카드 뒷면이 보이는 것을 최종 Game View 캡처로
 확인했다. 빈 더미의 empty Sprite와 최초 클릭 가능 여부는 PlayMode 회귀
 테스트로 확인했다. 검증용 캡처는 커밋 범위에 포함하지 않았다.
+
+2026-07-28 18:46 KST 사용자 수동 검증에서 첫째·둘째·셋째
+`PlayerCardPhase` 시작 직후 카드를 사용하지 않고 draw·discard 더미를
+각각 열 수 있음을 확인했다. 적 턴에는 더미가 잠기고 다음 플레이어 턴에는
+카드 사용 없이 다시 활성화되며, 검증 중 Unity Console 오류는 0건이었다.
 
 ## 7. 남은 위험과 TODO
 
@@ -128,3 +157,6 @@ inline Sprite 표시를 확인했다. 제목이 화면 안에 있고 Energy와 �
 |---|---|---|---|
 | 1.0.0 | 2026-07-28 15:28 KST | 이서영 | `CARD-DEMO-001`~`010` 구현, 생성 에셋·Scene 연결, 자동화·시각 검증과 잔여 Gate 기록 |
 | 1.1.0 | 2026-07-28 16:57 KST | 이서영 | UI 회귀 12건 수정, 604 EditMode·97 PlayMode 전체 통과와 1280×623 Game View 재검증 기록 |
+| 1.2.0 | 2026-07-28 18:11 KST | 이서영 | 후속 버그·기능 7건 수정, 실제 pile·hover·TAB 입력 보강, 611 EditMode·102 PlayMode 전체 통과 기록 |
+| 1.2.1 | 2026-07-28 18:46 KST | 이서영 | 적 턴 완료 후 pile interactable 갱신 race 수정, 3턴 실제 pointer 수동 검증 및 Console 오류 0건 기록 |
+| 1.2.2 | 2026-07-28 18:49 KST | 이서영 | 최종 테스트 harness 보강 후 사용자 PlayMode 재실행 이상 없음 기록 |
