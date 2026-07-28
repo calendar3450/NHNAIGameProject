@@ -1,4 +1,5 @@
 using System;
+using Game.Battle;
 using Game.Cards;
 using Game.Cards.Presentation;
 using Game.Core.Events;
@@ -30,6 +31,8 @@ namespace Game.UI.Cards
         [SerializeField] private Text resultText;
         [SerializeField] private Button endTurnButton;
         [SerializeField] private Button completeEnemyTurnButton;
+        [SerializeField] private Button actionModeButton;
+        [SerializeField] private TMPro.TMP_Text actionModeRequirementText;
         [SerializeField] private bool requireCombatantHud;
         [SerializeField] private CardEnemyTurnPresentationCoordinator
             enemyTurnCoordinator;
@@ -57,10 +60,25 @@ namespace Game.UI.Cards
         private bool areListenersRegistered;
         private bool isPileModalOpen;
         private bool isCoordinatorListenerRegistered;
+        private BattleModePolicy actionModePolicy;
+        private Func<bool> actionModeReturnRequested;
 
         public event Action<
             CardEnemyTurnPresentationState,
             CardTurnResult> OnEnemyTurnPresentationFailed;
+
+        /// <summary>
+        /// Connects the optional action-return affordance to the controller-owned
+        /// transition path. The HUD only presents policy state and requests action.
+        /// </summary>
+        public void ConfigureActionModeReturn(
+            BattleModePolicy policy,
+            Func<bool> onReturnRequested)
+        {
+            actionModePolicy = policy;
+            actionModeReturnRequested = onReturnRequested;
+            RefreshActionModeReturn();
+        }
 
         public bool Initialize(
             CardHandPresenter hand,
@@ -318,6 +336,8 @@ namespace Game.UI.Cards
             endTurnButton.onClick.AddListener(HandleEndTurnClicked);
             completeEnemyTurnButton.onClick.AddListener(
                 HandleCompleteEnemyTurnClicked);
+            actionModeButton?.onClick.AddListener(
+                HandleActionModeReturnClicked);
             areListenersRegistered = true;
         }
 
@@ -362,7 +382,17 @@ namespace Game.UI.Cards
             endTurnButton?.onClick.RemoveListener(HandleEndTurnClicked);
             completeEnemyTurnButton?.onClick.RemoveListener(
                 HandleCompleteEnemyTurnClicked);
+            actionModeButton?.onClick.RemoveListener(
+                HandleActionModeReturnClicked);
             areListenersRegistered = false;
+        }
+
+        private void HandleActionModeReturnClicked()
+        {
+            // Both TAB and this button converge on BattleModeController's
+            // idempotent transition commit; the view never spends energy itself.
+            actionModeReturnRequested?.Invoke();
+            RefreshAll();
         }
 
         private void HandleCardClicked(CardRuntime card)
@@ -555,6 +585,9 @@ namespace Game.UI.Cards
             intentText.text = FormatIntent(
                 cardTurnController.CurrentIntent,
                 battleContext.SelectedCardTarget);
+            handPresenter.SetEmptyHandMessageVisible(
+                cardTurnController.Phase == CardTurnPhase.PlayerCardPhase
+                && !battleContext.IsCardTurnResolving);
             handPresenter.Refresh();
             RefreshPiles();
             RefreshButtons();
@@ -664,6 +697,43 @@ namespace Game.UI.Cards
                 && cardTurnController.Phase == CardTurnPhase.EnemyActionPhase;
             completeEnemyTurnButton.gameObject.SetActive(
                 enemyTurnCoordinator == null);
+            RefreshActionModeReturn();
+        }
+
+        private void RefreshActionModeReturn()
+        {
+            if (actionModeButton == null)
+            {
+                return;
+            }
+
+            bool hasState = battleContext != null
+                && deckRuntime != null
+                && cardTurnController != null
+                && actionModePolicy != null;
+            bool canReturn = hasState
+                && battleContext.BattleResult == BattleResult.None
+                && battleContext.CurrentBattleMode == BattleMode.CardMode
+                && battleContext.IsCardDuelActive
+                && actionModePolicy.CanReturnToActionMode(
+                    battleContext.CardModeCompletedTurns,
+                    deckRuntime.CurrentEnergy,
+                    cardTurnController.Phase,
+                    battleContext.IsCardTurnResolving,
+                    isTransitioning: false);
+            actionModeButton.interactable = canReturn;
+
+            if (actionModeRequirementText != null)
+            {
+                actionModeRequirementText.text = !hasState
+                    ? string.Empty
+                    : canReturn
+                        ? "액션 모드 전환 가능 (TAB)"
+                        : $"완료 턴 {battleContext.CardModeCompletedTurns}"
+                            + $" / {actionModePolicy.CardTurnsBeforeActionMode}"
+                            + $"  ·  에너지 {deckRuntime.CurrentEnergy}"
+                            + $" / {actionModePolicy.ActionModeEnergyCost}";
+            }
         }
 
         private void BindDemoPresenters()
@@ -713,6 +783,8 @@ namespace Game.UI.Cards
             }
 
             enemyTurnCoordinator.OnFailed += HandleEnemyTurnPresentationFailed;
+            enemyTurnCoordinator.OnCompleted +=
+                HandleEnemyTurnPresentationCompleted;
             isCoordinatorListenerRegistered = true;
         }
 
@@ -726,6 +798,8 @@ namespace Game.UI.Cards
             if (enemyTurnCoordinator != null)
             {
                 enemyTurnCoordinator.OnFailed -= HandleEnemyTurnPresentationFailed;
+                enemyTurnCoordinator.OnCompleted -=
+                    HandleEnemyTurnPresentationCompleted;
             }
 
             isCoordinatorListenerRegistered = false;
@@ -741,6 +815,15 @@ namespace Game.UI.Cards
             SetResult(
                 $"Enemy presentation failed: {state} ({failure})");
             OnEnemyTurnPresentationFailed?.Invoke(state, result);
+        }
+
+        private void HandleEnemyTurnPresentationCompleted()
+        {
+            // The next PlayerCardPhase is committed inside the coordinator's
+            // completion callback while IsRunning is still true. Refresh once
+            // the sequence is terminal so pile buttons use the settled state.
+            RefreshPiles();
+            RefreshButtons();
         }
 
         private void UnbindDemoPresenters()
@@ -911,6 +994,14 @@ namespace Game.UI.Cards
             if (endTurnButton != null)
             {
                 endTurnButton.interactable = false;
+            }
+            if (actionModeButton != null)
+            {
+                actionModeButton.interactable = false;
+            }
+            if (actionModeRequirementText != null)
+            {
+                actionModeRequirementText.text = string.Empty;
             }
 
             if (completeEnemyTurnButton != null)

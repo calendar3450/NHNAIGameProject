@@ -115,6 +115,9 @@ namespace Game.Battle
         private void Awake()
         {
             _policy = new BattleModePolicy(_actionSecondsBeforeCardMode, _cardTurnsBeforeActionMode, _actionModeEnergyCost);
+            _cardBattleHud?.ConfigureActionModeReturn(
+                _policy,
+                TryReturnToActionMode);
             _camera = Camera.main;
 
             if (_inputActions == null)
@@ -454,6 +457,9 @@ namespace Game.Battle
                     session.DeckRuntime,
                     session.CardTurnController,
                     _policy);
+                _cardBattleHud?.ConfigureActionModeReturn(
+                    _policy,
+                    TryReturnToActionMode);
                 _activeSessionGeneration = ++_nextSessionGeneration;
                 SubscribeToTargetDeath(target.State, _activeSessionGeneration);
                 AcquireNonSelectedSuppression(target);
@@ -462,6 +468,9 @@ namespace Game.Battle
                 _actionHud?.SetActionStatsVisible(false);
                 _player.SuppressCombatInput = false;
                 _actionMap.Disable();
+                // Card mode owns its input map after the transition commits.
+                // Do not rely on target selection having enabled it earlier.
+                _cardMap.Enable();
                 _timeScale.RequestWorldFreeze();
                 Vector2 focus =
                     ((Vector2)_player.transform.position

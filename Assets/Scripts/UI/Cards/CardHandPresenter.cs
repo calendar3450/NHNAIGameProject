@@ -27,6 +27,7 @@ namespace Game.UI.Cards
         private Func<CardRuntime, bool> interactionEvaluator;
         private HorizontalLayoutGroup cachedLayout;
         private bool isSubscribed;
+        private bool showEmptyHandMessage = true;
         private float lastLayoutWidth = -1f;
 
         public int VisibleCardCount { get; private set; }
@@ -179,6 +180,16 @@ namespace Game.UI.Cards
             return viewPool[index];
         }
 
+        /// <summary>
+        /// Controls whether an empty hand is player-facing in the current phase.
+        /// The HUD owns phase knowledge so this presenter remains a deck view only.
+        /// </summary>
+        public void SetEmptyHandMessageVisible(bool visible)
+        {
+            showEmptyHandMessage = visible;
+            RefreshEmptyHandDisplay();
+        }
+
         private void OnEnable()
         {
             Subscribe();
@@ -259,14 +270,15 @@ namespace Game.UI.Cards
 
         private void RefreshEmptyHandDisplay()
         {
+            bool visible = showEmptyHandMessage && VisibleCardCount == 0;
             if (emptyHandText != null)
             {
-                emptyHandText.gameObject.SetActive(VisibleCardCount == 0);
+                emptyHandText.gameObject.SetActive(visible);
             }
 
             if (emptyHandTmpText != null)
             {
-                emptyHandTmpText.gameObject.SetActive(VisibleCardCount == 0);
+                emptyHandTmpText.gameObject.SetActive(visible);
             }
         }
 

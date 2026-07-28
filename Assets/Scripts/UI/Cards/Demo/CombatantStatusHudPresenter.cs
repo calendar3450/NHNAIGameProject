@@ -99,11 +99,19 @@ namespace Game.UI.Cards.Demo
             VisibleCount = models.Count;
             for (int index = 0; index < pool.Count; index++)
             {
+                StatusEffectIconView view = pool[index];
+                if (view == null)
+                {
+                    // Unity can destroy child views before the host presenter
+                    // receives its scene-unload disable callback.
+                    continue;
+                }
+
                 bool visible = index < models.Count;
-                pool[index].gameObject.SetActive(visible);
+                view.gameObject.SetActive(visible);
                 if (visible)
                 {
-                    pool[index].Bind(models[index]);
+                    view.Bind(models[index]);
                 }
             }
         }
@@ -122,7 +130,8 @@ namespace Game.UI.Cards.Demo
             for (int index = 0; index < pool.Count; index++)
             {
                 StatusEffectIconView view = pool[index];
-                if (view.gameObject.activeSelf
+                if (view != null
+                    && view.gameObject.activeSelf
                     && view.BoundStatusId == statusEffectId)
                 {
                     view.PlayPulse();

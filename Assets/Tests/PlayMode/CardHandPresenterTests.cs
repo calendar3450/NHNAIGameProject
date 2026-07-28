@@ -15,6 +15,7 @@ namespace Game.Tests.PlayMode
         private RectTransform container;
         private CardHandPresenter presenter;
         private CardView prefab;
+        private Text emptyHandText;
 
         [SetUp]
         public void SetUp()
@@ -35,9 +36,16 @@ namespace Game.Tests.PlayMode
             layout.childForceExpandHeight = false;
             prefab = CreateCardViewPrefab();
             prefab.gameObject.SetActive(false);
+            emptyHandText = new GameObject(
+                "EmptyHand",
+                typeof(RectTransform),
+                typeof(Text)).GetComponent<Text>();
+            emptyHandText.transform.SetParent(root.transform, false);
 
             presenter = root.AddComponent<CardHandPresenter>();
-            Assert.That(presenter.Initialize(container, prefab), Is.True);
+            Assert.That(
+                presenter.Initialize(container, prefab, emptyHandText),
+                Is.True);
         }
 
         [TearDown]
@@ -183,6 +191,22 @@ namespace Game.Tests.PlayMode
                     .GetComponent<RectTransform>()
                     .anchoredPosition.x,
                 Is.GreaterThan(previousFirstX));
+        }
+
+        [Test]
+        public void EmptyHandMessage_RequiresBothEmptyDeckViewAndPhasePermission()
+        {
+            var deck = new DeckRuntime(new[] { CreateAttackData("single") });
+            Assert.That(presenter.Bind(deck, _ => { }, _ => true), Is.True);
+            Assert.That(emptyHandText.gameObject.activeSelf, Is.True);
+
+            presenter.SetEmptyHandMessageVisible(false);
+            Assert.That(emptyHandText.gameObject.activeSelf, Is.False);
+
+            presenter.SetEmptyHandMessageVisible(true);
+            Assert.That(emptyHandText.gameObject.activeSelf, Is.True);
+            deck.Draw(1);
+            Assert.That(emptyHandText.gameObject.activeSelf, Is.False);
         }
 
         private CardData CreateAttackData(string id)

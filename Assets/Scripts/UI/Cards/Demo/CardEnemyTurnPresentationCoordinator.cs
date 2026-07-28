@@ -18,6 +18,7 @@ namespace Game.UI.Cards.Demo
 
         public event Action<EnemyActionResult> OnImpact;
         public event Action OnWindupStarted;
+        public event Action OnCompleted;
         public event Action<CardEnemyTurnPresentationState, CardTurnResult> OnFailed;
 
         public bool IsRunning =>
@@ -85,6 +86,13 @@ namespace Game.UI.Cards.Demo
                 || sequence.State == CardEnemyTurnPresentationState.FailedAfterImpact)
             {
                 OnFailed?.Invoke(sequence.State, sequence.ResolutionResult);
+            }
+            else if (sequence.State == CardEnemyTurnPresentationState.Completed)
+            {
+                // CompleteTurnOnce changes the turn phase before it marks the
+                // sequence completed. Notify views after that terminal commit so
+                // interaction predicates are not left with the prior running state.
+                OnCompleted?.Invoke();
             }
         }
 
