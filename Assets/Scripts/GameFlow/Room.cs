@@ -82,7 +82,7 @@ namespace Game.GameFlow
             {
                 EnemyData data = _enemies[i].Data;
                 string enemyId = $"{name}:{data.Id}#{i}";   // 방·인스턴스별 고유 ID
-                var state = new EnemyState(enemyId, data.MaxHealth);
+                var state = new EnemyState(enemyId, data.Id, data.MaxHealth);
                 states.Add(state);
                 _enemies[i].Initialize(state, playerTransform, enemyProjectilePool, hitSink);
 

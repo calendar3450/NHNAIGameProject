@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Game.UI.Cards.Demo
 {
     /// <summary>
-    /// Maps runtime enemy IDs to fixed card-mode portrait sprites. Enemy data stays
+    /// Maps EnemyData definition IDs to fixed card-mode portrait sprites. Enemy data stays
     /// free of UI asset references.
     /// </summary>
     [CreateAssetMenu(
@@ -26,6 +26,7 @@ namespace Game.UI.Cards.Demo
             }
 
             public string EnemyId => enemyId;
+            public string DefinitionId => enemyId;
             public Sprite Portrait => portrait;
         }
 
@@ -38,9 +39,9 @@ namespace Game.UI.Cards.Demo
         /// Resolves an exact content mapping. A fallback portrait is returned for
         /// display safety, while the bool remains false so validation can fail.
         /// </summary>
-        public bool TryResolve(string enemyId, out Sprite portrait)
+        public bool TryResolve(string definitionId, out Sprite portrait)
         {
-            if (!string.IsNullOrWhiteSpace(enemyId))
+            if (!string.IsNullOrWhiteSpace(definitionId))
             {
                 for (int index = 0; index < entries.Count; index++)
                 {
@@ -48,8 +49,8 @@ namespace Game.UI.Cards.Demo
                     if (entry != null
                         && entry.Portrait != null
                         && string.Equals(
-                            entry.EnemyId,
-                            enemyId,
+                            entry.DefinitionId,
+                            definitionId,
                             StringComparison.Ordinal))
                     {
                         portrait = entry.Portrait;

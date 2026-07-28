@@ -10,6 +10,15 @@ namespace Game.Core.Runtime
     public sealed class EnemyState : CombatantState
     {
         public EnemyState(string enemyId, int maxHealth)
+            : this(enemyId, enemyId, maxHealth)
+        {
+        }
+
+        /// <summary>
+        /// 방 안의 런타임 인스턴스 ID와 EnemyData 정의 ID를 분리해 보존한다.
+        /// 두 값은 읽기 전용이며 카드·액션 모드에서 동일한 상태 인스턴스를 공유한다.
+        /// </summary>
+        public EnemyState(string enemyId, string definitionId, int maxHealth)
             : base(maxHealth)
         {
             if (string.IsNullOrWhiteSpace(enemyId))
@@ -17,11 +26,26 @@ namespace Game.Core.Runtime
                 throw new ArgumentException("적 ID는 비어 있을 수 없습니다.", nameof(enemyId));
             }
 
+            if (string.IsNullOrWhiteSpace(definitionId))
+            {
+                throw new ArgumentException(
+                    "적 정의 ID는 비어 있을 수 없습니다.",
+                    nameof(definitionId));
+            }
+
             EnemyId = enemyId;
+            DefinitionId = definitionId;
             RuntimeModifiers = new List<RuntimeModifier>();
         }
 
+        /// <summary>방·인스턴스별로 유일한 런타임 전투 식별자.</summary>
         public string EnemyId { get; }
+
+        /// <summary>
+        /// 이 인스턴스를 생성한 EnemyData의 콘텐츠 식별자.
+        /// View catalog 등 정적 콘텐츠 매핑은 런타임 ID 대신 이 값을 사용한다.
+        /// </summary>
+        public string DefinitionId { get; }
 
         /// <summary>
         /// 다음에 실행할 행동(의도)의 EnemyActionData ID.

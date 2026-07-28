@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Game.Core.Events;
+using Game.Core.Runtime;
 using Game.Enemies;
 using Game.UI.Cards.Demo;
 using NUnit.Framework;
@@ -113,6 +114,44 @@ namespace Game.Tests.EditMode
             Assert.That(portrait, Is.SameAs(fallback));
 
             Object.DestroyImmediate(catalog);
+            Object.DestroyImmediate(fallback.texture);
+        }
+
+        [Test]
+        public void EnemyCatalog_DefinitionIdResolvesRuntimeEnemyPortrait()
+        {
+            Sprite fallback = CreateSprite();
+            Sprite mappedPortrait = CreateSprite();
+            EnemyCardViewCatalog catalog =
+                ScriptableObject.CreateInstance<EnemyCardViewCatalog>();
+            catalog.Configure(
+                fallback,
+                new List<EnemyCardViewCatalog.Entry>
+                {
+                    new EnemyCardViewCatalog.Entry(
+                        "enemy-normal-1",
+                        mappedPortrait)
+                });
+            var enemy = new EnemyState(
+                "Room2:enemy-normal-1#0",
+                "enemy-normal-1",
+                80);
+
+            bool definitionResolved =
+                catalog.TryResolve(enemy.DefinitionId, out Sprite portrait);
+            bool runtimeIdResolved =
+                catalog.TryResolve(enemy.EnemyId, out Sprite fallbackPortrait);
+
+            Assert.That(definitionResolved, Is.True);
+            Assert.That(portrait, Is.SameAs(mappedPortrait));
+            Assert.That(
+                runtimeIdResolved,
+                Is.False,
+                "런타임 인스턴스 ID를 콘텐츠 catalog key로 사용해서는 안 된다.");
+            Assert.That(fallbackPortrait, Is.SameAs(fallback));
+
+            Object.DestroyImmediate(catalog);
+            Object.DestroyImmediate(mappedPortrait.texture);
             Object.DestroyImmediate(fallback.texture);
         }
 
