@@ -444,7 +444,8 @@ namespace Game.EditorTools
             room2Trigger.size = new Vector2(36f, 20f);
             var room2 = room2Go.AddComponent<Room>();
             SetPrivateField(room2, "_enemies", new[] { enemyA, enemyB, enemyT });
-            SetPrivateField(room2, "_doors", new[] { door });
+            // 입구·출구 문을 함께 닫아 전투 중 다음 방으로 빠져나가는 것을 막는다
+            SetPrivateField(room2, "_doors", new[] { door, room3Door });
 
             // Room3(전투방2) — 수호 석상(회전 십자↔부채꼴) + 성화 혼불 2(나선↔조준탄)
             var sentinelColor = new Color(0.62f, 0.6f, 0.52f);
@@ -460,7 +461,7 @@ namespace Game.EditorTools
             room3Trigger.size = new Vector2(36f, 20f);
             var room3 = room3Go.AddComponent<Room>();
             SetPrivateField(room3, "_enemies", new[] { enemyS, enemyW1, enemyW2 });
-            SetPrivateField(room3, "_doors", new[] { room3Door });
+            SetPrivateField(room3, "_doors", new[] { room3Door, room4Door });
 
             // Room4(보스방) — 추적 보스(전방위 링↔회전 십자) + 수호 석상 호위
             EnemyController enemyC = CreateEnemy(enemyRoot, "Enemy_Chaser1_A", new Vector2(126f, 0f), chaserData, bossColor);
