@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 """Generate the temple pit (void) tile sheet for hazard floors.
 
-Two 16x16 variants of a collapsed-floor void: near-black depth with sparse
-cool speckles (variant 0) and a small rubble cluster catching faint light
+Two 20x20 variants (one full tilemap cell at 20 PPU, same as the floor/wall
+sheets — 16px tiles would leave 0.2-unit seams showing the floor through as
+grid lines) of a collapsed-floor void: near-black depth with sparse cool
+speckles (variant 0) and a small rubble cluster catching faint light
 (variant 1). Variants are placed randomly per cell by TempleTilemapSceneSetup,
-so both stay edge-free and tile seamlessly in rectangular patches.
+so both stay edge-free and tile seamlessly into one hole per patch.
 
 Usage: python3 make_temple_pit.py <sheet_out_dir> [<preview_out_dir>]
 """
@@ -16,7 +18,7 @@ PALETTE = {
     'R': (28, 26, 24),       # rubble catching faint light
 }
 
-W = H = 16
+W = H = 20
 
 
 def make_variant(seed, rubble):
@@ -24,12 +26,12 @@ def make_variant(seed, rubble):
     grid = [['K'] * W for _ in range(H)]
 
     # sparse cool speckles — faint depth texture
-    for _ in range(10):
+    for _ in range(14):
         grid[rng.randrange(H)][rng.randrange(W)] = 'S'
 
     if rubble:
         # a small rubble cluster off-center
-        cx, cy = rng.randrange(4, 12), rng.randrange(4, 12)
+        cx, cy = rng.randrange(5, 15), rng.randrange(5, 15)
         for dx, dy in ((0, 0), (1, 0), (0, 1), (-1, 0)):
             grid[cy + dy][cx + dx] = 'R'
 
