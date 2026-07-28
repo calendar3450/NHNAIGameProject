@@ -24,7 +24,8 @@ namespace Game.EditorTools
 {
     /// <summary>
     /// M2 개발용 데이터 에셋과 Dev_ActionEnemy 씬을 자동 구성한다 (TECH 27.2 — Editor Script 방식).
-    /// 씬 구성: 방 3개 — 시작방(비어 있음), 전투방1(포탑 2 + 영역형 1·부채꼴), 전투방2(보스: 추적 + 전방위 탄막).
+    /// 씬 구성: 방 4개 — 시작방(비어 있음), 전투방1(포탑 2 + 영역형 1·부채꼴),
+    /// 전투방2(수호 석상·회전 십자 + 성화 혼불·나선 2), 보스방(추적 보스·다중 패턴 + 석상 호위).
     /// 각 전투방은 입장 시 문 폐쇄 → 섬멸 시 개방 (COMBAT_RULES 3.1).
     /// 사용 순서: 메뉴 1 → 메뉴 2. 두 메뉴 모두 멱등(이미 있으면 건너뜀/갱신)이다.
     /// 주의: 에셋 로드는 반드시 NewScene 이후에 한다 — Single 모드 씬 전환이
@@ -36,12 +37,18 @@ namespace Game.EditorTools
         private const string EnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Normal1.asset";
         private const string ChaserEnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Chaser1.asset";
         private const string TerritoryEnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Territory1.asset";
+        private const string SentinelEnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Sentinel1.asset";
+        private const string WispEnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Wisp1.asset";
         private const string ActionAssetPath = "Assets/ScriptableObjects/EnemyActions/EnemyAction_BasicShot.asset";
         private const string FanActionAssetPath = "Assets/ScriptableObjects/EnemyActions/EnemyAction_FanShot.asset";
         private const string RingActionAssetPath = "Assets/ScriptableObjects/EnemyActions/EnemyAction_RingShot.asset";
+        private const string CrossActionAssetPath = "Assets/ScriptableObjects/EnemyActions/EnemyAction_CrossShot.asset";
+        private const string SpiralActionAssetPath = "Assets/ScriptableObjects/EnemyActions/EnemyAction_SpiralShot.asset";
         private const string PatternAssetPath = "Assets/ScriptableObjects/BulletPatterns/Pattern_AimedShot.asset";
         private const string FanPatternAssetPath = "Assets/ScriptableObjects/BulletPatterns/Pattern_FanShot.asset";
         private const string RingPatternAssetPath = "Assets/ScriptableObjects/BulletPatterns/Pattern_RingShot.asset";
+        private const string CrossPatternAssetPath = "Assets/ScriptableObjects/BulletPatterns/Pattern_CrossShot.asset";
+        private const string SpiralPatternAssetPath = "Assets/ScriptableObjects/BulletPatterns/Pattern_SpiralShot.asset";
         private const string PlayerProjectilePrefabPath = "Assets/Prefabs/Projectiles/PlayerProjectile.prefab";
         private const string EnemyProjectilePrefabPath = "Assets/Prefabs/Projectiles/EnemyProjectile.prefab";
         private const string ScenePath = "Assets/Scenes/Development/Dev_ActionEnemy.unity";
@@ -55,7 +62,8 @@ namespace Game.EditorTools
         private const string RewardsFolder = "Assets/ScriptableObjects/Rewards";
         private const string RewardTableAssetPath = RewardsFolder + "/RewardTable_Normal.asset";
 
-        // 방 배치: Room1 내부 x[-20,20] / 구분벽 x=21 / Room2 내부 x[22,62] / 구분벽 x=63 / Room3 내부 x[64,104]
+        // 방 배치: Room1 내부 x[-20,20] / 구분벽 x=21 / Room2 내부 x[22,62] / 구분벽 x=63
+        //         / Room3 내부 x[64,104] / 구분벽 x=105 / Room4 내부 x[106,146]
         // 구분벽 문은 y±2.1 통로, 공통 y[-12,12]
         private const float RoomHalfHeight = 12f;
         private const float WallThickness = 1f;
@@ -103,6 +111,33 @@ namespace Game.EditorTools
                 created.ProjectileSpeed = 4.5f;
             });
 
+            // 회전 십자 — 수호 석상·보스용. 월드 축 4개 팔이 발사마다 18도씩 돌아 틈으로 피한다.
+            // 연발 5는 탄막 전용(오버라이드) — 카드 모드 타수는 행동 HitCount(2)로 낮게 유지한다.
+            BulletPatternData crossPattern = LoadOrCreate<BulletPatternData>(CrossPatternAssetPath, created =>
+            {
+                created.Id = "pattern-cross-shot";
+                created.Shape = BulletPatternShape.Cross;
+                created.BulletsPerShot = 4;
+                created.RotationDegreesPerShot = 18f;
+                created.ShotsPerBurstOverride = 5;
+                created.ActionIntervalSeconds = 2.6f;
+                created.IntraShotIntervalSeconds = 0.25f;
+                created.ProjectileSpeed = 5f;
+            });
+
+            // 나선 — 성화 혼불용. 조준 방향에서 시작한 2개 팔이 발사마다 24도씩 돌아 나선을 그린다.
+            BulletPatternData spiralPattern = LoadOrCreate<BulletPatternData>(SpiralPatternAssetPath, created =>
+            {
+                created.Id = "pattern-spiral-shot";
+                created.Shape = BulletPatternShape.Spiral;
+                created.BulletsPerShot = 2;
+                created.RotationDegreesPerShot = 24f;
+                created.ShotsPerBurstOverride = 8;
+                created.ActionIntervalSeconds = 3f;
+                created.IntraShotIntervalSeconds = 0.12f;
+                created.ProjectileSpeed = 4.2f;
+            });
+
             // CONTENT_DATA 5.3: 행동 Id 1 — 일반 공격 3×1
             EnemyActionData action = LoadOrCreate<EnemyActionData>(ActionAssetPath, created =>
             {
@@ -134,6 +169,28 @@ namespace Game.EditorTools
                 created.SelectionWeight = 1f;
             });
 
+            // 회전 십자 행동 — 카드 모드 의도는 3×2 (탄막 연발 수는 패턴 오버라이드가 담당)
+            EnemyActionData crossAction = LoadOrCreate<EnemyActionData>(CrossActionAssetPath, created =>
+            {
+                created.Id = "enemy-action-cross-shot";
+                created.IntentType = IntentType.Attack;
+                created.DamagePerHit = 3;
+                created.HitCount = 2;
+                created.BulletPattern = crossPattern;
+                created.SelectionWeight = 1f;
+            });
+
+            // 나선 행동 — 카드 모드 의도는 2×2
+            EnemyActionData spiralAction = LoadOrCreate<EnemyActionData>(SpiralActionAssetPath, created =>
+            {
+                created.Id = "enemy-action-spiral-shot";
+                created.IntentType = IntentType.Attack;
+                created.DamagePerHit = 2;
+                created.HitCount = 2;
+                created.BulletPattern = spiralPattern;
+                created.SelectionWeight = 1f;
+            });
+
             // CONTENT_DATA 5.2: 일반 적1 — 체력 30, 고정 포탑형
             LoadOrCreate<EnemyData>(EnemyAssetPath, created =>
             {
@@ -153,8 +210,9 @@ namespace Game.EditorTools
             });
 
             // 기존 에셋도 최신 구성으로 갱신한다 (LoadOrCreate는 생성 시에만 초기화하므로)
+            // 보스는 전방위 링과 회전 십자를 번갈아 쏜다 (다중 패턴 순환)
             chaser.MovePattern = MovePatternType.Chase;
-            chaser.ActionList = new[] { ringAction };
+            chaser.ActionList = new[] { ringAction, crossAction };
             EditorUtility.SetDirty(chaser);
 
             // 영역형 일반 적 — 스폰 반경 안에서만 활동, 부채꼴 사격 (수치는 임시 확정)
@@ -170,6 +228,31 @@ namespace Game.EditorTools
             territory.TerritoryRadius = 5f;
             territory.ActionList = new[] { fanAction };
             EditorUtility.SetDirty(territory);
+
+            // 수호 석상 — 신전을 지키는 고정 석상. 회전 십자와 부채꼴을 번갈아 쏜다.
+            EnemyData sentinel = LoadOrCreate<EnemyData>(SentinelEnemyAssetPath, created =>
+            {
+                created.Id = "enemy-sentinel-1";
+                created.DisplayName = "수호 석상";
+                created.MaxHealth = 40;
+            });
+
+            sentinel.MovePattern = MovePatternType.Stationary;
+            sentinel.ActionList = new[] { crossAction, fanAction };
+            EditorUtility.SetDirty(sentinel);
+
+            // 성화 혼불 — 배회하며 따라붙는 신전 성화의 영혼. 나선과 조준 단발을 번갈아 쏜다.
+            EnemyData wisp = LoadOrCreate<EnemyData>(WispEnemyAssetPath, created =>
+            {
+                created.Id = "enemy-wisp-1";
+                created.DisplayName = "성화 혼불";
+                created.MaxHealth = 20;
+                created.MoveSpeed = 2.8f;
+            });
+
+            wisp.MovePattern = MovePatternType.WanderChase;
+            wisp.ActionList = new[] { spiralAction, action };
+            EditorUtility.SetDirty(wisp);
 
             // 이번 범위의 액션 무기는 권총 하나이며 ID를 카드 장착 권위와 통일한다.
             WeaponData pistol = LoadOrCreate<WeaponData>(WeaponAssetPath, created =>
@@ -267,7 +350,9 @@ namespace Game.EditorTools
             if (AssetDatabase.LoadAssetAtPath<WeaponData>(WeaponAssetPath) == null ||
                 AssetDatabase.LoadAssetAtPath<EnemyData>(EnemyAssetPath) == null ||
                 AssetDatabase.LoadAssetAtPath<EnemyData>(ChaserEnemyAssetPath) == null ||
-                AssetDatabase.LoadAssetAtPath<EnemyData>(TerritoryEnemyAssetPath) == null)
+                AssetDatabase.LoadAssetAtPath<EnemyData>(TerritoryEnemyAssetPath) == null ||
+                AssetDatabase.LoadAssetAtPath<EnemyData>(SentinelEnemyAssetPath) == null ||
+                AssetDatabase.LoadAssetAtPath<EnemyData>(WispEnemyAssetPath) == null)
             {
                 Debug.LogError("[DevActionEnemySceneSetup] 데이터 에셋이 없습니다. 먼저 'Game/Setup/1. Create M2 Data Assets'를 실행하세요.");
                 return;
@@ -285,11 +370,14 @@ namespace Game.EditorTools
             var enemyData = AssetDatabase.LoadAssetAtPath<EnemyData>(EnemyAssetPath);
             var chaserData = AssetDatabase.LoadAssetAtPath<EnemyData>(ChaserEnemyAssetPath);
             var territoryData = AssetDatabase.LoadAssetAtPath<EnemyData>(TerritoryEnemyAssetPath);
+            var sentinelData = AssetDatabase.LoadAssetAtPath<EnemyData>(SentinelEnemyAssetPath);
+            var wispData = AssetDatabase.LoadAssetAtPath<EnemyData>(WispEnemyAssetPath);
             var inputAsset = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputAssetPath);
             Projectile playerProjectilePrefab = EnsureProjectilePrefab(PlayerProjectilePrefabPath, new Color(1f, 0.9f, 0.3f));
             Projectile enemyProjectilePrefab = EnsureProjectilePrefab(EnemyProjectilePrefabPath, new Color(1f, 0.35f, 0.3f));
 
             if (weaponData == null || enemyData == null || chaserData == null || territoryData == null ||
+                sentinelData == null || wispData == null ||
                 inputAsset == null || playerProjectilePrefab == null || enemyProjectilePrefab == null)
             {
                 Debug.LogError("[DevActionEnemySceneSetup] 에셋 로드 실패 — 씬 구성을 중단합니다.");
@@ -320,8 +408,8 @@ namespace Game.EditorTools
             var poolRoot = CreateChild(battleRoot, "PoolRoot");
             var uiRoot = new GameObject("UIRoot");
 
-            // 던전 지형: 방 3개 + 문 2개
-            GameObject door = CreateDungeonGeometry(worldRoot, out GameObject room3Door);
+            // 던전 지형: 방 4개 + 문 3개
+            GameObject door = CreateDungeonGeometry(worldRoot, out GameObject room3Door, out GameObject room4Door);
 
             // 탄환 풀 (TECH 17.2: 플레이어 50, 적 150)
             ProjectilePool playerPool = CreatePool(poolRoot, "PlayerProjectilePool", playerProjectilePrefab, 50, 300);
@@ -358,8 +446,12 @@ namespace Game.EditorTools
             SetPrivateField(room2, "_enemies", new[] { enemyA, enemyB, enemyT });
             SetPrivateField(room2, "_doors", new[] { door });
 
-            // Room3(전투방2) 보스 1마리 — 거리 유지 추적 + 전방위 탄막
-            EnemyController enemyC = CreateEnemy(enemyRoot, "Enemy_Chaser1_A", new Vector2(90f, 0f), chaserData, bossColor);
+            // Room3(전투방2) — 수호 석상(회전 십자↔부채꼴) + 성화 혼불 2(나선↔조준탄)
+            var sentinelColor = new Color(0.62f, 0.6f, 0.52f);
+            var wispColor = new Color(0.35f, 0.85f, 0.75f);
+            EnemyController enemyS = CreateEnemy(enemyRoot, "Enemy_Sentinel1_A", new Vector2(84f, 4f), sentinelData, sentinelColor);
+            EnemyController enemyW1 = CreateEnemy(enemyRoot, "Enemy_Wisp1_A", new Vector2(76f, -3f), wispData, wispColor);
+            EnemyController enemyW2 = CreateEnemy(enemyRoot, "Enemy_Wisp1_B", new Vector2(92f, -3f), wispData, wispColor);
 
             GameObject room3Go = CreateChild(worldRoot, "Room3");
             room3Go.transform.position = new Vector3(84f, 0f, 0f);
@@ -367,8 +459,21 @@ namespace Game.EditorTools
             room3Trigger.isTrigger = true;
             room3Trigger.size = new Vector2(36f, 20f);
             var room3 = room3Go.AddComponent<Room>();
-            SetPrivateField(room3, "_enemies", new[] { enemyC });
+            SetPrivateField(room3, "_enemies", new[] { enemyS, enemyW1, enemyW2 });
             SetPrivateField(room3, "_doors", new[] { room3Door });
+
+            // Room4(보스방) — 추적 보스(전방위 링↔회전 십자) + 수호 석상 호위
+            EnemyController enemyC = CreateEnemy(enemyRoot, "Enemy_Chaser1_A", new Vector2(126f, 0f), chaserData, bossColor);
+            EnemyController enemyS2 = CreateEnemy(enemyRoot, "Enemy_Sentinel1_B", new Vector2(134f, 5f), sentinelData, sentinelColor);
+
+            GameObject room4Go = CreateChild(worldRoot, "Room4");
+            room4Go.transform.position = new Vector3(126f, 0f, 0f);
+            var room4Trigger = room4Go.AddComponent<BoxCollider2D>();
+            room4Trigger.isTrigger = true;
+            room4Trigger.size = new Vector2(36f, 20f);
+            var room4 = room4Go.AddComponent<Room>();
+            SetPrivateField(room4, "_enemies", new[] { enemyC, enemyS2 });
+            SetPrivateField(room4, "_doors", new[] { room4Door });
 
             // HUD + 모드 전환 UI (패널을 먼저 만들어 힌트 텍스트가 패널 위에 그려지게 한다)
             ActionHudPresenter hud = CreateHud(uiRoot);
@@ -380,7 +485,7 @@ namespace Game.EditorTools
             GameObject battleControllerGo = CreateChild(systemsRoot, "ActionBattleController");
             var battleController = battleControllerGo.AddComponent<ActionBattleController>();
             SetPrivateField(battleController, "_player", playerController);
-            SetPrivateField(battleController, "_rooms", new[] { room2, room3 });
+            SetPrivateField(battleController, "_rooms", new[] { room2, room3, room4 });
             SetPrivateField(battleController, "_weaponData", weaponData);
             SetPrivateField(battleController, "_playerProjectilePool", playerPool);
             SetPrivateField(battleController, "_enemyProjectilePool", enemyPool);
@@ -436,8 +541,8 @@ namespace Game.EditorTools
             SetPrivateField(rewardFlow, "_rewardTable", rewardTable);
             SetPrivateField(rewardFlow, "_panel", rewardPanel);
 
-            // 다음 층 포탈 — 보스 방(Room3) 클리어 시 개방 (GAME_STATE_FLOW 22: NextFloor)
-            FloorPortal portal = CreateFloorPortal(worldRoot, new Vector2(100f, 0f), room3, cardDuel);
+            // 다음 층 포탈 — 보스 방(Room4) 클리어 시 개방 (GAME_STATE_FLOW 22: NextFloor)
+            FloorPortal portal = CreateFloorPortal(worldRoot, new Vector2(142f, 0f), room4, cardDuel);
 
             // The base composition deliberately keeps simple collision renderers.
             // Reapply every pixel-art decorator before saving so regeneration cannot
@@ -450,8 +555,14 @@ namespace Game.EditorTools
             bool wiringValid = VerifyWiring(playerController, enemyA, room2, battleController, playerPool, enemyPool, cameraController)
                 & CheckField(enemyC, "_data")
                 & CheckField(enemyT, "_data")
+                & CheckField(enemyS, "_data")
+                & CheckField(enemyW1, "_data")
+                & CheckField(enemyW2, "_data")
+                & CheckField(enemyS2, "_data")
                 & CheckField(room3, "_enemies")
                 & CheckField(room3, "_doors")
+                & CheckField(room4, "_enemies")
+                & CheckField(room4, "_doors")
                 & CheckField(modeController, "_battle")
                 & CheckField(modeController, "_inputActions")
                 & CheckField(modeController, "_timeScale")
@@ -509,8 +620,8 @@ namespace Game.EditorTools
             return portal;
         }
 
-        /// <summary>방 3개 + 구분벽 + 문 지형을 만들고 각 전투방의 문 오브젝트를 반환한다 (문은 열린 상태로 시작).</summary>
-        private static GameObject CreateDungeonGeometry(GameObject worldRoot, out GameObject room3Door)
+        /// <summary>방 4개 + 구분벽 + 문 지형을 만들고 각 전투방의 문 오브젝트를 반환한다 (문은 열린 상태로 시작).</summary>
+        private static GameObject CreateDungeonGeometry(GameObject worldRoot, out GameObject room3Door, out GameObject room4Door)
         {
             var floorColor = new Color(0.13f, 0.14f, 0.18f);
             var wallColor = new Color(0.35f, 0.37f, 0.45f);
@@ -521,13 +632,14 @@ namespace Game.EditorTools
             CreateSpriteRect(worldRoot, "Floor_Room1", new Vector2(0f, 0f), new Vector2(42f, 25f), floorColor, sortingOrder: -10);
             CreateSpriteRect(worldRoot, "Floor_Room2", new Vector2(42f, 0f), new Vector2(41f, 25f), floorColor, sortingOrder: -10);
             CreateSpriteRect(worldRoot, "Floor_Room3", new Vector2(84f, 0f), new Vector2(41f, 25f), floorColor, sortingOrder: -10);
+            CreateSpriteRect(worldRoot, "Floor_Room4", new Vector2(126f, 0f), new Vector2(41f, 25f), floorColor, sortingOrder: -10);
 
-            // 외곽 벽
+            // 외곽 벽 (x -21.5 ~ 147.5)
             GameObject wallsRoot = CreateChild(worldRoot, "WallsRoot");
-            CreateWall(wallsRoot, "Wall_Top", new Vector2(42f, wallY), new Vector2(127f, WallThickness), wallColor);
-            CreateWall(wallsRoot, "Wall_Bottom", new Vector2(42f, -wallY), new Vector2(127f, WallThickness), wallColor);
+            CreateWall(wallsRoot, "Wall_Top", new Vector2(63f, wallY), new Vector2(169f, WallThickness), wallColor);
+            CreateWall(wallsRoot, "Wall_Bottom", new Vector2(63f, -wallY), new Vector2(169f, WallThickness), wallColor);
             CreateWall(wallsRoot, "Wall_Left", new Vector2(-20.5f, 0f), new Vector2(WallThickness, 26f), wallColor);
-            CreateWall(wallsRoot, "Wall_Right", new Vector2(104.5f, 0f), new Vector2(WallThickness, 26f), wallColor);
+            CreateWall(wallsRoot, "Wall_Right", new Vector2(146.5f, 0f), new Vector2(WallThickness, 26f), wallColor);
 
             // 방 구분벽 1 (x=21, 중앙 y±2.1 통로)
             CreateWall(wallsRoot, "Divider_Upper", new Vector2(21f, 7.3f), new Vector2(WallThickness, 10.4f), wallColor);
@@ -537,11 +649,17 @@ namespace Game.EditorTools
             CreateWall(wallsRoot, "Divider2_Upper", new Vector2(63f, 7.3f), new Vector2(WallThickness, 10.4f), wallColor);
             CreateWall(wallsRoot, "Divider2_Lower", new Vector2(63f, -7.3f), new Vector2(WallThickness, 10.4f), wallColor);
 
+            // 방 구분벽 3 (x=105, 중앙 y±2.1 통로)
+            CreateWall(wallsRoot, "Divider3_Upper", new Vector2(105f, 7.3f), new Vector2(WallThickness, 10.4f), wallColor);
+            CreateWall(wallsRoot, "Divider3_Lower", new Vector2(105f, -7.3f), new Vector2(WallThickness, 10.4f), wallColor);
+
             // 문 — 각 방이 잠길 때 활성화된다
             GameObject door = CreateWall(wallsRoot, "Door_Room2", new Vector2(21f, 0f), new Vector2(WallThickness, 4.2f), doorColor);
             door.SetActive(false);
             room3Door = CreateWall(wallsRoot, "Door_Room3", new Vector2(63f, 0f), new Vector2(WallThickness, 4.2f), doorColor);
             room3Door.SetActive(false);
+            room4Door = CreateWall(wallsRoot, "Door_Room4", new Vector2(105f, 0f), new Vector2(WallThickness, 4.2f), doorColor);
+            room4Door.SetActive(false);
             return door;
         }
 

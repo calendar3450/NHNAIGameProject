@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c3b09c22bb833047a859bf7bec1c856, type: 3}
+  m_Name: Enemy_Sentinel1
+  m_EditorClassIdentifier: Game::Game.Enemies.EnemyData
+  Id: enemy-sentinel-1
+  DisplayName: "\uC218\uD638 \uC11D\uC0C1"
+  MaxHealth: 40
+  MoveSpeed: 0
+  MovePattern: 0
+  TerritoryRadius: 5
+  ActionList:
+  - {fileID: 11400000, guid: 082d832d0a68d4f52ac9ef320cd38700, type: 2}
+  - {fileID: 11400000, guid: 800ef1aa58c1543bc959530dad2a3d6f, type: 2}

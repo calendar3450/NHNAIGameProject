@@ -30,6 +30,8 @@ namespace Game.EditorTools
             GolemVisualSceneSetup.Attach();
             WatcherVisualSceneSetup.Attach();
             BossVisualSceneSetup.Attach();
+            SentinelStatueVisualSceneSetup.Attach();
+            FlameWispVisualSceneSetup.Attach();
 
             EditorSceneManager.MarkSceneDirty(scene);
             Debug.Log(

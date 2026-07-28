@@ -45,15 +45,15 @@ namespace Game.EditorTools
             bool devDungeon = GameObject.Find("Floor_Room1") != null;
             if (devDungeon)
             {
-                // 던전 전 구역 바닥 + 외곽 벽 (DevActionEnemySceneSetup 좌표계)
-                FillFloor(floorMap, floorTiles, random, -21, 104, -13, 12);
-                FillWallRow(wallMap, wallTiles, random, -21, 104, 12, allowBroken: true);
-                FillWallRow(wallMap, wallTiles, random, -21, 104, -13, allowBroken: false);
+                // 던전 전 구역 바닥 + 외곽 벽 (DevActionEnemySceneSetup 좌표계, 방 4개)
+                FillFloor(floorMap, floorTiles, random, -21, 146, -13, 12);
+                FillWallRow(wallMap, wallTiles, random, -21, 146, 12, allowBroken: true);
+                FillWallRow(wallMap, wallTiles, random, -21, 146, -13, allowBroken: false);
                 FillWallColumn(wallMap, wallTiles, random, -21, -12, 11);
-                FillWallColumn(wallMap, wallTiles, random, 104, -12, 11);
+                FillWallColumn(wallMap, wallTiles, random, 146, -12, 11);
 
                 // 방 구분벽 — 중앙 통로(y -2..1)는 비워 둔다 (문 사각형이 그대로 보이도록)
-                foreach (int x in new[] { 21, 63 })
+                foreach (int x in new[] { 21, 63, 105 })
                 {
                     FillWallColumn(wallMap, wallTiles, random, x, 2, 11);
                     FillWallColumn(wallMap, wallTiles, random, x, -12, -3);
@@ -129,7 +129,7 @@ namespace Game.EditorTools
         /// <summary>단색 지형의 렌더러만 끈다 — 콜라이더·문 개폐 로직은 그대로.</summary>
         private static void DisableFlatGeometryRenderers()
         {
-            foreach (string name in new[] { "Floor_Room1", "Floor_Room2", "Floor_Room3" })
+            foreach (string name in new[] { "Floor_Room1", "Floor_Room2", "Floor_Room3", "Floor_Room4" })
             {
                 var go = GameObject.Find(name);
                 if (go != null && go.TryGetComponent(out SpriteRenderer renderer))
@@ -187,9 +187,10 @@ namespace Game.EditorTools
                 }
 
                 // 절대 좌표로 강제 정규화 — 이전 실행/수동 이동 등 어떤 상태였어도 셀 중심으로 수렴한다.
-                // 통로 x: Room1|2 경계는 21.5(셀 21), Room2|3 경계는 63.5(셀 63). y는 원 설계값 유지.
+                // 통로 x: Room1|2 경계는 21.5(셀 21), Room2|3 경계는 63.5(셀 63),
+                // Room3|4 경계는 105.5(셀 105). y는 원 설계값 유지.
                 Vector3 position = child.position;
-                float snappedX = position.x < 40f ? 21.5f : 63.5f;
+                float snappedX = position.x < 40f ? 21.5f : (position.x < 82f ? 63.5f : 105.5f);
                 float snappedY = isDoor ? 0f : (position.y > 0f ? 7.3f : -7.3f);
                 child.position = new Vector3(snappedX, snappedY, position.z);
 
