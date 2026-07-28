@@ -20,6 +20,9 @@ namespace Game.ActionMode
         /// <summary>연출 끝에서의 크기 배율 — 0이면 스프라이트가 한 프레임 일찍 사라져 보인다.</summary>
         private const float EndScale = 0.05f;
 
+        /// <summary>연출 동안 도는 총 회전각 — 한 바퀴 돌며 떨어진다.</summary>
+        private const float SpinDegrees = 360f;
+
         public bool IsFalling { get; private set; }
 
         /// <summary>낙하 연출을 시작한다. 이미 재생 중이면 무시한다 (겹침 구멍 이중 판정 방지).</summary>
@@ -41,6 +44,7 @@ namespace Game.ActionMode
             TryGetComponent(out PlayerActionController controller);
             Vector3 startScale = transform.localScale;
             Vector3 startPosition = transform.position;
+            Quaternion startRotation = transform.rotation;
 
             if (controller != null)
             {
@@ -61,11 +65,14 @@ namespace Game.ActionMode
                 float eased = progress * progress;   // 점점 빨라지는 흡입감 (ease-in)
                 transform.position = Vector3.Lerp(startPosition, pitCenter, eased);
                 transform.localScale = startScale * Mathf.Lerp(1f, EndScale, eased);
+                // 빨려들며 한 바퀴 회전 — 흡입 가속과 같은 커브라 뒤로 갈수록 빨리 돈다
+                transform.rotation = startRotation * Quaternion.Euler(0f, 0f, SpinDegrees * eased);
                 yield return null;
             }
 
-            // 복귀 — 크기·위치를 되돌린 뒤 물리와 조작을 살리고 마지막에 피해를 적용한다
+            // 복귀 — 크기·위치·회전을 되돌린 뒤 물리와 조작을 살리고 마지막에 피해를 적용한다
             transform.localScale = startScale;
+            transform.rotation = startRotation;
             transform.position = safePosition;
             if (body != null)
             {
