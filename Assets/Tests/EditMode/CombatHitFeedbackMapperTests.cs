@@ -1,3 +1,4 @@
+using Game.Core.Events;
 using Game.Core.Runtime;
 using Game.UI.Cards.Demo;
 using NUnit.Framework;
@@ -56,8 +57,11 @@ namespace Game.Tests.EditMode
             int current,
             string expected)
         {
+            BlockChangeReason reason = current > previous
+                ? BlockChangeReason.Gain
+                : BlockChangeReason.DamageAbsorbed;
             BlockPresentationSignal signal = BlockPresentationMapper.Map(
-                new Game.Core.Events.BlockChangedEventArgs(previous, current));
+                new BlockChangedEventArgs(previous, current, reason));
 
             Assert.That(signal.TransitionText, Is.EqualTo(expected));
         }

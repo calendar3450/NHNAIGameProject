@@ -66,7 +66,8 @@ namespace Game.UI.Cards.Demo
     {
         public static BlockPresentationSignal Map(BlockChangedEventArgs args)
         {
-            if (args.Current > args.Previous)
+            if (args.Reason == BlockChangeReason.Gain
+                && args.Current > args.Previous)
             {
                 return new BlockPresentationSignal(
                     args.Previous == 0
@@ -77,7 +78,10 @@ namespace Game.UI.Cards.Demo
                     args.Current - args.Previous);
             }
 
-            if (args.Current < args.Previous)
+            // A decrease only represents an animated hit when damage actually
+            // consumed Block. Natural expiry must settle silently.
+            if (args.Reason == BlockChangeReason.DamageAbsorbed
+                && args.Current < args.Previous)
             {
                 return new BlockPresentationSignal(
                     BlockPresentationSignalType.Absorbed,

@@ -18,6 +18,7 @@ namespace Game.Tests.PlayMode
         private Component healthText;
         private Component blockText;
         private GameObject shieldRoot;
+        private BlockHudPresenter blockPresenter;
 
         [SetUp]
         public void SetUp()
@@ -39,8 +40,7 @@ namespace Game.Tests.PlayMode
 
             // The presenter lives on the persistent combatant root; shieldRoot is
             // only the visibility target and may be disabled at zero Block.
-            BlockHudPresenter blockPresenter =
-                root.AddComponent<BlockHudPresenter>();
+            blockPresenter = root.AddComponent<BlockHudPresenter>();
             InvokeInitialize(blockPresenter, shieldRoot, blockText);
             presenter = root.AddComponent<CardModeCombatantHudPresenter>();
             InvokeInitialize(
@@ -99,6 +99,27 @@ namespace Game.Tests.PlayMode
             yield return new WaitForSecondsRealtime(0.35f);
             Assert.That(shieldRoot.activeSelf, Is.False);
             Assert.That(ReadText(blockText), Is.EqualTo("0"));
+        }
+
+        [UnityTest]
+        public IEnumerator BlockExpiry_HidesImmediatelyWithoutDecreasePresentation()
+        {
+            PlayerState player = new PlayerState();
+            using var runtime = new BlockRuntime(player, durationUnits: 1);
+            int presentationCount = 0;
+            blockPresenter.OnPresentationRequested += _ => presentationCount++;
+            Assert.That(presenter.Bind(player, null), Is.True);
+            player.GainBlock(5);
+            yield return new WaitForSecondsRealtime(0.35f);
+            presentationCount = 0;
+
+            runtime.AdvanceUnit();
+
+            Assert.That(player.Block, Is.Zero);
+            Assert.That(presentationCount, Is.Zero);
+            Assert.That(shieldRoot.activeSelf, Is.False);
+            Assert.That(ReadText(blockText), Is.EqualTo("0"));
+            yield return null;
         }
 
         [UnityTest]

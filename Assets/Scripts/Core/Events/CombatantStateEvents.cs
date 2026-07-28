@@ -50,17 +50,34 @@ namespace Game.Core.Events
         public int Delta => Current - Previous;
     }
 
-    /// <summary>방어도 변경 통지 인자.</summary>
+    /// <summary>
+     /// Describes why the shared Block pool changed. Presentation code uses this
+     /// provenance instead of guessing from the numeric delta.
+    /// </summary>
+    public enum BlockChangeReason
+    {
+        Unknown,
+        Gain,
+        DamageAbsorbed,
+        Expired
+    }
+
     public readonly struct BlockChangedEventArgs
     {
-        public BlockChangedEventArgs(int previous, int current)
+        public BlockChangedEventArgs(
+            int previous,
+            int current,
+            BlockChangeReason reason)
         {
             Previous = previous;
             Current = current;
+            Reason = reason;
         }
 
         public int Previous { get; }
 
         public int Current { get; }
+
+        public BlockChangeReason Reason { get; }
     }
 }

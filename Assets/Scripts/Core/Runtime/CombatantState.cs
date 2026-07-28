@@ -121,7 +121,11 @@ namespace Game.Core.Runtime
 
             int previous = Block;
             Block += amount;
-            OnBlockChanged?.Invoke(new BlockChangedEventArgs(previous, Block));
+            OnBlockChanged?.Invoke(
+                new BlockChangedEventArgs(
+                    previous,
+                    Block,
+                    BlockChangeReason.Gain));
         }
 
         /// <summary>
@@ -137,7 +141,11 @@ namespace Game.Core.Runtime
 
             int previous = Block;
             Block = 0;
-            OnBlockChanged?.Invoke(new BlockChangedEventArgs(previous, Block));
+            OnBlockChanged?.Invoke(
+                new BlockChangedEventArgs(
+                    previous,
+                    Block,
+                    BlockChangeReason.Expired));
         }
 
         /// <summary>
@@ -197,7 +205,11 @@ namespace Game.Core.Runtime
             {
                 int previousBlock = Block;
                 Block -= blocked;
-                OnBlockChanged?.Invoke(new BlockChangedEventArgs(previousBlock, Block));
+                OnBlockChanged?.Invoke(
+                    new BlockChangedEventArgs(
+                        previousBlock,
+                        Block,
+                        BlockChangeReason.DamageAbsorbed));
             }
 
             int healthDamage = Math.Min(CurrentHealth, amount - blocked);

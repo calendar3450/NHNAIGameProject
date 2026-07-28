@@ -82,22 +82,52 @@ namespace Game.Tests.EditMode
             Object.DestroyImmediate(fallback.texture);
         }
 
-        [TestCase(0, 5, BlockPresentationSignalType.Created, 5)]
-        [TestCase(5, 8, BlockPresentationSignalType.Reinforced, 3)]
-        [TestCase(8, 3, BlockPresentationSignalType.Absorbed, -5)]
-        [TestCase(3, 0, BlockPresentationSignalType.Absorbed, -3)]
+        [TestCase(
+            0,
+            5,
+            BlockChangeReason.Gain,
+            BlockPresentationSignalType.Created,
+            5)]
+        [TestCase(
+            5,
+            8,
+            BlockChangeReason.Gain,
+            BlockPresentationSignalType.Reinforced,
+            3)]
+        [TestCase(
+            8,
+            3,
+            BlockChangeReason.DamageAbsorbed,
+            BlockPresentationSignalType.Absorbed,
+            -5)]
         public void BlockMapper_ReturnsDeterministicSignals(
             int previous,
             int current,
+            BlockChangeReason reason,
             BlockPresentationSignalType expectedType,
             int expectedPopup)
         {
             BlockPresentationSignal signal = BlockPresentationMapper.Map(
-                new BlockChangedEventArgs(previous, current));
+                new BlockChangedEventArgs(previous, current, reason));
 
             Assert.That(signal.Type, Is.EqualTo(expectedType));
             Assert.That(signal.PopupAmount, Is.EqualTo(expectedPopup));
             Assert.That(signal.IsVisible, Is.EqualTo(current > 0));
+        }
+
+        [Test]
+        public void BlockMapper_ExpiryProducesSilentRefresh()
+        {
+            BlockPresentationSignal signal = BlockPresentationMapper.Map(
+                new BlockChangedEventArgs(
+                    5,
+                    0,
+                    BlockChangeReason.Expired));
+
+            Assert.That(signal.Type, Is.EqualTo(BlockPresentationSignalType.None));
+            Assert.That(signal.PopupAmount, Is.Zero);
+            Assert.That(signal.IsVisible, Is.False);
+            Assert.That(signal.TransitionText, Is.EqualTo("0"));
         }
 
         [Test]

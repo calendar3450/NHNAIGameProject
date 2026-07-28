@@ -80,6 +80,9 @@ namespace Game.UI.Cards.Demo
                 return;
             }
 
+            // Expiry is a state refresh, not combat feedback. Cancel any stale
+            // pulse before hiding or settling the shield at the current value.
+            StopPresentation();
             Refresh();
         }
 

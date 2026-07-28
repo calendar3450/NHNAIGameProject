@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Game.Core.Events;
 using Game.Core.Runtime;
 using NUnit.Framework;
 
@@ -107,15 +108,22 @@ namespace Game.Tests.EditMode
         {
             var player = new PlayerState();
             using var runtime = new BlockRuntime(player, durationUnits: 1);
-            var changes = new List<(int Previous, int Current)>();
+            var changes =
+                new List<(int Previous, int Current, BlockChangeReason Reason)>();
             player.OnBlockChanged += args =>
-                changes.Add((args.Previous, args.Current));
+                changes.Add((args.Previous, args.Current, args.Reason));
             player.GainBlock(5);
 
             runtime.AdvanceActionTime(3f, new StatusTimingConfig());
             runtime.AdvanceActionTime(3f, new StatusTimingConfig());
 
-            Assert.That(changes, Is.EqualTo(new[] { (0, 5), (5, 0) }));
+            Assert.That(
+                changes,
+                Is.EqualTo(new[]
+                {
+                    (0, 5, BlockChangeReason.Gain),
+                    (5, 0, BlockChangeReason.Expired)
+                }));
         }
 
         [TestCase(-0.1f)]
