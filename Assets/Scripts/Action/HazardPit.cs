@@ -19,6 +19,9 @@ namespace Game.ActionMode
         /// <summary>병사 비주얼의 발 위치 — 플레이어 중심 기준 아래 오프셋 (SoldierVisualSceneSetup 관례).</summary>
         private const float FeetOffsetUnits = 0.5f;
 
+        /// <summary>복귀 지점을 구멍에서 이만큼 더 밀어낸다 — 가장자리 바로 옆 재등장 방지.</summary>
+        private const float RespawnClearanceUnits = 1f;
+
         [Tooltip("낙하 시 체력 피해 — 방어도 차감 후 적용된다 (최대 체력 100 기준 10%)")]
         [Min(1)]
         [SerializeField] private int _fallDamage = 10;
@@ -82,11 +85,32 @@ namespace Game.ActionMode
 
             // 진입 기록이 없는 예외 상황(구멍 안 스폰 등)이면 구멍 아래쪽 가장자리로 밀어낸다
             Vector2 safePosition = _hasSafePosition
-                ? _lastSafePosition
+                ? PushAwayFromPit(_lastSafePosition)
                 : (Vector2)transform.position + Vector2.down * (_area.bounds.extents.y + 1f);
 
             Vector2 pitCenter = (Vector2)transform.position + _area.offset;
             sequence.Play(pitCenter, safePosition, _fallDamage, _playerBinder.State);
+        }
+
+        /// <summary>
+        /// 복귀 지점을 구멍 사각형에서 바깥 방향으로 일정 거리 더 밀어낸다.
+        /// 기록된 위치는 가장자리 바로 옆이라, 그대로 쓰면 복귀 직후 다시 떨어질 듯한 압박이 있다.
+        /// </summary>
+        private Vector2 PushAwayFromPit(Vector2 position)
+        {
+            Bounds bounds = _area.bounds;
+            Vector2 away = position - (Vector2)bounds.ClosestPoint(position);
+            if (away.sqrMagnitude < 1e-4f)
+            {
+                // 가장자리 위거나 사각형 안(남쪽 접근 시 중심이 살짝 안쪽) — 중심 반대 방향으로 민다
+                away = position - (Vector2)bounds.center;
+                if (away.sqrMagnitude < 1e-4f)
+                {
+                    away = Vector2.down;
+                }
+            }
+
+            return position + away.normalized * RespawnClearanceUnits;
         }
 
         /// <summary>씬의 플레이어를 지연 캐싱한다 — 데모 리그 등 플레이어가 없는 씬이면 false.</summary>
