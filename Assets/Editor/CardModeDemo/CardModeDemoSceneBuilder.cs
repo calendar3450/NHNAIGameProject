@@ -160,6 +160,19 @@ namespace Game.EditorTools
             Button endTurn = BuildButton(
                 root.transform, "EndTurnButton", "턴 종료",
                 new Vector2(650f, -420f), new Vector2(190f, 76f), font);
+            Button actionMode = BuildButton(
+                root.transform, "ActionModeButton", "액션 모드",
+                new Vector2(650f, -330f), new Vector2(190f, 66f), font);
+            TMP_Text actionModeRequirement = Tmp(
+                root.transform,
+                "ActionModeRequirement",
+                string.Empty,
+                15,
+                font);
+            Place(
+                actionModeRequirement.rectTransform,
+                new Vector2(650f, -278f),
+                new Vector2(340f, 34f));
             Button complete = BuildButton(
                 root.transform, "CompleteEnemyTurnButton", string.Empty,
                 Vector2.zero, new Vector2(1f, 1f), font);
@@ -189,6 +202,8 @@ namespace Game.EditorTools
             Set(serialized, "resultText", debug.Result);
             Set(serialized, "endTurnButton", endTurn);
             Set(serialized, "completeEnemyTurnButton", complete);
+            Set(serialized, "actionModeButton", actionMode);
+            Set(serialized, "actionModeRequirementText", actionModeRequirement);
             Set(serialized, "playerHealthText", debug.PlayerHealth);
             Set(serialized, "playerHealthBar", debug.PlayerHealthBar);
             Set(serialized, "blockText", debug.Block);
@@ -342,10 +357,11 @@ namespace Game.EditorTools
             icon.preserveAspect = true;
             TMP_Text value = Tmp(intentRoot.transform, "Value", string.Empty, 23, font);
             Place(value.rectTransform, new Vector2(35f, 0f), new Vector2(92f, 58f));
-            // The presenter stays enabled for the card panel lifetime. It only hides
-            // the visual child at impact so the next-turn intent subscription survives.
+            // Host pointer handlers on the intent rectangle itself. A CanvasGroup
+            // hides the self-hosted visuals after impact without disabling the
+            // Presenter and dropping its next-turn subscriptions.
             EnemyIntentHudPresenter presenter =
-                parent.gameObject.AddComponent<EnemyIntentHudPresenter>();
+                intentRoot.AddComponent<EnemyIntentHudPresenter>();
             presenter.Initialize(
                 intentRoot,
                 icon,
@@ -435,6 +451,7 @@ namespace Game.EditorTools
             Image tooltipImage = tooltipRoot.AddComponent<Image>();
             tooltipImage.sprite = Sprite("Common/ui_tooltip_panel.png");
             tooltipImage.type = Image.Type.Sliced;
+            tooltipImage.raycastTarget = false;
             TMP_Text tooltipText = Tmp(
                 tooltipRoot.transform,
                 "Text",
@@ -442,6 +459,7 @@ namespace Game.EditorTools
                 15,
                 font);
             Stretch(tooltipText.rectTransform);
+            tooltipText.raycastTarget = false;
             CardPilePresenter presenter = root.AddComponent<CardPilePresenter>();
             var serialized = new SerializedObject(presenter);
             serialized.FindProperty("pileKind").enumValueIndex = (int)kind;
@@ -657,6 +675,9 @@ namespace Game.EditorTools
             description.rectTransform.offsetMin = new Vector2(10f, 8f);
             description.rectTransform.offsetMax = new Vector2(-10f, -8f);
             description.alignment = TextAlignmentOptions.Center;
+            description.richText = true;
+            description.textWrappingMode = TextWrappingModes.Normal;
+            description.overflowMode = TextOverflowModes.Ellipsis;
             Image costBadge = Ui("CostBadge", root.transform).AddComponent<Image>();
             Place(costBadge.rectTransform, new Vector2(-88f, 142f), new Vector2(52f, 52f));
             costBadge.sprite = Sprite("Cards/ui_card_cost_badge.png");

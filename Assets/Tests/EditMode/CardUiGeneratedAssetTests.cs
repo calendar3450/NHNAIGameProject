@@ -208,6 +208,109 @@ namespace Game.Tests.EditMode
             }
         }
 
+        [TestCase(
+            "enemy-normal-1",
+            "Assets/Art/Sprites/Enemies/golem_turret_idle_sheet.png",
+            "golem_turret_idle_0")]
+        [TestCase(
+            "enemy-territory-1",
+            "Assets/Art/Sprites/Enemies/watcher_core_idle_sheet.png",
+            "watcher_core_idle_0")]
+        [TestCase(
+            "enemy-chaser-1",
+            "Assets/Art/Sprites/Enemies/boss_idol_idle_sheet.png",
+            "boss_idol_idle_0")]
+        [TestCase(
+            "enemy-boss-1",
+            "Assets/Art/Sprites/Enemies/boss_idol_idle_sheet.png",
+            "boss_idol_idle_0")]
+        public void EnemyCardViewCatalog_UsesActionModeIdlePortrait(
+            string definitionId,
+            string idleSheetPath,
+            string idleFrameName)
+        {
+            EnemyCardViewCatalog catalog =
+                AssetDatabase.LoadAssetAtPath<EnemyCardViewCatalog>(
+                    "Assets/ScriptableObjects/UI/CardMode/EnemyCardViewCatalog.asset");
+            Sprite expected = FindSpriteFrame(idleSheetPath, idleFrameName);
+
+            Assert.That(catalog, Is.Not.Null);
+            Assert.That(expected, Is.Not.Null, $"{idleSheetPath}:{idleFrameName}");
+            Assert.That(
+                catalog.TryResolve(definitionId, out Sprite actual),
+                Is.True,
+                definitionId);
+            Assert.That(
+                actual,
+                Is.SameAs(expected),
+                $"{definitionId} must use the same first idle frame as its action-mode visual.");
+        }
+
+        [TestCase(
+            "status_slow",
+            "Assets/Art/UI/CardMode/Icons/icon_status_slow.png")]
+        [TestCase(
+            "status_burn",
+            "Assets/Art/UI/CardMode/Icons/icon_status_burn.png")]
+        public void InlineStatusSpriteAsset_GlyphRetainsSourceSprite(
+            string characterName,
+            string sourceSpritePath)
+        {
+            Object spriteAsset = AssetDatabase.LoadMainAssetAtPath(
+                "Assets/Art/UI/CardMode/Icons/CardModeInlineStatus.asset");
+            Sprite expected =
+                AssetDatabase.LoadAssetAtPath<Sprite>(sourceSpritePath);
+
+            Assert.That(spriteAsset, Is.Not.Null);
+            Assert.That(expected, Is.Not.Null, sourceSpritePath);
+
+            var serializedAsset = new SerializedObject(spriteAsset);
+            SerializedProperty characterTable =
+                serializedAsset.FindProperty("m_SpriteCharacterTable");
+            SerializedProperty glyphTable =
+                serializedAsset.FindProperty("m_GlyphTable");
+            Assert.That(characterTable, Is.Not.Null);
+            Assert.That(glyphTable, Is.Not.Null);
+
+            int glyphIndex = -1;
+            for (int index = 0;
+                 index < characterTable.arraySize;
+                 index++)
+            {
+                SerializedProperty candidate =
+                    characterTable.GetArrayElementAtIndex(index);
+                if (candidate.FindPropertyRelative("m_Name").stringValue
+                    == characterName)
+                {
+                    glyphIndex = candidate
+                        .FindPropertyRelative("m_GlyphIndex")
+                        .intValue;
+                    break;
+                }
+            }
+
+            Assert.That(glyphIndex, Is.GreaterThanOrEqualTo(0), characterName);
+            Object actual = null;
+            for (int index = 0; index < glyphTable.arraySize; index++)
+            {
+                SerializedProperty candidate =
+                    glyphTable.GetArrayElementAtIndex(index);
+                if (candidate.FindPropertyRelative("m_Index").intValue
+                    == glyphIndex)
+                {
+                    actual = candidate
+                        .FindPropertyRelative("sprite")
+                        .objectReferenceValue;
+                    break;
+                }
+            }
+
+            Assert.That(
+                actual,
+                Is.SameAs(expected),
+                $"{characterName} must retain its generated source sprite reference.");
+        }
+
         private static void AssertAssigned(
             SerializedObject serializedObject,
             string propertyName)
@@ -230,6 +333,20 @@ namespace Game.Tests.EditMode
             Assert.That(target, Is.Not.Null, $"{objectName} is missing.");
             Assert.That(target.activeSelf, Is.True, $"{objectName} is inactive.");
             Assert.That(target.GetComponent<Button>(), Is.Not.Null);
+        }
+
+        private static Sprite FindSpriteFrame(string assetPath, string spriteName)
+        {
+            Object[] assets = AssetDatabase.LoadAllAssetsAtPath(assetPath);
+            for (int index = 0; index < assets.Length; index++)
+            {
+                if (assets[index] is Sprite sprite && sprite.name == spriteName)
+                {
+                    return sprite;
+                }
+            }
+
+            return null;
         }
 
         private static T FindComponentInScene<T>(Scene scene)

@@ -107,10 +107,27 @@ namespace Game.EditorTools
                 missing,
                 new[]
                 {
-                    new EnemyCardViewCatalog.Entry("enemy-normal-1", FirstSprite("Assets/Art/Sprites/Enemies/watcher_core_idle_sheet.png")),
-                    new EnemyCardViewCatalog.Entry("enemy-territory-1", FirstSprite("Assets/Art/Sprites/Enemies/golem_turret_idle_sheet.png")),
-                    new EnemyCardViewCatalog.Entry("enemy-chaser-1", FirstSprite("Assets/Art/Sprites/Enemies/watcher_core_idle_sheet.png")),
-                    new EnemyCardViewCatalog.Entry("enemy-boss-1", FirstSprite("Assets/Art/Sprites/Enemies/boss_idol_idle_sheet.png"))
+                    // Keep card portraits on the first frame used by each action-mode visual.
+                    new EnemyCardViewCatalog.Entry(
+                        "enemy-normal-1",
+                        LoadSpriteFrame(
+                            "Assets/Art/Sprites/Enemies/golem_turret_idle_sheet.png",
+                            "golem_turret_idle_0")),
+                    new EnemyCardViewCatalog.Entry(
+                        "enemy-territory-1",
+                        LoadSpriteFrame(
+                            "Assets/Art/Sprites/Enemies/watcher_core_idle_sheet.png",
+                            "watcher_core_idle_0")),
+                    new EnemyCardViewCatalog.Entry(
+                        "enemy-chaser-1",
+                        LoadSpriteFrame(
+                            "Assets/Art/Sprites/Enemies/boss_idol_idle_sheet.png",
+                            "boss_idol_idle_0")),
+                    new EnemyCardViewCatalog.Entry(
+                        "enemy-boss-1",
+                        LoadSpriteFrame(
+                            "Assets/Art/Sprites/Enemies/boss_idol_idle_sheet.png",
+                            "boss_idol_idle_0"))
                 });
             EditorUtility.SetDirty(enemyCatalog);
 
@@ -226,8 +243,10 @@ namespace Game.EditorTools
 
         private static void CreateInlineStatusSpriteAsset()
         {
-            Texture2D slow = LoadPng(Root + "/Icons/icon_status_slow.png");
-            Texture2D burn = LoadPng(Root + "/Icons/icon_status_burn.png");
+            string slowIconPath = Root + "/Icons/icon_status_slow.png";
+            string burnIconPath = Root + "/Icons/icon_status_burn.png";
+            Texture2D slow = LoadPng(slowIconPath);
+            Texture2D burn = LoadPng(burnIconPath);
             var atlas = new Texture2D(128, 64, TextureFormat.RGBA32, false);
             atlas.SetPixels32(new Color32[128 * 64]);
             atlas.SetPixels32(0, 0, 64, 64, slow.GetPixels32());
@@ -251,6 +270,14 @@ namespace Game.EditorTools
             AssetDatabase.DeleteAsset(InlineSpriteAssetPath);
             Texture2D atlasTexture =
                 AssetDatabase.LoadAssetAtPath<Texture2D>(InlineAtlasPath);
+            Sprite slowSprite = LoadSprite(slowIconPath);
+            Sprite burnSprite = LoadSprite(burnIconPath);
+            if (slowSprite == null || burnSprite == null)
+            {
+                throw new InvalidOperationException(
+                    "Inline status source sprites are missing after import.");
+            }
+
             TMP_SpriteAsset spriteAsset =
                 ScriptableObject.CreateInstance<TMP_SpriteAsset>();
             spriteAsset.name = "CardModeInlineStatus";
@@ -261,12 +288,14 @@ namespace Game.EditorTools
                 spriteAsset,
                 0,
                 "status_slow",
-                new GlyphRect(0, 0, 64, 64));
+                new GlyphRect(0, 0, 64, 64),
+                slowSprite);
             AddSpriteCharacter(
                 spriteAsset,
                 1,
                 "status_burn",
-                new GlyphRect(64, 0, 64, 64));
+                new GlyphRect(64, 0, 64, 64),
+                burnSprite);
             Shader shader = Shader.Find("TextMeshPro/Sprite");
             var material = new Material(shader)
             {
@@ -288,10 +317,14 @@ namespace Game.EditorTools
             TMP_SpriteAsset asset,
             uint index,
             string name,
-            GlyphRect rect)
+            GlyphRect rect,
+            Sprite sourceSprite)
         {
             var metrics = new GlyphMetrics(64f, 64f, 0f, 56f, 64f);
             var glyph = new TMP_SpriteGlyph(index, metrics, rect, 1f, 0);
+            // TextMeshPro reads this source reference while building sprite geometry.
+            // A glyph with only atlas coordinates serializes successfully but fails at render time.
+            glyph.sprite = sourceSprite;
             var character = new TMP_SpriteCharacter(0xFFFEu, glyph)
             {
                 name = name
@@ -556,12 +589,20 @@ namespace Game.EditorTools
 
         private static Sprite LoadSprite(string path) => AssetDatabase.LoadAssetAtPath<Sprite>(path);
 
-        private static Sprite FirstSprite(string path)
+        private static Sprite LoadSpriteFrame(string path, string spriteName)
         {
             UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(path);
             for (int index = 0; index < assets.Length; index++)
-                if (assets[index] is Sprite sprite) return sprite;
-            return null;
+            {
+                if (assets[index] is Sprite sprite
+                    && string.Equals(sprite.name, spriteName, StringComparison.Ordinal))
+                {
+                    return sprite;
+                }
+            }
+
+            throw new InvalidOperationException(
+                $"Sprite frame '{spriteName}' is missing from '{path}'.");
         }
 
         private static T LoadOrCreate<T>(string path) where T : ScriptableObject
