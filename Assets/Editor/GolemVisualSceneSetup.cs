@@ -20,8 +20,12 @@ namespace Game.EditorTools
         private const string SoldierDir = "Assets/Art/Sprites/Soldier";
         private const string VisualRootName = "GolemVisual";
 
+        // 수호 석상은 같은 고정형이라도 전용 비주얼 담당 (SentinelStatueVisualSceneSetup)
+        private const string SentinelEnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Sentinel1.asset";
+
         // 셋업 스크립트들이 서로 만든 비주얼까지 지워 중복 장착을 막는다
-        private static readonly string[] KnownVisualRootNames = { "GolemVisual", "WatcherVisual", "BossVisual" };
+        private static readonly string[] KnownVisualRootNames =
+            { "GolemVisual", "WatcherVisual", "BossVisual", "SentinelVisual", "WispVisual" };
 
         // 몸통 피벗은 발밑(BottomCenter). 적 중심에 몸 중앙이 오도록 반 높이(24px/20ppu/2) 내린다.
         private static readonly Vector3 BodyLocalPosition = new Vector3(0f, -0.6f, 0f);
@@ -39,8 +43,11 @@ namespace Game.EditorTools
                 return;   // LoadFrames가 이미 오류 대화상자를 띄웠다
             }
 
+            var sentinelData = AssetDatabase.LoadAssetAtPath<EnemyData>(SentinelEnemyAssetPath);
             EnemyController[] turrets = Object.FindObjectsByType<EnemyController>(FindObjectsSortMode.None)
-                .Where(enemy => enemy.Data != null && enemy.Data.MovePattern == MovePatternType.Stationary)
+                .Where(enemy => enemy.Data != null
+                    && enemy.Data != sentinelData
+                    && enemy.Data.MovePattern == MovePatternType.Stationary)
                 .ToArray();
 
             if (turrets.Length == 0)

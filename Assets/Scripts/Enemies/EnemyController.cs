@@ -32,8 +32,26 @@ namespace Game.Enemies
         private ProjectilePool _projectilePool;
         private IProjectileHitSink _hitSink;
         private EnemyActionData _currentAction;
+        private int _scaledDamagePerHit;
+
+        // 다중 액션 순환: 액션별 패턴·스케줄을 미리 만들어 두고 버스트가 끝날 때마다 다음으로 전환한다.
+        // 패턴 인스턴스를 재사용하므로 상태형 패턴(Spiral/Cross)의 회전각이 순환 사이에도 이어진다.
+        private EnemyActionData[] _actions;
+        private IBulletPattern[] _actionPatterns;
+        private BurstFireSchedule[] _actionSchedules;
+        private int[] _actionShotsPerBurst;
+        private int _actionIndex;
+        private int _shotsFiredInBurst;
+        private float _damageMultiplier = 1f;
 
         public EnemyData Data => _data;
+
+        /// <summary>
+        /// 현재 순환 중인 액션 (Initialize 전에는 null).
+        /// 카드 모드 진입 시 이 액션을 세션 의도로 사용해, 액션 모드에서 쏘던
+        /// 탄막과 카드 모드 의도가 같은 행동을 가리키게 한다.
+        /// </summary>
+        public EnemyActionData CurrentAction => _currentAction;
 
         public EnemyState State { get; private set; }
 
@@ -46,12 +64,13 @@ namespace Game.Enemies
         public int SimulationSuppressionCount =>
             _simulationClock != null ? _simulationClock.SuppressionCount : 0;
 
-        /// <summary>ActionBattleController가 전투 시작 시 호출한다.</summary>
+        /// <summary>방 전투 시작 시 호출한다 (Room.Activate). damageMultiplier는 층별 난이도 배율.</summary>
         public void Initialize(
             EnemyState state,
             Transform playerTransform,
             ProjectilePool projectilePool,
-            IProjectileHitSink hitSink)
+            IProjectileHitSink hitSink,
+            float damageMultiplier = 1f)
         {
             State = state;
             _playerTransform = playerTransform;
@@ -65,17 +84,30 @@ namespace Game.Enemies
                 return;
             }
 
-            _currentAction = _data.ActionList[0];
-            State.CurrentActionId = _currentAction.Id;
-            BulletPatternData pattern = _currentAction.BulletPattern;
-            float actionInterval = pattern != null ? pattern.ActionIntervalSeconds : 2f;
-            float intraShotInterval = pattern != null ? pattern.IntraShotIntervalSeconds : 0.15f;
-            _simulationClock = new EnemySimulationClock(
-                new BurstFireSchedule(
+            _damageMultiplier = damageMultiplier;
+            _actions = _data.ActionList;
+            _actionPatterns = new IBulletPattern[_actions.Length];
+            _actionSchedules = new BurstFireSchedule[_actions.Length];
+            _actionShotsPerBurst = new int[_actions.Length];
+            for (int i = 0; i < _actions.Length; i++)
+            {
+                BulletPatternData pattern = _actions[i].BulletPattern;
+                float actionInterval = pattern != null ? pattern.ActionIntervalSeconds : 2f;
+                float intraShotInterval = pattern != null ? pattern.IntraShotIntervalSeconds : 0.15f;
+                // 연발 수는 패턴 오버라이드 우선 — 카드 모드 타수(HitCount)와 분리해 조절한다
+                int shotsPerBurst = pattern != null && pattern.ShotsPerBurstOverride > 0
+                    ? pattern.ShotsPerBurstOverride
+                    : _actions[i].HitCount;
+                _actionPatterns[i] = BulletPatternFactory.Create(pattern);
+                _actionShotsPerBurst[i] = shotsPerBurst;
+                _actionSchedules[i] = new BurstFireSchedule(
                     actionInterval,
-                    _currentAction.HitCount,
-                    intraShotInterval));
-            _bulletPattern = BulletPatternFactory.Create(pattern);
+                    shotsPerBurst,
+                    intraShotInterval);
+            }
+
+            _simulationClock = new EnemySimulationClock(_actionSchedules[0]);
+            ApplyAction(0);
 
             _movePolicy = MovePolicyFactory.Create(_data, transform.position);
             if (_movePolicy != null && !TryGetComponent(out _body))
@@ -111,7 +143,11 @@ namespace Game.Enemies
             int shots = _simulationClock.Tick(Time.deltaTime);
             for (int i = 0; i < shots; i++)
             {
-                FireAtPlayer();
+                // 액션이 전환되면 남은 발사분은 버린다 — 새 액션의 스케줄이 타이밍을 이어받는다.
+                if (FireAtPlayer())
+                {
+                    break;
+                }
             }
         }
 
@@ -138,11 +174,12 @@ namespace Game.Enemies
             _body.linearVelocity = direction * _data.MoveSpeed;
         }
 
-        private void FireAtPlayer()
+        /// <summary>탄환을 발사하고, 이 발사로 버스트가 끝나 다음 액션으로 전환됐으면 true를 반환한다.</summary>
+        private bool FireAtPlayer()
         {
             if (_projectilePool == null || _bulletPattern == null)
             {
-                return;
+                return false;
             }
 
             Vector2 origin = _firePoint != null
@@ -175,7 +212,7 @@ namespace Game.Enemies
                         origin,
                         _shotDirections[i],
                         speed,
-                        _currentAction.DamagePerHit,
+                        _scaledDamagePerHit,
                         ProjectileTeam.Enemy,
                         State.EnemyId,
                         _projectileLifetimeSeconds,
@@ -189,6 +226,35 @@ namespace Game.Enemies
             {
                 ProjectileFired?.Invoke();
             }
+
+            // 스케줄이 소비한 발사이므로 풀 고갈 여부와 무관하게 버스트 진행으로 센다.
+            _shotsFiredInBurst++;
+            if (_actions.Length > 1 && _shotsFiredInBurst >= _actionShotsPerBurst[_actionIndex])
+            {
+                AdvanceAction();
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>버스트가 끝난 뒤 다음 액션으로 순환한다 — 새 액션의 행동 간격 대기부터 시작한다.</summary>
+        private void AdvanceAction()
+        {
+            int next = (_actionIndex + 1) % _actions.Length;
+            _actionSchedules[next].Reset();
+            _simulationClock.ReplaceSchedule(_actionSchedules[next]);
+            ApplyAction(next);
+        }
+
+        private void ApplyAction(int index)
+        {
+            _actionIndex = index;
+            _currentAction = _actions[index];
+            _bulletPattern = _actionPatterns[index];
+            _shotsFiredInBurst = 0;
+            _scaledDamagePerHit = Mathf.Max(0, Mathf.RoundToInt(_currentAction.DamagePerHit * _damageMultiplier));
+            State.CurrentActionId = _currentAction.Id;
         }
 
         /// <summary>

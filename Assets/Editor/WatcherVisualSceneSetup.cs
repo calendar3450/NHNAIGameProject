@@ -24,8 +24,12 @@ namespace Game.EditorTools
         // 보스(추적 적1)는 WanderChase 패턴이라도 감시 코어 대상에서 제외한다 — 보스 비주얼 담당
         private const string BossEnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Chaser1.asset";
 
+        // 성화 혼불은 같은 이동형이라도 전용 비주얼 담당 (FlameWispVisualSceneSetup)
+        private const string WispEnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Wisp1.asset";
+
         // 셋업 스크립트들이 서로 만든 비주얼까지 지워 중복 장착을 막는다
-        private static readonly string[] KnownVisualRootNames = { "GolemVisual", "WatcherVisual", "BossVisual" };
+        private static readonly string[] KnownVisualRootNames =
+            { "GolemVisual", "WatcherVisual", "BossVisual", "SentinelVisual", "WispVisual" };
 
         // 몸통 피벗은 캔버스 발밑(BottomCenter). 구체 중심(캔버스 하단에서 9.5px)이
         // 적 중심 근처에 오도록 반 높이를 내린다. 하단 3px 공백이 부유 간격이 된다.
@@ -45,9 +49,11 @@ namespace Game.EditorTools
             }
 
             var bossData = AssetDatabase.LoadAssetAtPath<EnemyData>(BossEnemyAssetPath);
+            var wispData = AssetDatabase.LoadAssetAtPath<EnemyData>(WispEnemyAssetPath);
             EnemyController[] mobiles = Object.FindObjectsByType<EnemyController>(FindObjectsSortMode.None)
                 .Where(enemy => enemy.Data != null
                     && enemy.Data != bossData
+                    && enemy.Data != wispData
                     && (enemy.Data.MovePattern == MovePatternType.Territory
                         || enemy.Data.MovePattern == MovePatternType.WanderChase))
                 .ToArray();

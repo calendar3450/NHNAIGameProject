@@ -12,16 +12,35 @@ namespace Game.GameFlow
     /// </summary>
     public static class RunProgress
     {
+        // 층별 난이도 성장률 — 1층 대비 층마다 적 체력 +25%, 공격력 +15%
+        private const float HealthGrowthPerFloor = 0.25f;
+        private const float DamageGrowthPerFloor = 0.15f;
+
         private static List<CardData> _carriedDeck;
+        private static int? _carriedPlayerHealth;
 
         /// <summary>현재 층 (1부터 시작).</summary>
         public static int CurrentFloor { get; private set; } = 1;
 
-        /// <summary>다음 층으로 진행하며 보유 덱을 실어 보낸다. 덱이 null이면 다음 층은 시작 덱으로 시작한다.</summary>
-        public static void AdvanceFloor(IEnumerable<CardData> deckCards)
+        /// <summary>현재 층의 적 공격력 배율 (1층 = 1.0).</summary>
+        public static float EnemyDamageMultiplier => 1f + DamageGrowthPerFloor * (CurrentFloor - 1);
+
+        /// <summary>기본 최대 체력을 현재 층 난이도로 환산한다 (최소 1 보장).</summary>
+        public static int ScaleEnemyHealth(int baseMaxHealth)
+        {
+            float multiplier = 1f + HealthGrowthPerFloor * (CurrentFloor - 1);
+            return Mathf.Max(1, Mathf.RoundToInt(baseMaxHealth * multiplier));
+        }
+
+        /// <summary>
+        /// 다음 층으로 진행하며 보유 덱과 플레이어 체력을 실어 보낸다.
+        /// 덱이 null이면 다음 층은 시작 덱으로, 체력이 null이면 최대 체력으로 시작한다.
+        /// </summary>
+        public static void AdvanceFloor(IEnumerable<CardData> deckCards, int? playerHealth = null)
         {
             CurrentFloor++;
             _carriedDeck = deckCards != null ? new List<CardData>(deckCards) : null;
+            _carriedPlayerHealth = playerHealth;
         }
 
         /// <summary>실려 온 덱을 꺼내고 비운다 (1회 소비). 없으면 null.</summary>
@@ -32,10 +51,19 @@ namespace Game.GameFlow
             return carried;
         }
 
+        /// <summary>실려 온 플레이어 체력을 꺼내고 비운다 (1회 소비). 없으면 null — 최대 체력으로 시작.</summary>
+        public static int? ConsumeCarriedPlayerHealth()
+        {
+            int? carried = _carriedPlayerHealth;
+            _carriedPlayerHealth = null;
+            return carried;
+        }
+
         public static void ResetRun()
         {
             CurrentFloor = 1;
             _carriedDeck = null;
+            _carriedPlayerHealth = null;
         }
 
         // Enter Play Mode Options에서 도메인 리로드를 꺼도 매 플레이가 새 런으로 시작하게 한다.

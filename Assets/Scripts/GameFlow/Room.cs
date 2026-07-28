@@ -82,9 +82,15 @@ namespace Game.GameFlow
             {
                 EnemyData data = _enemies[i].Data;
                 string enemyId = $"{name}:{data.Id}#{i}";   // 방·인스턴스별 고유 ID
-                var state = new EnemyState(enemyId, data.MaxHealth);
+                // 층이 오를수록 적이 강해진다 — 배율은 RunProgress가 현재 층 기준으로 계산
+                var state = new EnemyState(enemyId, RunProgress.ScaleEnemyHealth(data.MaxHealth));
                 states.Add(state);
-                _enemies[i].Initialize(state, playerTransform, enemyProjectilePool, hitSink);
+                _enemies[i].Initialize(
+                    state,
+                    playerTransform,
+                    enemyProjectilePool,
+                    hitSink,
+                    RunProgress.EnemyDamageMultiplier);
 
                 if (_enemies[i].TryGetComponent<CombatantBinder>(out CombatantBinder binder))
                 {

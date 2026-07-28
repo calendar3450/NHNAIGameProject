@@ -14,7 +14,9 @@ namespace Game.Core.Runtime
     {
         private bool _isDeathPending;
 
-        protected CombatantState(int maxHealth)
+        /// <param name="currentHealth">시작 체력 — null이면 최대 체력. 층 이월(RunProgress)처럼
+        /// 최대 체력 미만으로 시작해야 할 때 사용하며 1 ~ 최대 체력으로 잘라낸다.</param>
+        protected CombatantState(int maxHealth, int? currentHealth = null)
         {
             if (maxHealth <= 0)
             {
@@ -22,7 +24,9 @@ namespace Game.Core.Runtime
             }
 
             MaxHealth = maxHealth;
-            CurrentHealth = maxHealth;
+            CurrentHealth = currentHealth.HasValue
+                ? Math.Clamp(currentHealth.Value, 1, maxHealth)
+                : maxHealth;
             StatusEffects = new List<StatusEffectRuntime>();
         }
 

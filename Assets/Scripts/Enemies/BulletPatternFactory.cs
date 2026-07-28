@@ -20,6 +20,10 @@ namespace Game.Enemies
                     return new FanPattern(data.BulletsPerShot, data.SpreadAngleDegrees);
                 case BulletPatternShape.Ring:
                     return new RingPattern(data.BulletsPerShot);
+                case BulletPatternShape.Spiral:
+                    return new SpiralPattern(data.BulletsPerShot, data.RotationDegreesPerShot);
+                case BulletPatternShape.Cross:
+                    return new CrossPattern(data.BulletsPerShot, data.RotationDegreesPerShot);
                 default:
                     return new AimedPattern();
             }

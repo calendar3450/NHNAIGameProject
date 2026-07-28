@@ -16,7 +16,8 @@ MonoBehaviour:
   DisplayName: "\uCD94\uC801 \uC8011"
   MaxHealth: 30
   MoveSpeed: 3.5
-  MovePattern: 3
+  MovePattern: 1
   TerritoryRadius: 5
   ActionList:
   - {fileID: 11400000, guid: 75800edc2162e411f8d771712da42b2a, type: 2}
+  - {fileID: 11400000, guid: 082d832d0a68d4f52ac9ef320cd38700, type: 2}
