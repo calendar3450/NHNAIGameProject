@@ -559,8 +559,14 @@ namespace Game.Tests.PlayMode
                 Assert.That(
                     session.CardTurnController.Phase,
                     Is.EqualTo(CardTurnPhase.EnemyActionPhase));
-                Assert.That(completeEnemyTurn.interactable, Is.True);
-                yield return ClickButtonWithMouse(mouse, completeEnemyTurn);
+                Assert.That(completeEnemyTurn.gameObject.activeSelf, Is.False);
+                float enemyPresentationDeadline =
+                    Time.realtimeSinceStartup + 2f;
+                while (battle.Context.CardModeCompletedTurns == 0
+                    && Time.realtimeSinceStartup < enemyPresentationDeadline)
+                {
+                    yield return null;
+                }
                 Assert.That(battle.Context.CardModeCompletedTurns, Is.EqualTo(1));
             }
             finally

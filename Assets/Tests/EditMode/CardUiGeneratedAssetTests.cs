@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using Game.Development;
 using Game.UI.Cards;
+using Game.UI.Cards.Demo;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -16,6 +17,8 @@ namespace Game.Tests.EditMode
             "Assets/Scenes/Development/Dev_CoreCard.unity";
         private const string PrefabPath =
             "Assets/Prefabs/UI/CardView.prefab";
+        private const string IntegrationScenePath =
+            "Assets/Scenes/Development/Dev_Integration.unity";
 
         [Test]
         public void GeneratedCardUiAssets_RetainRequiredReferencesAndControls()
@@ -28,10 +31,11 @@ namespace Game.Tests.EditMode
             var serializedCardView = new SerializedObject(cardView);
             AssertAssigned(serializedCardView, "playButton");
             AssertAssigned(serializedCardView, "artworkImage");
-            AssertAssigned(serializedCardView, "costText");
-            AssertAssigned(serializedCardView, "nameText");
-            AssertAssigned(serializedCardView, "descriptionText");
-            AssertAssigned(serializedCardView, "typeText");
+            AssertAssigned(serializedCardView, "demoCostText");
+            AssertAssigned(serializedCardView, "demoNameText");
+            AssertAssigned(serializedCardView, "demoDescriptionText");
+            AssertAssigned(serializedCardView, "statusCatalog");
+            AssertAssigned(serializedCardView, "missingArtwork");
 
             Scene scene = EditorSceneManager.OpenPreviewScene(ScenePath);
 
@@ -84,6 +88,123 @@ namespace Game.Tests.EditMode
                 {
                     EditorSceneManager.ClosePreviewScene(scene);
                 }
+            }
+        }
+
+        [Test]
+        public void CardModeDemoAssetsAndIntegrationScene_AreFullyWired()
+        {
+            string[] requiredSprites =
+            {
+                "Assets/Art/UI/CardMode/Hud/ui_cardmode_combatant_frame.png",
+                "Assets/Art/UI/CardMode/Hud/ui_cardmode_health_bg.png",
+                "Assets/Art/UI/CardMode/Hud/ui_cardmode_health_fill.png",
+                "Assets/Art/UI/CardMode/Hud/ui_cardmode_block_frame.png",
+                "Assets/Art/UI/CardMode/Icons/icon_intent_attack.png",
+                "Assets/Art/UI/CardMode/Icons/icon_status_slow.png",
+                "Assets/Art/UI/CardMode/Icons/icon_status_burn.png",
+                "Assets/Art/UI/CardMode/Icons/icon_energy.png",
+                "Assets/Art/UI/CardMode/Cards/ui_card_frame_common.png",
+                "Assets/Art/UI/CardMode/Common/ui_pile_discard.png",
+                "Assets/Art/UI/CardMode/Common/ui_pile_empty.png",
+                "Assets/Art/UI/CardMode/Common/ui_modal_panel.png"
+            };
+            for (int index = 0; index < requiredSprites.Length; index++)
+            {
+                Assert.That(
+                    AssetDatabase.LoadAssetAtPath<Sprite>(requiredSprites[index]),
+                    Is.Not.Null,
+                    requiredSprites[index]);
+            }
+
+            StatusEffectPresentationCatalog statusCatalog =
+                AssetDatabase.LoadAssetAtPath<StatusEffectPresentationCatalog>(
+                    "Assets/ScriptableObjects/UI/CardMode/StatusEffectPresentationCatalog.asset");
+            Assert.That(statusCatalog, Is.Not.Null);
+            Assert.That(statusCatalog.TryValidate(out string catalogError), Is.True, catalogError);
+            Assert.That(
+                AssetDatabase.LoadAssetAtPath<IntentPresentationCatalog>(
+                    "Assets/ScriptableObjects/UI/CardMode/IntentPresentationCatalog.asset"),
+                Is.Not.Null);
+            Assert.That(
+                AssetDatabase.LoadAssetAtPath<EnemyCardViewCatalog>(
+                    "Assets/ScriptableObjects/UI/CardMode/EnemyCardViewCatalog.asset"),
+                Is.Not.Null);
+            Assert.That(
+                AssetDatabase.LoadMainAssetAtPath(
+                    "Assets/Art/Fonts/NanumGothic CardDemo SDF.asset"),
+                Is.Not.Null);
+            Assert.That(
+                AssetDatabase.LoadMainAssetAtPath(
+                    "Assets/Art/UI/CardMode/Icons/CardModeInlineStatus.asset"),
+                Is.Not.Null);
+
+            string[] playableCardIds =
+            {
+                "card.basic_attack.pistol",
+                "card.basic_attack.rifle",
+                "card.basic_attack.flamethrower",
+                "card.basic_defense",
+                "card.extra_draw",
+                "card.slow"
+            };
+            for (int index = 0; index < playableCardIds.Length; index++)
+            {
+                Game.Cards.CardData card =
+                    AssetDatabase.LoadAssetAtPath<Game.Cards.CardData>(
+                        $"Assets/ScriptableObjects/Cards/{playableCardIds[index]}.asset");
+                Assert.That(card, Is.Not.Null, playableCardIds[index]);
+                Assert.That(card.Artwork, Is.Not.Null, playableCardIds[index]);
+            }
+
+            Scene scene = EditorSceneManager.OpenPreviewScene(IntegrationScenePath);
+            try
+            {
+                GameObject panel = FindGameObjectInScene(scene, "M3CardBattlePanel");
+                GameObject demoRoot = FindGameObjectInScene(scene, "CardModeDemoRoot");
+                Assert.That(panel, Is.Not.Null);
+                Assert.That(demoRoot, Is.Not.Null);
+                Assert.That(panel.activeSelf, Is.False);
+                Assert.That(
+                    demoRoot.GetComponent<CardEnemyTurnPresentationCoordinator>(),
+                    Is.Not.Null);
+                Assert.That(
+                    demoRoot.GetComponent<CardDebugHudTogglePresenter>(),
+                    Is.Not.Null);
+
+                CardBattleHudPresenter hud =
+                    panel.GetComponent<CardBattleHudPresenter>();
+                Assert.That(hud, Is.Not.Null);
+                var serialized = new SerializedObject(hud);
+                string[] demoReferences =
+                {
+                    "playerPortrait",
+                    "enemyViewCatalog",
+                    "playerCombatantHud",
+                    "enemyCombatantHud",
+                    "enemyIntentHud",
+                    "playerStatusHud",
+                    "enemyStatusHud",
+                    "playerHitFeedback",
+                    "enemyHitFeedback",
+                    "drawPilePresenter",
+                    "discardPilePresenter",
+                    "pileModalPresenter",
+                    "enemyTurnCoordinator"
+                };
+                for (int index = 0; index < demoReferences.Length; index++)
+                {
+                    AssertAssigned(serialized, demoReferences[index]);
+                }
+
+                GameObject completeEnemy =
+                    FindGameObjectInScene(scene, "CompleteEnemyTurnButton");
+                Assert.That(completeEnemy, Is.Not.Null);
+                Assert.That(completeEnemy.activeSelf, Is.False);
+            }
+            finally
+            {
+                EditorSceneManager.ClosePreviewScene(scene);
             }
         }
 
