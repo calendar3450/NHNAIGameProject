@@ -1,6 +1,7 @@
 using Game.ActionMode;
 using Game.Battle;
 using Game.Core.Runtime;
+using Game.Weapons;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -19,6 +20,9 @@ namespace Game.GameFlow
 
         [Tooltip("보유 덱을 다음 층으로 실어 보낼 때 조회한다")]
         [SerializeField] private CardDuelRunner _cardDuel;
+
+        [Tooltip("무기 인벤토리(등록·장착)를 다음 층으로 실어 보낼 때 조회한다")]
+        [SerializeField] private ActionBattleController _battle;
 
         private CircleCollider2D _trigger;
         private SpriteRenderer _sprite;
@@ -73,13 +77,30 @@ namespace Game.GameFlow
 
             _isTransitioning = true;
             int nextFloor = RunProgress.CurrentFloor + 1;
+            WeaponInventorySnapshot weapons = _battle != null
+                ? _battle.WeaponInventory.CreateSnapshot()
+                : null;
+            if (weapons == null)
+            {
+                Debug.LogWarning("[FloorPortal] ActionBattleController 참조 미설정 — 무기 이월 없이 이동합니다", this);
+            }
+
+            // 장착 무기의 남은 탄약도 함께 실어 보낸다 (없으면 다음 층은 가득 찬 탄창)
+            WeaponRuntime equippedRuntime = _battle != null && _battle.Player != null
+                ? _battle.Player.Weapon
+                : null;
+
             RunProgress.AdvanceFloor(
                 _cardDuel != null && _cardDuel.PlayerDeck != null
                     ? _cardDuel.PlayerDeck.Cards
                     : null,
-                binder.State.CurrentHealth);
+                binder.State.CurrentHealth,
+                weapons?.RegisteredWeaponIds,
+                weapons?.EquippedWeaponId,
+                equippedRuntime?.CurrentMagazineAmmo,
+                equippedRuntime?.CurrentReserveAmmo);
             Debug.Log($"[FloorPortal] {nextFloor - 1}층 완료 — {nextFloor}층으로 이동 " +
-                $"(보유 덱·체력 {binder.State.CurrentHealth} 유지)");
+                $"(보유 덱·체력 {binder.State.CurrentHealth}·무기 {weapons?.EquippedWeaponId ?? "기본"} 유지)");
             LoadNextFloorScene();
         }
 

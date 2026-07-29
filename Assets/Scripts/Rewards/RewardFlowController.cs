@@ -22,10 +22,15 @@ namespace Game.Rewards
         [SerializeField] private TimeScaleController _timeScale;
         [SerializeField] private InputActionAsset _inputActions;
         [SerializeField] private RewardTableData _rewardTable;
+
+        [Tooltip("보스 방 클리어 시 사용하는 테이블 (CONTENT_DATA 9.2). 비우면 일반 테이블로 대체")]
+        [SerializeField] private RewardTableData _bossRewardTable;
+
         [SerializeField] private RewardPanelPresenter _panel;
 
         private InputActionMap _actionMap;
         private BattleContext _pendingContext;
+        private bool _pendingIsBossRoom;
         private int _pendingReadyFrames;
         private bool _isPanelOpen;
 
@@ -42,6 +47,15 @@ namespace Game.Rewards
             if (!_rewardTable.TryValidate(out string tableError))
             {
                 Debug.LogError($"[RewardFlowController] 보상 테이블 검증 실패: {tableError}", this);
+                enabled = false;
+                return;
+            }
+
+            if (_bossRewardTable != null
+                && !_bossRewardTable.TryValidate(out string bossTableError))
+            {
+                Debug.LogError(
+                    $"[RewardFlowController] 보스 보상 테이블 검증 실패: {bossTableError}", this);
                 enabled = false;
                 return;
             }
@@ -96,6 +110,9 @@ namespace Game.Rewards
             }
 
             _pendingContext = context;
+            // 패널이 2프레임 뒤에 열리므로 방 종류는 클리어 시점에 붙잡아 둔다.
+            _pendingIsBossRoom =
+                _battle.LastClearedRoom != null && _battle.LastClearedRoom.IsBossRoom;
             _pendingReadyFrames = 0;
         }
 
@@ -104,8 +121,17 @@ namespace Game.Rewards
             // 열리는 순간 플래그를 세워 같은 전투의 재지급을 차단한다 (BattleContext.RewardGranted, M7).
             context.RewardGranted = true;
 
+            // 보스 방은 보스 테이블(5칸, 총기 1 확정 — CONTENT_DATA 9.2)을 사용한다.
+            RewardTableData table = _pendingIsBossRoom && _bossRewardTable != null
+                ? _bossRewardTable
+                : _rewardTable;
             var roller = new RewardRoller(
-                new UnityRandomProvider(), _rewardTable.CardPool, _rewardTable.CardProbability, _rewardTable.SlotCount);
+                new UnityRandomProvider(),
+                table.CardPool,
+                table.CardProbability,
+                table.SlotCount,
+                table.GunPool,
+                table.GuaranteedGunSlots);
             var candidates = roller.Roll();
 
             // 카드 모드와 동일한 일시정지: 액션 입력 차단 + 월드 보존 정지 (TECH 16.2). UI는 unscaled로 동작.
@@ -146,8 +172,19 @@ namespace Game.Rewards
                 _cardDuel.PlayerDeck.Add(candidate.Card);
                 Debug.Log($"[RewardFlowController] 카드 보상 획득: {candidate.Card.DisplayName} — 보유 {_cardDuel.PlayerDeck.Cards.Count}장");
             }
-            // 총기 분기는 현재 도달 불가(빈 슬롯은 선택 불가) — 총기 풀이 생기면
-            // candidate.Item.TryApply(new ItemApplyContext(...))를 여기서 호출한다.
+            else if (candidate.Kind == RewardSlotKind.Gun && candidate.Item != null)
+            {
+                var applyContext = new Game.Items.ItemApplyContext(
+                    _battle.Player.PlayerState, _battle.TryEquipWeapon);
+                if (candidate.Item.TryApply(applyContext, out string error))
+                {
+                    Debug.Log($"[RewardFlowController] 총기 보상 획득·장착: {candidate.Item.DisplayName}");
+                }
+                else
+                {
+                    Debug.LogError($"[RewardFlowController] 총기 보상 적용 실패: {error}", this);
+                }
+            }
 
             ClosePanel();
         }

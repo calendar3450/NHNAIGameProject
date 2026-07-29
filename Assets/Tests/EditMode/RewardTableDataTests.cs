@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Game.Cards;
 using Game.Rewards;
+using Game.Weapons;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -103,6 +104,58 @@ namespace Game.Tests.EditMode
 
             Assert.That(table.TryValidate(out string error), Is.False);
             Assert.That(error, Does.Contain(cardId));
+        }
+
+        [Test]
+        public void TryValidate_BossTableWithGuaranteedGunAndPool_ReturnsTrue()
+        {
+            RewardTableData table = CreateValidTable();
+            table.SlotCount = 5;
+            table.GunPool = new[] { CreateWeapon("weapon.rifle") };
+            table.GuaranteedGunSlots = 1;
+
+            Assert.That(table.TryValidate(out string error), Is.True, error);
+        }
+
+        [Test]
+        public void TryValidate_NullGunPoolEntry_FailsWithIndex()
+        {
+            RewardTableData table = CreateValidTable();
+            table.GunPool = new WeaponData[] { CreateWeapon("weapon.rifle"), null };
+
+            Assert.That(table.TryValidate(out string error), Is.False);
+            Assert.That(error, Does.Contain("GunPool[1]"));
+        }
+
+        [Test]
+        public void TryValidate_GuaranteedGunSlotsExceedSlotCount_Fails()
+        {
+            RewardTableData table = CreateValidTable();
+            table.GunPool = new[] { CreateWeapon("weapon.rifle") };
+            table.GuaranteedGunSlots = table.SlotCount + 1;
+
+            Assert.That(table.TryValidate(out string error), Is.False);
+            Assert.That(error, Does.Contain("GuaranteedGunSlots"));
+        }
+
+        [Test]
+        public void TryValidate_GuaranteedGunWithoutGunPool_Fails()
+        {
+            RewardTableData table = CreateValidTable();
+            table.GunPool = System.Array.Empty<WeaponData>();
+            table.GuaranteedGunSlots = 1;
+
+            Assert.That(table.TryValidate(out string error), Is.False);
+            Assert.That(error, Does.Contain("GunPool"));
+        }
+
+        private WeaponData CreateWeapon(string id)
+        {
+            WeaponData weapon = ScriptableObject.CreateInstance<WeaponData>();
+            weapon.Id = id;
+            weapon.DisplayName = id;
+            _createdObjects.Add(weapon);
+            return weapon;
         }
 
         private RewardTableData CreateValidTable()

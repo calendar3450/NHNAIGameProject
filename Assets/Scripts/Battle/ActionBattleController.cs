@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Game.ActionMode;
 using Game.Core.Runtime;
 using Game.GameFlow;
@@ -22,6 +23,9 @@ namespace Game.Battle
         [SerializeField] private PlayerActionController _player;
         [SerializeField] private Room[] _rooms;
         [SerializeField] private WeaponData _weaponData;
+
+        [Tooltip("장착 가능한 전체 무기 데이터 — 보상 지급과 디버그 스왑이 ID로 조회한다")]
+        [SerializeField] private WeaponData[] _weaponCatalog;
         [SerializeField] private ProjectilePool _playerProjectilePool;
         [SerializeField] private ProjectilePool _enemyProjectilePool;
         [SerializeField] private ActionHudPresenter _hud;
@@ -39,6 +43,9 @@ namespace Game.Battle
 
         /// <summary>전투가 진행 중인 방. 전투 중이 아니면 null.</summary>
         public Room ActiveRoom => _activeRoom;
+
+        /// <summary>마지막으로 클리어된 방 — OnRoomCleared 발행 직전에 갱신된다 (보스 보상 분기용).</summary>
+        public Room LastClearedRoom { get; private set; }
 
         /// <summary>플레이어 액션 컨트롤러 — 보상 흐름이 전투 사이 입력 잠금을 해제할 때 사용한다 (M7).</summary>
         public PlayerActionController Player => _player;
@@ -87,12 +94,52 @@ namespace Game.Battle
                 return;
             }
 
-            var weapon = new WeaponRuntime(_weaponData.ToStats());
+            // 층 이월 무기 복원 (RunProgress): 등록 목록을 이어받고, 이월 장착 무기가
+            // 카탈로그에 있으면 그 무기와 남은 탄약으로 시작한다.
+            WeaponData equippedData = _weaponData;
+            IReadOnlyList<string> carriedWeaponIds = RunProgress.ConsumeCarriedWeaponIds();
+            string carriedEquippedId = RunProgress.ConsumeCarriedEquippedWeaponId();
+            int? carriedMagazineAmmo = RunProgress.ConsumeCarriedMagazineAmmo();
+            int? carriedReserveAmmo = RunProgress.ConsumeCarriedReserveAmmo();
+            if (carriedWeaponIds != null)
+            {
+                for (int i = 0; i < carriedWeaponIds.Count; i++)
+                {
+                    _weaponInventory.TryRegister(carriedWeaponIds[i]);
+                }
+            }
+
+            if (!string.IsNullOrEmpty(carriedEquippedId)
+                && !string.Equals(carriedEquippedId, _weaponData.Id, StringComparison.Ordinal))
+            {
+                WeaponData carriedData = FindWeaponData(carriedEquippedId);
+                if (carriedData != null && _weaponInventory.TryEquip(carriedEquippedId))
+                {
+                    equippedData = carriedData;
+                    Debug.Log($"[ActionBattleController] 이월 무기 복원: {carriedData.DisplayName} ({carriedEquippedId})");
+                }
+                else
+                {
+                    Debug.LogWarning(
+                        $"[ActionBattleController] 이월 무기 '{carriedEquippedId}' 복원 실패 — 기본 무기로 시작합니다",
+                        this);
+                }
+            }
+
+            // 이월 탄약은 그 탄약을 만든 무기로 복원됐을 때만 적용한다 (복원 실패 시 폐기)
+            bool ammoBelongsToEquipped = carriedMagazineAmmo.HasValue
+                && carriedReserveAmmo.HasValue
+                && string.Equals(equippedData.Id, carriedEquippedId, StringComparison.Ordinal);
+            var weapon = ammoBelongsToEquipped
+                ? new WeaponRuntime(
+                    equippedData.ToStats(), carriedMagazineAmmo.Value, carriedReserveAmmo.Value)
+                : new WeaponRuntime(equippedData.ToStats());
             _playerState.OnDied += HandlePlayerDied;
 
             _player.Initialize(_playerState, weapon, _playerProjectilePool, this);
             _soldierAimVisual =
                 _player.GetComponentInChildren<SoldierAimVisual>(includeInactive: true);
+            _soldierAimVisual?.TryApplyDebugWeapon(equippedData.Id);
             if (_player.TryGetComponent<CombatantBinder>(out CombatantBinder playerBinder))
             {
                 playerBinder.Bind("player", _playerState, ProjectileTeam.Player);
@@ -174,6 +221,15 @@ namespace Game.Battle
 
             if (weaponId == null)
             {
+                return;
+            }
+
+            // 카탈로그에 데이터가 있으면 액션 실체(WeaponRuntime·HUD)까지 교체하고,
+            // 없으면 기존처럼 장착 ID·비주얼만 바꾼다 (카드 모드 검증용).
+            WeaponData catalogData = FindWeaponData(weaponId);
+            if (catalogData != null)
+            {
+                TryEquipWeapon(catalogData);
                 return;
             }
 
@@ -323,6 +379,7 @@ namespace Game.Battle
             // 마지막 적 처치 순간 탄막이 뚝 끊기는 어색함을 없앤다 (일괄 회수는 패배 시에만).
             Room cleared = _activeRoom;
             _activeRoom = null;
+            LastClearedRoom = cleared;
             cleared.MarkCleared();
 
             Debug.Log($"[ActionBattleController] {cleared.name} 클리어 — 문 개방");
@@ -351,6 +408,55 @@ namespace Game.Battle
                 _playerProjectilePool?.ReleaseAll();
                 _enemyProjectilePool?.ReleaseAll();
             }
+        }
+
+        /// <summary>
+        /// 무기를 등록·장착하고 액션 전투 실체(WeaponRuntime·HUD·비주얼)까지 교체한다
+        /// (총기 보상 — CONTENT_DATA 9.2). 새 무기는 가득 찬 탄창으로 시작한다.
+        /// </summary>
+        public bool TryEquipWeapon(WeaponData data)
+        {
+            if (data == null || _player == null)
+            {
+                return false;
+            }
+
+            if (!_weaponInventory.TryRegisterAndEquip(data.Id))
+            {
+                Debug.LogError($"[ActionBattleController] 무기 장착 실패: '{data.Id}'", this);
+                return false;
+            }
+
+            var runtime = new WeaponRuntime(data.ToStats());
+            _player.ReplaceWeapon(runtime);
+            if (_hud != null)
+            {
+                _hud.Bind(_playerState, runtime);
+            }
+
+            _soldierAimVisual?.TryApplyDebugWeapon(data.Id);
+            Debug.Log($"[ActionBattleController] 무기 장착: {data.DisplayName} ({data.Id})");
+            return true;
+        }
+
+        /// <summary>카탈로그에서 ID로 무기 데이터를 찾는다. 없으면 null.</summary>
+        public WeaponData FindWeaponData(string weaponId)
+        {
+            if (_weaponCatalog == null || string.IsNullOrEmpty(weaponId))
+            {
+                return null;
+            }
+
+            for (int i = 0; i < _weaponCatalog.Length; i++)
+            {
+                if (_weaponCatalog[i] != null
+                    && string.Equals(_weaponCatalog[i].Id, weaponId, StringComparison.Ordinal))
+                {
+                    return _weaponCatalog[i];
+                }
+            }
+
+            return null;
         }
 
         private void HandlePlayerDied()

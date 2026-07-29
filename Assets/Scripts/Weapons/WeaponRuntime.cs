@@ -12,10 +12,16 @@ namespace Game.Weapons
         private float _fireCooldownRemaining;
 
         public WeaponRuntime(in WeaponStats stats)
+            : this(stats, stats.MagazineCapacity, stats.MaxReserveAmmo)
+        {
+        }
+
+        /// <summary>층 이월 등 저장된 탄약 상태로 복원한다. 값은 용량 범위로 클램프된다.</summary>
+        public WeaponRuntime(in WeaponStats stats, int magazineAmmo, int reserveAmmo)
         {
             Stats = stats;
-            CurrentMagazineAmmo = stats.MagazineCapacity;
-            CurrentReserveAmmo = stats.MaxReserveAmmo;
+            CurrentMagazineAmmo = Math.Clamp(magazineAmmo, 0, stats.MagazineCapacity);
+            CurrentReserveAmmo = Math.Clamp(reserveAmmo, 0, stats.MaxReserveAmmo);
         }
 
         public WeaponStats Stats { get; }

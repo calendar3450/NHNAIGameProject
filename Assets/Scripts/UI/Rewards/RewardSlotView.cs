@@ -166,7 +166,20 @@ namespace Game.UI.Rewards
                 return;
             }
 
-            // 빈 총기 슬롯 — 획득 가능한 총기가 아직 없다 (CONTENT_DATA 9.1의 25%는 자리만 유지)
+            if (_candidate.Kind == RewardSlotKind.Gun && _candidate.Item != null)
+            {
+                _costText.text = string.Empty;
+                _nameText.text = _candidate.Item.DisplayName;
+                _descriptionText.text = _candidate.Item is Game.Items.GunItem gun
+                    ? $"피해 {gun.Weapon.Damage} · 연사 {gun.Weapon.FireRate:0.#}/초 · 탄창 {gun.Weapon.MagazineCapacity}"
+                    : string.Empty;
+                _typeText.text = "총기";
+                _artworkImage.sprite = null;
+                _artworkImage.enabled = false;
+                return;
+            }
+
+            // 빈 총기 슬롯 — 풀 소진 등으로 배정할 총기가 없을 때 자리만 유지
             _costText.text = string.Empty;
             _nameText.text = BlankSlotName;
             _descriptionText.text = string.Empty;

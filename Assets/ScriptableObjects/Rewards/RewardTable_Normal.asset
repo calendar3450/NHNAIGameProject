@@ -19,3 +19,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 2f723e16bdaa44da9f26dbe817d38cf9, type: 2}
   CardProbability: 0.75
   SlotCount: 3
+  GunPool:
+  - {fileID: 11400000, guid: 9cab30f1bf7b1094f81a9dd7ee24fb35, type: 2}
+  - {fileID: 11400000, guid: c720bc7d5cdd63144aa79e9ac2d98cf5, type: 2}
+  GuaranteedGunSlots: 0

@@ -553,7 +553,7 @@ namespace Game.EditorTools
             SetPrivateField(rewardFlow, "_panel", rewardPanel);
 
             // 다음 층 포탈 — 보스 방(Room4) 클리어 시 개방 (GAME_STATE_FLOW 22: NextFloor)
-            FloorPortal portal = CreateFloorPortal(worldRoot, new Vector2(142f, 0f), room4, cardDuel);
+            FloorPortal portal = CreateFloorPortal(worldRoot, new Vector2(142f, 0f), room4, cardDuel, battleController);
 
             // The base composition deliberately keeps simple collision renderers.
             // Reapply every pixel-art decorator before saving so regeneration cannot
@@ -595,7 +595,8 @@ namespace Game.EditorTools
                 & CheckField(rewardPanel, "_slots")
                 & CheckField(rewardPanel, "_skipButton")
                 & CheckField(portal, "_bossRoom")
-                & CheckField(portal, "_cardDuel");
+                & CheckField(portal, "_cardDuel")
+                & CheckField(portal, "_battle");
             if (wiringValid)
             {
                 Debug.Log($"[DevActionEnemySceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요 (5초 후 TAB → 적 클릭 → 카드 전투 → 3턴 후 TAB 복귀)");
@@ -610,7 +611,7 @@ namespace Game.EditorTools
         /// 다음 층 포탈: 보스 방 클리어 시 열리는 트리거 (FloorPortal이 스프라이트·콜라이더를 개방 전까지 꺼 둔다).
         /// 스프라이트와 콜라이더는 FloorPortal의 RequireComponent 구조상 같은 오브젝트에 둔다.
         /// </summary>
-        private static FloorPortal CreateFloorPortal(GameObject worldRoot, Vector2 position, Room bossRoom, CardDuelRunner cardDuel)
+        private static FloorPortal CreateFloorPortal(GameObject worldRoot, Vector2 position, Room bossRoom, CardDuelRunner cardDuel, ActionBattleController battleController)
         {
             GameObject portalGo = CreateChild(worldRoot, "FloorPortal");
             portalGo.transform.position = position;
@@ -628,6 +629,7 @@ namespace Game.EditorTools
             var portal = portalGo.AddComponent<FloorPortal>();
             SetPrivateField(portal, "_bossRoom", bossRoom);
             SetPrivateField(portal, "_cardDuel", cardDuel);
+            SetPrivateField(portal, "_battle", battleController);
             return portal;
         }
 
