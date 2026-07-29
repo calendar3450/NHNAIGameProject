@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Game.ActionMode
 {
     /// <summary>
-    /// 대시의 쿨다운·지속·무적 판정 (ACT-006, COMBAT_RULES 7.1: 쿨다운 1.5초).
+    /// 대시의 쿨다운·지속·무적 판정 (ACT-006, COMBAT_RULES 7.1: 쿨다운 0.5초).
     /// 지속 0.25초·무적 0.25초·속도 12는 문서 미확정 임시값 — 생성자 주입으로 조정한다.
     /// 시간은 Controller가 Tick으로 주입한다. 무적 플래그를 CombatantState에 반영하는 것은 Controller 책임.
     /// </summary>
@@ -21,7 +21,7 @@ namespace Game.ActionMode
         private float _invincibleTimeRemaining;
 
         public DashPolicy(
-            float cooldownSeconds = 1.5f,
+            float cooldownSeconds = 0.5f,
             float dashDurationSeconds = 0.25f,
             float invincibleDurationSeconds = 0.25f,
             float dashSpeed = 12f)
