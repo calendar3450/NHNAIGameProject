@@ -16,7 +16,10 @@ namespace Game.EditorTools
         private const string SfxWavFolder = "Assets/Audio/SFX";
         private const string SoundDefFolder = "Assets/ScriptableObjects/Audio";
         private const string MixerPath = "Assets/Audio/MainMixer.mixer";
-        private const string PrefabPath = "Assets/Prefabs/Audio.prefab";
+
+        // AudioBootstrap이 Resources.Load("Audio")로 자동 생성한다 — 씬 배치 불필요
+        private const string PrefabPath = "Assets/Resources/Audio.prefab";
+        private const string LegacyPrefabPath = "Assets/Prefabs/Audio.prefab";
 
         // (이름, 볼륨, 피치 최소, 피치 최대, 쿨다운, 루프) — 사운드 튜닝은 여기서 관리
         private static readonly (string Name, float Volume, float PitchMin, float PitchMax,
@@ -34,7 +37,7 @@ namespace Game.EditorTools
             ("ui_click", 0.7f, 1f, 1f, 0.02f, false),
         };
 
-        [MenuItem("Game/Setup/10. Create Audio Content")]
+        [MenuItem("Game/Setup/10. Create Audio Content", false, 1010)]   // 기본 priority 1000 뒤 = 항상 마지막 정렬
         public static void Build()
         {
             AudioMixer mixer = AssetDatabase.LoadAssetAtPath<AudioMixer>(MixerPath);
@@ -89,10 +92,18 @@ namespace Game.EditorTools
             AudioMixer mixer, AudioMixerGroup bgmGroup, AudioMixerGroup sfxGroup,
             System.Collections.Generic.List<SoundDef> defs)
         {
-            EnsureFolder("Assets/Prefabs");
+            EnsureFolder("Assets/Resources");
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(LegacyPrefabPath) != null)
+            {
+                AssetDatabase.DeleteAsset(LegacyPrefabPath);   // Resources로 이전 — 구 위치 정리
+            }
+
             var go = new GameObject("Audio");
             try
             {
+                // 씬 생성 빌더들이 카메라에 AudioListener를 붙이지 않으므로 여기가 단일 리스너 지점이다
+                // (2D 비공간 사운드라 리스너 위치는 무관). 카메라에 중복 추가하지 말 것.
+                go.AddComponent<AudioListener>();
                 SfxPlayer sfxPlayer = go.AddComponent<SfxPlayer>();
                 SetObjectField(sfxPlayer, "_outputGroup", sfxGroup);
                 SetLibrary(sfxPlayer, defs);

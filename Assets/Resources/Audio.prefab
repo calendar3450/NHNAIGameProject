@@ -1,0 +1,111 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &8286057348452424938
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2274961769944861897}
+  - component: {fileID: 3648667318883947498}
+  - component: {fileID: 6374115000148436497}
+  - component: {fileID: 1301458142392900640}
+  - component: {fileID: 641480847207446221}
+  - component: {fileID: 7155788732408830181}
+  m_Layer: 0
+  m_Name: Audio
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2274961769944861897
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8286057348452424938}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!81 &3648667318883947498
+AudioListener:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8286057348452424938}
+  m_Enabled: 1
+--- !u!114 &6374115000148436497
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8286057348452424938}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 730107925f2dc084eac75960d79e6909, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.Audio.SfxPlayer
+  _outputGroup: {fileID: 24300003, guid: 247874a4529019646ad791d9563df3ea, type: 2}
+  _voiceCount: 8
+  _library:
+  - {fileID: 11400000, guid: 46c6b8c1f45b99b419ee5e6fe882801e, type: 2}
+  - {fileID: 11400000, guid: c609e16660369f14383e0b001fad9fb7, type: 2}
+  - {fileID: 11400000, guid: 1d0963cd5ad3b2740bf91b0a16ef27f8, type: 2}
+  - {fileID: 11400000, guid: 3982177e777de2a47be3d3715aafad5f, type: 2}
+  - {fileID: 11400000, guid: bb2c50206f09b424dac84f4ce6f6ed9c, type: 2}
+  - {fileID: 11400000, guid: 7d14b480f08edf44799f1c0e59ce4851, type: 2}
+  - {fileID: 11400000, guid: 48e2a173de6a7a94c80f5c989f0e4155, type: 2}
+  - {fileID: 11400000, guid: 0e26024792386644f8793aaded1c3baa, type: 2}
+  - {fileID: 11400000, guid: 4847bebb168034e43866e172495b1c37, type: 2}
+  - {fileID: 11400000, guid: 521a3a0f55f8f334e82d86ba195c1f80, type: 2}
+--- !u!114 &1301458142392900640
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8286057348452424938}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c63d085004af7648bcfb5f2dbcdbea0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.Audio.BgmPlayer
+  _outputGroup: {fileID: 24300002, guid: 247874a4529019646ad791d9563df3ea, type: 2}
+  _defaultFadeSeconds: 1.5
+--- !u!114 &641480847207446221
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8286057348452424938}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 27b50b012af17f543be39b02a2d4cbe5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.Audio.AudioVolumeController
+  _mixer: {fileID: 24100000, guid: 247874a4529019646ad791d9563df3ea, type: 2}
+--- !u!114 &7155788732408830181
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8286057348452424938}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4f1d5631505243e298d151f395df1005, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.Audio.GameplaySfxBinder
+  _flameLoopTimeout: 0.25

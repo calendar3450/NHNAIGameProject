@@ -2,6 +2,7 @@ using Game.Battle;
 using Game.Core.Runtime;
 using Game.Weapons;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Game.Audio
 {
@@ -21,9 +22,37 @@ namespace Game.Audio
         private float _lastFlameShotTime;
         private bool _wasDashing;
 
+        private void OnEnable()
+        {
+            // Audio 오브젝트는 DontDestroyOnLoad로 유지되므로 씬 전환마다 새 전투에 재구독한다
+            SceneManager.sceneLoaded += HandleSceneLoaded;
+        }
+
+        private void OnDisable()
+        {
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+            Unbind();
+        }
+
         private void Start()
         {
-            // Update에서 Find 계열 호출 금지 (TECH 22.1) — 여기서 1회 탐색
+            Bind();
+        }
+
+        private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            Unbind();
+            Bind();
+        }
+
+        private void Bind()
+        {
+            if (_battle != null)
+            {
+                return;
+            }
+
+            // Update에서 Find 계열 호출 금지 (TECH 22.1) — 씬당 1회 탐색
             _battle = FindAnyObjectByType<ActionBattleController>();
             if (_battle == null)
             {
@@ -39,8 +68,15 @@ namespace Game.Audio
             }
         }
 
-        private void OnDestroy()
+        private void Unbind()
         {
+            if (_flameLoop != null)
+            {
+                SfxPlayer.StopLoop(_flameLoop);
+                _flameLoop = null;
+            }
+
+            _wasDashing = false;
             if (_battle == null)
             {
                 return;
@@ -53,6 +89,8 @@ namespace Game.Audio
             {
                 _battle.Player.ProjectileFired -= HandleProjectileFired;
             }
+
+            _battle = null;
         }
 
         private void Update()

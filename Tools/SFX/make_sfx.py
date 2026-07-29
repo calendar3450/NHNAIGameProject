@@ -21,6 +21,7 @@ def synth_layer(p, rng):
       lpf: (cutoff0_hz, cutoff1_hz)    # one-pole, exponential sweep
       hpf: cutoff_hz
       gain: layer mix gain (default 1.0)
+      curve: decay envelope exponent (default 1.0 linear; 2~4 = punchy exp-like)
     """
     attack = p.get('attack', 0.0)
     sustain = p.get('sustain', 0.0)
@@ -35,6 +36,7 @@ def synth_layer(p, rng):
     lpf = p.get('lpf')
     hpf = p.get('hpf')
     gain = p.get('gain', 1.0)
+    curve = p.get('curve', 1.0)
     wave_type = p['wave']
 
     out = []
@@ -81,7 +83,7 @@ def synth_layer(p, rng):
         elif t < attack + sustain:
             env = 1.0
         else:
-            env = max(0.0, 1.0 - (t - attack - sustain) / decay)
+            env = max(0.0, 1.0 - (t - attack - sustain) / decay) ** curve
         out.append(s * env * gain)
     return out
 
@@ -127,15 +129,22 @@ def write_wav(path, samples):
         w.writeframes(frames)
 
 
+# 세 번째 요소는 옵션: {'loop': True} 루프 후처리, {'drive': n} 소프트 클리핑(tanh) 왜곡
 SOUNDS = [
+    # 실총 "탕" 구조: 크랙(고역 파열) + 몸통(저역 스윕) + 저음 펀치 + 잔향 꼬리, 지수 감쇠 + 드라이브
     ('pistol_shot', [
-        {'wave': 'square', 'f0': 950, 'f1': 140, 'duty': 0.35, 'decay': 0.22, 'lpf': (8000, 1200)},
-        {'wave': 'noise', 'f0': 6000, 'f1': 900, 'decay': 0.15, 'lpf': (6000, 800), 'gain': 0.8},
-    ], None),
+        {'wave': 'noise', 'f0': 22050, 'f1': 22050, 'decay': 0.03, 'hpf': 1500,
+         'curve': 2.0, 'gain': 1.3},
+        {'wave': 'noise', 'f0': 22050, 'f1': 22050, 'decay': 0.25, 'lpf': (3500, 250),
+         'curve': 3.0},
+        {'wave': 'sine', 'f0': 160, 'f1': 55, 'decay': 0.12, 'curve': 2.0, 'gain': 0.9},
+        {'wave': 'noise', 'f0': 22050, 'f1': 22050, 'attack': 0.01, 'decay': 0.35,
+         'lpf': (1200, 350), 'curve': 2.0, 'gain': 0.25},
+    ], {'drive': 2.5}),
     ('flamethrower_loop', [
         {'wave': 'noise', 'f0': 3500, 'f1': 3500, 'sustain': 0.8, 'decay': 0.05, 'lpf': (2600, 2600)},
         {'wave': 'noise', 'f0': 700, 'f1': 700, 'sustain': 0.8, 'decay': 0.05, 'lpf': (380, 380), 'gain': 1.4},
-    ], 'loop'),
+    ], {'loop': True}),
     ('enemy_hit', [
         {'wave': 'square', 'f0': 320, 'f1': 90, 'duty': 0.4, 'decay': 0.12},
         {'wave': 'noise', 'f0': 4000, 'f1': 1500, 'decay': 0.08, 'lpf': (5000, 1500), 'gain': 0.6},
@@ -174,10 +183,15 @@ repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(repo_root, 'Assets', 'Audio', 'SFX')
 os.makedirs(out_dir, exist_ok=True)
 
-for name, layers, mode in SOUNDS:
+for name, layers, opts in SOUNDS:
+    opts = opts or {}
     rng = random.Random(name)  # deterministic per sound
-    samples = normalize(mix(layers, rng))
-    if mode == 'loop':
+    samples = mix(layers, rng)
+    drive = opts.get('drive')
+    if drive:
+        samples = [math.tanh(s * drive) for s in samples]
+    samples = normalize(samples)
+    if opts.get('loop'):
         samples = make_loopable(samples)
     else:
         samples = declick(samples)
