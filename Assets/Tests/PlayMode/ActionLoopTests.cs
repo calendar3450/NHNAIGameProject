@@ -119,7 +119,7 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator InvinciblePlayer_ResolvesProjectileAttackWithoutDamage()
+        public IEnumerator InvinciblePlayer_ProjectilePassesThroughWithoutDamage()
         {
             var playerState = new PlayerState();
             var enemyState = new EnemyState("e1", 30);
@@ -132,7 +132,7 @@ namespace Game.Tests.PlayMode
             yield return FireAndWaitForHit(pool, sink, Vector2.zero, Vector2.right, ProjectileTeam.Enemy, 3, "e1");
 
             Assert.That(playerState.CurrentHealth, Is.EqualTo(100), "무적 중에는 피해 0 (COMBAT_RULES 12.2)");
-            Assert.That(pool.ActiveCount, Is.Zero, "무적도 유효한 공격 시도이므로 탄환은 소멸한다");
+            Assert.That(pool.ActiveCount, Is.EqualTo(1), "무적 대상은 관통 — 탄환이 소멸하지 않고 계속 비행한다");
         }
 
         [UnityTest]

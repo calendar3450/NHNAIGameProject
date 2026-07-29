@@ -40,6 +40,10 @@ namespace Game.EditorTools
             CreateHeartIcon("icon_actionhud_heart.png");
             CreateBulletIcon("icon_actionhud_bullet_full.png", full: true);
             CreateBulletIcon("icon_actionhud_bullet_empty.png", full: false);
+            CreateRifleBulletIcon("icon_actionhud_rifle_full.png", full: true);
+            CreateRifleBulletIcon("icon_actionhud_rifle_empty.png", full: false);
+            CreateHorizontalFill("ui_actionhud_fuel_fill.png", GoldLight, Danger, HealthDark);
+            CreateFlameIcon("icon_actionhud_flame.png");
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
@@ -169,6 +173,76 @@ namespace Game.EditorTools
                     ['G'] = Panel,
                     ['d'] = PanelShadow,
                 };
+            WriteArtSprite(fileName, art, colors);
+        }
+
+        /// <summary>소총용 슬림 탄약 핍 (6x12) — 30발 2줄 배치용.</summary>
+        private static void CreateRifleBulletIcon(string fileName, bool full)
+        {
+            string[] art =
+            {
+                "..##..",
+                ".#tt#.",
+                ".#tt#.",
+                ".#gG#.",
+                ".#gG#.",
+                ".#gG#.",
+                ".#gG#.",
+                ".#gG#.",
+                ".#gG#.",
+                ".#gg#.",
+                "#dddd#",
+                ".####.",
+            };
+            Dictionary<char, Color32> colors = full
+                ? new Dictionary<char, Color32>
+                {
+                    ['#'] = Outline,
+                    ['t'] = Danger,
+                    ['g'] = Gold,
+                    ['G'] = GoldLight,
+                    ['d'] = GoldDark,
+                }
+                : new Dictionary<char, Color32>
+                {
+                    ['#'] = Outline,
+                    ['t'] = PanelShadow,
+                    ['g'] = PanelShadow,
+                    ['G'] = Panel,
+                    ['d'] = PanelShadow,
+                };
+            WriteArtSprite(fileName, art, colors);
+        }
+
+        /// <summary>화염방사기 연료 게이지 옆 불꽃 아이콘 (16x16).</summary>
+        private static void CreateFlameIcon(string fileName)
+        {
+            string[] art =
+            {
+                "......##........",
+                ".....#rr#.......",
+                ".....#rr#.......",
+                "....#rrrr#......",
+                "...#rrrrrr#.....",
+                "...#rrggrr#.....",
+                "..#rrgggggrr#...",
+                "..#rgggWggggr#..",
+                ".#rrggWWWggrr#..",
+                ".#rggWWWWWggr#..",
+                ".#rggWWWWWggr#..",
+                ".#rrgWWWWWgrr#..",
+                "..#rggWWWggr#...",
+                "..#rrgggggrr#...",
+                "...#rrrrrrrr#...",
+                "....########....",
+            };
+            var colors = new Dictionary<char, Color32>
+            {
+                ['#'] = Outline,
+                ['r'] = Danger,
+                ['g'] = Gold,
+                ['W'] = GoldLight,
+            };
             WriteArtSprite(fileName, art, colors);
         }
 

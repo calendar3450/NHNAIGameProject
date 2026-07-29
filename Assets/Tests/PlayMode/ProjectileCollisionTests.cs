@@ -167,7 +167,7 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator Projectile_ResolvesAgainstInvincibleTargetWithoutDamage()
+        public IEnumerator Projectile_PassesThroughInvincibleTarget()
         {
             ProjectilePool pool = CreatePool();
             var sink = new ResolvingHitSink();
@@ -182,9 +182,18 @@ namespace Game.Tests.PlayMode
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(sink.HitCount, Is.EqualTo(1), "무적도 공격 시도 판정을 유지해야 한다");
+            Assert.That(sink.HitCount, Is.Zero, "무적 대상은 피격 판정 없이 관통한다");
             Assert.That(playerState.CurrentHealth, Is.EqualTo(100));
-            Assert.That(pool.ActiveCount, Is.Zero, "해결된 탄환은 풀로 반환되어야 한다");
+            Assert.That(pool.ActiveCount, Is.EqualTo(1), "관통한 탄환은 소멸하지 않고 계속 비행한다");
+
+            // 수명(0.5초) 만료까지 진행 — 관통한 탄환은 수명으로만 정리된다
+            for (int i = 0; i < 30 && pool.ActiveCount > 0; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(pool.ActiveCount, Is.Zero, "관통 탄환은 수명 만료로 풀에 반환된다");
+            Assert.That(sink.HitCount, Is.Zero, "관통 후에도 피격은 발생하지 않는다");
         }
 
         [UnityTest]

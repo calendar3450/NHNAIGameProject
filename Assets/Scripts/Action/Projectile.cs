@@ -7,6 +7,7 @@ namespace Game.ActionMode
     /// <summary>
     /// 풀링되는 탄환 (ACT-004). kinematic Rigidbody2D + trigger CircleCollider2D 구성.
     /// 직선 이동, 수명·전투 경계 초과 시 풀로 반환. 충돌 시 히트 통지만 하고 체력은 수정하지 않는다.
+    /// 무적(대시 i-frame) 대상은 피격 판정 없이 관통한다.
     /// </summary>
     [RequireComponent(typeof(Rigidbody2D))]
     [RequireComponent(typeof(CircleCollider2D))]
@@ -85,7 +86,14 @@ namespace Game.ActionMode
                 return;   // 아군 통과
             }
 
-            // 무적은 수치 피해만 0으로 만들며 공격 시도 판정과 탄환 소멸은 유지한다.
+            // 대시 무적(i-frame) 중에는 탄환이 관통한다 — 소멸시키면 몸으로 받아
+            // 탄막을 공짜로 지울 수 있고, 피해 없이 사라지는 것이 버그처럼 보인다.
+            // 무적이 끝난 뒤에도 같은 탄환이 위협으로 남는다 (COMBAT_RULES 12.2).
+            if (binder.State != null && binder.State.IsInvincible)
+            {
+                return;
+            }
+
             _hitSink?.HandleHit(this, binder);
             ReturnToPool();
         }
