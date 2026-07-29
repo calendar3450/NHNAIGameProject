@@ -1000,6 +1000,16 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 924ec647da9a9f045a703592fad330b5, type: 2}
   - {fileID: 11400000, guid: 9cab30f1bf7b1094f81a9dd7ee24fb35, type: 2}
   - {fileID: 11400000, guid: c720bc7d5cdd63144aa79e9ac2d98cf5, type: 2}
+  _flamethrowerProjectileStyle:
+    Frames:
+    - {fileID: 21300000, guid: 58e50684ea6f4214783b813cae6f85b2, type: 3}
+    - {fileID: 21300000, guid: 8fb6e14017c5c4c4c89ed400b2b2a739, type: 3}
+    - {fileID: 21300000, guid: cde6122981f083344902234bc7f522cf, type: 3}
+    - {fileID: 21300000, guid: be97adbef3020e14fb6e61bbb4eb2052, type: 3}
+    FramesPerSecond: 12
+    StartScale: 0.6
+    EndScale: 1.25
+    GrowSeconds: 0.3
   _playerProjectilePool: {fileID: 1853200307}
   _enemyProjectilePool: {fileID: 1829789042}
   _hud: {fileID: 1189654980}
