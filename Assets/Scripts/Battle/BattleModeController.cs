@@ -673,7 +673,10 @@ namespace Game.Battle
             if (terminal)
             {
                 _phase = ModePhase.Terminal;
-                _actionHud?.SetActionStatsVisible(false);
+                // 승리(방 클리어) 후에는 다음 방으로 이동하는 동안에도 체력·탄약을 보여야 한다.
+                // 패배 시에만 숨긴다 — 게임 오버 연출이 HUD를 이어받는다.
+                bool defeated = context != null && context.BattleResult == BattleResult.Defeat;
+                _actionHud?.SetActionStatsVisible(!defeated);
                 if (_player != null)
                 {
                     _player.SuppressCombatInput = true;
