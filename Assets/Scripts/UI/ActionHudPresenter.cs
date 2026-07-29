@@ -41,6 +41,9 @@ namespace Game.UI
         [SerializeField] private TMP_Text _ammoText;
         [SerializeField] private CanvasGroup _bulletRowGroup;
 
+        [Tooltip("무기별 탄약 표시 그룹 — 장착 무기 ID로 선택된다. 비어 있으면 위의 단일 핍 줄 사용")]
+        [SerializeField] private AmmoHudProfile[] _ammoProfiles;
+
         [Header("재장전")]
         [SerializeField] private GameObject _reloadGroup;
         [SerializeField] private Image _reloadFill;
@@ -51,6 +54,7 @@ namespace Game.UI
 
         private PlayerState _player;
         private WeaponRuntime _weapon;
+        private AmmoHudProfile _activeAmmoProfile;
         private int _visiblePipCount;
         private int _magazineCapacity;
         private float _targetHealthFraction = 1f;
@@ -85,6 +89,46 @@ namespace Game.UI
             }
         }
 
+        /// <summary>
+        /// 장착 무기에 맞는 탄약 표시 그룹을 선택한다 (Bind 이전에 호출).
+        /// 일치하는 프로필이 없으면 모든 프로필 그룹을 끄고 레거시 단일 핍 줄로 동작한다.
+        /// </summary>
+        public void SetAmmoProfile(string weaponId)
+        {
+            _activeAmmoProfile = null;
+            if (_ammoProfiles != null)
+            {
+                for (int i = 0; i < _ammoProfiles.Length; i++)
+                {
+                    AmmoHudProfile profile = _ammoProfiles[i];
+                    if (profile == null || profile.Root == null)
+                    {
+                        continue;
+                    }
+
+                    bool isMatch = _activeAmmoProfile == null
+                        && string.Equals(profile.WeaponId, weaponId, System.StringComparison.Ordinal);
+                    if (isMatch)
+                    {
+                        _activeAmmoProfile = profile;
+                    }
+
+                    profile.Root.SetActive(isMatch);
+                    if (profile.Group != null)
+                    {
+                        profile.Group.alpha = 1f;
+                    }
+                }
+            }
+
+            if (_weapon != null)
+            {
+                ConfigureAmmoDisplay(_weapon.Stats.MagazineCapacity);
+                RefreshAmmo(_weapon.CurrentMagazineAmmo, _weapon.CurrentReserveAmmo);
+                ApplyReloadState(_weapon.IsReloading);
+            }
+        }
+
         public void Bind(PlayerState player, WeaponRuntime weapon)
         {
             Unbind();
@@ -103,7 +147,7 @@ namespace Game.UI
             {
                 _weapon.OnAmmoChanged += HandleAmmoChanged;
                 _weapon.OnReloadStateChanged += HandleReloadStateChanged;
-                ConfigureBulletPips(_weapon.Stats.MagazineCapacity);
+                ConfigureAmmoDisplay(_weapon.Stats.MagazineCapacity);
                 RefreshAmmo(_weapon.CurrentMagazineAmmo, _weapon.CurrentReserveAmmo);
                 ApplyReloadState(_weapon.IsReloading);
             }
@@ -203,11 +247,32 @@ namespace Game.UI
 
         private void RefreshAmmo(int magazine, int reserve)
         {
-            for (int i = 0; i < _visiblePipCount; i++)
+            if (_activeAmmoProfile != null && _activeAmmoProfile.GaugeFill != null)
             {
-                if (_bulletIcons[i] != null)
+                _activeAmmoProfile.GaugeFill.fillAmount = _magazineCapacity > 0
+                    ? Mathf.Clamp01((float)magazine / _magazineCapacity)
+                    : 0f;
+            }
+            else if (_activeAmmoProfile != null && _activeAmmoProfile.Pips != null)
+            {
+                for (int i = 0; i < _visiblePipCount; i++)
                 {
-                    _bulletIcons[i].sprite = i < magazine ? _bulletFullSprite : _bulletEmptySprite;
+                    if (_activeAmmoProfile.Pips[i] != null)
+                    {
+                        _activeAmmoProfile.Pips[i].sprite = i < magazine
+                            ? _activeAmmoProfile.PipFullSprite
+                            : _activeAmmoProfile.PipEmptySprite;
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < _visiblePipCount; i++)
+                {
+                    if (_bulletIcons[i] != null)
+                    {
+                        _bulletIcons[i].sprite = i < magazine ? _bulletFullSprite : _bulletEmptySprite;
+                    }
                 }
             }
 
@@ -243,23 +308,32 @@ namespace Game.UI
                 _reloadFill.fillAmount = 0f;
             }
 
-            if (_bulletRowGroup != null)
+            CanvasGroup dimGroup =
+                _activeAmmoProfile != null && _activeAmmoProfile.Group != null
+                    ? _activeAmmoProfile.Group
+                    : _bulletRowGroup;
+            if (dimGroup != null)
             {
-                _bulletRowGroup.alpha = isReloading ? ReloadingBulletRowAlpha : 1f;
+                dimGroup.alpha = isReloading ? ReloadingBulletRowAlpha : 1f;
             }
         }
 
-        private void ConfigureBulletPips(int magazineCapacity)
+        private void ConfigureAmmoDisplay(int magazineCapacity)
         {
             _magazineCapacity = magazineCapacity;
-            int pipSlots = _bulletIcons != null ? _bulletIcons.Length : 0;
+
+            Image[] pips = _activeAmmoProfile != null && _activeAmmoProfile.GaugeFill == null
+                ? _activeAmmoProfile.Pips
+                : _activeAmmoProfile == null ? _bulletIcons : null;
+
+            int pipSlots = pips != null ? pips.Length : 0;
             _visiblePipCount = Mathf.Min(magazineCapacity, pipSlots);
 
             for (int i = 0; i < pipSlots; i++)
             {
-                if (_bulletIcons[i] != null)
+                if (pips[i] != null)
                 {
-                    _bulletIcons[i].gameObject.SetActive(i < _visiblePipCount);
+                    pips[i].gameObject.SetActive(i < _visiblePipCount);
                 }
             }
         }

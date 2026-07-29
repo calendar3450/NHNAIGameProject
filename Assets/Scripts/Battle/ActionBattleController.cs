@@ -151,6 +151,7 @@ namespace Game.Battle
 
             if (_hud != null)
             {
+                _hud.SetAmmoProfile(equippedData.Id);
                 _hud.Bind(_playerState, weapon);
             }
 
@@ -435,6 +436,7 @@ namespace Game.Battle
             _player.ReplaceWeapon(runtime);
             if (_hud != null)
             {
+                _hud.SetAmmoProfile(data.Id);
                 _hud.Bind(_playerState, runtime);
             }
 

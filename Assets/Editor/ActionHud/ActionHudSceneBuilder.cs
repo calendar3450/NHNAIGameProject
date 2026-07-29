@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Game.UI;
+using Game.Weapons;
 using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -91,6 +92,10 @@ namespace Game.EditorTools
             Sprite heartSprite = LoadSprite("icon_actionhud_heart.png");
             Sprite bulletFullSprite = LoadSprite("icon_actionhud_bullet_full.png");
             Sprite bulletEmptySprite = LoadSprite("icon_actionhud_bullet_empty.png");
+            Sprite rifleFullSprite = LoadSprite("icon_actionhud_rifle_full.png");
+            Sprite rifleEmptySprite = LoadSprite("icon_actionhud_rifle_empty.png");
+            Sprite fuelFillSprite = LoadSprite("ui_actionhud_fuel_fill.png");
+            Sprite flameIconSprite = LoadSprite("icon_actionhud_flame.png");
 
             // ---- 체력 패널 (좌상단) ----
             GameObject healthPanel = Ui("HealthPanel", canvasGo.transform);
@@ -136,21 +141,42 @@ namespace Game.EditorTools
             Stretch(ammoBg);
             AddImage(ammoBg, panelSprite, Image.Type.Sliced, 0.5f);
 
-            GameObject bulletRow = Ui("BulletRow", ammoPanel.transform);
-            SetRect(bulletRow, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(20f, -14f), new Vector2(344f, 48f));
-            var bulletRowGroup = bulletRow.AddComponent<CanvasGroup>();
-            bulletRowGroup.interactable = false;
-            bulletRowGroup.blocksRaycasts = false;
+            // 무기별 탄약 표시 그룹 3종 — ActionHudPresenter.SetAmmoProfile이 장착 무기로 전환한다
+            Image[] bulletIcons = CreatePipGroup(
+                ammoPanel.transform, "AmmoDisplay_Pistol", bulletFullSprite,
+                count: 12, perRow: 12, pipSize: new Vector2(24f, 48f), spacing: new Vector2(28f, 0f),
+                out GameObject bulletRow, out CanvasGroup bulletRowGroup);
 
-            var bulletIcons = new Image[MagazinePipCount];
-            for (int i = 0; i < MagazinePipCount; i++)
-            {
-                GameObject pip = Ui($"Bullet_{i}", bulletRow.transform);
-                SetRect(pip, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                    new Vector2(i * 28f, 0f), new Vector2(24f, 48f));
-                bulletIcons[i] = AddImage(pip, bulletFullSprite, Image.Type.Simple, 1f);
-            }
+            Image[] rifleIcons = CreatePipGroup(
+                ammoPanel.transform, "AmmoDisplay_Rifle", rifleFullSprite,
+                count: 30, perRow: 15, pipSize: new Vector2(12f, 24f), spacing: new Vector2(22f, 24f),
+                out GameObject rifleRow, out CanvasGroup rifleRowGroup);
+            rifleRow.SetActive(false);
+
+            GameObject fuelGroupGo = Ui("AmmoDisplay_Fuel", ammoPanel.transform);
+            SetRect(fuelGroupGo, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(20f, -14f), new Vector2(344f, 48f));
+            var fuelGroup = fuelGroupGo.AddComponent<CanvasGroup>();
+            fuelGroup.interactable = false;
+            fuelGroup.blocksRaycasts = false;
+
+            GameObject flameIcon = Ui("FlameIcon", fuelGroupGo.transform);
+            SetRect(flameIcon, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(0f, -8f), new Vector2(32f, 32f));
+            AddImage(flameIcon, flameIconSprite, Image.Type.Simple, 1f);
+
+            GameObject fuelBg = Ui("FuelBg", fuelGroupGo.transform);
+            SetRect(fuelBg, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(40f, -12f), new Vector2(304f, 24f));
+            AddImage(fuelBg, barBgSprite, Image.Type.Sliced, 0.25f);
+
+            GameObject fuelFill = Ui("FuelFill", fuelBg.transform);
+            StretchInset(fuelFill, 6f);
+            Image fuelFillImage = AddImage(fuelFill, fuelFillSprite, Image.Type.Filled, 1f);
+            fuelFillImage.fillMethod = Image.FillMethod.Horizontal;
+            fuelFillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
+            fuelFillImage.fillAmount = 1f;
+            fuelGroupGo.SetActive(false);
 
             TMP_Text magazineText = Tmp(ammoPanel.transform, "MagazineText", "12", 36f, font,
                 NormalText, TextAlignmentOptions.BottomLeft, FontStyles.Bold);
@@ -193,6 +219,111 @@ namespace Game.EditorTools
             WirePresenter(presenter, healthPanel, ammoPanel, healthFillImage, ghostImage, healthText,
                 heart.GetComponent<RectTransform>(), bulletIcons, bulletFullSprite, bulletEmptySprite,
                 magazineText, ammoText, bulletRowGroup, reloadGroup, reloadFillImage);
+
+            WireAmmoProfiles(presenter, new[]
+            {
+                new AmmoProfileWiring(StandardWeaponIds.Pistol, bulletRow, bulletRowGroup,
+                    bulletIcons, bulletFullSprite, bulletEmptySprite, gaugeFill: null),
+                new AmmoProfileWiring(StandardWeaponIds.Rifle, rifleRow, rifleRowGroup,
+                    rifleIcons, rifleFullSprite, rifleEmptySprite, gaugeFill: null),
+                new AmmoProfileWiring(StandardWeaponIds.Flamethrower, fuelGroupGo, fuelGroup,
+                    pips: null, pipFull: null, pipEmpty: null, gaugeFill: fuelFillImage),
+            });
+        }
+
+        private readonly struct AmmoProfileWiring
+        {
+            public AmmoProfileWiring(
+                string weaponId,
+                GameObject root,
+                CanvasGroup group,
+                Image[] pips,
+                Sprite pipFull,
+                Sprite pipEmpty,
+                Image gaugeFill)
+            {
+                WeaponId = weaponId;
+                Root = root;
+                Group = group;
+                Pips = pips;
+                PipFull = pipFull;
+                PipEmpty = pipEmpty;
+                GaugeFill = gaugeFill;
+            }
+
+            public string WeaponId { get; }
+            public GameObject Root { get; }
+            public CanvasGroup Group { get; }
+            public Image[] Pips { get; }
+            public Sprite PipFull { get; }
+            public Sprite PipEmpty { get; }
+            public Image GaugeFill { get; }
+        }
+
+        /// <summary>핍(탄환 아이콘) 그리드 그룹을 만든다. perRow 초과분은 다음 줄로 내려간다.</summary>
+        private static Image[] CreatePipGroup(
+            Transform parent,
+            string name,
+            Sprite pipSprite,
+            int count,
+            int perRow,
+            Vector2 pipSize,
+            Vector2 spacing,
+            out GameObject root,
+            out CanvasGroup group)
+        {
+            root = Ui(name, parent);
+            SetRect(root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(20f, -14f), new Vector2(344f, 48f));
+            group = root.AddComponent<CanvasGroup>();
+            group.interactable = false;
+            group.blocksRaycasts = false;
+
+            var pips = new Image[count];
+            for (int i = 0; i < count; i++)
+            {
+                int row = i / perRow;
+                int column = i % perRow;
+                GameObject pip = Ui($"Pip_{i}", root.transform);
+                SetRect(pip, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                    new Vector2(column * spacing.x, -row * spacing.y), pipSize);
+                pips[i] = AddImage(pip, pipSprite, Image.Type.Simple, 1f);
+            }
+
+            return pips;
+        }
+
+        private static void WireAmmoProfiles(ActionHudPresenter presenter, AmmoProfileWiring[] entries)
+        {
+            var serialized = new SerializedObject(presenter);
+            SerializedProperty profiles = serialized.FindProperty("_ammoProfiles");
+            if (profiles == null)
+            {
+                throw new InvalidOperationException(
+                    "[ActionHudSceneBuilder] ActionHudPresenter에 '_ammoProfiles' 필드가 없습니다.");
+            }
+
+            profiles.arraySize = entries.Length;
+            for (int i = 0; i < entries.Length; i++)
+            {
+                SerializedProperty element = profiles.GetArrayElementAtIndex(i);
+                element.FindPropertyRelative("WeaponId").stringValue = entries[i].WeaponId;
+                element.FindPropertyRelative("Root").objectReferenceValue = entries[i].Root;
+                element.FindPropertyRelative("Group").objectReferenceValue = entries[i].Group;
+                element.FindPropertyRelative("PipFullSprite").objectReferenceValue = entries[i].PipFull;
+                element.FindPropertyRelative("PipEmptySprite").objectReferenceValue = entries[i].PipEmpty;
+                element.FindPropertyRelative("GaugeFill").objectReferenceValue = entries[i].GaugeFill;
+
+                SerializedProperty pips = element.FindPropertyRelative("Pips");
+                int pipCount = entries[i].Pips != null ? entries[i].Pips.Length : 0;
+                pips.arraySize = pipCount;
+                for (int p = 0; p < pipCount; p++)
+                {
+                    pips.GetArrayElementAtIndex(p).objectReferenceValue = entries[i].Pips[p];
+                }
+            }
+
+            serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void WirePresenter(
