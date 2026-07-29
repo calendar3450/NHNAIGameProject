@@ -1,0 +1,186 @@
+# -*- coding: utf-8 -*-
+"""Generate retro SFX wavs via sfxr-style synthesis (stdlib only, deterministic).
+
+Usage: python make_sfx.py [out_dir]   (default: Assets/Audio/SFX)
+"""
+import math, os, random, struct, sys, wave
+
+SR = 44100
+
+
+def synth_layer(p, rng):
+    """Render one layer to a float sample list.
+
+    Layer keys (all optional except wave/f0):
+      wave: 'square' | 'saw' | 'tri' | 'sine' | 'noise'
+      f0, f1: start/end frequency Hz (exponential slide)
+      duty: square duty cycle (default 0.5)
+      attack, sustain, decay: envelope seconds
+      vib: (depth_hz, rate_hz)
+      arp: (jump_time_sec, freq_mult)  # sfxr-style pitch jump
+      lpf: (cutoff0_hz, cutoff1_hz)    # one-pole, exponential sweep
+      hpf: cutoff_hz
+      gain: layer mix gain (default 1.0)
+    """
+    attack = p.get('attack', 0.0)
+    sustain = p.get('sustain', 0.0)
+    decay = p.get('decay', 0.1)
+    dur = attack + sustain + decay
+    n = int(dur * SR)
+    f0 = p['f0']
+    f1 = p.get('f1', f0)
+    duty = p.get('duty', 0.5)
+    vib = p.get('vib')
+    arp = p.get('arp')
+    lpf = p.get('lpf')
+    hpf = p.get('hpf')
+    gain = p.get('gain', 1.0)
+    wave_type = p['wave']
+
+    out = []
+    phase = 0.0
+    lp = 0.0
+    hp_lp = 0.0
+    noise_val = 0.0
+    for i in range(n):
+        t = i / SR
+        f = f0 * (f1 / f0) ** (t / dur)
+        if vib:
+            f += vib[0] * math.sin(2 * math.pi * vib[1] * t)
+        if arp and t >= arp[0]:
+            f *= arp[1]
+        phase += f / SR
+
+        if wave_type == 'square':
+            s = 1.0 if (phase % 1.0) < duty else -1.0
+        elif wave_type == 'saw':
+            s = 2.0 * (phase % 1.0) - 1.0
+        elif wave_type == 'tri':
+            fp = phase % 1.0
+            s = 4.0 * fp - 1.0 if fp < 0.5 else 3.0 - 4.0 * fp
+        elif wave_type == 'sine':
+            s = math.sin(2 * math.pi * phase)
+        else:  # noise, re-sampled at the oscillator frequency so it can be "pitched"
+            if phase >= 1.0:
+                phase %= 1.0
+                noise_val = rng.uniform(-1.0, 1.0)
+            s = noise_val if f < SR / 2 else rng.uniform(-1.0, 1.0)
+
+        if lpf:
+            c = lpf[0] * (lpf[1] / lpf[0]) ** (t / dur)
+            a = 1.0 - math.exp(-2.0 * math.pi * c / SR)
+            lp += a * (s - lp)
+            s = lp
+        if hpf:
+            a = 1.0 - math.exp(-2.0 * math.pi * hpf / SR)
+            hp_lp += a * (s - hp_lp)
+            s = s - hp_lp
+
+        if t < attack:
+            env = t / attack
+        elif t < attack + sustain:
+            env = 1.0
+        else:
+            env = max(0.0, 1.0 - (t - attack - sustain) / decay)
+        out.append(s * env * gain)
+    return out
+
+
+def mix(layers, rng):
+    rendered = [synth_layer(p, rng) for p in layers]
+    n = max(len(r) for r in rendered)
+    return [sum(r[i] for r in rendered if i < len(r)) for i in range(n)]
+
+
+def normalize(samples, peak=0.85):
+    m = max(abs(s) for s in samples) or 1.0
+    k = peak / m
+    return [s * k for s in samples]
+
+
+def declick(samples, fade_ms=3):
+    n = min(int(SR * fade_ms / 1000), len(samples))
+    for i in range(n):
+        g = i / n
+        samples[i] *= g
+        samples[-1 - i] *= g
+    return samples
+
+
+def make_loopable(samples, xfade_sec=0.1):
+    """Equal-power crossfade of the tail into the head, then trim the tail."""
+    nx = int(xfade_sec * SR)
+    body = len(samples) - nx
+    out = samples[:body]
+    for i in range(nx):
+        g = i / nx
+        out[i] = out[i] * math.sin(g * math.pi / 2) + samples[body + i] * math.cos(g * math.pi / 2)
+    return out
+
+
+def write_wav(path, samples):
+    frames = b''.join(struct.pack('<h', max(-32767, min(32767, int(s * 32767)))) for s in samples)
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(frames)
+
+
+SOUNDS = [
+    ('pistol_shot', [
+        {'wave': 'square', 'f0': 950, 'f1': 140, 'duty': 0.35, 'decay': 0.22, 'lpf': (8000, 1200)},
+        {'wave': 'noise', 'f0': 6000, 'f1': 900, 'decay': 0.15, 'lpf': (6000, 800), 'gain': 0.8},
+    ], None),
+    ('flamethrower_loop', [
+        {'wave': 'noise', 'f0': 3500, 'f1': 3500, 'sustain': 0.8, 'decay': 0.05, 'lpf': (2600, 2600)},
+        {'wave': 'noise', 'f0': 700, 'f1': 700, 'sustain': 0.8, 'decay': 0.05, 'lpf': (380, 380), 'gain': 1.4},
+    ], 'loop'),
+    ('enemy_hit', [
+        {'wave': 'square', 'f0': 320, 'f1': 90, 'duty': 0.4, 'decay': 0.12},
+        {'wave': 'noise', 'f0': 4000, 'f1': 1500, 'decay': 0.08, 'lpf': (5000, 1500), 'gain': 0.6},
+    ], None),
+    ('player_hurt', [
+        {'wave': 'saw', 'f0': 420, 'f1': 130, 'decay': 0.28, 'vib': (12, 28), 'lpf': (4500, 1800)},
+    ], None),
+    ('dash', [
+        {'wave': 'noise', 'f0': 5000, 'f1': 5000, 'attack': 0.04, 'sustain': 0.08, 'decay': 0.12,
+         'lpf': (900, 5200), 'hpf': 350},
+    ], None),
+    ('card_use', [
+        {'wave': 'square', 'f0': 660, 'f1': 700, 'duty': 0.5, 'sustain': 0.05, 'decay': 0.12,
+         'arp': (0.06, 1.5)},
+    ], None),
+    ('pickup', [
+        {'wave': 'square', 'f0': 990, 'f1': 990, 'duty': 0.5, 'sustain': 0.06, 'decay': 0.18,
+         'arp': (0.07, 1.335)},
+    ], None),
+    ('door_open', [
+        {'wave': 'noise', 'f0': 900, 'f1': 300, 'attack': 0.05, 'sustain': 0.25, 'decay': 0.3,
+         'lpf': (320, 130), 'gain': 1.3},
+        {'wave': 'saw', 'f0': 72, 'f1': 46, 'sustain': 0.25, 'decay': 0.3, 'lpf': (250, 120), 'gain': 0.5},
+    ], None),
+    ('explosion', [
+        {'wave': 'noise', 'f0': 4000, 'f1': 600, 'attack': 0.005, 'sustain': 0.1, 'decay': 0.6,
+         'lpf': (3200, 220), 'gain': 1.2},
+        {'wave': 'sine', 'f0': 95, 'f1': 38, 'decay': 0.5, 'gain': 0.9},
+    ], None),
+    ('ui_click', [
+        {'wave': 'square', 'f0': 1150, 'f1': 900, 'duty': 0.3, 'sustain': 0.015, 'decay': 0.045, 'gain': 0.7},
+    ], None),
+]
+
+repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(repo_root, 'Assets', 'Audio', 'SFX')
+os.makedirs(out_dir, exist_ok=True)
+
+for name, layers, mode in SOUNDS:
+    rng = random.Random(name)  # deterministic per sound
+    samples = normalize(mix(layers, rng))
+    if mode == 'loop':
+        samples = make_loopable(samples)
+    else:
+        samples = declick(samples)
+    write_wav(os.path.join(out_dir, name + '.wav'), samples)
+    print('%-20s %5.2fs' % (name + '.wav', len(samples) / SR))
+print('done')

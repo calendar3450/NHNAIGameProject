@@ -1,4 +1,5 @@
 using System;
+using Game.Audio;
 using Game.Battle;
 using Game.Cards;
 using Game.Cards.Presentation;
@@ -482,6 +483,8 @@ namespace Game.UI.Cards
 
         private void HandleCardPlayed(CardPlayResult result)
         {
+            SfxPlayer.Play(SfxIds.CardUse);   // OnCardPlayed는 성공 경로에서만 발행된다
+
             if (result.CardsDrawn > 0)
             {
                 SetResult(
