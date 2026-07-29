@@ -21,8 +21,14 @@ namespace Game.GameFlow
         [Tooltip("방이 잠길 때 활성화되는 문 오브젝트(솔리드 콜라이더 포함)")]
         [SerializeField] private GameObject[] _doors;
 
+        [Tooltip("보스 방 여부 — 클리어 시 보스 보상 테이블(CONTENT_DATA 9.2)을 사용한다")]
+        [SerializeField] private bool _isBossRoom;
+
         /// <summary>방 소속 적 컨트롤러 목록 — 대상 선택(BattleModeController)이 후보 수집에 사용한다.</summary>
         public IReadOnlyList<EnemyController> Enemies => _enemies;
+
+        /// <summary>보스 방 여부 — 보상 흐름이 보스 테이블 선택에 사용한다 (CONTENT_DATA 9.2).</summary>
+        public bool IsBossRoom => _isBossRoom;
 
         public bool IsCleared { get; private set; }
 

@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Game.Tests.EditMode
 {
     /// <summary>
-    /// GunItem의 IItem 계약: WeaponData 위임과 현재 스텁 TryApply(무기 교체 미구현 → 실패)를 검증한다.
+    /// GunItem의 IItem 계약: WeaponData 위임과 무기 장착 훅 기반 TryApply(훅 없으면 실패)를 검증한다.
     /// </summary>
     public sealed class GunItemTests
     {
@@ -42,7 +42,7 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void TryApply_CurrentStub_ReturnsFalseWithError()
+        public void TryApply_WithoutWeaponEquipper_ReturnsFalseWithError()
         {
             var item = new GunItem(CreateWeapon("gun-basic", "기본 권총"));
             var context = new ItemApplyContext(new PlayerState());
@@ -51,6 +51,39 @@ namespace Game.Tests.EditMode
 
             Assert.That(applied, Is.False);
             Assert.That(error, Is.Not.Empty);
+        }
+
+        [Test]
+        public void TryApply_WithWeaponEquipper_DelegatesWeaponData()
+        {
+            WeaponData weapon = CreateWeapon("gun-rifle", "소총");
+            var item = new GunItem(weapon);
+            WeaponData equipped = null;
+            var context = new ItemApplyContext(
+                new PlayerState(),
+                data =>
+                {
+                    equipped = data;
+                    return true;
+                });
+
+            bool applied = item.TryApply(context, out string error);
+
+            Assert.That(applied, Is.True);
+            Assert.That(error, Is.Empty);
+            Assert.That(equipped, Is.SameAs(weapon));
+        }
+
+        [Test]
+        public void TryApply_EquipperFails_ReturnsFalseWithError()
+        {
+            var item = new GunItem(CreateWeapon("gun-rifle", "소총"));
+            var context = new ItemApplyContext(new PlayerState(), _ => false);
+
+            bool applied = item.TryApply(context, out string error);
+
+            Assert.That(applied, Is.False);
+            Assert.That(error, Does.Contain("gun-rifle"));
         }
 
         [Test]

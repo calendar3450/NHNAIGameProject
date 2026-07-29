@@ -25,6 +25,28 @@ namespace Game.Tests.EditMode
             Assert.That(weapon.CanFire, Is.True);
         }
 
+        [Test]
+        public void Constructor_WithSavedAmmo_RestoresState()
+        {
+            var weapon = new WeaponRuntime(BasicStats(), magazineAmmo: 7, reserveAmmo: 120);
+
+            Assert.That(weapon.CurrentMagazineAmmo, Is.EqualTo(7));
+            Assert.That(weapon.CurrentReserveAmmo, Is.EqualTo(120));
+        }
+
+        [Test]
+        public void Constructor_WithSavedAmmo_ClampsToCapacity()
+        {
+            var weapon = new WeaponRuntime(BasicStats(magazine: 12, reserve: 999), magazineAmmo: 99, reserveAmmo: 5000);
+            Assert.That(weapon.CurrentMagazineAmmo, Is.EqualTo(12));
+            Assert.That(weapon.CurrentReserveAmmo, Is.EqualTo(999));
+
+            var emptied = new WeaponRuntime(BasicStats(), magazineAmmo: -3, reserveAmmo: -1);
+            Assert.That(emptied.CurrentMagazineAmmo, Is.EqualTo(0));
+            Assert.That(emptied.CurrentReserveAmmo, Is.EqualTo(0));
+            Assert.That(emptied.CanFire, Is.False);
+        }
+
         [TestCase(0)]
         [TestCase(-5)]
         public void WeaponStats_NonPositiveDamage_Throws(int damage)

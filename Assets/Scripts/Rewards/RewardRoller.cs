@@ -2,27 +2,43 @@ using System;
 using System.Collections.Generic;
 using Game.Cards;
 using Game.Infrastructure.Randomness;
+using Game.Items;
+using Game.Weapons;
 
 namespace Game.Rewards
 {
     /// <summary>
-    /// 보상 후보 생성 (CONTENT_DATA 9.1): 슬롯마다 독립적으로 카드 75% / 총기 25%를 굴리고,
-    /// 카드는 같은 세트 안에서 중복되지 않게 균등 선택한다. 총기 슬롯은 획득 가능한 총기가
-    /// 아직 없어 빈 슬롯으로 생성한다. 순수 로직 — <see cref="IRandomProvider"/> 주입으로
+    /// 보상 후보 생성 (CONTENT_DATA 9.1/9.2): 확정 총기 슬롯을 먼저 무작위 위치에 배정한 뒤,
+    /// 남은 슬롯마다 독립적으로 카드 확률을 굴린다. 카드·총기 모두 같은 세트 안에서
+    /// 중복되지 않게 균등 선택한다. 총기 풀이 없으면(일반 테이블 기존 동작) 총기 슬롯은
+    /// 빈칸으로 생성된다. 순수 로직 — <see cref="IRandomProvider"/> 주입으로
     /// EditMode 테스트에서 결정적으로 검증한다.
     /// </summary>
     public sealed class RewardRoller
     {
         private readonly IRandomProvider _random;
         private readonly IReadOnlyList<CardData> _cardPool;
+        private readonly IReadOnlyList<WeaponData> _gunPool;
         private readonly float _cardProbability;
         private readonly int _slotCount;
+        private readonly int _guaranteedGunSlots;
 
         public RewardRoller(
             IRandomProvider random,
             IReadOnlyList<CardData> cardPool,
             float cardProbability,
             int slotCount)
+            : this(random, cardPool, cardProbability, slotCount, gunPool: null, guaranteedGunSlots: 0)
+        {
+        }
+
+        public RewardRoller(
+            IRandomProvider random,
+            IReadOnlyList<CardData> cardPool,
+            float cardProbability,
+            int slotCount,
+            IReadOnlyList<WeaponData> gunPool,
+            int guaranteedGunSlots)
         {
             _random = random ?? throw new ArgumentNullException(nameof(random));
             _cardPool = cardPool ?? throw new ArgumentNullException(nameof(cardPool));
@@ -49,6 +65,17 @@ namespace Game.Rewards
                 }
             }
 
+            if (gunPool != null)
+            {
+                for (int i = 0; i < gunPool.Count; i++)
+                {
+                    if (gunPool[i] == null)
+                    {
+                        throw new ArgumentException($"총기 풀 [{i}]가 비어 있습니다.", nameof(gunPool));
+                    }
+                }
+            }
+
             if (cardProbability < 0f || cardProbability > 1f)
             {
                 throw new ArgumentOutOfRangeException(
@@ -61,41 +88,101 @@ namespace Game.Rewards
                     nameof(slotCount), slotCount, "슬롯 수는 1 이상이어야 합니다.");
             }
 
+            if (guaranteedGunSlots < 0 || guaranteedGunSlots > slotCount)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(guaranteedGunSlots), guaranteedGunSlots,
+                    $"확정 총기 슬롯 수는 0 이상 슬롯 수({slotCount}) 이하여야 합니다.");
+            }
+
+            if (guaranteedGunSlots > 0 && (gunPool == null || gunPool.Count == 0))
+            {
+                throw new ArgumentException(
+                    "확정 총기 슬롯을 쓰려면 총기 풀에 무기가 하나 이상 필요합니다.", nameof(gunPool));
+            }
+
+            _gunPool = gunPool;
             _cardProbability = cardProbability;
             _slotCount = slotCount;
+            _guaranteedGunSlots = guaranteedGunSlots;
         }
 
         /// <summary>
-        /// 보상 후보를 슬롯 수만큼 생성한다. 카드 풀이 세트 도중 소진되면
-        /// 남은 카드 슬롯은 빈 총기 슬롯으로 강등된다 (보상 내 중복 불가 규칙 유지).
+        /// 보상 후보를 슬롯 수만큼 생성한다. 확정 총기 슬롯이 먼저 무작위 위치에 배정되고,
+        /// 나머지 슬롯은 카드 확률을 굴린다. 풀이 세트 도중 소진되면 카드 슬롯은 남은 총기로,
+        /// 총기 슬롯은 빈칸으로 강등된다 (보상 내 중복 불가 규칙 유지).
         /// </summary>
         public IReadOnlyList<RewardCandidate> Roll()
         {
             var candidates = new RewardCandidate[_slotCount];
             var remainingCards = new List<CardData>(_cardPool);
+            var remainingGuns = _gunPool != null
+                ? new List<WeaponData>(_gunPool)
+                : new List<WeaponData>();
+
+            // 확정 총기 슬롯 위치 — 미배정 슬롯 중 균등 선택 (CONTENT_DATA 9.2: 보스는 1개 보장)
+            var isGuaranteedGunSlot = new bool[_slotCount];
+            var openSlots = new List<int>(_slotCount);
+            for (int slot = 0; slot < _slotCount; slot++)
+            {
+                openSlots.Add(slot);
+            }
+
+            for (int i = 0; i < _guaranteedGunSlots; i++)
+            {
+                int pick = NextIndex(openSlots.Count);
+                isGuaranteedGunSlot[openSlots[pick]] = true;
+                openSlots.RemoveAt(pick);
+            }
 
             for (int slot = 0; slot < _slotCount; slot++)
             {
+                if (isGuaranteedGunSlot[slot])
+                {
+                    candidates[slot] = TakeGunOrBlank(remainingGuns);
+                    continue;
+                }
+
                 bool rolledCard = _random.Value < _cardProbability;
                 if (rolledCard && remainingCards.Count > 0)
                 {
-                    int index = _random.Range(0, remainingCards.Count);
-                    if (index < 0 || index >= remainingCards.Count)
-                    {
-                        throw new InvalidOperationException(
-                            $"IRandomProvider가 [0, {remainingCards.Count}) 밖의 값을 반환했습니다: {index}");
-                    }
-
+                    int index = NextIndex(remainingCards.Count);
                     candidates[slot] = RewardCandidate.ForCard(remainingCards[index]);
                     remainingCards.RemoveAt(index);
                 }
                 else
                 {
-                    candidates[slot] = RewardCandidate.BlankGun();
+                    // 총 굴림 또는 카드 풀 소진 — 남은 총기가 있으면 총기, 없으면 빈칸
+                    candidates[slot] = TakeGunOrBlank(remainingGuns);
                 }
             }
 
             return candidates;
+        }
+
+        private RewardCandidate TakeGunOrBlank(List<WeaponData> remainingGuns)
+        {
+            if (remainingGuns.Count == 0)
+            {
+                return RewardCandidate.BlankGun();
+            }
+
+            int index = NextIndex(remainingGuns.Count);
+            var candidate = RewardCandidate.ForGun(new GunItem(remainingGuns[index]));
+            remainingGuns.RemoveAt(index);
+            return candidate;
+        }
+
+        private int NextIndex(int countExclusive)
+        {
+            int index = _random.Range(0, countExclusive);
+            if (index < 0 || index >= countExclusive)
+            {
+                throw new InvalidOperationException(
+                    $"IRandomProvider가 [0, {countExclusive}) 밖의 값을 반환했습니다: {index}");
+            }
+
+            return index;
         }
     }
 }

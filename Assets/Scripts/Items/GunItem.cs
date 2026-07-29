@@ -4,9 +4,8 @@ using Game.Weapons;
 namespace Game.Items
 {
     /// <summary>
-    /// 총기 아이템 — <see cref="WeaponData"/>를 획득 가능한 아이템으로 감싼다 (CONTENT_DATA 9.1).
-    /// 플레이어 무기 교체 지점이 아직 없어(<c>PlayerActionController.Initialize</c>가 1회 주입뿐)
-    /// <see cref="TryApply"/>는 후속 마일스톤까지 실패를 반환하는 스텁이다.
+    /// 총기 아이템 — <see cref="WeaponData"/>를 획득 가능한 아이템으로 감싼다 (CONTENT_DATA 9.1/9.2).
+    /// 적용은 컨텍스트의 무기 장착 훅(ActionBattleController.TryEquipWeapon)에 위임한다.
     /// </summary>
     public sealed class GunItem : IItem
     {
@@ -28,8 +27,20 @@ namespace Game.Items
                 throw new ArgumentNullException(nameof(context));
             }
 
-            error = "무기 교체는 후속 마일스톤에서 구현한다 (총기 획득 미구현).";
-            return false;
+            if (context.WeaponEquipper == null)
+            {
+                error = "무기 장착 훅이 없어 총기를 적용할 수 없습니다.";
+                return false;
+            }
+
+            if (!context.WeaponEquipper(Weapon))
+            {
+                error = $"무기 장착에 실패했습니다: '{Weapon.Id}'.";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
         }
     }
 }

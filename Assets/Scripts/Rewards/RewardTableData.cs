@@ -1,12 +1,13 @@
 using Game.Cards;
+using Game.Weapons;
 using System;
 using UnityEngine;
 
 namespace Game.Rewards
 {
     /// <summary>
-    /// 일반 전투 보상 테이블 (CONTENT_DATA 9.1): 후보 슬롯 수와 슬롯별 카드 확률,
-    /// 등장 가능한 카드 풀을 정의한다. 보스 보상 테이블(9.2)과 RewardTier는 후속 마일스톤.
+    /// 보상 테이블 (CONTENT_DATA 9.1/9.2): 후보 슬롯 수, 슬롯별 카드 확률, 카드·총기 풀,
+    /// 확정 총기 슬롯 수를 정의한다. 일반(3칸, 확정 0)과 보스(5칸, 확정 1)가 에셋으로 나뉜다.
     /// </summary>
     [CreateAssetMenu(menuName = "Game/Reward Table Data", fileName = "RewardTable_")]
     public sealed class RewardTableData : ScriptableObject
@@ -20,9 +21,16 @@ namespace Game.Rewards
         [Range(0f, 1f)]
         public float CardProbability = 0.75f;
 
-        [Tooltip("보상 후보 슬롯 수 (CONTENT_DATA 9.1: 3)")]
+        [Tooltip("보상 후보 슬롯 수 (CONTENT_DATA 9.1: 3 / 9.2 보스: 5)")]
         [Min(1)]
         public int SlotCount = 3;
+
+        [Tooltip("총기 슬롯에 등장할 무기 풀 (세트 내 중복 불가). 비우면 총기 슬롯은 빈칸(???)")]
+        public WeaponData[] GunPool;
+
+        [Tooltip("확률과 무관하게 총기가 확정 배정되는 슬롯 수 (CONTENT_DATA 9.2 보스: 1)")]
+        [Min(0)]
+        public int GuaranteedGunSlots = 0;
 
         /// <summary>콘텐츠 제작 오류를 확인하되 ScriptableObject의 값을 변경하지 않는다.</summary>
         public bool TryValidate(out string error)
@@ -63,6 +71,36 @@ namespace Game.Rewards
             if (SlotCount < 1)
             {
                 error = $"SlotCount는 1 이상이어야 합니다: {SlotCount}.";
+                return false;
+            }
+
+            if (GunPool != null)
+            {
+                for (int i = 0; i < GunPool.Length; i++)
+                {
+                    if (GunPool[i] == null)
+                    {
+                        error = $"GunPool[{i}]가 비어 있습니다.";
+                        return false;
+                    }
+                }
+            }
+
+            if (GuaranteedGunSlots < 0)
+            {
+                error = $"GuaranteedGunSlots는 0 이상이어야 합니다: {GuaranteedGunSlots}.";
+                return false;
+            }
+
+            if (GuaranteedGunSlots > SlotCount)
+            {
+                error = $"GuaranteedGunSlots({GuaranteedGunSlots})가 SlotCount({SlotCount})를 초과합니다.";
+                return false;
+            }
+
+            if (GuaranteedGunSlots > 0 && (GunPool == null || GunPool.Length == 0))
+            {
+                error = "확정 총기 슬롯을 쓰려면 GunPool에 무기가 하나 이상 필요합니다.";
                 return false;
             }
 

@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb2467f4f615e404faa7c668002ba351, type: 3}
+  m_Name: RewardTable_Boss
+  m_EditorClassIdentifier: Game::Game.Rewards.RewardTableData
+  Id: reward-boss
+  CardPool:
+  - {fileID: 11400000, guid: 601e9909d81e4ed2865f889d12a6d012, type: 2}
+  - {fileID: 11400000, guid: 601e9909d81e4ed2865f889d12a6d013, type: 2}
+  - {fileID: 11400000, guid: 2f723e16bdaa44da9f26dbe817d38cf9, type: 2}
+  CardProbability: 0.75
+  SlotCount: 5
+  GunPool:
+  - {fileID: 11400000, guid: 9cab30f1bf7b1094f81a9dd7ee24fb35, type: 2}
+  - {fileID: 11400000, guid: c720bc7d5cdd63144aa79e9ac2d98cf5, type: 2}
+  GuaranteedGunSlots: 1

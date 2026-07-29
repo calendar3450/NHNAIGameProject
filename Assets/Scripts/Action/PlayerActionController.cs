@@ -89,6 +89,21 @@ namespace Game.ActionMode
             _hitSink = hitSink;
         }
 
+        /// <summary>
+        /// 장착 무기를 교체한다 (총기 보상 획득 — CONTENT_DATA 9.2). 새 WeaponRuntime은
+        /// 가득 찬 탄창으로 시작하며, 진행 중이던 이전 무기의 재장전·쿨다운은 버려진다.
+        /// </summary>
+        public void ReplaceWeapon(WeaponRuntime weapon)
+        {
+            if (weapon == null)
+            {
+                Debug.LogError("[PlayerActionController] 교체할 WeaponRuntime이 없습니다.", this);
+                return;
+            }
+
+            _weapon = weapon;
+        }
+
         private void OnEnable()
         {
             _gameplayMap?.Enable();

@@ -41,6 +41,66 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void AdvanceFloor_CarriesWeaponInventory_SingleUse()
+        {
+            RunProgress.AdvanceFloor(
+                null,
+                playerHealth: null,
+                weaponIds: new[] { "weapon.pistol", "weapon.rifle" },
+                equippedWeaponId: "weapon.rifle");
+
+            IReadOnlyList<string> carriedIds = RunProgress.ConsumeCarriedWeaponIds();
+            Assert.That(carriedIds, Is.EqualTo(new[] { "weapon.pistol", "weapon.rifle" }));
+            Assert.That(RunProgress.ConsumeCarriedWeaponIds(), Is.Null);
+
+            Assert.That(RunProgress.ConsumeCarriedEquippedWeaponId(), Is.EqualTo("weapon.rifle"));
+            Assert.That(RunProgress.ConsumeCarriedEquippedWeaponId(), Is.Null);
+        }
+
+        [Test]
+        public void AdvanceFloor_WithoutWeapons_LeavesNoCarriedWeapons()
+        {
+            RunProgress.AdvanceFloor(null);
+
+            Assert.That(RunProgress.ConsumeCarriedWeaponIds(), Is.Null);
+            Assert.That(RunProgress.ConsumeCarriedEquippedWeaponId(), Is.Null);
+            Assert.That(RunProgress.ConsumeCarriedMagazineAmmo(), Is.Null);
+            Assert.That(RunProgress.ConsumeCarriedReserveAmmo(), Is.Null);
+        }
+
+        [Test]
+        public void AdvanceFloor_CarriesEquippedWeaponAmmo_SingleUse()
+        {
+            RunProgress.AdvanceFloor(
+                null,
+                playerHealth: null,
+                weaponIds: new[] { "weapon.rifle" },
+                equippedWeaponId: "weapon.rifle",
+                magazineAmmo: 17,
+                reserveAmmo: 480);
+
+            Assert.That(RunProgress.ConsumeCarriedMagazineAmmo(), Is.EqualTo(17));
+            Assert.That(RunProgress.ConsumeCarriedMagazineAmmo(), Is.Null);
+            Assert.That(RunProgress.ConsumeCarriedReserveAmmo(), Is.EqualTo(480));
+            Assert.That(RunProgress.ConsumeCarriedReserveAmmo(), Is.Null);
+        }
+
+        [Test]
+        public void ResetRun_ClearsCarriedWeapons()
+        {
+            RunProgress.AdvanceFloor(
+                null,
+                playerHealth: null,
+                weaponIds: new[] { "weapon.rifle" },
+                equippedWeaponId: "weapon.rifle");
+
+            RunProgress.ResetRun();
+
+            Assert.That(RunProgress.ConsumeCarriedWeaponIds(), Is.Null);
+            Assert.That(RunProgress.ConsumeCarriedEquippedWeaponId(), Is.Null);
+        }
+
+        [Test]
         public void AdvanceFloor_IncrementsFloor_AndCarriesDeckCopy()
         {
             var deck = new List<CardData> { CreateCard("a"), CreateCard("b") };
