@@ -26,6 +26,9 @@ namespace Game.Battle
 
         [Tooltip("장착 가능한 전체 무기 데이터 — 보상 지급과 디버그 스왑이 ID로 조회한다")]
         [SerializeField] private WeaponData[] _weaponCatalog;
+
+        [Tooltip("화염방사기 투사체 분사 연출 (프레임이 비어 있으면 기본 탄환 외형)")]
+        [SerializeField] private ProjectileVisualStyle _flamethrowerProjectileStyle;
         [SerializeField] private ProjectilePool _playerProjectilePool;
         [SerializeField] private ProjectilePool _enemyProjectilePool;
         [SerializeField] private ActionHudPresenter _hud;
@@ -140,6 +143,7 @@ namespace Game.Battle
             _soldierAimVisual =
                 _player.GetComponentInChildren<SoldierAimVisual>(includeInactive: true);
             _soldierAimVisual?.TryApplyDebugWeapon(equippedData.Id);
+            ApplyProjectileVisualFor(equippedData.Id);
             if (_player.TryGetComponent<CombatantBinder>(out CombatantBinder playerBinder))
             {
                 playerBinder.Bind("player", _playerState, ProjectileTeam.Player);
@@ -435,8 +439,18 @@ namespace Game.Battle
             }
 
             _soldierAimVisual?.TryApplyDebugWeapon(data.Id);
+            ApplyProjectileVisualFor(data.Id);
             Debug.Log($"[ActionBattleController] 무기 장착: {data.DisplayName} ({data.Id})");
             return true;
+        }
+
+        /// <summary>무기별 투사체 외형 적용 — 현재는 화염방사기만 전용 분사 연출을 가진다.</summary>
+        private void ApplyProjectileVisualFor(string weaponId)
+        {
+            _player.SetProjectileVisualStyle(
+                string.Equals(weaponId, StandardWeaponIds.Flamethrower, StringComparison.Ordinal)
+                    ? _flamethrowerProjectileStyle
+                    : null);
         }
 
         /// <summary>카탈로그에서 ID로 무기 데이터를 찾는다. 없으면 null.</summary>

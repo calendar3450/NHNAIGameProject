@@ -35,6 +35,7 @@ namespace Game.ActionMode
 
         private PlayerState _playerState;
         private WeaponRuntime _weapon;
+        private ProjectileVisualStyle _projectileVisualStyle;
         private ProjectilePool _projectilePool;
         private IProjectileHitSink _hitSink;
         private Vector2 _moveInput;
@@ -102,6 +103,12 @@ namespace Game.ActionMode
             }
 
             _weapon = weapon;
+        }
+
+        /// <summary>장착 무기에 맞는 투사체 외형을 지정한다 (null = 기본 탄환). 표현 전용.</summary>
+        public void SetProjectileVisualStyle(ProjectileVisualStyle style)
+        {
+            _projectileVisualStyle = style;
         }
 
         private void OnEnable()
@@ -204,6 +211,11 @@ namespace Game.ActionMode
                     origin, direction, _weapon.Stats.ProjectileSpeed, _weapon.Stats.Damage,
                     ProjectileTeam.Player, "player", _projectileLifetimeSeconds, hitIndex: 0),
                 _projectilePool, _hitSink);
+            if (projectile.TryGetComponent(out ProjectileFlipbookVisual flipbook))
+            {
+                flipbook.Apply(_projectileVisualStyle, direction);
+            }
+
             ProjectileFired?.Invoke();
         }
     }
