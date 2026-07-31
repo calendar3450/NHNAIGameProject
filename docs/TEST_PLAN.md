@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.5.4 |
-| 최종 수정일 | 2026-07-31 15:23 KST |
+| 버전 | 0.6.1 |
+| 최종 수정일 | 2026-07-31 19:01 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -2180,13 +2180,14 @@ Window
 | WEAPON-CARD-E-012 | 화염방사기 snapshot | 슬롯 3장이 비용 1·피해 2+화상 1 카드로 치환 |
 | WEAPON-CARD-E-013 | 영구 덱·출력 보존 | 입력 덱 불변, 출력 세션 덱의 비슬롯 참조·상대 순서와 원래 슬롯 위치를 유지하고 슬롯 참조만 교체 |
 | WEAPON-CARD-E-014 | 세션 중 장착 변경 | 현재 세션 불변, 다음 진입부터 새 카드 반영 |
-| WEAPON-CARD-E-015 | 슬롯 수 오류 | 정확히 3장이 아니면 콘텐츠 검증 실패 |
+| WEAPON-CARD-E-015 | 슬롯 수 오류 | 신규 덱은 정확히 3장, 기존 개발 Scene의 4장은 한시적 호환, 그 외 실패 |
 | WEAPON-CARD-E-016 | Catalog 중복·누락 | 부분 세션 없이 원자적 진입 실패 |
 | WEAPON-CARD-E-017 | 보상 후보 | 슬롯·레거시·세션 전용 공격 카드 제외 |
 | WEAPON-CARD-E-018 | 카드 공격 전후 | 탄창·예비 탄약·재장전·쿨다운 불변 |
 | CARD-E-070 | 복합 효과 선검증 실패 | 에너지·카드 영역·체력·Block·상태 불변 |
 | CARD-E-071 | 화염 즉시 피해 후 생존 | 피해 2 후 화상 적용, 자원 정산 1회 |
 | CARD-E-072 | 화염 즉시 피해로 사망 | 화상 미적용, 자원 정산 1회 |
+| CARD-E-073 | 공격 해결 콜백 중 직접 덱 변이 시도 | 공개 덱 변이는 거절되고 바깥 카드 정산은 1회 완료 |
 | DAMAGE-E-001 | 기본 피해 1 | 보정 없이 최종 피해 1 |
 | DAMAGE-E-002 | 피해 1·둔화 ×0.75 | 버림 후 최종 피해 0, Block·체력 불변 |
 | DAMAGE-E-003 | `0 × 5` Attack | 결과·공격 시도 이벤트와 가시 hook 각각 5회, payload의 Source·Target·HitIndex·Request·Result 및 발행 순서 일치 |
@@ -2202,6 +2203,24 @@ Window
 | WEAPON-CARD-P-001 | 네 진입 상태 | PlayMode | 권총·소총·화염방사기·미장착 권총 fallback 표시 |
 | WEAPON-CARD-P-002 | 진입 오류 | PlayMode | 액션 모드·입력·덱·턴 상태 복원 |
 | WEAPON-CARD-P-003 | 개발 Scene 구성 | PlayMode | 레거시 `card.basic_attack` 없이 슬롯 3장 사용 |
+
+### 36.5.1 MVP 카드 구현 집중 검증
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| MVP-CARD-E-001 | 방패 밀치기 Block 5 | 피해 5, Block 5 유지 |
+| MVP-CARD-E-002 | 방패 던지기 Block 5 | 피해 7 시도 후 Block 0 |
+| MVP-CARD-E-003 | 방패 던지기 Block 0 | 사용 거부, 에너지·손패·대상 불변 |
+| MVP-CARD-E-004 | 방탄판 강화 | Block 5와 수명 +1, 최대 2 |
+| MVP-CARD-E-005 | 연료 투입 전 화상 snapshot | 첫 사용 드로우 0, 기존 화상 시 드로우 1 |
+| MVP-CARD-E-006 | 점화 | 직접 피해 후 즉시 화상, 중첩·부분 진행 불변 |
+| MVP-CARD-E-007 | 소각 | 화상 선소비 후 스택×5 피해, 방지되어도 복구 없음 |
+| MVP-CARD-E-008 | 화염 방패 다단·치명 공격 | 첫 타격 반응 1회, 같은 행동 종료 틱 후 결과 평가 |
+| MVP-CARD-E-009 | 화염 방패 0 피해·무적·완전 Block | 유효 Attack 시도에 모두 반응 |
+| MVP-CARD-E-010 | 적 행동 표시 순서 | Hit→Reaction→ActionEndStatus 불변 목록 |
+| MVP-CARD-E-011 | 콘텐츠 에셋 | 확정 ID·비용·대상·효과 순서·수치 일치 |
+| MVP-CARD-P-001 | 투사체 발사 snapshot | 비행 중 피해·속도가 후속 둔화 변경으로 변하지 않음 |
+| MVP-CARD-P-002 | `Dev_CardGame` Scene | 카메라·2D 광원, 3/3/1/1의 8장 참조 |
 
 ### 36.6 카드 모드 데모 UI·상태 흐름
 
@@ -2256,13 +2275,17 @@ Window
 
 | ID | 테스트 | 기대 결과 |
 |---|---|---|
-| FLOW-P-100 | `Dev_Integration` 실제 입력 E2E | 카드 진입→카드 사용→자동 적 행동→다음 턴→Victory/Defeat 진행 |
+| FLOW-P-100 | `Dev_CardGame` 실제 입력 E2E | 카드 진입→카드 사용→자동 적 행동→다음 턴→Victory/Defeat 진행 |
 | FLOW-P-101 | terminal 적 행동 | 마지막 시각 결과 후에만 `BattleResolving` 전환 |
 | FLOW-P-102 | 해결 전 오류 복구 | 공유 상태·입력·카메라·비선택 적 정지 복원 후 안전 복귀 |
 | FLOW-P-103 | 카드 대상 사망·rollback | overlay와 입력 잠금 해제, 월드 시각 상태 복원 |
 | WEB-P-100 | Web Debug HUD·pointer | Development Web과 Release Web 양쪽에서 기본 OFF·F8, hover 지연, 모달 외부 클릭과 화면 경계 보정 정상 |
 
-`Dev_Integration.unity`의 실제 입력·실제 에셋·Scene 전환·PlayMode와 수동 절차를 모두 통과하기 전에는 카드 모드 데모를 playable 완료로 판정하지 않는다. 별도 통합 승인 전에는 `Game.unity`를 변경하거나 검증 기준 Scene으로 사용하지 않는다.
+`Dev_CardGame.unity`의 실제 입력·실제 에셋·Scene 전환·PlayMode와 수동
+절차를 먼저 통과한다. 이후 최신 `main`의 `Dev_Integration.unity`와
+대조한 카드 참조 승격 검증을 통과하기 전에는 통합 playable 완료로
+판정하지 않는다. 별도 통합 승인 전에는 `Game.unity`를 변경하거나 검증
+기준 Scene으로 사용하지 않는다.
 
 ---
 
@@ -2280,3 +2303,5 @@ Window
 | 0.5.2 | 2026-07-31 15:19 KST | 화염 방패가 기존 화상에 합산된 뒤 같은 행동 종료 틱을 계산하는 경계 테스트 추가 | 이서영 |
 | 0.5.3 | 2026-07-31 15:21 KST | 할로포인트 탄의 오래된 둔화 2턴 기대값을 피해 3 후 Slow 1 계약으로 교체 | 이서영 |
 | 0.5.4 | 2026-07-31 15:23 KST | 일반 Block 획득이 기존의 더 긴 수명을 단축하지 않는 경계 테스트 추가 | 이서영 |
+| 0.6.0 | 2026-07-31 17:38 KST | MVP 카드 집중 EditMode·PlayMode, ordered 반응 결과, `Dev_CardGame` 8장 Scene과 통합 승격 Gate 반영 | 이서영 |
+| 0.6.1 | 2026-07-31 19:01 KST | 공격 해결 콜백의 재진입 덱 변이 거절과 단일 정산 회귀 테스트 추가 | 이서영 |

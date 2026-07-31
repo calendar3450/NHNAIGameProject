@@ -4,9 +4,9 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 상태 | 초안 |
-| 버전 | 0.6.0 |
-| 최종 수정일 | 2026-07-31 14:50 KST |
+| 문서 상태 | 구현 구조 반영 |
+| 버전 | 0.7.1 |
+| 최종 수정일 | 2026-07-31 19:01 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -2054,9 +2054,9 @@ EnemyState IsDead
 ### 30.5 상태 이상
 
 - 기본 단위는 카드 1턴과 액션 3초이며 액션 단위 시간은 설정값으로 조절한다.
-- 둔화는 호환 기간 동안 `StackCount`를 남은 지속 단위로 사용한다.
+- 둔화는 `RemainingUnits`를 남은 지속 단위로 사용한다.
 - 화상은 `StackCount`와 `UnitProgressSeconds`로 중첩과 부분 액션 진행을
-  보존한다. 기존 필드 이관 방식은 구현 계획에서 확정한다.
+  보존하며 `RemainingUnits`를 사용하지 않는다.
 - 화상은 단위마다 현재 중첩 기반 피해를 주고, 둔화는 남은 지속 단위 동안 효과를
   유지한다. 약화는 후속 후보로 현재 처리 대상이 아니다.
 
@@ -2236,7 +2236,7 @@ BlockRuntime
 ```text
 이전 손패 정리
 → EquippedWeaponId snapshot
-→ card.slot.basic_attack 4장 검증·치환
+→ card.slot.basic_attack 3장 검증·치환
 → 전체 세션 덱 검증
 → 셔플
 → 기본 손패 드로우
@@ -2253,6 +2253,63 @@ BlockRuntime
 반영한다. 검증·fallback에 실패하면 부분 세션이나 부분 덱을 남기지 않고
 이전 액션 모드 상태를 복원한다.
 
+기존 `Dev_ActionEnemy.unity`와 승격 전 `Dev_Integration.unity`의 4슬롯
+데이터는 Scene 소유권을 보존하기 위한 한시적 입력 호환으로만 허용한다.
+새 콘텐츠와 `Dev_CardGame.unity`는 반드시 3슬롯 계약을 사용한다.
+
+### 34.4 공통 카드 실행 경계
+
+`CardBattleController.TryPlayCard`가 모든 신규 카드의 단일 진입점이다.
+`CardEffectResolver`는 카드 전체, 대상, 비용 외 조건, 공식 범위와 드로우
+준비를 먼저 검증한 뒤 정의된 효과 순서로 실행한다. `DeckRuntime`은 준비된
+드로우, 에너지, 손패 제거와 버린 더미 이동을 하나의 정산으로 커밋한다.
+효과 해결 중에는 현재 카드 정산을 예약하고 공개 덱 변이 요청을 거절한다.
+정산 커밋과 예약 해제까지 완료한 뒤 관찰자에게 변경을 통지하므로 공격 반응
+콜백도 손패·에너지·더미의 부분 정산 상태를 만들 수 없다.
+
+기존 `TryPlayAttackCard`, `TryPlayDefenseCard`, `TryPlayDrawCard`,
+`TryPlayStatusCard`는 기존 단일 분류 카드 호출자를 위한 호환 래퍼다.
+신규 복합 카드는 공통 진입점을 사용한다.
+
+### 34.5 Block 연산 소유권
+
+`BlockRuntime`은 일반 획득 시 부분 진행을 0으로 만들되 남은 수명은
+`max(현재, 1)`로 유지한다. `ExtendLifetime`과 `ConsumeAll`만 각각
+명시적 수명 연장과 카드 효과 전량 소비를 수행한다. Block 기반 피해는
+카드 해결 시작 시 `PlayerState.Block`을 스냅샷한다.
+
+### 34.6 화상 반응과 적 행동 표시 순서
+
+`CardAttackReactionRuntime`은 카드 세션이 소유하고 전투의
+`DamageResolver`를 구독한다. 화염 방패는 다음 적 행동의 첫 유효
+`Attack` 해결 직후 화상 2를 적용하고 반응을 소비한다. 적 행동 종료 시
+미사용 반응을 만료하고 같은 행동에서 새로 부여된 화상을 일반 발동한
+후 전투 결과를 평가한다.
+
+`EnemyActionResult.ResolutionSteps`는 `EnemyHit`, `AttackReaction`,
+`ActionEndStatus`를 실제 해결 순서대로 보존하는 불변 표시 투영이다.
+기존 `DamageResults`는 호환 뷰로 유지한다.
+
+### 34.7 적 투사체 둔화 스냅샷
+
+`EnemyProjectileSnapshotPolicy`는 발사 시점의 둔화 여부로 피해와 속도를
+각각 ×0.75 후 계산하며 피해는 내림한다. `EnemyController`는 한 발사
+묶음에 대해 이 값을 한 번 계산하여 `ProjectileLaunchData`에 저장한다.
+비행 중인 투사체는 이후 상태 변화를 읽지 않는다.
+
+### 34.8 카드 검증 Scene 버퍼
+
+카드 구현과 Scene 연결의 기준은
+`Assets/Scenes/Development/Dev_CardGame.unity`다. 이 Scene은
+`Dev_Integration.unity`를 Unity Editor로 복제한 뒤 카드 전용 생성기가
+3 기본 공격 슬롯, 3 기본 방어, 추가 드로우 1, 할로포인트 탄 1의
+8장 구성을 연결한다.
+
+`Dev_ActionEnemy.unity`는 카드 작업 수정 범위가 아니다.
+`Dev_Integration.unity`는 협업자의 최신 `main` 변경을 확인하고
+재조정한 뒤 검증된 카드 참조만 좁게 승격한다. 최신 통합 Scene과 기준이
+다르면 승격을 중단하며 Scene 전체를 재생성하거나 덮어쓰지 않는다.
+
 ---
 
 ## 35. 변경 이력
@@ -2266,3 +2323,5 @@ BlockRuntime
 | 0.4.0 | 2026-07-27 20:15 KST | WeaponInventory 권위, 무기별 기본 공격 세션 치환, 화상·복합 효과, 0 피해 공격 시도와 피해 원인·Block 정책 계약 추가 | 이서영 |
 | 0.5.0 | 2026-07-28 16:36 KST | `EnemyState`의 런타임 `EnemyId`와 콘텐츠 `DefinitionId` 소유권 및 View catalog 매핑 기준 분리 | 이서영 |
 | 0.6.0 | 2026-07-31 14:50 KST | 화상 중첩·부분 진행 보존, 둔화 누적·투사체 스냅샷을 카드 상세 명세와 동기화하고 구체 런타임 이관은 구현 계획으로 유보 | 이서영 |
+| 0.7.0 | 2026-07-31 17:38 KST | 공통 카드 실행·원자적 드로우 정산, 세션 반응, Block 연산, 투사체 스냅샷과 `Dev_CardGame` 버퍼 소유권 구현 구조 반영 | 이서영 |
+| 0.7.1 | 2026-07-31 19:01 KST | 카드 효과 해결 중 덱 정산 예약과 재진입 공개 변이 거절 경계를 명시 | 이서영 |

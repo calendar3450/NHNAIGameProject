@@ -9,8 +9,8 @@
 | 항목     | 내용                                                          |
 | ------ | ----------------------------------------------------------- |
 | 문서 상태  | 초안 (갱신)                                                     |
-| 버전     | 0.5.2                                                       |
-| 최종 수정일 | 2026-07-31 15:23 KST                                       |
+| 버전     | 0.6.0                                                       |
+| 최종 수정일 | 2026-07-31 17:38 KST                                       |
 | 관련 문서  | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자    | 이서영                                                    |
 | 필수 공유 대상 | 민정기 (액션 무기·탄막 데이터 계약) |
@@ -122,7 +122,7 @@
 | `card.slot.basic_attack` | 기본 공격 슬롯 | 사용 불가 | 슬롯 | 세션 생성 전 무기별 카드로 치환 | 3 | 제외 | 확정 |
 | `card.basic_defense` | 기본 방어 | 1 | 방어 | 공유 Block 5 획득, 부분 진행 초기화, 수명 `max(현재, 1)` | 3 | 포함 | 확정 |
 | `card.extra_draw` | 추가 드로우 | 1 | 유틸 | 카드 2장 드로우 | 1 | 포함 | 확정 |
-| 미정 | 할로포인트 탄 | 1 | 공격·디버프 | 공격 피해 3 후 생존 대상에게 둔화 1 적용 | 1 | 미정 | 카드 명세 확정·콘텐츠 ID 미정 |
+| `card.slow` | 할로포인트 탄 | 1 | 공격·디버프 | 공격 피해 3 후 생존 대상에게 둔화 1 적용 | 1 | 포함 | 구현 |
 
 | 무기 ID | 세션 전용 카드 ID | 한글명 | 비용 | 효과 | 영구 덱·보상 |
 |---|---|---|---:|---|---|
@@ -135,23 +135,23 @@
 범위에서 추가 획득할 수 없다.
 
 기본 공격의 무기별 세션 정의를 하나의 논리 카드로 계산하면 MVP 카드는
-14종이다. 아래 카드는 카드 상세 명세가 승인되었으나 실제 콘텐츠 ID와
-보상 풀 포함 여부는 아직 정하지 않았다. 비용과 핵심 콘텐츠 수치는 이
-문서가 중앙 기준이며, 효과 순서·사용 조건·경계값은
+14종이다. 아래 카드는 확정 콘텐츠 ID로 구현되었으며 이번 범위에서는
+보상 풀에 편입하지 않는다. 비용과 핵심 콘텐츠 수치는 이 문서가 중앙
+기준이며, 효과 순서·사용 조건·경계값은
 `MVP_CARD_SPECIFICATION.md`를 따른다.
 
 | 명세 ID | 카드 | 비용 | 계열 | 핵심 콘텐츠 수치 | 콘텐츠 ID | 보상 풀 |
 |---|---|---:|---|---|---|---|
-| `CARD-SPEC-005` | 저격 | 2 | 공통/지원 | 공격 피해 11 | 미정 | 미정 |
-| `CARD-SPEC-006` | 화염 방패 | 1 | 공통/지원 | Block 4, 반응 화상 2 | 미정 | 미정 |
-| `CARD-SPEC-007` | 방패 밀치기 | 1 | 방어도 | 피해 `2 + floor(Block × 0.75)` | 미정 | 미정 |
-| `CARD-SPEC-008` | 방패 던지기 | 2 | 방어도 | 피해 `floor(Block × 1.5)`, Block 전량 소비 | 미정 | 미정 |
-| `CARD-SPEC-009` | 티타늄 방패 | 2 | 방어도 | Block 12 | 미정 | 미정 |
-| `CARD-SPEC-010` | 방탄판 강화 | 1 | 방어도 | Block 5, 수명 +1, 최대 2단위 | 미정 | 미정 |
-| `CARD-SPEC-011` | 소이탄 | 2 | 화상 | 공격 피해 5, 화상 2 | 미정 | 미정 |
-| `CARD-SPEC-012` | 연료 투입 | 1 | 화상 | 화상 1, 조건부 드로우 1 | 미정 | 미정 |
-| `CARD-SPEC-013` | 점화 | 1 | 화상 | 공격 피해 2, 조건부 화상 즉시 발동 1회 | 미정 | 미정 |
-| `CARD-SPEC-014` | 소각 | 2 | 화상 | 소비 화상 스택당 공격 피해 5 | 미정 | 미정 |
+| `CARD-SPEC-005` | 저격 | 2 | 공통/지원 | 공격 피해 11 | `card.snipe` | 제외 |
+| `CARD-SPEC-006` | 화염 방패 | 1 | 공통/지원 | Block 4, 반응 화상 2 | `card.flame_shield` | 제외 |
+| `CARD-SPEC-007` | 방패 밀치기 | 1 | 방어도 | 피해 `2 + floor(Block × 0.75)` | `card.shield_bash` | 제외 |
+| `CARD-SPEC-008` | 방패 던지기 | 2 | 방어도 | 피해 `floor(Block × 1.5)`, Block 전량 소비 | `card.shield_throw` | 제외 |
+| `CARD-SPEC-009` | 티타늄 방패 | 2 | 방어도 | Block 12 | `card.titanium_shield` | 제외 |
+| `CARD-SPEC-010` | 방탄판 강화 | 1 | 방어도 | Block 5, 수명 +1, 최대 2단위 | `card.ballistic_plate_upgrade` | 제외 |
+| `CARD-SPEC-011` | 소이탄 | 2 | 화상 | 공격 피해 5, 화상 2 | `card.incendiary_round` | 제외 |
+| `CARD-SPEC-012` | 연료 투입 | 1 | 화상 | 화상 1, 조건부 드로우 1 | `card.fuel_injection` | 제외 |
+| `CARD-SPEC-013` | 점화 | 1 | 화상 | 공격 피해 2, 조건부 화상 즉시 발동 1회 | `card.ignite` | 제외 |
+| `CARD-SPEC-014` | 소각 | 2 | 화상 | 소비 화상 스택당 공격 피해 5 | `card.incinerate` | 제외 |
 
 
 > `방어도(Block)`와 `보호막`은 별도 효과가 아니다. 두 모드 모두
@@ -165,14 +165,19 @@
 
 | 필드                 | 설명                                                         |
 | ------------------ | ---------------------------------------------------------- |
-| `EffectType`       | Damage / GainBlock / Draw / ApplyStatus / ModifyActionMode |
+| `EffectType`       | Damage / GainBlock / Draw / ApplyStatus와 승인된 Block·화상 연산 |
 | `BaseValue`        | 기본 수치                                                      |
 | `Duration`         | 지속(턴/초)                                                    |
-| `StackCount`       | 중첩 수                                                       |
+| `StackCount`       | 화상 적용·반응 중첩 수                                         |
+| `Multiplier`       | Block·화상 기반 피해 공식 배율                                  |
+| `Limit`            | Block 수명 연장 상한                                             |
 | `StatusEffectId`   | 부여할 상태 이상 ID. 런타임과 표시 Catalog의 연결 키 |
 | `TargetRule`       | 적용 대상 규칙                                                   |
 
-현재 데모 Resolver 지원 타입은 `Damage`, `GainBlock`, `Draw`, `ApplyStatus`다. `ModifyActionMode`의 실제 동작·대상·단위가 별도 승인되어 이 표에 추가되기 전까지 미지원 상태를 유지한다.
+현재 Resolver는 `Damage`, `GainBlock`, `Draw`, `ApplyStatus`,
+`DamageFromBlock`, `ConsumeBlock`, `ExtendBlockLifetime`,
+`ArmAttackReaction`, `DrawIfStatusPresentAtStart`, `TriggerStatus`,
+`ConsumeStatusForDamage`를 지원한다. `ModifyActionMode`는 미지원이다.
 
 복합 카드는 모든 효과를 선검증하고 목록 순서대로 실행한다. 화염 방사는
 피해 2를 먼저 적용하고 대상이 생존하면 `status.burn`을 적용한다. 피해로
@@ -526,6 +531,7 @@
 | 0.4.0 | 2026-07-27 20:15 KST | 장착 무기 기반 기본 공격 슬롯·세션 카드 4/7/2, 후속 액션 공격 5/8/3, 보상 제외, 표준 무기 ID와 화상 4·3단위 계약 추가 | 이서영 |
 | 0.4.1 | 2026-07-28 01:35 KST | 문서 작성 담당자와 액션 데이터 필수 공유 대상을 분리 | 이서영 |
 | 0.5.0 | 2026-07-31 14:50 KST | MVP 논리 카드 14종과 공통 시작 덱 8장, 화상 중첩·둔화 누적 규칙 및 미결정 콘텐츠 ID를 카드 상세 명세와 동기화 | 이서영 |
+| 0.6.0 | 2026-07-31 17:38 KST | 확정 카드 ID, 생성된 콘텐츠, 신규 효과 데이터 필드와 보상 풀 제외 상태 반영 | 이서영 |
 | 0.5.1 | 2026-07-31 15:17 KST | 신규 카드 비용과 핵심 수치를 중앙 콘텐츠 기준에 추가하고 카드 상세 명세와의 권위 순환 제거 | 이서영 |
 | 0.5.2 | 2026-07-31 15:23 KST | 기본 방어의 Block 획득이 기존의 더 긴 수명을 단축하지 않는 콘텐츠 계약 반영 | 이서영 |
 

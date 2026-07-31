@@ -5,13 +5,14 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 반영 · 통합 검증 진행 |
-| 버전 | 0.5.0 |
+| 버전 | 0.6.0 |
 | 큰 기능 단위 | 카드 모드 데모 플레이 UI·상태 흐름 |
 | 최초 작성일 | 2026-07-27 |
-| 최종 수정 시간 | 2026-07-28 15:28 KST |
+| 최종 수정 시간 | 2026-07-31 17:38 KST |
 | 담당자 | 이서영 |
 | 관련 작업 범위 | `WEAPON-CARD-001`~`004`, `CARD-DEMO-001`~`010` |
-| 기본 검증 Scene | `Assets/Scenes/Development/Dev_Integration.unity` |
+| 기본 검증 Scene | `Assets/Scenes/Development/Dev_CardGame.unity` |
+| 통합 승격 Scene | `Assets/Scenes/Development/Dev_Integration.unity` (최신 `main` 대조 후) |
 | 보조 검증 Scene | `Assets/Scenes/Development/Dev_CoreCard.unity` |
 | 관련 상위 문서 | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `TECH_ARCHITECTURE.md`, `CONTENT_DATA.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md` |
 | 관련 에셋 문서 | `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.4.0 |
@@ -196,10 +197,10 @@
 - 효과 이름을 상시 텍스트로 나열하지 않고 각 효과의 실제 Sprite를 기본 표시로 사용한다.
 - 지속 시간만 있는 효과는 `{Sprite} × N턴`, 효과 강도만 있는 효과는 `{Sprite} {작은 강도 숫자}`, 둘 다 있으면 `{Sprite} {작은 강도 숫자} × N턴`으로 표시한다.
 - 강도 숫자는 Sprite 바로 옆에 지속 시간보다 작은 폰트로 표시한다.
-- 현재 `StatusEffectRuntime.StackCount`는 둔화의 남은 지속 단위를 나타내므로 둔화는 `{둔화 Sprite} × 4턴`처럼 표시한다. 미래 효과에서 강도와 지속 시간은 별도 런타임 필드로 분리한다.
-- 화상은 강도와 지속시간을 함께 표시해 `{화상 Sprite} 4 × 3턴` 형식을
-  사용한다. 재적용 시 강도는 4, 지속시간은 `max(현재, 3)`이고 아이콘
-  pulse 후 `UnitProgressSeconds`는 0으로 초기화한다.
+- 둔화는 `RemainingUnits`를 사용해 `{둔화 Sprite} × 4턴`처럼 표시한다.
+- 화상은 고정 지속시간 없이 `StackCount`의 현재 중첩만
+  `{화상 Sprite} 4` 형식으로 표시한다. 재적용 시 중첩은 최대 5로
+  제한하고 `UnitProgressSeconds`를 보존한다.
 - 같은 효과를 여러 아이콘으로 반복하지 않고 하나의 아이콘과 카운터로 합쳐 표시한다.
 - 남은 턴이 0이 되거나 효과가 제거되면 아이콘과 카운터를 즉시 제거한다.
 - 버프와 디버프는 색상 테두리 또는 배경으로 구분할 수 있지만, 색상만으로 의미를 전달하지 않는다.
@@ -390,10 +391,10 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 
 ### 7.3.1 장착 무기 기반 기본 공격
 
-- 영구 덱의 `card.slot.basic_attack` 4장은 UI에 직접 표시하지 않는다.
+- 영구 덱의 `card.slot.basic_attack` 3장은 UI에 직접 표시하지 않는다.
 - 카드 세션 진입 시 `EquippedWeaponId` snapshot으로 권총 사격(피해 4),
-  소총 사격(피해 7), 화염 방사(즉시 피해 2+화상 4·3턴) 중 하나로
-  정확히 4장 치환한 뒤 UI에 전달한다.
+  소총 사격(피해 7), 화염 방사(즉시 피해 2+화상 1) 중 하나로
+  정확히 3장 치환한 뒤 UI에 전달한다.
 - 같은 세션 중 장착 상태가 바뀌어도 현재 손패·더미 표시는 바뀌지 않으며
   다음 카드 모드 진입부터 반영한다.
 - 카드 공격은 에너지만 소비하고 탄약·재장전·발사 쿨다운을 변경하지 않는다.
@@ -414,7 +415,7 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 
 ```text
 적에게 2 피해를 줍니다.
-적에게 화상{화상 Sprite} 4를 3턴 동안 적용합니다.
+적에게 화상{화상 Sprite}을 1 부여합니다.
 ```
 
 카드 설명은 작성자가 별도 문장이나 template token을 입력하지 않는다. `CardData.Effects`의 `CardEffectData`만 입력하면 Card Effect Description Generator가 정해진 형식의 한글 문장을 자동 생성한다.
@@ -577,7 +578,7 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
   Block은 shake·방패 반응과 방패색 흡수량만 표시하며 붉은 flash는 만들지
   않는다.
 - 화상 `DamageCause.Status`는 가시 같은 Attack 반응 hook을 발동하지 않는다.
-- 권총·소총·화염방사기 snapshot이 슬롯 4장을 정확한 세션 카드로 바꾸고
+- 권총·소총·화염방사기 snapshot이 슬롯 3장을 정확한 세션 카드로 바꾸고
   영구 덱·보상 풀·입력 순서를 변경하지 않는다.
 - 방어도 흡수량과 체력 피해량이 각각 방패색·붉은색 popup으로 분리되고 방어도 흡수가 먼저 정렬된다.
 - 회복 경로는 combat-hit feedback 신호를 발행하지 않으며, `OnHealthChanged`와 피해 결과 경로의 중복 구독으로 flash가 두 번 재생되지 않는다.
@@ -610,7 +611,7 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 - 손패가 하단 중앙의 완만한 부채꼴로 배치되고 카드 수 증가 시 겹침을 늘려 화면 안에 유지한다.
 - 카드 hover 시 상승·약 1.15배 확대·최상단 표시가 적용되고 다른 카드 위치는 움직이지 않으며 pointer exit 시 복귀한다.
 - 모든 카드에 한글 카드명·설명, 비용, 일러스트가 표시된다.
-- 장착 무기에 따라 권총 사격·소총 사격·화염 방사 중 한 종류가 4장
+- 장착 무기에 따라 권총 사격·소총 사격·화염 방사 중 한 종류가 3장
   표시되며 공용 슬롯과 레거시 기본 공격은 표시되지 않는다.
 - 피해·방어도·드로우·상태 카드가 legacy `CardData.Description`과 다른 값을 가지고 있어도 화면에는 Generator 결과만 표시된다.
 - 버프·디버프 카드 설명에 한글 효과명과 대응 inline Sprite가 함께 표시되고 실제 효과 수치와 일치한다.
@@ -626,7 +627,7 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 
 ### 12.3 수동 데모 절차
 
-1. `Dev_Integration.unity`를 실행한다.
+1. `Dev_CardGame.unity`를 실행한다.
 2. 액션 모드에서 유효한 적을 선택해 카드 모드에 진입한다.
 3. 플레이어와 선택 적이 좌우 1:1 구도로 표시되는지 확인한다.
 4. 적 스프라이트 위의 아이콘·수치 의도를 확인한다.
@@ -646,7 +647,9 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 18. F8로 `Result`와 개발 정보를 숨기고 다시 표시한다.
 19. 3턴 진행, 적 처치, Victory/Defeat 경로에서 입력 잠금과 결과 전환을 확인한다.
 
-`Dev_Integration.unity`에서 자동화·수동 검증을 통과하기 전에는 `Game.unity` 또는 실제 데모 빌드에 반영하지 않는다.
+`Dev_CardGame.unity`에서 자동화·수동 검증을 통과한 뒤 최신 `main`의
+`Dev_Integration.unity`와 대조하여 카드 참조만 승격한다. 승격 검증
+전에는 `Game.unity` 또는 실제 데모 빌드에 반영하지 않는다.
 
 ## 13. 상위 및 에셋 문서 반영 상태
 
@@ -679,7 +682,7 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 - 플레이 가능한 카드 6종의 실제 Artwork, 실제 room Sprite, `EnemyCardViewCatalog`, 둔화·화상 inline Sprite와 한글 TMP Font Asset이 런타임에 연결되어 있다.
 - 플레이어 입력으로 카드 모드 진입부터 적 자동 행동, 다음 턴, 전투 결과까지 진행할 수 있다.
 - EditMode·PlayMode 테스트가 통과한다.
-- `Dev_Integration.unity` 수동 데모 절차가 통과한다.
+- `Dev_CardGame.unity` 수동 데모 절차가 통과하고 통합 승격 Gate 결과가 기록된다.
 - Unity Console 컴파일 오류가 0건이다.
 - 필요한 상위 문서와 같은 날짜의 카드 모드 progress 문서가 갱신되어 있다.
 - 별도 통합 승인 전에는 `Game.unity`를 수정하지 않는다.
@@ -705,3 +708,4 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 | 0.3.2 | 2026-07-27 17:45 KST | 이서영 | 사용자 ComfyUI 제작 에셋의 소유권·공통 시각 토큰을 확정한 에셋 카탈로그 0.2.0 참조로 동기화 |
 | 0.4.0 | 2026-07-27 20:15 KST | 이서영 | 무기별 기본 공격 선행 Gate, 화상 HUD·설명, 0 피해 Attack 반응과 상위 명세 0.4/0.5 계약 동기화 |
 | 0.5.0 | 2026-07-28 15:28 KST | 이서영 | `CARD-DEMO-001`~`010` 구현 상태, Unity 생성 에셋·Catalog·Prefab·`Dev_Integration` 연결과 현재 검증 결과 반영 |
+| 0.6.0 | 2026-07-31 17:38 KST | 이서영 | 3슬롯·8장 시작 덱, 화상 중첩 표시, `Dev_CardGame` 우선 검증과 최신 통합 Scene 승격 Gate 반영 |
