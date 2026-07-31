@@ -5,9 +5,9 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.5.0 |
-| 최종 수정일 | 2026-07-28 16:36 KST |
-| 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
+| 버전 | 0.6.0 |
+| 최종 수정일 | 2026-07-31 14:50 KST |
+| 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
 ---
@@ -747,9 +747,10 @@ MVP 상태 이상은 중첩과 단위 시간 기반으로 구현한다. 중첩 1
 
 `CounterDisplayMode`는 강도, 지속 시간 또는 두 값의 병행 표시를 지정한다. 런타임의 효과 강도와 남은 지속 시간은 의미가 다른 값이며 미래 효과에서는 별도 필드로 제공한다. 현재 `status.slow`의 `StackCount`는 효과 강도가 아니라 남은 지속 단위로 해석한다.
 
-`status.burn`은 강도와 남은 지속 단위를 동시에 사용하므로
-`StatusEffectRuntime`에서 두 값을 별도 필드로 보존한다. 재적용 시 강도는
-4, 남은 단위는 `max(현재, 3)`이며 `UnitProgressSeconds`는 0으로 초기화한다.
+`status.burn`은 현재 중첩과 단위 진행도만 필요하다. 재적용은 적용량을
+기존 중첩에 더해 최대 5로 제한하고 `UnitProgressSeconds`를 보존한다.
+`status.slow` 재적용도 남은 지속 단위를 더하고 부분 진행도를 보존하며
+상한을 두지 않는다.
 
 ## 9.7 `BasicAttackCardCatalog`
 
@@ -1175,7 +1176,9 @@ StatusEffectRuntime
 ```
 
 기존 둔화는 호환 기간 동안 `StackCount`를 남은 지속 단위로 사용한다.
-강도와 지속시간을 함께 갖는 화상은 `Strength`와 `RemainingUnits`를 사용한다.
+화상은 `StackCount`를 현재 중첩으로 사용하고 `UnitProgressSeconds`로
+다음 틱까지의 부분 진행도를 보존한다. 기존 `Strength`·`RemainingUnits`
+필드의 유지·이관 여부와 카드별 상태 조작 표현은 구현 계획에서 결정한다.
 
 ### 15.2 처리 Controller
 
@@ -1198,11 +1201,13 @@ MVP 상태 이상은 단위 시간과 중첩 기반으로 처리한다.
 - 기본 단위는 카드 모드 1턴, 액션 모드 3초이다.
 - 액션 단위 시간은 `StatusTimingConfig.ActionSecondsPerUnit` 같은 설정값으로 조절 가능해야 한다.
 - 둔화의 중첩 1개가 지속 단위 1개를 의미한다.
-- 화상은 강도 4를 유지하고 단위 완료 시 `DamageCause.Status`,
-  `DamageBlockPolicy.RespectBlock` 피해를 준 뒤 남은 단위를 1 감소시킨다.
+- 화상은 단위 완료 시 `현재 중첩 × 2`의 `DamageCause.Status`,
+  `DamageBlockPolicy.RespectBlock` 피해를 준 뒤 중첩을 1 감소시킨다.
 - 둔화와 약화는 중첩이 남아 있는 동안 효과를 유지하고 단위 완료 시 중첩을 1 감소시킨다.
-- 모드 전환 시 남은 지속 단위와 현재 단위 진행률을 유지한다.
-- 화상 재적용 시 남은 단위는 `max(현재, 3)`이고 현재 단위 진행률은 0으로 초기화한다.
+- 모드 전환 시 남은 지속 단위·화상 중첩과 현재 단위 진행률을 유지한다.
+- 화상 재적용은 적용량을 더해 최대 5로 제한하고 현재 단위 진행률을 보존한다.
+- 둔화 재적용은 지속 단위를 더하고 현재 단위 진행률을 보존하며 상한은 없다.
+- 둔화가 적용된 적의 투사체는 발사 시점의 속도와 피해를 스냅샷한다.
 - Pause와 모드 전환 연출 중에는 단위 진행률이 증가하지 않는다.
 
 ---
@@ -2050,9 +2055,9 @@ EnemyState IsDead
 
 - 기본 단위는 카드 1턴과 액션 3초이며 액션 단위 시간은 설정값으로 조절한다.
 - 둔화는 호환 기간 동안 `StackCount`를 남은 지속 단위로 사용한다.
-- 화상은 `Strength`와 `RemainingUnits`를 분리하고 부분 액션 진행은
-  `UnitProgressSeconds`로 보존한다.
-- 화상은 단위마다 피해를 주고, 둔화는 남은 지속 단위 동안 효과를
+- 화상은 `StackCount`와 `UnitProgressSeconds`로 중첩과 부분 액션 진행을
+  보존한다. 기존 필드 이관 방식은 구현 계획에서 확정한다.
+- 화상은 단위마다 현재 중첩 기반 피해를 주고, 둔화는 남은 지속 단위 동안 효과를
   유지한다. 약화는 후속 후보로 현재 처리 대상이 아니다.
 
 ### 30.6 총기 탄약
@@ -2260,3 +2265,4 @@ BlockRuntime
 | 0.3.0 | 2026-07-27 | 카드 전용 View, 적 행동 Presentation Sequence, 자동 카드 설명과 전투·상태 UI Presenter 책임 추가 | 이서영 |
 | 0.4.0 | 2026-07-27 20:15 KST | WeaponInventory 권위, 무기별 기본 공격 세션 치환, 화상·복합 효과, 0 피해 공격 시도와 피해 원인·Block 정책 계약 추가 | 이서영 |
 | 0.5.0 | 2026-07-28 16:36 KST | `EnemyState`의 런타임 `EnemyId`와 콘텐츠 `DefinitionId` 소유권 및 View catalog 매핑 기준 분리 | 이서영 |
+| 0.6.0 | 2026-07-31 14:50 KST | 화상 중첩·부분 진행 보존, 둔화 누적·투사체 스냅샷을 카드 상세 명세와 동기화하고 구체 런타임 이관은 구현 계획으로 유보 | 이서영 |
