@@ -61,6 +61,8 @@ namespace Game.EditorTools
         private const string CardViewPrefabPath = "Assets/Prefabs/UI/CardView.prefab";
         private const string RewardsFolder = "Assets/ScriptableObjects/Rewards";
         private const string RewardTableAssetPath = RewardsFolder + "/RewardTable_Normal.asset";
+        // Resources 아래에 두어 런타임 폴백(RewardChest.CreateRuntimeFallback)도 같은 그림을 쓴다.
+        private const string RewardChestSpritePath = "Assets/Resources/Sprites/reward_chest.png";
 
         // 방 배치: Room1 내부 x[-20,20] / 구분벽 x=21 / Room2 내부 x[22,62] / 구분벽 x=63
         //         / Room3 내부 x[64,104] / 구분벽 x=105 / Room4 내부 x[106,146]
@@ -277,7 +279,7 @@ namespace Game.EditorTools
             Debug.Log("[DevActionEnemySceneSetup] 데이터 에셋 준비 완료 (총기·적·탄막·카드·보상 테이블)");
         }
 
-        /// <summary>일반 전투 보상 테이블 (CONTENT_DATA 9.1: 후보 3, 카드 75%/총기 25%). 카드 풀은 매번 최신 카드 에셋으로 갱신한다.</summary>
+        /// <summary>일반 전투 보상 테이블 (CONTENT_DATA 9.1: 후보 3, 카드 95%/총기 5%). 카드 풀·확률은 매번 최신 값으로 갱신한다.</summary>
         private static void CreateRewardTableAsset()
         {
             EnsureFolder(RewardsFolder);
@@ -285,10 +287,11 @@ namespace Game.EditorTools
             RewardTableData table = LoadOrCreate<RewardTableData>(RewardTableAssetPath, created =>
             {
                 created.Id = "reward-normal";
-                created.CardProbability = 0.75f;
                 created.SlotCount = 3;
             });
 
+            // 기존 에셋도 최신 확률로 갱신되도록 생성 초기화 밖에서 대입한다.
+            table.CardProbability = 0.95f;
             table.CardPool = new[]
             {
                 WeaponBasicAttackContentBuilder.LoadCard("card.basic_defense"),
@@ -543,6 +546,7 @@ namespace Game.EditorTools
             }
 
             RewardPanelPresenter rewardPanel = CreateRewardPanel(hudCanvas);
+            RewardChest rewardChest = CreateRewardChest(worldRoot);
             GameObject rewardFlowGo = CreateChild(systemsRoot, "RewardFlowController");
             var rewardFlow = rewardFlowGo.AddComponent<RewardFlowController>();
             SetPrivateField(rewardFlow, "_battle", battleController);
@@ -551,6 +555,7 @@ namespace Game.EditorTools
             SetPrivateField(rewardFlow, "_inputActions", inputAsset);
             SetPrivateField(rewardFlow, "_rewardTable", rewardTable);
             SetPrivateField(rewardFlow, "_panel", rewardPanel);
+            SetPrivateField(rewardFlow, "_chest", rewardChest);
 
             // 다음 층 포탈 — 보스 방(Room4) 클리어 시 개방 (GAME_STATE_FLOW 22: NextFloor)
             FloorPortal portal = CreateFloorPortal(worldRoot, new Vector2(142f, 0f), room4, cardDuel, battleController);
@@ -592,6 +597,7 @@ namespace Game.EditorTools
                 & CheckField(rewardFlow, "_inputActions")
                 & CheckField(rewardFlow, "_rewardTable")
                 & CheckField(rewardFlow, "_panel")
+                & CheckField(rewardFlow, "_chest")
                 & CheckField(rewardPanel, "_slots")
                 & CheckField(rewardPanel, "_skipButton")
                 & CheckField(portal, "_bossRoom")
@@ -605,6 +611,39 @@ namespace Game.EditorTools
             {
                 Debug.LogError("[DevActionEnemySceneSetup] 참조 연결 검증 실패 — 위 오류를 확인하세요.");
             }
+        }
+
+        /// <summary>
+        /// 보상 상자: 방 클리어 시 방 중앙에 등장하는 트리거 (RewardChest가 스프라이트·콜라이더를
+        /// 등장 전까지 꺼 둔다). 위치는 RewardFlowController가 클리어된 방 중앙으로 매번 옮긴다.
+        /// </summary>
+        private static RewardChest CreateRewardChest(GameObject worldRoot)
+        {
+            GameObject chestGo = CreateChild(worldRoot, "RewardChest");
+            chestGo.transform.position = Vector3.zero;   // 등장 시 방 중앙으로 이동
+
+            var renderer = chestGo.AddComponent<SpriteRenderer>();
+            var chestSprite = AssetDatabase.LoadAssetAtPath<Sprite>(RewardChestSpritePath);
+            if (chestSprite != null)
+            {
+                renderer.sprite = chestSprite;   // 32px @ PPU 20 = 월드 1.6유닛
+            }
+            else
+            {
+                // 픽셀아트 미생성 환경 대비 — Tools/PixelArt/make_reward_chest.py 실행을 권장
+                Debug.LogWarning($"[DevActionEnemySceneSetup] {RewardChestSpritePath} 없음 — 임시 원형 스프라이트로 대체");
+                renderer.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+                renderer.color = new Color(0.95f, 0.78f, 0.25f);   // 황금색 — 보상 상자
+                chestGo.transform.localScale = new Vector3(3f, 3f, 1f);
+            }
+
+            renderer.sortingOrder = 1;
+
+            var trigger = chestGo.AddComponent<CircleCollider2D>();
+            trigger.isTrigger = true;
+            trigger.radius = chestSprite != null ? 0.8f : 0.3f;   // 월드 반경 ~0.8-0.9
+
+            return chestGo.AddComponent<RewardChest>();
         }
 
         /// <summary>
