@@ -14,6 +14,7 @@ namespace Game.Core.Runtime
                 statusEffectId,
                 strength: 0,
                 remainingUnits: stackCount,
+                stackCount: 0,
                 sourceId: sourceId)
         {
         }
@@ -22,6 +23,21 @@ namespace Game.Core.Runtime
             string statusEffectId,
             int strength,
             int remainingUnits,
+            string sourceId)
+            : this(
+                statusEffectId,
+                strength,
+                remainingUnits,
+                stackCount: 0,
+                sourceId: sourceId)
+        {
+        }
+
+        public StatusEffectRuntime(
+            string statusEffectId,
+            int strength,
+            int remainingUnits,
+            int stackCount,
             string sourceId)
         {
             if (string.IsNullOrWhiteSpace(statusEffectId))
@@ -32,6 +48,7 @@ namespace Game.Core.Runtime
             StatusEffectId = statusEffectId;
             Strength = strength;
             RemainingUnits = remainingUnits;
+            StackCount = stackCount;
             SourceId = sourceId;
         }
 
@@ -45,14 +62,8 @@ namespace Game.Core.Runtime
         /// <summary>카드 턴 또는 액션 시간으로 소비되는 남은 지속 단위.</summary>
         public int RemainingUnits { get; set; }
 
-        /// <summary>
-        /// 기존 호출부 호환용 별칭. 신규 상태 로직은 <see cref="RemainingUnits"/>를 사용한다.
-        /// </summary>
-        public int StackCount
-        {
-            get => RemainingUnits;
-            set => RemainingUnits = value;
-        }
+        /// <summary>효과 세기 중첩. Burn은 이 값을 사용하고 Slow는 0으로 유지한다.</summary>
+        public int StackCount { get; set; }
 
         /// <summary>현재 지속 단위에서 누적한 액션 모드 진행 시간(초).</summary>
         public float UnitProgressSeconds { get; set; }

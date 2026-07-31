@@ -70,8 +70,7 @@ namespace Game.Tests.EditMode
             fixture.Enemy.OnHealthChanged += _ => resolutionOrder.Add("burn");
             StatusEffects.ApplyBurn(
                 fixture.Enemy,
-                strength: 4,
-                units: 3,
+                stacks: 2,
                 sourceId: "card.flamethrower");
             fixture.Controller.StartTurn();
             fixture.Controller.RequestEndTurn();
@@ -83,7 +82,7 @@ namespace Game.Tests.EditMode
                 resolutionOrder,
                 Is.EqualTo(new[] { "enemy-action", "burn" }));
             Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(96));
-            Assert.That(fixture.Enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
+            Assert.That(fixture.Enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
         }
 
         [Test]
@@ -302,7 +301,7 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void PlayerBlock_CustomDuration_PersistsForConfiguredTurns()
+        public void PlayerBlock_CustomDuration_DoesNotExtendOrdinaryGain()
         {
             Fixture fixture = CreateFixture(
                 CreateAttackAction(3, 1),
@@ -310,14 +309,6 @@ namespace Game.Tests.EditMode
                 blockDurationTurns: 2);
             fixture.Controller.StartTurn();
             fixture.Context.PlayerState.GainBlock(5);
-
-            fixture.Controller.RequestEndTurn();
-            fixture.Controller.CompleteEnemyTurn();
-
-            Assert.That(fixture.Context.PlayerState.Block, Is.EqualTo(2));
-            Assert.That(
-                fixture.Controller.PlayerBlockRuntime.RemainingUnits,
-                Is.EqualTo(1));
 
             fixture.Controller.RequestEndTurn();
             fixture.Controller.CompleteEnemyTurn();
@@ -329,7 +320,7 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void PlayerBlock_AdditionalGain_RefreshesWholePoolDuration()
+        public void PlayerBlock_AdditionalGain_PreservesCurrentLifetime()
         {
             Fixture fixture = CreateFixture(
                 CreateAttackAction(3, 1),
@@ -337,6 +328,9 @@ namespace Game.Tests.EditMode
                 blockDurationTurns: 2);
             fixture.Controller.StartTurn();
             fixture.Context.PlayerState.GainBlock(5);
+            fixture.Controller.PlayerBlockRuntime.ExtendLifetime(
+                units: 1,
+                maximumUnits: 2);
             fixture.Controller.RequestEndTurn();
             fixture.Controller.CompleteEnemyTurn();
 
@@ -344,15 +338,15 @@ namespace Game.Tests.EditMode
             Assert.That(fixture.Context.PlayerState.Block, Is.EqualTo(4));
             Assert.That(
                 fixture.Controller.PlayerBlockRuntime.RemainingUnits,
-                Is.EqualTo(2));
+                Is.EqualTo(1));
 
             fixture.Controller.RequestEndTurn();
             fixture.Controller.CompleteEnemyTurn();
 
-            Assert.That(fixture.Context.PlayerState.Block, Is.EqualTo(1));
+            Assert.That(fixture.Context.PlayerState.Block, Is.Zero);
             Assert.That(
                 fixture.Controller.PlayerBlockRuntime.RemainingUnits,
-                Is.EqualTo(1));
+                Is.Zero);
         }
 
         [Test]

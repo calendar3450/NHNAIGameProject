@@ -1,4 +1,5 @@
 using System;
+using Game.Core.Runtime;
 using Game.Weapons;
 
 namespace Game.Cards
@@ -15,6 +16,9 @@ namespace Game.Cards
             DeckRuntime deckRuntime,
             CardBattleController cardBattleController,
             CardTurnController cardTurnController,
+            CardAttackReactionRuntime attackReactionRuntime,
+            BlockRuntime playerBlockRuntime,
+            bool ownsPlayerBlockRuntime,
             WeaponInventory weaponInventory,
             WeaponInventorySnapshot weaponSnapshot,
             string effectiveWeaponId,
@@ -25,6 +29,11 @@ namespace Game.Cards
                 ?? throw new ArgumentNullException(nameof(cardBattleController));
             CardTurnController = cardTurnController
                 ?? throw new ArgumentNullException(nameof(cardTurnController));
+            AttackReactionRuntime = attackReactionRuntime
+                ?? throw new ArgumentNullException(nameof(attackReactionRuntime));
+            PlayerBlockRuntime = playerBlockRuntime
+                ?? throw new ArgumentNullException(nameof(playerBlockRuntime));
+            OwnsPlayerBlockRuntime = ownsPlayerBlockRuntime;
             WeaponInventory = weaponInventory
                 ?? throw new ArgumentNullException(nameof(weaponInventory));
             WeaponSnapshot = weaponSnapshot
@@ -42,6 +51,12 @@ namespace Game.Cards
         public CardBattleController CardBattleController { get; }
 
         public CardTurnController CardTurnController { get; }
+
+        internal CardAttackReactionRuntime AttackReactionRuntime { get; }
+
+        internal BlockRuntime PlayerBlockRuntime { get; }
+
+        internal bool OwnsPlayerBlockRuntime { get; }
 
         public WeaponInventory WeaponInventory { get; }
 
@@ -101,6 +116,12 @@ namespace Game.Cards
             }
 
             CardTurnController.Dispose();
+            AttackReactionRuntime.Dispose();
+            if (OwnsPlayerBlockRuntime)
+            {
+                PlayerBlockRuntime.Dispose();
+            }
+
             _isDisposed = true;
         }
     }

@@ -33,6 +33,125 @@ namespace Game.Cards
         public event Action<CardPlayResult> OnCardPlayed;
 
         /// <summary>
+        /// 카드의 표시 분류와 무관하게 하나의 공개 진입점에서 대상 규칙에 맞춰
+        /// 기존 호환 경로를 선택한다. 각 호환 메서드는 점진적으로 공통 실행 계약에
+        /// 수렴하며 외부 호출부의 API는 유지한다.
+        /// </summary>
+        public CardPlayResult TryPlayCard(
+            CardRuntime card,
+            EnemyState requestedTarget = null)
+        {
+            CardPlayFailureReason failureReason = ValidateCommon(card);
+            if (failureReason != CardPlayFailureReason.None)
+            {
+                return new CardPlayResult(failureReason, card, requestedTarget);
+            }
+
+            if (card.Data.TargetType == CardTargetType.SingleEnemy)
+            {
+                if (requestedTarget == null)
+                {
+                    return new CardPlayResult(
+                        CardPlayFailureReason.TargetMissing,
+                        card,
+                        requestedTarget);
+                }
+
+                if (!ContainsReference(
+                        _battleContext.EnemyStates,
+                        requestedTarget)
+                    || !ReferenceEquals(
+                        _battleContext.SelectedCardTarget,
+                        requestedTarget))
+                {
+                    return new CardPlayResult(
+                        CardPlayFailureReason.TargetNotSelected,
+                        card,
+                        requestedTarget);
+                }
+
+                if (requestedTarget.IsDead)
+                {
+                    return new CardPlayResult(
+                        CardPlayFailureReason.TargetDead,
+                        card,
+                        requestedTarget);
+                }
+            }
+            else if (card.Data.TargetType != CardTargetType.Self)
+            {
+                return new CardPlayResult(
+                    CardPlayFailureReason.UnsupportedCard,
+                    card,
+                    requestedTarget);
+            }
+
+            if (!_effectResolver.TryCreateExecutionPlan(
+                    card,
+                    requestedTarget,
+                    _battleContext.PlayerState,
+                    out CardEffectExecutionPlan executionPlan,
+                    out _))
+            {
+                return new CardPlayResult(
+                    CardPlayFailureReason.UnsupportedEffect,
+                    card,
+                    requestedTarget);
+            }
+
+            failureReason = ValidateEnergy(card);
+            if (failureReason != CardPlayFailureReason.None)
+            {
+                return new CardPlayResult(failureReason, card, requestedTarget);
+            }
+
+            DeckRuntime.PreparedDraw preparedDraw =
+                executionPlan.RequestedDraws > 0
+                    ? _deckRuntime.PrepareDraw(executionPlan.RequestedDraws)
+                    : null;
+            int energyCost = card.Data.Cost;
+            if (!_deckRuntime.TryReserveCardPlay(card))
+            {
+                throw new InvalidOperationException(
+                    "Card play reservation became unavailable after validation.");
+            }
+
+            CardEffectExecutionResult executionResult;
+            _isResolvingCardPlay = true;
+            try
+            {
+                executionResult =
+                    _effectResolver.ResolveExecutionPlan(executionPlan);
+                bool settled = preparedDraw == null
+                    ? _deckRuntime.TryCommitCardPlay(card, energyCost)
+                    : _deckRuntime.TryCommitCardPlay(
+                        card,
+                        energyCost,
+                        preparedDraw);
+                if (!settled)
+                {
+                    throw new InvalidOperationException(
+                        "Card play settlement became unavailable after validation.");
+                }
+            }
+            finally
+            {
+                _isResolvingCardPlay = false;
+                _deckRuntime.ReleaseCardPlayReservation(card);
+            }
+
+            CardPlayResult result = new CardPlayResult(
+                CardPlayFailureReason.None,
+                card,
+                executionPlan.Target,
+                executionResult.DamageResults,
+                executionResult.BlockGained,
+                preparedDraw?.DrawnCount ?? 0);
+            OnCardPlayed?.Invoke(result);
+            return result;
+        }
+
+        /// <summary>
         /// Validates the complete request before spending energy or mutating combat state.
         /// </summary>
         public CardPlayResult TryPlayAttackCard(CardRuntime card, EnemyState requestedTarget)
@@ -46,42 +165,13 @@ namespace Game.Cards
             failureReason = ValidateAttackCard(card, requestedTarget);
             if (failureReason != CardPlayFailureReason.None)
             {
-                return new CardPlayResult(failureReason, card, requestedTarget);
-            }
-
-            failureReason = ValidateEnergy(card);
-            if (failureReason != CardPlayFailureReason.None)
-            {
-                return new CardPlayResult(failureReason, card, requestedTarget);
-            }
-
-            IReadOnlyList<DamageResult> damageResults;
-            _isResolvingCardPlay = true;
-            try
-            {
-                damageResults = _effectResolver.ResolveAttackEffects(
+                return new CardPlayResult(
+                    failureReason,
                     card,
-                    requestedTarget,
-                    _battleContext.PlayerState);
-
-                if (!_deckRuntime.TryCommitCardPlay(card, card.Data.Cost))
-                {
-                    throw new InvalidOperationException(
-                        "Card play settlement became unavailable after the request was validated.");
-                }
-            }
-            finally
-            {
-                _isResolvingCardPlay = false;
+                    requestedTarget);
             }
 
-            CardPlayResult result = new CardPlayResult(
-                CardPlayFailureReason.None,
-                card,
-                requestedTarget,
-                damageResults);
-            OnCardPlayed?.Invoke(result);
-            return result;
+            return TryPlayCard(card, requestedTarget);
         }
 
         /// <summary>
@@ -98,40 +188,16 @@ namespace Game.Cards
             failureReason = ValidateDefenseCard(card);
             if (failureReason != CardPlayFailureReason.None)
             {
-                return new CardPlayResult(failureReason, card, target: null);
+                return new CardPlayResult(
+                    failureReason,
+                    card,
+                    target: null);
             }
 
-            // Confirm the full block operation can succeed before spending energy.
-            _effectResolver.ValidateBlockEffects(card, _battleContext.PlayerState);
-
-            failureReason = ValidateEnergy(card);
-            if (failureReason != CardPlayFailureReason.None)
-            {
-                return new CardPlayResult(failureReason, card, target: null);
-            }
-
-            if (!_deckRuntime.TrySpendEnergy(card.Data.Cost))
-            {
-                throw new InvalidOperationException(
-                    "Energy became unavailable after the card play request was validated.");
-            }
-
-            int blockGained =
-                _effectResolver.ResolveBlockEffects(card, _battleContext.PlayerState);
-
-            if (!_deckRuntime.TryDiscardFromHand(card))
-            {
-                throw new InvalidOperationException(
-                    "The played card left the hand before it could be discarded.");
-            }
-
-            CardPlayResult result = new CardPlayResult(
-                CardPlayFailureReason.None,
+            _effectResolver.ValidateBlockEffects(
                 card,
-                target: null,
-                blockGained: blockGained);
-            OnCardPlayed?.Invoke(result);
-            return result;
+                _battleContext.PlayerState);
+            return TryPlayCard(card);
         }
 
         /// <summary>
@@ -145,41 +211,16 @@ namespace Game.Cards
                 return new CardPlayResult(failureReason, card, target: null);
             }
 
-            failureReason = ValidateDrawCard(card, out int requestedDraws);
+            failureReason = ValidateDrawCard(card, out _);
             if (failureReason != CardPlayFailureReason.None)
             {
-                return new CardPlayResult(failureReason, card, target: null);
+                return new CardPlayResult(
+                    failureReason,
+                    card,
+                    target: null);
             }
 
-            failureReason = ValidateEnergy(card);
-            if (failureReason != CardPlayFailureReason.None)
-            {
-                return new CardPlayResult(failureReason, card, target: null);
-            }
-
-            int cardsDrawn = _deckRuntime.Draw(
-                requestedDraws,
-                () =>
-                {
-                    if (!_deckRuntime.TrySpendEnergy(card.Data.Cost))
-                    {
-                        throw new InvalidOperationException(
-                            "Energy became unavailable after the card play request was validated.");
-                    }
-                });
-            if (!_deckRuntime.TryDiscardFromHand(card))
-            {
-                throw new InvalidOperationException(
-                    "The played card left the hand before it could be discarded.");
-            }
-
-            CardPlayResult result = new CardPlayResult(
-                CardPlayFailureReason.None,
-                card,
-                target: null,
-                cardsDrawn: cardsDrawn);
-            OnCardPlayed?.Invoke(result);
-            return result;
+            return TryPlayCard(card);
         }
 
         /// <summary>Applies a supported selected-enemy status card.</summary>
@@ -187,34 +228,36 @@ namespace Game.Cards
         {
             CardPlayFailureReason failureReason = ValidateCommon(card);
             if (failureReason != CardPlayFailureReason.None)
+            {
                 return new CardPlayResult(failureReason, card, requestedTarget);
+            }
 
             if (card.Data.CardType != CardType.Debuff
                 || card.Data.TargetType != CardTargetType.SingleEnemy
                 || requestedTarget == null
-                || !ReferenceEquals(_battleContext.SelectedCardTarget, requestedTarget)
+                || !ReferenceEquals(
+                    _battleContext.SelectedCardTarget,
+                    requestedTarget)
                 || requestedTarget.IsDead)
-                return new CardPlayResult(CardPlayFailureReason.UnsupportedCard, card, requestedTarget);
+            {
+                return new CardPlayResult(
+                    CardPlayFailureReason.UnsupportedCard,
+                    card,
+                    requestedTarget);
+            }
 
             if (!_effectResolver.TryValidateStatusEffects(
                     card,
                     requestedTarget,
                     out _))
-                return new CardPlayResult(CardPlayFailureReason.UnsupportedEffect, card, requestedTarget);
+            {
+                return new CardPlayResult(
+                    CardPlayFailureReason.UnsupportedEffect,
+                    card,
+                    requestedTarget);
+            }
 
-            failureReason = ValidateEnergy(card);
-            if (failureReason != CardPlayFailureReason.None)
-                return new CardPlayResult(failureReason, card, requestedTarget);
-            if (!_deckRuntime.TrySpendEnergy(card.Data.Cost))
-                throw new InvalidOperationException("Energy became unavailable after the card play request was validated.");
-
-            _effectResolver.ResolveStatusEffects(card, requestedTarget);
-            if (!_deckRuntime.TryDiscardFromHand(card))
-                throw new InvalidOperationException("The played card left the hand before it could be discarded.");
-
-            CardPlayResult result = new CardPlayResult(CardPlayFailureReason.None, card, requestedTarget);
-            OnCardPlayed?.Invoke(result);
-            return result;
+            return TryPlayCard(card, requestedTarget);
         }
 
         private CardPlayFailureReason ValidateCommon(CardRuntime card)

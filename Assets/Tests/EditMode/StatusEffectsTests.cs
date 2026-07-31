@@ -64,7 +64,7 @@ namespace Game.Tests.EditMode
         {
             var enemy = new EnemyState("enemy", 30);
             StatusEffects.ApplySlow(enemy, 2, "slow");
-            StatusEffects.ApplyBurn(enemy, 4, 2, "burn");
+            StatusEffects.ApplyBurn(enemy, 2, "burn");
             int notifications = 0;
             enemy.OnStatusEffectsChanged += _ => notifications++;
 
@@ -124,7 +124,7 @@ namespace Game.Tests.EditMode
             Assert.Throws<OverflowException>(
                 () => StatusEffects.ApplySlow(enemy, 1, "card.slow"));
 
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(int.MaxValue));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(int.MaxValue));
         }
 
         [Test]
@@ -135,11 +135,11 @@ namespace Game.Tests.EditMode
             StatusEffects.ApplySlow(enemy, 2, "card.slow");
 
             StatusEffects.AdvanceActionTime(enemy, 2.9f, config);
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(2));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.EqualTo(2.9f).Within(0.0001f));
 
             StatusEffects.AdvanceActionTime(enemy, 0.1f, config);
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(1));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.EqualTo(0f).Within(0.0001f));
         }
 
@@ -153,7 +153,7 @@ namespace Game.Tests.EditMode
             StatusEffects.AdvanceActionTime(enemy, 2.8f, config);
             StatusEffects.AdvanceActionTime(enemy, 0.2f, config);
 
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(1));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.EqualTo(0f));
         }
 
@@ -169,7 +169,7 @@ namespace Game.Tests.EditMode
                 StatusEffects.AdvanceActionTime(enemy, 0.1f, config);
             }
 
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(1));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.EqualTo(0f));
         }
 
@@ -183,7 +183,7 @@ namespace Game.Tests.EditMode
             StatusEffects.AdvanceActionTime(enemy, 1.25f, config);
             StatusEffects.AdvanceActionTime(enemy, 1.5f, config);
 
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(2));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.EqualTo(2.75f).Within(0.0001f));
         }
 
@@ -207,7 +207,7 @@ namespace Game.Tests.EditMode
 
             StatusEffects.AdvanceActionTime(enemy, 10.5f, new StatusTimingConfig());
 
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(1));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.EqualTo(1.5f).Within(0.0001f));
         }
 
@@ -220,7 +220,7 @@ namespace Game.Tests.EditMode
 
             StatusEffects.AdvanceActionTime(enemy, 5f, config);
 
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(1));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.EqualTo(0f).Within(0.0001f));
         }
 
@@ -234,7 +234,7 @@ namespace Game.Tests.EditMode
 
             StatusEffects.ApplySlow(enemy, 2, "second");
 
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(4));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(4));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.EqualTo(1.4f).Within(0.0001f));
         }
 
@@ -247,11 +247,11 @@ namespace Game.Tests.EditMode
 
             // Six seconds minus 0.6 seconds leaves 5.4 seconds, which is ceil(5.4 / 3) = two turns.
             StatusEffects.AdvanceActionTime(enemy, 0.6f, config);
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(2));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.EqualTo(0.6f).Within(0.0001f));
 
             StatusEffects.AdvanceCardTurn(enemy);
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(1));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.EqualTo(0.6f).Within(0.0001f));
 
             StatusEffects.AdvanceActionTime(enemy, 2.4f, config);
@@ -272,7 +272,7 @@ namespace Game.Tests.EditMode
             Assert.Throws<ArgumentOutOfRangeException>(
                 () => StatusEffects.AdvanceActionTime(enemy, deltaSeconds, config));
 
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(2));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.EqualTo(1f));
         }
 
@@ -286,62 +286,64 @@ namespace Game.Tests.EditMode
 
             StatusEffects.AdvanceActionTime(enemy, 0f, config);
 
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(2));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.EqualTo(1f));
         }
 
         [Test]
-        public void Runtime_StackCountAliasesRemainingUnits()
+        public void Runtime_StackCountIsIndependentFromRemainingUnits()
         {
             var runtime = new StatusEffectRuntime(
                 StatusEffects.BurnId,
-                strength: 4,
+                strength: 0,
                 remainingUnits: 3,
+                stackCount: 2,
                 sourceId: "card.burn");
 
-            Assert.That(runtime.StackCount, Is.EqualTo(3));
+            Assert.That(runtime.StackCount, Is.EqualTo(2));
 
-            runtime.StackCount = 2;
+            runtime.StackCount = 4;
 
-            Assert.That(runtime.RemainingUnits, Is.EqualTo(2));
+            Assert.That(runtime.RemainingUnits, Is.EqualTo(3));
             runtime.RemainingUnits = 1;
-            Assert.That(runtime.StackCount, Is.EqualTo(1));
+            Assert.That(runtime.StackCount, Is.EqualTo(4));
         }
 
         [Test]
-        public void ApplyBurn_CreatesStrengthDurationAndSource()
+        public void ApplyBurn_CreatesStacksWithoutDuration()
         {
             var enemy = new EnemyState("enemy", 20);
 
-            StatusEffects.ApplyBurn(enemy, 4, 3, "card.flamethrower");
+            StatusEffects.ApplyBurn(enemy, 2, "card.flamethrower");
 
             Assert.That(enemy.StatusEffects, Has.Count.EqualTo(1));
             StatusEffectRuntime burn = enemy.StatusEffects[0];
             Assert.That(burn.StatusEffectId, Is.EqualTo(StatusEffects.BurnId));
-            Assert.That(burn.Strength, Is.EqualTo(4));
-            Assert.That(burn.RemainingUnits, Is.EqualTo(3));
+            Assert.That(burn.StackCount, Is.EqualTo(2));
+            Assert.That(burn.Strength, Is.Zero);
+            Assert.That(burn.RemainingUnits, Is.Zero);
             Assert.That(burn.UnitProgressSeconds, Is.Zero);
             Assert.That(burn.SourceId, Is.EqualTo("card.flamethrower"));
         }
 
         [Test]
-        public void ApplyBurn_ReapplicationUsesMaxDurationAndResetsProgress()
+        public void ApplyBurn_ReapplicationAddsCapsAndPreservesProgress()
         {
             var enemy = new EnemyState("enemy", 20);
             var resolver = new DamageResolver();
-            StatusEffects.ApplyBurn(enemy, 4, 5, "first");
+            StatusEffects.ApplyBurn(enemy, 4, "first");
             StatusEffects.AdvanceActionTime(
                 enemy,
                 1.25f,
                 new StatusTimingConfig(),
                 resolver);
 
-            StatusEffects.ApplyBurn(enemy, 4, 3, "second");
+            StatusEffects.ApplyBurn(enemy, 2, "second");
 
             StatusEffectRuntime burn = enemy.StatusEffects[0];
-            Assert.That(burn.Strength, Is.EqualTo(4));
-            Assert.That(burn.RemainingUnits, Is.EqualTo(5));
-            Assert.That(burn.UnitProgressSeconds, Is.Zero);
+            Assert.That(burn.StackCount, Is.EqualTo(5));
+            Assert.That(burn.UnitProgressSeconds, Is.EqualTo(1.25f));
+            Assert.That(burn.SourceId, Is.EqualTo("second"));
         }
 
         [TestCase("latest-source")]
@@ -351,9 +353,9 @@ namespace Game.Tests.EditMode
             string latestSourceId)
         {
             var enemy = new EnemyState("enemy", 20);
-            StatusEffects.ApplyBurn(enemy, 4, 3, "first-source");
+            StatusEffects.ApplyBurn(enemy, 1, "first-source");
 
-            StatusEffects.ApplyBurn(enemy, 4, 3, latestSourceId);
+            StatusEffects.ApplyBurn(enemy, 1, latestSourceId);
 
             MethodInfo createRequest = typeof(StatusEffects).GetMethod(
                 "CreateBurnDamageRequest",
@@ -365,16 +367,14 @@ namespace Game.Tests.EditMode
             Assert.That(request.SourceId, Is.EqualTo(latestSourceId));
         }
 
-        [TestCase(0, 3)]
-        [TestCase(-1, 3)]
-        [TestCase(4, 0)]
-        [TestCase(4, -1)]
-        public void ApplyBurn_InvalidValuesThrowWithoutMutation(int strength, int units)
+        [TestCase(0)]
+        [TestCase(-1)]
+        public void ApplyBurn_InvalidValuesThrowWithoutMutation(int stacks)
         {
             var enemy = new EnemyState("enemy", 20);
 
             Assert.Throws<ArgumentOutOfRangeException>(
-                () => StatusEffects.ApplyBurn(enemy, strength, units, "burn"));
+                () => StatusEffects.ApplyBurn(enemy, stacks, "burn"));
 
             Assert.That(enemy.StatusEffects, Is.Empty);
         }
@@ -386,27 +386,60 @@ namespace Game.Tests.EditMode
             var resolver = new DamageResolver();
             int attackEvents = 0;
             resolver.AttackResolved += _ => attackEvents++;
-            enemy.GainBlock(5);
-            StatusEffects.ApplyBurn(enemy, 4, 3, "card.flamethrower");
+            enemy.GainBlock(3);
+            StatusEffects.ApplyBurn(enemy, 2, "card.flamethrower");
 
             StatusEffects.AdvanceCardTurn(enemy, resolver);
 
-            Assert.That(enemy.Block, Is.EqualTo(1));
-            Assert.That(enemy.CurrentHealth, Is.EqualTo(20));
-            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
+            Assert.That(enemy.Block, Is.Zero);
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(19));
+            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
             Assert.That(attackEvents, Is.Zero);
         }
 
         [Test]
-        public void AdvanceCardTurn_LastBurnUnitDealsDamageThenRemovesEffect()
+        public void AdvanceCardTurn_LastBurnStackDealsDamageThenRemovesEffect()
         {
             var enemy = new EnemyState("enemy", 20);
-            StatusEffects.ApplyBurn(enemy, 4, 1, "card.flamethrower");
+            StatusEffects.ApplyBurn(enemy, 1, "card.flamethrower");
 
             StatusEffects.AdvanceCardTurn(enemy, new DamageResolver());
 
-            Assert.That(enemy.CurrentHealth, Is.EqualTo(16));
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(18));
             Assert.That(enemy.StatusEffects, Is.Empty);
+        }
+
+        [Test]
+        public void TriggerBurn_DealsCurrentStackDamageWithoutChangingState()
+        {
+            var enemy = new EnemyState("enemy", 20);
+            StatusEffects.ApplyBurn(enemy, 4, "card.ignite");
+            StatusEffects.AdvanceActionTime(
+                enemy,
+                1.25f,
+                new StatusTimingConfig(),
+                new DamageResolver());
+
+            DamageResult result = StatusEffects.TriggerBurn(
+                enemy,
+                new DamageResolver());
+
+            Assert.That(result.FinalDamage, Is.EqualTo(8));
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(12));
+            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(4));
+            Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.EqualTo(1.25f));
+        }
+
+        [Test]
+        public void ConsumeBurn_RemovesBeforeReturningCapturedStacks()
+        {
+            var enemy = new EnemyState("enemy", 20);
+            StatusEffects.ApplyBurn(enemy, 5, "card.incinerate");
+
+            int consumed = StatusEffects.ConsumeBurn(enemy);
+
+            Assert.That(consumed, Is.EqualTo(5));
+            Assert.That(StatusEffects.HasBurn(enemy), Is.False);
         }
 
         [Test]
@@ -414,11 +447,11 @@ namespace Game.Tests.EditMode
         {
             var enemy = new EnemyState("enemy", 20);
             StatusEffects.ApplySlow(enemy, 2, "card.slow");
-            StatusEffects.ApplyBurn(enemy, 4, 1, "card.flamethrower");
+            StatusEffects.ApplyBurn(enemy, 1, "card.flamethrower");
 
             StatusEffects.AdvanceCardTurn(enemy, new DamageResolver());
 
-            Assert.That(enemy.CurrentHealth, Is.EqualTo(16));
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(18));
             Assert.That(StatusEffects.HasBurn(enemy), Is.False);
             Assert.That(StatusEffects.HasSlow(enemy), Is.True);
             Assert.That(enemy.StatusEffects, Has.Count.EqualTo(1));
@@ -431,7 +464,7 @@ namespace Game.Tests.EditMode
         {
             var enemy = new EnemyState("enemy", 20);
             var resolver = new DamageResolver();
-            StatusEffects.ApplyBurn(enemy, 4, 3, "card.flamethrower");
+            StatusEffects.ApplyBurn(enemy, 3, "card.flamethrower");
 
             StatusEffects.AdvanceActionTime(
                 enemy,
@@ -449,8 +482,8 @@ namespace Game.Tests.EditMode
                 new StatusTimingConfig(),
                 resolver);
 
-            Assert.That(enemy.CurrentHealth, Is.EqualTo(16));
-            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(14));
+            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(2));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.Zero);
         }
 
@@ -458,7 +491,7 @@ namespace Game.Tests.EditMode
         public void AdvanceActionTime_BurnLargeDeltaProcessesEveryUnitOnce()
         {
             var enemy = new EnemyState("enemy", 100);
-            StatusEffects.ApplyBurn(enemy, 4, 3, "card.flamethrower");
+            StatusEffects.ApplyBurn(enemy, 3, "card.flamethrower");
 
             StatusEffects.AdvanceActionTime(
                 enemy,
@@ -474,7 +507,7 @@ namespace Game.Tests.EditMode
         public void AdvanceActionTime_BurnStopsSequentialTicksOnDeath()
         {
             var enemy = new EnemyState("enemy", 5);
-            StatusEffects.ApplyBurn(enemy, 4, 3, "card.flamethrower");
+            StatusEffects.ApplyBurn(enemy, 3, "card.flamethrower");
 
             StatusEffects.AdvanceActionTime(
                 enemy,
@@ -485,7 +518,7 @@ namespace Game.Tests.EditMode
             Assert.That(enemy.IsDead, Is.True);
             Assert.That(enemy.CurrentHealth, Is.Zero);
             Assert.That(enemy.StatusEffects, Has.Count.EqualTo(1));
-            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(1));
+            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(2));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.Zero);
         }
     }

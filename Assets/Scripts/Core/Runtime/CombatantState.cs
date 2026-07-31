@@ -136,7 +136,7 @@ namespace Game.Core.Runtime
         /// Removes all remaining block when its shared lifetime expires.
         /// Runtime timing policies call this method; UI must never clear block directly.
         /// </summary>
-        internal void ClearBlock()
+        internal void ClearBlock(BlockChangeReason reason = BlockChangeReason.Expired)
         {
             if (Block == 0)
             {
@@ -149,7 +149,7 @@ namespace Game.Core.Runtime
                 new BlockChangedEventArgs(
                     previous,
                     Block,
-                    BlockChangeReason.Expired));
+                    reason));
         }
 
         /// <summary>

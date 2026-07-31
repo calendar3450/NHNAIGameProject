@@ -12,11 +12,214 @@ namespace Game.Cards
     public sealed class CardEffectResolver
     {
         private readonly DamageResolver _damageResolver;
+        private readonly BlockRuntime _blockRuntime;
+        private readonly CardAttackReactionRuntime _reactionRuntime;
 
-        public CardEffectResolver(DamageResolver damageResolver)
+        public CardEffectResolver(
+            DamageResolver damageResolver,
+            BlockRuntime blockRuntime = null,
+            CardAttackReactionRuntime reactionRuntime = null)
         {
             _damageResolver = damageResolver
                 ?? throw new ArgumentNullException(nameof(damageResolver));
+            _blockRuntime = blockRuntime;
+            _reactionRuntime = reactionRuntime;
+        }
+
+        internal bool TryCreateExecutionPlan(
+            CardRuntime card,
+            EnemyState requestedTarget,
+            PlayerState player,
+            out CardEffectExecutionPlan plan,
+            out string error)
+        {
+            plan = null;
+            if (card == null)
+            {
+                error = "Card is missing.";
+                return false;
+            }
+
+            if (player == null)
+            {
+                error = "Player is missing.";
+                return false;
+            }
+
+            CardData data = card.Data;
+            if (!data.TryValidate(out error))
+            {
+                return false;
+            }
+
+            EnemyState target = null;
+            if (data.TargetType == CardTargetType.SingleEnemy)
+            {
+                if (requestedTarget == null)
+                {
+                    error = "Selected target is missing.";
+                    return false;
+                }
+
+                if (requestedTarget.IsDead)
+                {
+                    error = "Selected target is dead.";
+                    return false;
+                }
+
+                target = requestedTarget;
+            }
+            else if (data.TargetType != CardTargetType.Self)
+            {
+                error = "All-enemy card resolution is not implemented.";
+                return false;
+            }
+
+            int startingBlock = player.Block;
+            int startingBurnStacks =
+                target != null ? StatusEffects.GetBurnStacks(target) : 0;
+            long projectedBlock = startingBlock;
+            long projectedSlowUnits =
+                target != null
+                    ? GetRemainingStatusUnits(target, StatusEffects.SlowId)
+                    : 0;
+            long requestedDraws = 0;
+
+            for (int index = 0; index < data.Effects.Length; index++)
+            {
+                CardEffectData effect = data.Effects[index];
+                if (!TryValidateExecutionEffect(
+                        effect,
+                        target,
+                        startingBlock,
+                        startingBurnStacks,
+                        ref projectedBlock,
+                        ref projectedSlowUnits,
+                        ref requestedDraws,
+                        out string effectError))
+                {
+                    error = $"Card effect at index {index} is invalid: {effectError}";
+                    return false;
+                }
+            }
+
+            plan = new CardEffectExecutionPlan(
+                card,
+                target,
+                player,
+                startingBlock,
+                (int)requestedDraws);
+            error = string.Empty;
+            return true;
+        }
+
+        internal CardEffectExecutionResult ResolveExecutionPlan(
+            CardEffectExecutionPlan plan)
+        {
+            if (plan == null)
+            {
+                throw new ArgumentNullException(nameof(plan));
+            }
+
+            CardData data = plan.Card.Data;
+            List<DamageResult> damageResults =
+                new List<DamageResult>(data.Effects.Length);
+            int blockGained = 0;
+            int hitIndex = 0;
+            for (int index = 0; index < data.Effects.Length; index++)
+            {
+                CardEffectData effect = data.Effects[index];
+                bool targetBound =
+                    effect.TargetRule == CardTargetRule.SelectedTarget;
+                if (targetBound && plan.Target.IsDead)
+                {
+                    continue;
+                }
+
+                switch (effect.EffectType)
+                {
+                    case CardEffectType.Damage:
+                        damageResults.Add(ResolveAttackDamage(
+                            data,
+                            plan.Target,
+                            plan.Player,
+                            effect.BaseValue,
+                            hitIndex++));
+                        break;
+                    case CardEffectType.GainBlock:
+                    {
+                        int previous = plan.Player.Block;
+                        plan.Player.GainBlock(effect.BaseValue);
+                        blockGained += plan.Player.Block - previous;
+                        break;
+                    }
+                    case CardEffectType.Draw:
+                    case CardEffectType.DrawIfStatusPresentAtStart:
+                        // Draw state was prepared before combat mutation and is committed
+                        // atomically by CardBattleController.
+                        break;
+                    case CardEffectType.ApplyStatus:
+                        ApplyStatusEffect(effect, plan.Target, data.Id);
+                        break;
+                    case CardEffectType.DamageFromBlock:
+                    {
+                        int damage = CalculateFormulaDamage(
+                            effect.BaseValue,
+                            plan.StartingBlock,
+                            effect.Multiplier);
+                        damageResults.Add(ResolveAttackDamage(
+                            data,
+                            plan.Target,
+                            plan.Player,
+                            damage,
+                            hitIndex++));
+                        break;
+                    }
+                    case CardEffectType.ConsumeBlock:
+                        _blockRuntime.ConsumeAll();
+                        break;
+                    case CardEffectType.ExtendBlockLifetime:
+                        _blockRuntime.ExtendLifetime(
+                            effect.BaseValue,
+                            effect.Limit);
+                        break;
+                    case CardEffectType.ArmAttackReaction:
+                        _reactionRuntime.ArmBurn(effect.StackCount);
+                        break;
+                    case CardEffectType.TriggerStatus:
+                        if (StatusEffects.TryTriggerBurn(
+                                plan.Target,
+                                _damageResolver,
+                                out DamageResult burnDamage))
+                        {
+                            damageResults.Add(burnDamage);
+                        }
+
+                        break;
+                    case CardEffectType.ConsumeStatusForDamage:
+                    {
+                        int consumed = StatusEffects.ConsumeBurn(plan.Target);
+                        int damage = CalculateFormulaDamage(
+                            baseValue: 0,
+                            consumed,
+                            effect.Multiplier);
+                        damageResults.Add(ResolveAttackDamage(
+                            data,
+                            plan.Target,
+                            plan.Player,
+                            damage,
+                            hitIndex++));
+                        break;
+                    }
+                    default:
+                        throw new InvalidOperationException(
+                            $"Unsupported card effect type: {effect.EffectType}.");
+                }
+            }
+
+            return new CardEffectExecutionResult(
+                new ReadOnlyCollection<DamageResult>(damageResults),
+                blockGained);
         }
 
         /// <summary>
@@ -387,8 +590,7 @@ namespace Game.Cards
             {
                 StatusEffects.ApplyBurn(
                     target,
-                    values.Strength,
-                    values.DurationUnits,
+                    values.StackCount,
                     sourceId);
                 return;
             }
@@ -412,6 +614,300 @@ namespace Game.Cards
             }
 
             return 0;
+        }
+
+        private bool TryValidateExecutionEffect(
+            CardEffectData effect,
+            EnemyState target,
+            int startingBlock,
+            int startingBurnStacks,
+            ref long projectedBlock,
+            ref long projectedSlowUnits,
+            ref long requestedDraws,
+            out string error)
+        {
+            if (effect == null)
+            {
+                error = "Effect is missing.";
+                return false;
+            }
+
+            switch (effect.EffectType)
+            {
+                case CardEffectType.Damage:
+                    if (!RequiresSelectedTarget(effect, target, out error)
+                        || effect.BaseValue <= 0)
+                    {
+                        error = string.IsNullOrEmpty(error)
+                            ? "Damage must be positive."
+                            : error;
+                        return false;
+                    }
+
+                    break;
+                case CardEffectType.GainBlock:
+                    if (!RequiresSelf(effect, out error)
+                        || effect.BaseValue <= 0)
+                    {
+                        error = string.IsNullOrEmpty(error)
+                            ? "Block gain must be positive."
+                            : error;
+                        return false;
+                    }
+
+                    projectedBlock += effect.BaseValue;
+                    if (projectedBlock > int.MaxValue)
+                    {
+                        error = "Block gain would overflow.";
+                        return false;
+                    }
+
+                    break;
+                case CardEffectType.Draw:
+                    if (!RequiresSelf(effect, out error)
+                        || effect.BaseValue <= 0)
+                    {
+                        error = string.IsNullOrEmpty(error)
+                            ? "Draw count must be positive."
+                            : error;
+                        return false;
+                    }
+
+                    requestedDraws += effect.BaseValue;
+                    break;
+                case CardEffectType.ApplyStatus:
+                    if (!RequiresSelectedTarget(effect, target, out error))
+                    {
+                        return false;
+                    }
+
+                    if (!TryValidateStatusEffect(
+                            effect,
+                            ref projectedSlowUnits,
+                            out error))
+                    {
+                        return false;
+                    }
+
+                    break;
+                case CardEffectType.DamageFromBlock:
+                    if (!RequiresSelectedTarget(effect, target, out error)
+                        || effect.Multiplier <= 0f)
+                    {
+                        error = string.IsNullOrEmpty(error)
+                            ? "Block damage multiplier must be positive."
+                            : error;
+                        return false;
+                    }
+
+                    if (!TryCalculateFormulaDamage(
+                            effect.BaseValue,
+                            startingBlock,
+                            effect.Multiplier,
+                            out _))
+                    {
+                        error = "Block damage formula exceeds the supported range.";
+                        return false;
+                    }
+
+                    break;
+                case CardEffectType.ConsumeBlock:
+                    if (!RequiresSelf(effect, out error))
+                    {
+                        return false;
+                    }
+
+                    if (_blockRuntime == null || startingBlock <= 0)
+                    {
+                        error = "Block consumption requires positive Block and a Block runtime.";
+                        return false;
+                    }
+
+                    break;
+                case CardEffectType.ExtendBlockLifetime:
+                    if (!RequiresSelf(effect, out error))
+                    {
+                        return false;
+                    }
+
+                    if (_blockRuntime == null
+                        || effect.BaseValue <= 0
+                        || effect.Limit < 1)
+                    {
+                        error = "Block lifetime extension requires a runtime, positive units, and a positive cap.";
+                        return false;
+                    }
+
+                    break;
+                case CardEffectType.ArmAttackReaction:
+                    if (!RequiresSelf(effect, out error))
+                    {
+                        return false;
+                    }
+
+                    if (_reactionRuntime == null
+                        || effect.StatusEffectId != StatusEffects.BurnId
+                        || effect.StackCount <= 0)
+                    {
+                        error = "Attack reaction requires a Burn reaction runtime and positive stacks.";
+                        return false;
+                    }
+
+                    break;
+                case CardEffectType.DrawIfStatusPresentAtStart:
+                    if (!RequiresSelectedTarget(effect, target, out error)
+                        || effect.StatusEffectId != StatusEffects.BurnId
+                        || effect.BaseValue <= 0)
+                    {
+                        error = string.IsNullOrEmpty(error)
+                            ? "Conditional draw requires a selected Burn target and positive draw count."
+                            : error;
+                        return false;
+                    }
+
+                    if (startingBurnStacks > 0)
+                    {
+                        requestedDraws += effect.BaseValue;
+                    }
+
+                    break;
+                case CardEffectType.TriggerStatus:
+                    if (!RequiresSelectedTarget(effect, target, out error)
+                        || effect.StatusEffectId != StatusEffects.BurnId)
+                    {
+                        error = string.IsNullOrEmpty(error)
+                            ? "Only immediate Burn trigger is supported."
+                            : error;
+                        return false;
+                    }
+
+                    break;
+                case CardEffectType.ConsumeStatusForDamage:
+                    if (!RequiresSelectedTarget(effect, target, out error)
+                        || effect.StatusEffectId != StatusEffects.BurnId
+                        || effect.Multiplier <= 0f
+                        || startingBurnStacks <= 0)
+                    {
+                        error = string.IsNullOrEmpty(error)
+                            ? "Burn consume damage requires existing Burn and a positive multiplier."
+                            : error;
+                        return false;
+                    }
+
+                    if (!TryCalculateFormulaDamage(
+                            0,
+                            startingBurnStacks,
+                            effect.Multiplier,
+                            out _))
+                    {
+                        error = "Burn consume formula exceeds the supported range.";
+                        return false;
+                    }
+
+                    break;
+                default:
+                    error = $"Effect type {effect.EffectType} is unsupported.";
+                    return false;
+            }
+
+            if (requestedDraws > int.MaxValue)
+            {
+                error = "Draw count would overflow.";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
+        }
+
+        private DamageResult ResolveAttackDamage(
+            CardData card,
+            EnemyState target,
+            PlayerState player,
+            int damage,
+            int hitIndex)
+        {
+            DamageRequest request = new DamageRequest(
+                card.Id,
+                target.EnemyId,
+                damage,
+                hitIndex: hitIndex,
+                tags: card.Tags);
+            return _damageResolver.Resolve(in request, target, player);
+        }
+
+        private static int CalculateFormulaDamage(
+            int baseValue,
+            int sourceValue,
+            float multiplier)
+        {
+            if (!TryCalculateFormulaDamage(
+                    baseValue,
+                    sourceValue,
+                    multiplier,
+                    out int damage))
+            {
+                throw new InvalidOperationException(
+                    "Card damage formula exceeds the supported range.");
+            }
+
+            return damage;
+        }
+
+        private static bool TryCalculateFormulaDamage(
+            int baseValue,
+            int sourceValue,
+            float multiplier,
+            out int damage)
+        {
+            damage = 0;
+            if (baseValue < 0
+                || sourceValue < 0
+                || float.IsNaN(multiplier)
+                || float.IsInfinity(multiplier)
+                || multiplier < 0f)
+            {
+                return false;
+            }
+
+            double value = baseValue + (sourceValue * (double)multiplier);
+            if (value > int.MaxValue)
+            {
+                return false;
+            }
+
+            damage = (int)Math.Floor(value);
+            return damage > 0;
+        }
+
+        private static bool RequiresSelectedTarget(
+            CardEffectData effect,
+            EnemyState target,
+            out string error)
+        {
+            if (effect.TargetRule != CardTargetRule.SelectedTarget
+                || target == null)
+            {
+                error = "Effect requires a selected enemy target.";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
+        }
+
+        private static bool RequiresSelf(
+            CardEffectData effect,
+            out string error)
+        {
+            if (effect.TargetRule != CardTargetRule.Self)
+            {
+                error = "Effect requires the player as target.";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
         }
     }
 }

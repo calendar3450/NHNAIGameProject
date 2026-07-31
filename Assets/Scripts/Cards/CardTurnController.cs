@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Game.Core.Runtime;
 using Game.Enemies;
 
@@ -18,6 +19,7 @@ namespace Game.Cards
         private readonly EnemyCardActionResolver _enemyActionResolver;
         private readonly DamageResolver _damageResolver;
         private readonly BlockRuntime _playerBlockRuntime;
+        private readonly CardAttackReactionRuntime _attackReactionRuntime;
         private readonly bool _ownsPlayerBlockRuntime;
         private EnemyState _intentOwner;
         private CardTurnResult _resolvedEnemyTurn;
@@ -114,6 +116,7 @@ namespace Game.Cards
                 enemyActionResolver,
                 playerBlockRuntime,
                 new DamageResolver(),
+                attackReactionRuntime: null,
                 ownsPlayerBlockRuntime: false)
         {
         }
@@ -132,6 +135,27 @@ namespace Game.Cards
                 enemyActionResolver,
                 playerBlockRuntime,
                 damageResolver,
+                attackReactionRuntime: null,
+                ownsPlayerBlockRuntime: false)
+        {
+        }
+
+        public CardTurnController(
+            BattleContext battleContext,
+            DeckRuntime deckRuntime,
+            EnemyActionData enemyAction,
+            EnemyCardActionResolver enemyActionResolver,
+            BlockRuntime playerBlockRuntime,
+            DamageResolver damageResolver,
+            CardAttackReactionRuntime attackReactionRuntime)
+            : this(
+                battleContext,
+                deckRuntime,
+                enemyAction,
+                enemyActionResolver,
+                playerBlockRuntime,
+                damageResolver,
+                attackReactionRuntime,
                 ownsPlayerBlockRuntime: false)
         {
         }
@@ -143,6 +167,7 @@ namespace Game.Cards
             EnemyCardActionResolver enemyActionResolver,
             BlockRuntime playerBlockRuntime,
             DamageResolver damageResolver,
+            CardAttackReactionRuntime attackReactionRuntime,
             bool ownsPlayerBlockRuntime)
         {
             _battleContext = battleContext
@@ -155,6 +180,7 @@ namespace Game.Cards
                 ?? throw new ArgumentNullException(nameof(enemyActionResolver));
             _damageResolver = damageResolver
                 ?? throw new ArgumentNullException(nameof(damageResolver));
+            _attackReactionRuntime = attackReactionRuntime;
             _playerBlockRuntime = playerBlockRuntime
                 ?? throw new ArgumentNullException(nameof(playerBlockRuntime));
             if (!ReferenceEquals(
@@ -258,13 +284,32 @@ namespace Game.Cards
                 return Failure(failure);
             }
 
-            EnemyActionResult actionResult = _enemyActionResolver.Resolve(
-                _enemyAction,
-                _battleContext.SelectedCardTarget,
-                _battleContext.PlayerState);
-            StatusEffects.AdvanceCardTurn(
-                _battleContext.SelectedCardTarget,
+            EnemyState actionOwner = _battleContext.SelectedCardTarget;
+            EnemyActionResult actionResult;
+            _attackReactionRuntime?.BeginEnemyAction(
+                _battleContext.PlayerState,
+                actionOwner);
+            try
+            {
+                actionResult = _enemyActionResolver.Resolve(
+                    _enemyAction,
+                    actionOwner,
+                    _battleContext.PlayerState);
+            }
+            finally
+            {
+                _attackReactionRuntime?.EndEnemyAction();
+            }
+            int burnStacksBeforeTick =
+                StatusEffects.GetBurnStacks(actionOwner);
+            DamageResult? actionEndStatusDamage =
+                StatusEffects.AdvanceCardTurn(
+                actionOwner,
                 _damageResolver);
+            actionResult = WithResolutionSteps(
+                actionResult,
+                burnStacksBeforeTick,
+                actionEndStatusDamage);
             BattleResult battleResult = _battleContext.EvaluateBattleResult();
             _battleContext.CardModeCompletedTurns++;
 
@@ -274,6 +319,56 @@ namespace Game.Cards
             _resolvedEnemyTurn = completion;
             OnTurnCompleted?.Invoke(completion);
             return completion;
+        }
+
+        private EnemyActionResult WithResolutionSteps(
+            EnemyActionResult actionResult,
+            int burnStacksBeforeTick,
+            DamageResult? actionEndStatusDamage)
+        {
+            var steps = new List<CardResolutionStep>(
+                actionResult.DamageResults.Count + 2);
+            for (int hitIndex = 0;
+                 hitIndex < actionResult.DamageResults.Count;
+                 hitIndex++)
+            {
+                steps.Add(
+                    new CardResolutionStep(
+                        CardResolutionStepType.EnemyHit,
+                        hitIndex,
+                        statusEffectId: null,
+                        value: 0,
+                        actionResult.DamageResults[hitIndex]));
+                if (_attackReactionRuntime != null
+                    && _attackReactionRuntime.TriggeredInCurrentAction
+                    && _attackReactionRuntime.TriggeredHitIndex == hitIndex)
+                {
+                    steps.Add(
+                        new CardResolutionStep(
+                            CardResolutionStepType.AttackReaction,
+                            hitIndex,
+                            StatusEffects.BurnId,
+                            _attackReactionRuntime.AppliedBurnStacks,
+                            damageResult: null));
+                }
+            }
+
+            if (actionEndStatusDamage.HasValue)
+            {
+                steps.Add(
+                    new CardResolutionStep(
+                        CardResolutionStepType.ActionEndStatus,
+                        hitIndex: -1,
+                        StatusEffects.BurnId,
+                        burnStacksBeforeTick,
+                        actionEndStatusDamage));
+            }
+
+            return new EnemyActionResult(
+                actionResult.Action,
+                actionResult.DamageResults,
+                actionResult.BlockGained,
+                steps.AsReadOnly());
         }
 
         /// <summary>

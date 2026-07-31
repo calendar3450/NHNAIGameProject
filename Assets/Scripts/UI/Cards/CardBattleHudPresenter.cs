@@ -403,31 +403,9 @@ namespace Game.UI.Cards
                 return;
             }
 
-            CardPlayResult result;
-            switch (card.Data.CardType)
-            {
-                case CardType.Attack:
-                    result = cardBattleController.TryPlayAttackCard(
-                        card,
-                        battleContext.SelectedCardTarget);
-                    break;
-                case CardType.Defense:
-                    result = cardBattleController.TryPlayDefenseCard(card);
-                    break;
-                case CardType.Utility:
-                    result = cardBattleController.TryPlayDrawCard(card);
-                    break;
-                case CardType.Debuff:
-                    result = cardBattleController.TryPlayStatusCard(
-                        card,
-                        battleContext.SelectedCardTarget);
-                    break;
-                default:
-                    SetResult(
-                        $"Play {card.Data.DisplayName} failed: unsupported card type.");
-                    RefreshAll();
-                    return;
-            }
+            CardPlayResult result = cardBattleController.TryPlayCard(
+                card,
+                battleContext.SelectedCardTarget);
 
             if (!result.Succeeded)
             {
@@ -921,7 +899,7 @@ namespace Game.UI.Cards
                 StatusEffectRuntime effect = enemy.StatusEffects[index];
                 if (effect.StatusEffectId == StatusEffects.SlowId)
                 {
-                    return $" | Slow: {effect.StackCount} turn(s), -25% damage / projectile speed";
+                    return $" | Slow: {effect.RemainingUnits} turn(s), -25% damage / projectile speed";
                 }
             }
 

@@ -39,11 +39,18 @@ namespace Game.Cards
     /// </summary>
     public enum CardEffectType
     {
-        Damage,
-        GainBlock,
-        Draw,
-        ApplyStatus,
-        ModifyActionMode
+        Damage = 0,
+        GainBlock = 1,
+        Draw = 2,
+        ApplyStatus = 3,
+        ModifyActionMode = 4,
+        DamageFromBlock = 5,
+        ConsumeBlock = 6,
+        ExtendBlockLifetime = 7,
+        ArmAttackReaction = 8,
+        DrawIfStatusPresentAtStart = 9,
+        TriggerStatus = 10,
+        ConsumeStatusForDamage = 11
     }
 
     /// <summary>
