@@ -557,6 +557,14 @@ namespace Game.EditorTools
             SetPrivateField(rewardFlow, "_panel", rewardPanel);
             SetPrivateField(rewardFlow, "_chest", rewardChest);
 
+            // 게임 오버 흐름: 사망 → 연출 대기 → 패널 → 다시하기(런 초기화·씬 재로드) / 메인 메뉴(미구현)
+            GameOverPanelPresenter gameOverPanel = CreateGameOverPanel(hudCanvas);
+            GameObject gameOverFlowGo = CreateChild(systemsRoot, "GameOverFlowController");
+            var gameOverFlow = gameOverFlowGo.AddComponent<GameOverFlowController>();
+            SetPrivateField(gameOverFlow, "_battle", battleController);
+            SetPrivateField(gameOverFlow, "_timeScale", timeScale);
+            SetPrivateField(gameOverFlow, "_panel", gameOverPanel);
+
             // 다음 층 포탈 — 보스 방(Room4) 클리어 시 개방 (GAME_STATE_FLOW 22: NextFloor)
             FloorPortal portal = CreateFloorPortal(worldRoot, new Vector2(142f, 0f), room4, cardDuel, battleController);
 
@@ -618,6 +626,12 @@ namespace Game.EditorTools
                 & CheckField(rewardFlow, "_chest")
                 & CheckField(rewardPanel, "_slots")
                 & CheckField(rewardPanel, "_skipButton")
+                & CheckField(gameOverFlow, "_battle")
+                & CheckField(gameOverFlow, "_timeScale")
+                & CheckField(gameOverFlow, "_panel")
+                & CheckField(gameOverPanel, "_canvasGroup")
+                & CheckField(gameOverPanel, "_restartButton")
+                & CheckField(gameOverPanel, "_mainMenuButton")
                 & CheckField(portal, "_bossRoom")
                 & CheckField(portal, "_cardDuel")
                 & CheckField(portal, "_battle");
@@ -1100,6 +1114,42 @@ namespace Game.EditorTools
             var presenter = panel.AddComponent<RewardPanelPresenter>();
             SetPrivateField(presenter, "_slots", slots);
             SetPrivateField(presenter, "_skipButton", skipButton);
+
+            panel.SetActive(false);
+            return presenter;
+        }
+
+        /// <summary>게임 오버 패널: 어두운 전체 오버레이 + 타이틀 + 다시하기·메인 메뉴 버튼 (unscaled 페이드는 프레젠터 담당).</summary>
+        private static GameOverPanelPresenter CreateGameOverPanel(GameObject canvasGo)
+        {
+            GameObject panel = CreateChild(canvasGo, "GameOverPanel");
+            var image = panel.AddComponent<Image>();
+            image.color = new Color(0.06f, 0.02f, 0.03f, 0.95f);
+            var rect = panel.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            var canvasGroup = panel.AddComponent<CanvasGroup>();
+
+            TMP_Text title = CreateHudText(panel, "GameOverTitle", new Vector2(0.5f, 0.5f), new Vector2(0f, 130f), TextAlignmentOptions.Center, "게임 오버");
+            title.rectTransform.sizeDelta = new Vector2(800f, 90f);
+            title.fontSize = 64f;
+            title.color = new Color(0.85f, 0.27f, 0.27f, 1f);
+
+            TMP_Text subtitle = CreateHudText(panel, "GameOverSubtitle", new Vector2(0.5f, 0.5f), new Vector2(0f, 66f), TextAlignmentOptions.Center, "이번 런이 끝났습니다");
+            subtitle.rectTransform.sizeDelta = new Vector2(800f, 40f);
+            subtitle.fontSize = 24f;
+            subtitle.color = new Color(0.75f, 0.72f, 0.70f, 1f);
+
+            Button restartButton = CreateLegacyButton(panel.transform, "다시하기", new Vector2(0f, -30f));
+            Button mainMenuButton = CreateLegacyButton(panel.transform, "메인 메뉴", new Vector2(0f, -100f));
+
+            var presenter = panel.AddComponent<GameOverPanelPresenter>();
+            SetPrivateField(presenter, "_canvasGroup", canvasGroup);
+            SetPrivateField(presenter, "_restartButton", restartButton);
+            SetPrivateField(presenter, "_mainMenuButton", mainMenuButton);
 
             panel.SetActive(false);
             return presenter;
