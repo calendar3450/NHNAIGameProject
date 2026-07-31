@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Game.Cards;
 using Game.UI.Cards;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -152,6 +153,29 @@ namespace Game.Tests.PlayMode
 
             Assert.That(view.BoundCard, Is.SameAs(card));
             Assert.That(clicks, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void RebindPersistentMvpCards_ReplacesArtworkWithoutRetainingPreviousSprite()
+        {
+            CardData shieldBash = AssetDatabase.LoadAssetAtPath<CardData>(
+                "Assets/ScriptableObjects/Cards/card.shield_bash.asset");
+            CardData incendiaryRound = AssetDatabase.LoadAssetAtPath<CardData>(
+                "Assets/ScriptableObjects/Cards/card.incendiary_round.asset");
+            Assert.That(shieldBash, Is.Not.Null);
+            Assert.That(incendiaryRound, Is.Not.Null);
+            Assert.That(shieldBash.Artwork, Is.Not.Null);
+            Assert.That(incendiaryRound.Artwork, Is.Not.Null);
+            Assert.That(incendiaryRound.Artwork, Is.Not.SameAs(shieldBash.Artwork));
+
+            Assert.That(view.Bind(new CardRuntime(shieldBash), _ => { }), Is.True);
+            Assert.That(artwork.sprite, Is.SameAs(shieldBash.Artwork));
+            Assert.That(artwork.enabled, Is.True);
+
+            Assert.That(view.Bind(new CardRuntime(incendiaryRound), _ => { }), Is.True);
+            Assert.That(artwork.sprite, Is.SameAs(incendiaryRound.Artwork));
+            Assert.That(artwork.sprite, Is.Not.SameAs(shieldBash.Artwork));
+            Assert.That(artwork.enabled, Is.True);
         }
 
         private CardRuntime CreateCard(string id, Sprite artworkSprite)
