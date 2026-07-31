@@ -6,18 +6,25 @@ using UnityEditor.U2D.Sprites;
 using UnityEngine;
 
 /// <summary>
-/// Auto-configures textures under Assets/Art/Sprites for pixel art:
-/// point filter, no compression, PPU 20, and auto-slicing for horizontal
-/// strip sheets named "*_sheet" (frame width == texture height).
+/// Auto-configures textures under Assets/Art/Sprites and Assets/Resources/Sprites
+/// for pixel art: point filter, no compression, PPU 20, and auto-slicing for
+/// horizontal strip sheets named "*_sheet" (frame width == texture height).
 /// </summary>
 public sealed class PixelArtSpriteImporter : AssetPostprocessor
 {
-    const string SpriteRoot = "Assets/Art/Sprites";
+    static readonly string[] SpriteRoots =
+    {
+        "Assets/Art/Sprites",
+        "Assets/Resources/Sprites",   // 런타임 Resources.Load용 연출 프레임 (보상 상자·소환 조립 등)
+    };
+
     const float PixelsPerUnit = 20f;
 
     void OnPreprocessTexture()
     {
-        if (!assetPath.Replace('\\', '/').StartsWith(SpriteRoot, StringComparison.OrdinalIgnoreCase))
+        string normalizedPath = assetPath.Replace('\\', '/');
+        if (!SpriteRoots.Any(root =>
+                normalizedPath.StartsWith(root, StringComparison.OrdinalIgnoreCase)))
             return;
 
         var importer = (TextureImporter)assetImporter;

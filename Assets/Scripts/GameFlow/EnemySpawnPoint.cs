@@ -19,6 +19,7 @@ namespace Game.GameFlow
         /// <summary>
         /// 이 지점의 위치·회전으로 적 프리팹을 생성해 반환한다. 프리팹 미설정 시 null.
         /// 생성물은 parent(보통 방 트랜스폼) 아래에 두고, 비활성 프리팹이어도 즉시 등장시킨다.
+        /// 소환 인트로(EnemySpawnIntro — 잔해 조립 연출)를 붙여 "만들어지며" 등장하게 한다.
         /// </summary>
         public EnemyController Spawn(Transform parent)
         {
@@ -31,6 +32,7 @@ namespace Game.GameFlow
             EnemyController spawned = Instantiate(
                 _enemyPrefab, transform.position, transform.rotation, parent);
             spawned.gameObject.SetActive(true);
+            spawned.gameObject.AddComponent<EnemySpawnIntro>();
             return spawned;
         }
     }
