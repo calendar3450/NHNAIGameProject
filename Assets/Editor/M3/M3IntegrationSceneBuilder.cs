@@ -32,39 +32,17 @@ namespace Game.EditorTools
         private const string CardViewPrefabPath = "Assets/Prefabs/UI/CardView.prefab";
         private const string InputAssetPath = "Assets/Settings/Input/GameControls.inputactions";
 
-        private static readonly CardDefinition[] Definitions =
-        {
-            new CardDefinition("card.basic_defense", "Basic Defense", "Gain 5 block.", 1,
-                CardType.Defense, CardTargetType.Self, CardEffectType.GainBlock,
-                CardTargetRule.Self, 5),
-            new CardDefinition("card.extra_draw", "Extra Draw", "Draw 2 cards.", 1,
-                CardType.Utility, CardTargetType.Self, CardEffectType.Draw,
-                CardTargetRule.Self, 2),
-            new CardDefinition("card.slow", "Slow", "Weaken enemy attacks and bullets by 25% for 2 turns.", 1,
-                CardType.Debuff, CardTargetType.SingleEnemy, CardEffectType.ApplyStatus,
-                CardTargetRule.SelectedTarget, 0, StatusEffects.SlowId, 2f)
-        };
-
-        // Permanent deck: attack slot 4 / defense 4 / draw 2 / slow 2.
-        private static readonly string[] StarterDeckCardIds =
-        {
-            BasicAttackCardCatalog.SlotCardId,
-            BasicAttackCardCatalog.SlotCardId,
-            BasicAttackCardCatalog.SlotCardId,
-            BasicAttackCardCatalog.SlotCardId,
-            "card.basic_defense",
-            "card.basic_defense",
-            "card.basic_defense",
-            "card.basic_defense",
-            "card.extra_draw",
-            "card.extra_draw",
-            "card.slow",
-            "card.slow"
-        };
-
         [MenuItem("Game/Setup/3. Create M3 Integration Content and Dev Scene")]
         public static void CreateContentAndScene()
         {
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null)
+            {
+                throw new InvalidOperationException(
+                    "Dev_Integration already exists. Preserve the reconciled integration "
+                    + "Scene and use the card UI builder followed by "
+                    + "Game/Setup/8. Promote Card Deck Comparison to Integration Scene.");
+            }
+
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
             {
                 return;
@@ -131,43 +109,9 @@ namespace Game.EditorTools
             }
         }
 
-        public static IReadOnlyList<CardData> LoadStarterDeck()
-        {
-            var cards = new List<CardData>(StarterDeckCardIds.Length);
-            for (int index = 0; index < StarterDeckCardIds.Length; index++)
-            {
-                string cardId = StarterDeckCardIds[index];
-                CardData card = AssetDatabase.LoadAssetAtPath<CardData>(CardPath(cardId));
-                if (card == null)
-                {
-                    throw new InvalidOperationException("Missing card asset: " + cardId + ".");
-                }
-
-                cards.Add(card);
-            }
-
-            return cards;
-        }
-
         private static void EnsureCardAssets()
         {
-            for (int index = 0; index < Definitions.Length; index++)
-            {
-                CardDefinition definition = Definitions[index];
-                WeaponBasicAttackContentBuilder.EnsureSharedPersistentCard(
-                    definition.Id,
-                    definition.DisplayName,
-                    definition.Description,
-                    definition.CardType,
-                    definition.TargetType,
-                    definition.EffectType,
-                    definition.TargetRule,
-                    definition.Value,
-                    definition.StatusEffectId,
-                    definition.Duration);
-            }
-
-            WeaponBasicAttackContentBuilder.EnsureContent();
+            MvpCardContentBuilder.EnsureContent();
             AssetDatabase.SaveAssets();
         }
 
@@ -221,10 +165,8 @@ namespace Game.EditorTools
                 throw new InvalidOperationException("M3 card panel is missing CardBattleHudPresenter.");
             }
 
-            CardData[] starterDeck = LoadStarterDeckArray();
             BasicAttackCardCatalog catalog =
                 WeaponBasicAttackContentBuilder.EnsureContent();
-            SetPrivateField(modeController, "_starterDeck", starterDeck);
             SetPrivateField(modeController, "_basicAttackCardCatalog", catalog);
             SetPrivateField(modeController, "_cardBattleHud", cardHud);
             SetPrivateField(modeController, "_cardModePanel", panel);
@@ -234,8 +176,9 @@ namespace Game.EditorTools
             if (cardDuel != null)
             {
                 SetPrivateField(cardDuel, "_hud", cardHud);
-                SetPrivateField(cardDuel, "_deckComposition", starterDeck);
             }
+
+            MvpCardValidationSceneBuilder.ConfigureDeckSelection(scene);
 
             GameObject oldPanel = FindGameObject(scene, "CardModePanel");
             if (oldPanel != null && oldPanel != panel)
@@ -243,18 +186,6 @@ namespace Game.EditorTools
                 oldPanel.name = "LegacyCardModePanel";
                 oldPanel.SetActive(false);
             }
-        }
-
-        private static CardData[] LoadStarterDeckArray()
-        {
-            IReadOnlyList<CardData> cards = LoadStarterDeck();
-            var result = new CardData[cards.Count];
-            for (int index = 0; index < cards.Count; index++)
-            {
-                result[index] = cards[index];
-            }
-
-            return result;
         }
 
         private static GameObject CreateCardBattlePanel(Transform parent)
@@ -485,29 +416,7 @@ namespace Game.EditorTools
 
         private static void ValidateGeneratedAssetsAndScene()
         {
-            IReadOnlyList<CardData> cards = LoadStarterDeck();
-            if (cards.Count != StarterDeckCardIds.Length)
-            {
-                throw new InvalidOperationException("Starter deck count is incorrect.");
-            }
-
-            var ids = new HashSet<string>();
-            for (int index = 0; index < cards.Count; index++)
-            {
-                CardData card = cards[index];
-                ids.Add(card.Id);
-
-                if (!card.TryValidate(out string error))
-                {
-                    throw new InvalidOperationException("Invalid starter card: " + error);
-                }
-            }
-
-            if (ids.Count != Definitions.Length + 1)
-            {
-                throw new InvalidOperationException(
-                    "Starter deck must include every persistent card definition.");
-            }
+            CardData[] cards = MvpCardValidationSceneBuilder.LoadStarterDeck();
 
             Scene preview = EditorSceneManager.OpenPreviewScene(ScenePath);
             try
@@ -755,34 +664,5 @@ namespace Game.EditorTools
             return null;
         }
 
-        private readonly struct CardDefinition
-        {
-            public CardDefinition(string id, string displayName, string description, int cost, CardType cardType, CardTargetType targetType, CardEffectType effectType, CardTargetRule targetRule, int value, string statusEffectId = null, float duration = 0f)
-            {
-                Id = id;
-                DisplayName = displayName;
-                Description = description;
-                Cost = cost;
-                CardType = cardType;
-                TargetType = targetType;
-                EffectType = effectType;
-                TargetRule = targetRule;
-                Value = value;
-                StatusEffectId = statusEffectId;
-                Duration = duration;
-            }
-
-            public string Id { get; }
-            public string DisplayName { get; }
-            public string Description { get; }
-            public int Cost { get; }
-            public CardType CardType { get; }
-            public CardTargetType TargetType { get; }
-            public CardEffectType EffectType { get; }
-            public CardTargetRule TargetRule { get; }
-            public int Value { get; }
-            public string StatusEffectId { get; }
-            public float Duration { get; }
-        }
     }
 }
