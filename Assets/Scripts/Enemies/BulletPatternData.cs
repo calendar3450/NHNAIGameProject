@@ -36,5 +36,20 @@ namespace Game.Enemies
         [Min(0f)] public float IntraShotIntervalSeconds = 0.15f;
 
         [Min(0.1f)] public float ProjectileSpeed = 6f;
+
+        [Tooltip("발사 직후 시작 속도 배율 — 1이면 가속 없음. 탱커형 몹의 '느리게 시작해 점점 빨라지는' 탄에 사용한다")]
+        [Range(0.05f, 1f)] public float StartSpeedMultiplier = 1f;
+
+        [Tooltip("시작 속도에서 최고 속도(ProjectileSpeed)까지 도달하는 시간 초 — 0이면 가속 없음")]
+        [Min(0f)] public float AccelerationSecondsToFull;
+
+        [Tooltip("유도 회전 속도 (도/초) — 0이면 유도 없음. 보스 유도탄에 사용한다")]
+        [Min(0f)] public float HomingTurnRateDegreesPerSecond;
+
+        [Tooltip("유도 지속 시간 초 — 0이면 수명 내내 유도. 지속 시간이 끝나면 직선 비행한다")]
+        [Min(0f)] public float HomingDurationSeconds;
+
+        [Tooltip("탄환 수명 오버라이드 초 — 0이면 EnemyController 기본 수명을 쓴다. 유도탄을 일정 시간 뒤 삭제할 때 사용한다")]
+        [Min(0f)] public float ProjectileLifetimeSecondsOverride;
     }
 }

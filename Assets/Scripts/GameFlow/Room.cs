@@ -10,13 +10,19 @@ namespace Game.GameFlow
 {
     /// <summary>
     /// 전투 방 (COMBAT_RULES 3.1): 클리어하지 않은 방에 들어가면 문이 닫히고,
-    /// 방의 모든 적을 섬멸해야 문이 열린다. 적이 없는 방은 시작부터 클리어 상태다.
+    /// 방의 모든 적을 섬멸해야 문이 열린다. 적도 스폰 지점도 없는 방은 시작부터 클리어 상태다.
+    /// 적은 씬에 미리 배치(_enemies)하거나 스폰 지점(_spawnPoints)에서 방 활성화 시 소환하며,
+    /// 두 방식을 한 방에 섞어 쓸 수 있다.
     /// 입장 감지는 이 오브젝트의 BoxCollider2D 트리거가 담당한다 (방 내부보다 약간 작게).
     /// </summary>
     [RequireComponent(typeof(BoxCollider2D))]
     public sealed class Room : MonoBehaviour
     {
+        [Tooltip("씬에 미리 배치된 적 (스폰 지점과 혼용 가능)")]
         [SerializeField] private EnemyController[] _enemies;
+
+        [Tooltip("방 활성화(문 폐쇄) 시 적을 소환하는 스폰 지점")]
+        [SerializeField] private EnemySpawnPoint[] _spawnPoints;
 
         [Tooltip("방이 잠길 때 활성화되는 문 오브젝트(솔리드 콜라이더 포함)")]
         [SerializeField] private GameObject[] _doors;
@@ -24,8 +30,18 @@ namespace Game.GameFlow
         [Tooltip("보스 방 여부 — 클리어 시 보스 보상 테이블(CONTENT_DATA 9.2)을 사용한다")]
         [SerializeField] private bool _isBossRoom;
 
-        /// <summary>방 소속 적 컨트롤러 목록 — 대상 선택(BattleModeController)이 후보 수집에 사용한다.</summary>
-        public IReadOnlyList<EnemyController> Enemies => _enemies;
+        // Activate 시점에 확정되는 전투 참가 적 목록 (미리 배치 + 스폰). 확정 전에는 null.
+        private List<EnemyController> _activeEnemies;
+
+        /// <summary>
+        /// 방 소속 적 컨트롤러 목록 — 대상 선택(BattleModeController)이 후보 수집에 사용한다.
+        /// Activate 이후에는 스폰 지점에서 소환된 적까지 포함하며,
+        /// 그 전(에디터 검증 포함)에는 미리 배치된 적만 반환한다.
+        /// </summary>
+        public IReadOnlyList<EnemyController> Enemies =>
+            _activeEnemies != null
+                ? _activeEnemies
+                : (IReadOnlyList<EnemyController>)(_enemies ?? Array.Empty<EnemyController>());
 
         /// <summary>보스 방 여부 — 보상 흐름이 보스 테이블 선택에 사용한다 (CONTENT_DATA 9.2).</summary>
         public bool IsBossRoom => _isBossRoom;
@@ -44,7 +60,9 @@ namespace Game.GameFlow
         {
             GetComponent<BoxCollider2D>().isTrigger = true;
 
-            if (_enemies == null || _enemies.Length == 0)
+            // 스폰 지점이 있는 방은 Awake 시점에 _enemies가 비어 있어도 클리어 상태가 아니다.
+            if ((_enemies == null || _enemies.Length == 0)
+                && (_spawnPoints == null || _spawnPoints.Length == 0))
             {
                 IsCleared = true;
             }
@@ -72,7 +90,8 @@ namespace Game.GameFlow
         }
 
         /// <summary>
-        /// 방 전투를 시작한다: 문을 닫고, 소속 적들의 상태를 생성·바인딩해 반환한다.
+        /// 방 전투를 시작한다: 문을 닫고, 스폰 지점의 적을 소환한 뒤,
+        /// 소속 적(미리 배치 + 소환) 전체의 상태를 생성·바인딩해 반환한다.
         /// ActionBattleController가 반환된 상태로 BattleContext를 구성한다.
         /// </summary>
         public IReadOnlyList<EnemyState> Activate(
@@ -83,10 +102,12 @@ namespace Game.GameFlow
             IsActivated = true;
             SetDoorsActive(true);
 
-            var states = new List<EnemyState>(_enemies.Length);
-            for (int i = 0; i < _enemies.Length; i++)
+            List<EnemyController> combatants = BuildCombatants();
+            var states = new List<EnemyState>(combatants.Count);
+            for (int i = 0; i < combatants.Count; i++)
             {
-                EnemyData data = _enemies[i].Data;
+                EnemyController enemy = combatants[i];
+                EnemyData data = enemy.Data;
                 string enemyId = $"{name}:{data.Id}#{i}";   // 방·인스턴스별 고유 ID
                 // Preserve the content definition ID for shared card/action views
                 // while applying the current floor's combat scaling.
@@ -95,20 +116,55 @@ namespace Game.GameFlow
                     data.Id,
                     RunProgress.ScaleEnemyHealth(data.MaxHealth));
                 states.Add(state);
-                _enemies[i].Initialize(
+                enemy.Initialize(
                     state,
                     playerTransform,
                     enemyProjectilePool,
                     hitSink,
                     RunProgress.EnemyDamageMultiplier);
 
-                if (_enemies[i].TryGetComponent<CombatantBinder>(out CombatantBinder binder))
+                if (enemy.TryGetComponent<CombatantBinder>(out CombatantBinder binder))
                 {
                     binder.Bind(enemyId, state, ProjectileTeam.Enemy);
                 }
             }
 
             return states;
+        }
+
+        /// <summary>
+        /// 전투 참가 적 목록을 확정한다: 미리 배치된 적 + 스폰 지점에서 소환한 적.
+        /// 확정 이후 Enemies는 이 목록을 반환하므로 대상 선택이 소환된 적도 포함한다.
+        /// </summary>
+        private List<EnemyController> BuildCombatants()
+        {
+            int preplacedCount = _enemies != null ? _enemies.Length : 0;
+            int spawnPointCount = _spawnPoints != null ? _spawnPoints.Length : 0;
+            _activeEnemies = new List<EnemyController>(preplacedCount + spawnPointCount);
+
+            for (int i = 0; i < preplacedCount; i++)
+            {
+                if (_enemies[i] != null)
+                {
+                    _activeEnemies.Add(_enemies[i]);
+                }
+            }
+
+            for (int i = 0; i < spawnPointCount; i++)
+            {
+                if (_spawnPoints[i] == null)
+                {
+                    continue;
+                }
+
+                EnemyController spawned = _spawnPoints[i].Spawn(transform);
+                if (spawned != null)
+                {
+                    _activeEnemies.Add(spawned);
+                }
+            }
+
+            return _activeEnemies;
         }
 
         /// <summary>방을 클리어 처리하고 문을 연다. 클리어된 방은 다시 잠기지 않는다.</summary>

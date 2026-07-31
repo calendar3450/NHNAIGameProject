@@ -61,7 +61,7 @@ namespace Game.EditorTools
                 created.Id = "reward-boss";
             });
             bossTable.CardPool = normalTable.CardPool;
-            bossTable.CardProbability = 0.75f;
+            bossTable.CardProbability = 0.95f;
             bossTable.SlotCount = BossSlotCount;
             bossTable.GunPool = gunPool;
             bossTable.GuaranteedGunSlots = 1;

@@ -244,19 +244,24 @@ namespace Game.Battle
             int candidateCount = CollectCandidates();
             bool hasCooldownBypass =
                 _battle.Context.HasCardModeCooldownBypass;
+            // 보스 봉인기(패턴): 봉인 중에는 카드 모드 진입이 막힌다.
+            bool isModeSwitchSealed = _battle.Context.IsModeSwitchSealed;
             bool canEnter = _policy.CanEnterCardMode(
                 elapsedSeconds,
                 candidateCount,
                 _isTransitioning,
-                hasCooldownBypass);
+                hasCooldownBypass,
+                isModeSwitchSealed);
 
-            SetHint(BuildActionPhaseHint(
-                elapsedSeconds,
-                _policy.ActionSecondsBeforeCardMode,
-                candidateCount,
-                _isTransitioning,
-                _targetSearchRadius,
-                hasCooldownBypass));
+            SetHint(isModeSwitchSealed
+                ? "Mode switch SEALED!"
+                : BuildActionPhaseHint(
+                    elapsedSeconds,
+                    _policy.ActionSecondsBeforeCardMode,
+                    candidateCount,
+                    _isTransitioning,
+                    _targetSearchRadius,
+                    hasCooldownBypass));
             if (canEnter && _requestCardMode.WasPressedThisFrame())
             {
                 BeginTargetSelection();
@@ -299,6 +304,13 @@ namespace Game.Battle
         private void UpdateTargetSelectionPhase()
         {
             if (!IsInActiveBattle || CollectCandidates() == 0)
+            {
+                CancelTargetSelection();
+                return;
+            }
+
+            // 대상 선택 도중 봉인이 걸리면 진입을 중단한다 — 봉인 중 카드 모드 진입 금지.
+            if (_battle.Context.IsModeSwitchSealed)
             {
                 CancelTargetSelection();
                 return;

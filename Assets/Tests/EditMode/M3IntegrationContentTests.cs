@@ -137,7 +137,9 @@ namespace Game.Tests.EditMode
                     : panel.GetComponent<CardBattleHudPresenter>();
                 Assert.That(hud, Is.Not.Null);
                 Assert.That(FindComponent<EventSystem>(scene), Is.Not.Null);
-                Assert.That(FindComponents<EnemyController>(scene), Has.Count.EqualTo(8));
+                // Enemies are spawn-only: the scene holds spawn points, not instances.
+                Assert.That(FindComponents<EnemySpawnPoint>(scene), Has.Count.EqualTo(8));
+                Assert.That(FindComponents<EnemyController>(scene), Is.Empty);
                 Assert.That(FindComponent<CardRuntimeDemoController>(scene), Is.Null,
                     "Integration scene must not use the runtime-created CARD-008 fixture.");
 
@@ -182,15 +184,18 @@ namespace Game.Tests.EditMode
                 Assert.That(room2, Is.Not.Null);
                 Assert.That(room3, Is.Not.Null);
                 Assert.That(room4, Is.Not.Null);
-                Assert.That(room2.Enemies.Count, Is.EqualTo(3));
-                Assert.That(room3.Enemies.Count, Is.EqualTo(3));
-                Assert.That(room4.Enemies.Count, Is.EqualTo(2));
-                Assert.That(CountEnemyId(room2.Enemies, "enemy-normal-1"), Is.EqualTo(2));
-                Assert.That(CountEnemyId(room2.Enemies, "enemy-territory-1"), Is.EqualTo(1));
-                Assert.That(CountEnemyId(room3.Enemies, "enemy-sentinel-1"), Is.EqualTo(1));
-                Assert.That(CountEnemyId(room3.Enemies, "enemy-wisp-1"), Is.EqualTo(2));
-                Assert.That(CountEnemyId(room4.Enemies, "enemy-chaser-1"), Is.EqualTo(1));
-                Assert.That(CountEnemyId(room4.Enemies, "enemy-sentinel-1"), Is.EqualTo(1));
+                EnemySpawnPoint[] room2Spawns = ReadPrivateField<EnemySpawnPoint[]>(room2, "_spawnPoints");
+                EnemySpawnPoint[] room3Spawns = ReadPrivateField<EnemySpawnPoint[]>(room3, "_spawnPoints");
+                EnemySpawnPoint[] room4Spawns = ReadPrivateField<EnemySpawnPoint[]>(room4, "_spawnPoints");
+                Assert.That(room2Spawns, Has.Length.EqualTo(3));
+                Assert.That(room3Spawns, Has.Length.EqualTo(3));
+                Assert.That(room4Spawns, Has.Length.EqualTo(2));
+                Assert.That(CountSpawnEnemyId(room2Spawns, "enemy-normal-1"), Is.EqualTo(2));
+                Assert.That(CountSpawnEnemyId(room2Spawns, "enemy-territory-1"), Is.EqualTo(1));
+                Assert.That(CountSpawnEnemyId(room3Spawns, "enemy-sentinel-1"), Is.EqualTo(1));
+                Assert.That(CountSpawnEnemyId(room3Spawns, "enemy-wisp-1"), Is.EqualTo(2));
+                Assert.That(CountSpawnEnemyId(room4Spawns, "enemy-chaser-1"), Is.EqualTo(1));
+                Assert.That(CountSpawnEnemyId(room4Spawns, "enemy-sentinel-1"), Is.EqualTo(1));
 
                 ActionBattleController actionBattle = FindComponent<ActionBattleController>(scene);
                 Room[] rooms = ReadPrivateField<Room[]>(actionBattle, "_rooms");
@@ -361,17 +366,21 @@ namespace Game.Tests.EditMode
                     Is.Not.Null);
                 AssertPlaceholderViewHidden(player);
 
-                Assert.That(FindComponents<GolemTurretVisual>(scene), Has.Count.EqualTo(2));
-                Assert.That(FindComponents<WatcherCoreVisual>(scene), Has.Count.EqualTo(1));
-                Assert.That(FindComponents<BossIdolVisual>(scene), Has.Count.EqualTo(1));
-                Assert.That(FindComponents<SentinelStatueVisual>(scene), Has.Count.EqualTo(2));
-                Assert.That(FindComponents<FlameWispVisual>(scene), Has.Count.EqualTo(2));
-
-                List<EnemyController> enemies = FindComponents<EnemyController>(scene);
-                Assert.That(enemies, Has.Count.EqualTo(8));
-                for (int index = 0; index < enemies.Count; index++)
+                // Enemies are spawn-only: their pixel-art visuals live on the spawn
+                // prefabs, so the scene itself holds no enemy instances or visuals.
+                List<EnemySpawnPoint> spawnPoints = FindComponents<EnemySpawnPoint>(scene);
+                Assert.That(spawnPoints, Has.Count.EqualTo(8));
+                Assert.That(FindComponents<EnemyController>(scene), Is.Empty);
+                Assert.That(CountSpawnVisual<GolemTurretVisual>(spawnPoints), Is.EqualTo(2));
+                Assert.That(CountSpawnVisual<WatcherCoreVisual>(spawnPoints), Is.EqualTo(1));
+                Assert.That(CountSpawnVisual<BossIdolVisual>(spawnPoints), Is.EqualTo(1));
+                Assert.That(CountSpawnVisual<SentinelStatueVisual>(spawnPoints), Is.EqualTo(2));
+                Assert.That(CountSpawnVisual<FlameWispVisual>(spawnPoints), Is.EqualTo(2));
+                for (int index = 0; index < spawnPoints.Count; index++)
                 {
-                    AssertPlaceholderViewHidden(enemies[index].gameObject);
+                    EnemyController prefab = spawnPoints[index].EnemyPrefab;
+                    Assert.That(prefab, Is.Not.Null);
+                    AssertPlaceholderViewHidden(prefab.gameObject);
                 }
             }
             finally
@@ -516,12 +525,32 @@ namespace Game.Tests.EditMode
             return count;
         }
 
-        private static int CountEnemyId(IReadOnlyList<EnemyController> enemies, string id)
+        private static int CountSpawnVisual<T>(List<EnemySpawnPoint> spawnPoints) where T : Component
         {
             int count = 0;
-            for (int index = 0; index < enemies.Count; index++)
+            for (int index = 0; index < spawnPoints.Count; index++)
             {
-                if (enemies[index] != null && enemies[index].Data != null && enemies[index].Data.Id == id)
+                EnemyController prefab = spawnPoints[index] != null
+                    ? spawnPoints[index].EnemyPrefab
+                    : null;
+                if (prefab != null && prefab.GetComponentInChildren<T>(true) != null)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static int CountSpawnEnemyId(EnemySpawnPoint[] spawnPoints, string id)
+        {
+            int count = 0;
+            for (int index = 0; index < spawnPoints.Length; index++)
+            {
+                EnemyController prefab = spawnPoints[index] != null
+                    ? spawnPoints[index].EnemyPrefab
+                    : null;
+                if (prefab != null && prefab.Data != null && prefab.Data.Id == id)
                 {
                     count++;
                 }

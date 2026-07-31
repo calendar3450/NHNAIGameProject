@@ -108,6 +108,56 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void TimeUntilNextShot_StartsAtActionInterval_AndCountsDown()
+        {
+            var schedule = new BurstFireSchedule(2f, 1, 0.15f);
+
+            Assert.That(schedule.TimeUntilNextShot, Is.EqualTo(2f).Within(1e-4f));
+            schedule.Tick(0.5f);
+            Assert.That(schedule.TimeUntilNextShot, Is.EqualTo(1.5f).Within(1e-4f));
+        }
+
+        [Test]
+        public void TimeUntilNextShot_MidBurst_ReflectsIntraShotInterval()
+        {
+            var schedule = new BurstFireSchedule(2f, 3, 0.1f);
+
+            schedule.Tick(2f);   // 연발 시작: 1발, 2발 남음
+            Assert.That(schedule.IsMidBurst, Is.True);
+            Assert.That(schedule.TimeUntilNextShot, Is.EqualTo(0.1f).Within(1e-4f));
+        }
+
+        [Test]
+        public void IsMidBurst_FalseBeforeBurst_AndAfterBurstEnds()
+        {
+            var schedule = new BurstFireSchedule(2f, 2, 0.1f);
+
+            Assert.That(schedule.IsMidBurst, Is.False);
+            schedule.Tick(2f);   // 1발 — 연발 진행 중
+            Assert.That(schedule.IsMidBurst, Is.True);
+            schedule.Tick(0.1f); // 2발 — 연발 종료
+            Assert.That(schedule.IsMidBurst, Is.False);
+        }
+
+        [Test]
+        public void Clock_TimeUntilNextShot_PassesThrough_AndSuppressionReturnsInfinity()
+        {
+            var clock = new EnemySimulationClock(
+                new BurstFireSchedule(2f, 1, 0.1f));
+
+            clock.Tick(0.5f);
+            Assert.That(clock.TimeUntilNextShot, Is.EqualTo(1.5f).Within(1e-4f));
+
+            using (clock.AcquireSuppression())
+            {
+                Assert.That(clock.TimeUntilNextShot, Is.EqualTo(float.PositiveInfinity));
+                Assert.That(clock.IsMidBurst, Is.False);
+            }
+
+            Assert.That(clock.TimeUntilNextShot, Is.EqualTo(1.5f).Within(1e-4f));
+        }
+
+        [Test]
         public void SuppressionLeases_AreReferenceCountedAndIdempotent()
         {
             var clock = new EnemySimulationClock(

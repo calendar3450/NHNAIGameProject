@@ -106,6 +106,39 @@ namespace Game.Tests.EditMode
             Assert.That(player.CurrentHealth, Is.EqualTo(100));
         }
 
+        [Test]
+        public void Resolve_AttackWithSlowOnHit_AppliesSlowPerHit()
+        {
+            PlayerState player = new PlayerState(100);
+            EnemyState enemy = new EnemyState("enemy", 100);
+            EnemyActionData action = CreateAction(IntentType.Attack, damage: 2, hits: 3);
+            action.SlowTurnsOnHit = 1;
+            EnemyCardActionResolver resolver =
+                new EnemyCardActionResolver(new DamageResolver());
+
+            resolver.Resolve(action, enemy, player);
+
+            // 액션 모드의 탄환 명중당 적용과 동일하게 타격마다 1턴씩 누적된다.
+            Assert.That(StatusEffects.HasSlow(player), Is.True);
+            Assert.That(player.StatusEffects, Has.Count.EqualTo(1));
+            Assert.That(player.StatusEffects[0].StatusEffectId, Is.EqualTo(StatusEffects.SlowId));
+            Assert.That(player.StatusEffects[0].RemainingUnits, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void Resolve_AttackWithoutSlowOnHit_DoesNotApplySlow()
+        {
+            PlayerState player = new PlayerState(100);
+            EnemyState enemy = new EnemyState("enemy", 100);
+            EnemyActionData action = CreateAction(IntentType.Attack, damage: 2, hits: 2);
+            EnemyCardActionResolver resolver =
+                new EnemyCardActionResolver(new DamageResolver());
+
+            resolver.Resolve(action, enemy, player);
+
+            Assert.That(StatusEffects.HasSlow(player), Is.False);
+        }
+
         [TestCase(IntentType.ApplyStatus)]
         [TestCase((IntentType)999)]
         public void Validate_UnsupportedIntent_DoesNotMutate(IntentType intent)

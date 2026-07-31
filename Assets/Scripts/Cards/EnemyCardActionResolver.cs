@@ -93,6 +93,15 @@ namespace Game.Cards
                     hitIndex: hitIndex,
                     attackerDamageMultiplier: damageMultiplier);
                 results.Add(_damageResolver.Resolve(in request, player, actor));
+
+                // 액션 모드의 탄환 명중당 둔화 적용과 동일하게, 카드 모드도 타격마다 적용한다.
+                if (action.SlowTurnsOnHit > 0 && !player.IsDead)
+                {
+                    StatusEffects.ApplySlow(
+                        player,
+                        action.SlowTurnsOnHit,
+                        action.Id);
+                }
             }
 
             return new EnemyActionResult(

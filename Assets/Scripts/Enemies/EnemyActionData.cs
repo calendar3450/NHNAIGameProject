@@ -19,6 +19,9 @@ namespace Game.Enemies
 
         [Min(0)] public int BlockAmount;
 
+        [Tooltip("명중 시 플레이어에게 둔화 N턴 — 0이면 없음 (둔화 몹 전용)")]
+        [Min(0)] public int SlowTurnsOnHit;
+
         public BulletPatternData BulletPattern;
 
         [Tooltip("행동 선택 가중치. 선택 로직은 M8에서 구현하며 M2는 ActionList[0] 고정")]

@@ -312,6 +312,8 @@ namespace Game.Cards
                 actionEndStatusDamage);
             BattleResult battleResult = _battleContext.EvaluateBattleResult();
             _battleContext.CardModeCompletedTurns++;
+            // 보스 모드 전환 봉인은 카드 턴 완료를 단위로 풀린다 (3초=1턴 규약 — StatusTimingConfig).
+            _battleContext.TickModeSealCardTurn();
 
             CardTurnResult completion = Success(
                 enemyActionResult: actionResult,

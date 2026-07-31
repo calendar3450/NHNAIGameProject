@@ -29,6 +29,15 @@ namespace Game.Enemies
 
         public int SuppressionCount => _suppressionCount;
 
+        /// <summary>
+        /// 다음 발사까지 남은 시간 초. 억제 중에는 시간이 흐르지 않으므로 무한대를 반환한다.
+        /// </summary>
+        public float TimeUntilNextShot =>
+            IsSuppressed ? float.PositiveInfinity : _schedule.TimeUntilNextShot;
+
+        /// <summary>연발 진행 중 여부 — 억제 중에는 false.</summary>
+        public bool IsMidBurst => !IsSuppressed && _schedule.IsMidBurst;
+
         public int Tick(float deltaTime)
         {
             if (deltaTime < 0f)

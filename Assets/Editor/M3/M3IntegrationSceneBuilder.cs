@@ -522,7 +522,7 @@ namespace Game.EditorTools
                 ActionBattleController battle = FindComponent<ActionBattleController>(preview);
                 BattleModeController mode = FindComponent<BattleModeController>(preview);
                 CardDuelRunner cardDuel = FindComponent<CardDuelRunner>(preview);
-                if (FindComponents<EnemyController>(preview).Count != 8
+                if (FindComponents<EnemySpawnPoint>(preview).Count != 8
                     || hud == null
                     || FindComponent<EventSystem>(preview) == null
                     || mode == null
@@ -660,27 +660,33 @@ namespace Game.EditorTools
 
         private static void ValidateRoomEnemies(Room room, int expectedCount, params string[] requiredEnemyIds)
         {
-            if (room.Enemies == null || room.Enemies.Count != expectedCount)
+            // Enemies are spawn-only: the room holds EnemySpawnPoints whose prefabs
+            // define the combatants, so validation inspects the prefab wiring.
+            var spawnPoints = (EnemySpawnPoint[])GetField(room, "_spawnPoints").GetValue(room);
+            if (spawnPoints == null || spawnPoints.Length != expectedCount)
             {
                 throw new InvalidOperationException(
-                    room.name + " has an unexpected enemy count.");
+                    room.name + " has an unexpected spawn point count.");
             }
 
             var counts = new Dictionary<string, int>();
-            for (int index = 0; index < room.Enemies.Count; index++)
+            for (int index = 0; index < spawnPoints.Length; index++)
             {
-                EnemyController enemy = room.Enemies[index];
-                if (enemy == null || enemy.Data == null)
+                EnemyController prefab = spawnPoints[index] != null
+                    ? spawnPoints[index].EnemyPrefab
+                    : null;
+                if (prefab == null || prefab.Data == null)
                 {
-                    throw new InvalidOperationException(room.name + " has an unconfigured enemy.");
+                    throw new InvalidOperationException(
+                        room.name + " has an unconfigured enemy spawn point.");
                 }
 
-                if (!counts.ContainsKey(enemy.Data.Id))
+                if (!counts.ContainsKey(prefab.Data.Id))
                 {
-                    counts.Add(enemy.Data.Id, 0);
+                    counts.Add(prefab.Data.Id, 0);
                 }
 
-                counts[enemy.Data.Id]++;
+                counts[prefab.Data.Id]++;
             }
 
             for (int index = 0; index < requiredEnemyIds.Length; index++)

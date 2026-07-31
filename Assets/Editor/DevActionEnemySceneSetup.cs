@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Reflection;
 using Game.ActionMode;
 using Game.Battle;
@@ -26,6 +27,8 @@ namespace Game.EditorTools
     /// M2 개발용 데이터 에셋과 Dev_ActionEnemy 씬을 자동 구성한다 (TECH 27.2 — Editor Script 방식).
     /// 씬 구성: 방 4개 — 시작방(비어 있음), 전투방1(포탑 2 + 영역형 1·부채꼴),
     /// 전투방2(수호 석상·회전 십자 + 성화 혼불·나선 2), 보스방(추적 보스·다중 패턴 + 석상 호위).
+    /// 적은 씬에 미리 배치하지 않는다 — 방마다 EnemySpawnPoint를 두고, 방 입장(Room.Activate) 시
+    /// 픽셀아트가 입혀진 프리팹(Assets/Prefabs/Enemies)에서 소환한다.
     /// 각 전투방은 입장 시 문 폐쇄 → 섬멸 시 개방 (COMBAT_RULES 3.1).
     /// 사용 순서: 메뉴 1 → 메뉴 2. 두 메뉴 모두 멱등(이미 있으면 건너뜀/갱신)이다.
     /// 주의: 에셋 로드는 반드시 NewScene 이후에 한다 — Single 모드 씬 전환이
@@ -61,6 +64,8 @@ namespace Game.EditorTools
         private const string CardViewPrefabPath = "Assets/Prefabs/UI/CardView.prefab";
         private const string RewardsFolder = "Assets/ScriptableObjects/Rewards";
         private const string RewardTableAssetPath = RewardsFolder + "/RewardTable_Normal.asset";
+        // Resources 아래에 두어 런타임 폴백(RewardChest.CreateRuntimeFallback)도 같은 그림을 쓴다.
+        private const string RewardChestSpritePath = "Assets/Resources/Sprites/reward_chest.png";
 
         // 방 배치: Room1 내부 x[-20,20] / 구분벽 x=21 / Room2 내부 x[22,62] / 구분벽 x=63
         //         / Room3 내부 x[64,104] / 구분벽 x=105 / Room4 내부 x[106,146]
@@ -277,7 +282,7 @@ namespace Game.EditorTools
             Debug.Log("[DevActionEnemySceneSetup] 데이터 에셋 준비 완료 (총기·적·탄막·카드·보상 테이블)");
         }
 
-        /// <summary>일반 전투 보상 테이블 (CONTENT_DATA 9.1: 후보 3, 카드 75%/총기 25%). 카드 풀은 매번 최신 카드 에셋으로 갱신한다.</summary>
+        /// <summary>일반 전투 보상 테이블 (CONTENT_DATA 9.1: 후보 3, 카드 95%/총기 5%). 카드 풀·확률은 매번 최신 값으로 갱신한다.</summary>
         private static void CreateRewardTableAsset()
         {
             EnsureFolder(RewardsFolder);
@@ -285,10 +290,11 @@ namespace Game.EditorTools
             RewardTableData table = LoadOrCreate<RewardTableData>(RewardTableAssetPath, created =>
             {
                 created.Id = "reward-normal";
-                created.CardProbability = 0.75f;
                 created.SlotCount = 3;
             });
 
+            // 기존 에셋도 최신 확률로 갱신되도록 생성 초기화 밖에서 대입한다.
+            table.CardProbability = 0.95f;
             table.CardPool = new[]
             {
                 WeaponBasicAttackContentBuilder.LoadCard("card.basic_defense"),
@@ -453,7 +459,6 @@ namespace Game.EditorTools
             room2Trigger.isTrigger = true;
             room2Trigger.size = new Vector2(36f, 20f);
             var room2 = room2Go.AddComponent<Room>();
-            SetPrivateField(room2, "_enemies", new[] { enemyA, enemyB, enemyT });
             // 입구·출구 문을 함께 닫아 전투 중 다음 방으로 빠져나가는 것을 막는다
             SetPrivateField(room2, "_doors", new[] { door, room3Door });
 
@@ -470,7 +475,6 @@ namespace Game.EditorTools
             room3Trigger.isTrigger = true;
             room3Trigger.size = new Vector2(36f, 20f);
             var room3 = room3Go.AddComponent<Room>();
-            SetPrivateField(room3, "_enemies", new[] { enemyS, enemyW1, enemyW2 });
             SetPrivateField(room3, "_doors", new[] { room3Door, room4Door });
 
             // Room4(보스방) — 추적 보스(전방위 링↔회전 십자) + 수호 석상 호위
@@ -483,7 +487,6 @@ namespace Game.EditorTools
             room4Trigger.isTrigger = true;
             room4Trigger.size = new Vector2(36f, 20f);
             var room4 = room4Go.AddComponent<Room>();
-            SetPrivateField(room4, "_enemies", new[] { enemyC, enemyS2 });
             SetPrivateField(room4, "_doors", new[] { room4Door });
 
             // HUD + 모드 전환 UI (패널을 먼저 만들어 힌트 텍스트가 패널 위에 그려지게 한다)
@@ -543,6 +546,7 @@ namespace Game.EditorTools
             }
 
             RewardPanelPresenter rewardPanel = CreateRewardPanel(hudCanvas);
+            RewardChest rewardChest = CreateRewardChest(worldRoot);
             GameObject rewardFlowGo = CreateChild(systemsRoot, "RewardFlowController");
             var rewardFlow = rewardFlowGo.AddComponent<RewardFlowController>();
             SetPrivateField(rewardFlow, "_battle", battleController);
@@ -551,28 +555,55 @@ namespace Game.EditorTools
             SetPrivateField(rewardFlow, "_inputActions", inputAsset);
             SetPrivateField(rewardFlow, "_rewardTable", rewardTable);
             SetPrivateField(rewardFlow, "_panel", rewardPanel);
+            SetPrivateField(rewardFlow, "_chest", rewardChest);
+
+            // 게임 오버 흐름: 사망 → 연출 대기 → 패널 → 다시하기(런 초기화·씬 재로드) / 메인 메뉴(미구현)
+            GameOverPanelPresenter gameOverPanel = CreateGameOverPanel(hudCanvas);
+            GameObject gameOverFlowGo = CreateChild(systemsRoot, "GameOverFlowController");
+            var gameOverFlow = gameOverFlowGo.AddComponent<GameOverFlowController>();
+            SetPrivateField(gameOverFlow, "_battle", battleController);
+            SetPrivateField(gameOverFlow, "_timeScale", timeScale);
+            SetPrivateField(gameOverFlow, "_panel", gameOverPanel);
 
             // 다음 층 포탈 — 보스 방(Room4) 클리어 시 개방 (GAME_STATE_FLOW 22: NextFloor)
             FloorPortal portal = CreateFloorPortal(worldRoot, new Vector2(142f, 0f), room4, cardDuel, battleController);
 
             // The base composition deliberately keeps simple collision renderers.
-            // Reapply every pixel-art decorator before saving so regeneration cannot
-            // expose those placeholders or discard character visuals.
+            // Reapply the environment/player decorators before saving so regeneration
+            // cannot expose those placeholders or discard character visuals.
             DevelopmentSceneVisualSetup.ApplyToActiveScene();
+
+            // 적 픽셀아트는 씬 인스턴스에 장착한다 — 대상 적이 없으면 데모 리그를
+            // 만들어버리므로 반드시 스폰 지점 전환(아래) 전에 실행한다.
+            GolemVisualSceneSetup.Attach();
+            WatcherVisualSceneSetup.Attach();
+            BossVisualSceneSetup.Attach();
+            SentinelStatueVisualSceneSetup.Attach();
+            FlameWispVisualSceneSetup.Attach();
+
+            // 미리 배치 방식 제거: 장식이 끝난 적 인스턴스를 타입별 프리팹으로 저장하고
+            // 같은 위치의 스폰 지점으로 대체한다 — 방의 모든 적은 Room.Activate 때 소환된다.
+            var prefabCache = new Dictionary<EnemyData, EnemyController>();
+            EnemySpawnPoint[] room2Spawns = ConvertEnemiesToSpawnPoints(
+                room2Go, new[] { enemyA, enemyB, enemyT }, prefabCache);
+            EnemySpawnPoint[] room3Spawns = ConvertEnemiesToSpawnPoints(
+                room3Go, new[] { enemyS, enemyW1, enemyW2 }, prefabCache);
+            EnemySpawnPoint[] room4Spawns = ConvertEnemiesToSpawnPoints(
+                room4Go, new[] { enemyC, enemyS2 }, prefabCache);
+            SetPrivateField(room2, "_spawnPoints", room2Spawns);
+            SetPrivateField(room3, "_spawnPoints", room3Spawns);
+            SetPrivateField(room4, "_spawnPoints", room4Spawns);
 
             EnsureFolder("Assets/Scenes/Development");
             EditorSceneManager.SaveScene(scene, ScenePath);
 
-            bool wiringValid = VerifyWiring(playerController, enemyA, room2, battleController, playerPool, enemyPool, cameraController)
-                & CheckField(enemyC, "_data")
-                & CheckField(enemyT, "_data")
-                & CheckField(enemyS, "_data")
-                & CheckField(enemyW1, "_data")
-                & CheckField(enemyW2, "_data")
-                & CheckField(enemyS2, "_data")
-                & CheckField(room3, "_enemies")
+            bool wiringValid = VerifyWiring(playerController, room2, battleController, playerPool, enemyPool, cameraController)
+                & CheckSpawnPoints(room2Spawns)
+                & CheckSpawnPoints(room3Spawns)
+                & CheckSpawnPoints(room4Spawns)
+                & CheckField(room3, "_spawnPoints")
                 & CheckField(room3, "_doors")
-                & CheckField(room4, "_enemies")
+                & CheckField(room4, "_spawnPoints")
                 & CheckField(room4, "_doors")
                 & CheckField(modeController, "_battle")
                 & CheckField(modeController, "_inputActions")
@@ -592,8 +623,15 @@ namespace Game.EditorTools
                 & CheckField(rewardFlow, "_inputActions")
                 & CheckField(rewardFlow, "_rewardTable")
                 & CheckField(rewardFlow, "_panel")
+                & CheckField(rewardFlow, "_chest")
                 & CheckField(rewardPanel, "_slots")
                 & CheckField(rewardPanel, "_skipButton")
+                & CheckField(gameOverFlow, "_battle")
+                & CheckField(gameOverFlow, "_timeScale")
+                & CheckField(gameOverFlow, "_panel")
+                & CheckField(gameOverPanel, "_canvasGroup")
+                & CheckField(gameOverPanel, "_restartButton")
+                & CheckField(gameOverPanel, "_mainMenuButton")
                 & CheckField(portal, "_bossRoom")
                 & CheckField(portal, "_cardDuel")
                 & CheckField(portal, "_battle");
@@ -605,6 +643,39 @@ namespace Game.EditorTools
             {
                 Debug.LogError("[DevActionEnemySceneSetup] 참조 연결 검증 실패 — 위 오류를 확인하세요.");
             }
+        }
+
+        /// <summary>
+        /// 보상 상자: 방 클리어 시 방 중앙에 등장하는 트리거 (RewardChest가 스프라이트·콜라이더를
+        /// 등장 전까지 꺼 둔다). 위치는 RewardFlowController가 클리어된 방 중앙으로 매번 옮긴다.
+        /// </summary>
+        private static RewardChest CreateRewardChest(GameObject worldRoot)
+        {
+            GameObject chestGo = CreateChild(worldRoot, "RewardChest");
+            chestGo.transform.position = Vector3.zero;   // 등장 시 방 중앙으로 이동
+
+            var renderer = chestGo.AddComponent<SpriteRenderer>();
+            var chestSprite = AssetDatabase.LoadAssetAtPath<Sprite>(RewardChestSpritePath);
+            if (chestSprite != null)
+            {
+                renderer.sprite = chestSprite;   // 32px @ PPU 20 = 월드 1.6유닛
+            }
+            else
+            {
+                // 픽셀아트 미생성 환경 대비 — Tools/PixelArt/make_reward_chest.py 실행을 권장
+                Debug.LogWarning($"[DevActionEnemySceneSetup] {RewardChestSpritePath} 없음 — 임시 원형 스프라이트로 대체");
+                renderer.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+                renderer.color = new Color(0.95f, 0.78f, 0.25f);   // 황금색 — 보상 상자
+                chestGo.transform.localScale = new Vector3(3f, 3f, 1f);
+            }
+
+            renderer.sortingOrder = 1;
+
+            var trigger = chestGo.AddComponent<CircleCollider2D>();
+            trigger.isTrigger = true;
+            trigger.radius = chestSprite != null ? 1.1f : 0.37f;   // 월드 반경 ~1.1 — 근처만 가도 개봉
+
+            return chestGo.AddComponent<RewardChest>();
         }
 
         /// <summary>
@@ -744,15 +815,61 @@ namespace Game.EditorTools
             return controller;
         }
 
+        /// <summary>
+        /// 장식이 끝난 적 인스턴스들을 타입별 프리팹으로 저장한 뒤 같은 위치의 스폰 지점으로
+        /// 대체한다. 같은 EnemyData를 쓰는 인스턴스는 첫 번째 것 하나만 프리팹으로 저장해 공유한다.
+        /// 프리팹은 재생성 때마다 덮어써 최신 비주얼을 반영한다.
+        /// </summary>
+        private static EnemySpawnPoint[] ConvertEnemiesToSpawnPoints(
+            GameObject roomGo, EnemyController[] enemies, Dictionary<EnemyData, EnemyController> prefabCache)
+        {
+            var spawnPoints = new EnemySpawnPoint[enemies.Length];
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                EnemyController enemy = enemies[i];
+                string sourceName = enemy.name;
+                EnemyData data = enemy.Data;
+                if (!prefabCache.TryGetValue(data, out EnemyController prefab))
+                {
+                    EnsureFolder("Assets/Prefabs/Enemies");
+                    // 프리팹 이름은 인스턴스명("Enemy_Normal1_A")이 아니라 데이터 에셋명으로 맞춘다
+                    enemy.gameObject.name = data.name;
+                    GameObject prefabGo = PrefabUtility.SaveAsPrefabAsset(
+                        enemy.gameObject, $"Assets/Prefabs/Enemies/{data.name}.prefab");
+                    prefab = prefabGo.GetComponent<EnemyController>();
+                    prefabCache.Add(data, prefab);
+                }
+
+                GameObject go = CreateChild(roomGo, $"Spawn_{sourceName}");
+                go.transform.position = enemy.transform.position;
+                var spawnPoint = go.AddComponent<EnemySpawnPoint>();
+                SetPrivateField(spawnPoint, "_enemyPrefab", prefab);
+                spawnPoints[i] = spawnPoint;
+                Object.DestroyImmediate(enemy.gameObject);
+            }
+
+            return spawnPoints;
+        }
+
+        private static bool CheckSpawnPoints(EnemySpawnPoint[] spawnPoints)
+        {
+            bool valid = true;
+            for (int i = 0; i < spawnPoints.Length; i++)
+            {
+                valid &= CheckField(spawnPoints[i], "_enemyPrefab");
+            }
+
+            return valid;
+        }
+
         private static bool VerifyWiring(
-            PlayerActionController player, EnemyController enemy, Room room, ActionBattleController battle,
+            PlayerActionController player, Room room, ActionBattleController battle,
             ProjectilePool playerPool, ProjectilePool enemyPool, ActionCameraController cameraController)
         {
             bool valid = true;
             valid &= CheckField(player, "_inputActions");
             valid &= CheckField(cameraController, "_player");
-            valid &= CheckField(enemy, "_data");
-            valid &= CheckField(room, "_enemies");
+            valid &= CheckField(room, "_spawnPoints");
             valid &= CheckField(room, "_doors");
             valid &= CheckField(battle, "_player");
             valid &= CheckField(battle, "_rooms");
@@ -997,6 +1114,42 @@ namespace Game.EditorTools
             var presenter = panel.AddComponent<RewardPanelPresenter>();
             SetPrivateField(presenter, "_slots", slots);
             SetPrivateField(presenter, "_skipButton", skipButton);
+
+            panel.SetActive(false);
+            return presenter;
+        }
+
+        /// <summary>게임 오버 패널: 어두운 전체 오버레이 + 타이틀 + 다시하기·메인 메뉴 버튼 (unscaled 페이드는 프레젠터 담당).</summary>
+        private static GameOverPanelPresenter CreateGameOverPanel(GameObject canvasGo)
+        {
+            GameObject panel = CreateChild(canvasGo, "GameOverPanel");
+            var image = panel.AddComponent<Image>();
+            image.color = new Color(0.06f, 0.02f, 0.03f, 0.95f);
+            var rect = panel.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            var canvasGroup = panel.AddComponent<CanvasGroup>();
+
+            TMP_Text title = CreateHudText(panel, "GameOverTitle", new Vector2(0.5f, 0.5f), new Vector2(0f, 130f), TextAlignmentOptions.Center, "게임 오버");
+            title.rectTransform.sizeDelta = new Vector2(800f, 90f);
+            title.fontSize = 64f;
+            title.color = new Color(0.85f, 0.27f, 0.27f, 1f);
+
+            TMP_Text subtitle = CreateHudText(panel, "GameOverSubtitle", new Vector2(0.5f, 0.5f), new Vector2(0f, 66f), TextAlignmentOptions.Center, "이번 런이 끝났습니다");
+            subtitle.rectTransform.sizeDelta = new Vector2(800f, 40f);
+            subtitle.fontSize = 24f;
+            subtitle.color = new Color(0.75f, 0.72f, 0.70f, 1f);
+
+            Button restartButton = CreateLegacyButton(panel.transform, "다시하기", new Vector2(0f, -30f));
+            Button mainMenuButton = CreateLegacyButton(panel.transform, "메인 메뉴", new Vector2(0f, -100f));
+
+            var presenter = panel.AddComponent<GameOverPanelPresenter>();
+            SetPrivateField(presenter, "_canvasGroup", canvasGroup);
+            SetPrivateField(presenter, "_restartButton", restartButton);
+            SetPrivateField(presenter, "_mainMenuButton", mainMenuButton);
 
             panel.SetActive(false);
             return presenter;

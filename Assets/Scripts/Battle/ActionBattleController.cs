@@ -66,6 +66,9 @@ namespace Game.Battle
         /// <summary>방 클리어(적 전멸) 시 발행 — 보상 흐름(M7)이 구독한다. 인자는 클리어된 전투의 컨텍스트.</summary>
         public event Action<BattleContext> OnRoomCleared;
 
+        /// <summary>플레이어 사망(패배 확정) 시 정확히 한 번 발행 — 게임 오버 흐름이 구독한다.</summary>
+        public event Action OnDefeated;
+
         /// <summary>
         /// Raised from the single accepted action-time path after status progression.
         /// Battle-owned duration services subscribe instead of running a second Update clock.
@@ -324,6 +327,15 @@ namespace Game.Battle
                 request,
                 target.State,
                 FindProjectileSourceState(projectile));
+
+            // 둔화 몹 탄환: 피해 해결 후 생존한 대상에게 둔화를 적용한다 (방어도로 막혀도 명중은 명중).
+            if (projectile.SlowTurnsOnHit > 0 && !target.State.IsDead)
+            {
+                StatusEffects.ApplySlow(
+                    target.State,
+                    projectile.SlowTurnsOnHit,
+                    projectile.SourceId);
+            }
             // 승리 감지는 RoomBattleTracker, 패배 감지는 PlayerState.OnDied가 담당한다.
         }
 
@@ -486,8 +498,8 @@ namespace Game.Battle
             Context?.EvaluateBattleResult();
             LatchTerminalSimulation();
 
-            // 게임오버 화면은 M7 — 지금은 로그
             Debug.Log("[ActionBattleController] 게임 오버 (Defeat)");
+            OnDefeated?.Invoke();
         }
     }
 }
