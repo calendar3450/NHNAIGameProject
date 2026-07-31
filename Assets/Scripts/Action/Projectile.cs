@@ -23,6 +23,12 @@ namespace Game.ActionMode
         private Vector2 _origin;
         private float _speed;
         private float _lifetimeRemaining;
+        private float _startSpeedMultiplier = 1f;
+        private float _accelerationSecondsToFull;
+        private float _ageSeconds;
+        private Transform _homingTarget;
+        private float _homingTurnRateDegreesPerSecond;
+        private float _homingTimeRemaining;
 
         public ProjectileTeam Team { get; private set; }
 
@@ -32,6 +38,9 @@ namespace Game.ActionMode
 
         /// <summary>같은 행동에서 생성된 다단 타격의 안정적인 순번.</summary>
         public int HitIndex { get; private set; }
+
+        /// <summary>명중 시 대상에게 적용할 둔화 턴 수 — 0이면 없음 (둔화 몹 전용).</summary>
+        public int SlowTurnsOnHit { get; private set; }
 
         private void Awake()
         {
@@ -51,14 +60,49 @@ namespace Game.ActionMode
             SourceId = data.SourceId;
             HitIndex = data.HitIndex;
             _lifetimeRemaining = data.LifetimeSeconds;
+            _startSpeedMultiplier = data.StartSpeedMultiplier;
+            _accelerationSecondsToFull = data.AccelerationSecondsToFull;
+            _ageSeconds = 0f;
+            SlowTurnsOnHit = data.SlowTurnsOnHit;
+            _homingTarget = data.HomingTarget;
+            _homingTurnRateDegreesPerSecond = data.HomingTurnRateDegreesPerSecond;
+            // 유도 지속 시간 0은 '수명 내내 유도'를 뜻한다 (보스 유도탄 기본값과의 하위 호환).
+            _homingTimeRemaining = _homingTarget != null && _homingTurnRateDegreesPerSecond > 0f
+                ? (data.HomingDurationSeconds > 0f ? data.HomingDurationSeconds : float.PositiveInfinity)
+                : 0f;
             _ownerPool = ownerPool;
             _hitSink = hitSink;
         }
 
         private void FixedUpdate()
         {
-            _rigidbody.MovePosition(_rigidbody.position + _direction * (_speed * Time.fixedDeltaTime));
+            if (_homingTimeRemaining > 0f)
+            {
+                if (_homingTarget == null || !_homingTarget.gameObject.activeInHierarchy)
+                {
+                    // 대상이 사라지면 남은 시간과 무관하게 직선 비행으로 전환한다.
+                    _homingTarget = null;
+                    _homingTimeRemaining = 0f;
+                }
+                else
+                {
+                    Vector2 desired = AimMath.GetAimDirection(_rigidbody.position, _homingTarget.position);
+                    _direction = ProjectileMotionMath.RotateTowardsDegrees(
+                        _direction,
+                        desired,
+                        _homingTurnRateDegreesPerSecond * Time.fixedDeltaTime);
+                    _homingTimeRemaining -= Time.fixedDeltaTime;
+                }
+            }
 
+            float currentSpeed = ProjectileMotionMath.GetRampedSpeed(
+                _speed,
+                _startSpeedMultiplier,
+                _accelerationSecondsToFull,
+                _ageSeconds);
+            _rigidbody.MovePosition(_rigidbody.position + _direction * (currentSpeed * Time.fixedDeltaTime));
+
+            _ageSeconds += Time.fixedDeltaTime;
             _lifetimeRemaining -= Time.fixedDeltaTime;
             Vector2 position = _rigidbody.position;
             if (_lifetimeRemaining <= 0f ||
@@ -109,6 +153,13 @@ namespace Game.ActionMode
             _speed = 0f;
             _lifetimeRemaining = 0f;
             HitIndex = 0;
+            SlowTurnsOnHit = 0;
+            _startSpeedMultiplier = 1f;
+            _accelerationSecondsToFull = 0f;
+            _ageSeconds = 0f;
+            _homingTarget = null;   // 풀 재사용 시 이전 대상 Transform 참조가 남지 않도록 반드시 비운다
+            _homingTurnRateDegreesPerSecond = 0f;
+            _homingTimeRemaining = 0f;
         }
 
         private void ReturnToPool()
@@ -135,7 +186,13 @@ namespace Game.ActionMode
             ProjectileTeam team,
             string sourceId,
             float lifetimeSeconds,
-            int hitIndex = 0)
+            int hitIndex = 0,
+            float startSpeedMultiplier = 1f,
+            float accelerationSecondsToFull = 0f,
+            Transform homingTarget = null,
+            float homingTurnRateDegreesPerSecond = 0f,
+            float homingDurationSeconds = 0f,
+            int slowTurnsOnHit = 0)
         {
             if (hitIndex < 0)
             {
@@ -153,6 +210,12 @@ namespace Game.ActionMode
             SourceId = sourceId;
             LifetimeSeconds = lifetimeSeconds;
             HitIndex = hitIndex;
+            StartSpeedMultiplier = startSpeedMultiplier;
+            AccelerationSecondsToFull = accelerationSecondsToFull;
+            HomingTarget = homingTarget;
+            HomingTurnRateDegreesPerSecond = homingTurnRateDegreesPerSecond;
+            HomingDurationSeconds = homingDurationSeconds;
+            SlowTurnsOnHit = slowTurnsOnHit;
         }
 
         public Vector2 Origin { get; }
@@ -163,5 +226,23 @@ namespace Game.ActionMode
         public string SourceId { get; }
         public float LifetimeSeconds { get; }
         public int HitIndex { get; }
+
+        /// <summary>발사 직후 시작 속도 배율 — 1이면 가속 없음.</summary>
+        public float StartSpeedMultiplier { get; }
+
+        /// <summary>최고 속도 도달 시간 초 — 0이면 가속 없음.</summary>
+        public float AccelerationSecondsToFull { get; }
+
+        /// <summary>유도 대상 — null이면 유도 없음.</summary>
+        public Transform HomingTarget { get; }
+
+        /// <summary>유도 회전 속도 (도/초) — 0이면 유도 없음.</summary>
+        public float HomingTurnRateDegreesPerSecond { get; }
+
+        /// <summary>유도 지속 시간 초 — 0이면 수명 내내 유도.</summary>
+        public float HomingDurationSeconds { get; }
+
+        /// <summary>명중 시 대상에게 적용할 둔화 턴 수 — 0이면 없음.</summary>
+        public int SlowTurnsOnHit { get; }
     }
 }

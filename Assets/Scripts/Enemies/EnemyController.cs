@@ -55,14 +55,35 @@ namespace Game.Enemies
 
         public EnemyState State { get; private set; }
 
+        /// <summary>조준 대상 플레이어 트랜스폼 (Initialize 전에는 null) — 레이저 조준선 같은 표현 레이어용.</summary>
+        public Transform PlayerTransform => _playerTransform;
+
         /// <summary>탄환이 실제로 발사될 때마다 통지한다 — 표현 레이어(발사 연출)용.</summary>
         public event Action ProjectileFired;
 
         public bool IsSimulationSuppressed =>
             _simulationClock != null && _simulationClock.IsSuppressed;
 
+        /// <summary>
+        /// 다음 발사까지 남은 시간 초 — 레이저 조준선 같은 표현 레이어용.
+        /// 미초기화·억제·사망 상태면 무한대를 반환한다.
+        /// </summary>
+        public float TimeUntilNextShot =>
+            _simulationClock == null || State == null || State.IsDead
+                ? float.PositiveInfinity
+                : _simulationClock.TimeUntilNextShot;
+
+        /// <summary>현재 액션의 행동(연발 시작) 간격 초 — 패턴 미설정 시 기본 2초.</summary>
+        public float CurrentActionIntervalSeconds =>
+            _currentAction != null && _currentAction.BulletPattern != null
+                ? _currentAction.BulletPattern.ActionIntervalSeconds
+                : 2f;
+
         public int SimulationSuppressionCount =>
             _simulationClock != null ? _simulationClock.SuppressionCount : 0;
+
+        /// <summary>현재 순환 중인 액션의 ActionList 인덱스 (Initialize 전에는 0).</summary>
+        public int CurrentActionIndex => _actionIndex;
 
         /// <summary>방 전투 시작 시 호출한다 (Room.Activate). damageMultiplier는 층별 난이도 배율.</summary>
         public void Initialize(
@@ -177,6 +198,14 @@ namespace Game.Enemies
         /// <summary>탄환을 발사하고, 이 발사로 버스트가 끝나 다음 액션으로 전환됐으면 true를 반환한다.</summary>
         private bool FireAtPlayer()
         {
+            // 방어 의도 서포트 액션(결계 승려): 탄환 대신 아군에게 방어도를 부여하고
+            // 발사 연출·버스트 진행은 일반 발사와 동일하게 처리한다.
+            if (TryResolveSupportBlockAction())
+            {
+                ProjectileFired?.Invoke();
+                return CountBurstShot();
+            }
+
             if (_projectilePool == null || _bulletPattern == null)
             {
                 return false;
@@ -187,13 +216,21 @@ namespace Game.Enemies
                 : (Vector2)transform.position;
             Vector2 toPlayer =
                 AimMath.GetAimDirection(origin, _playerTransform.position);
-            float speed = _currentAction.BulletPattern != null
-                ? _currentAction.BulletPattern.ProjectileSpeed
-                : 6f;
+            BulletPatternData patternData = _currentAction.BulletPattern;
+            float speed = patternData != null ? patternData.ProjectileSpeed : 6f;
             if (StatusEffects.HasSlow(State))
             {
                 speed *= StatusEffects.SlowMultiplier;
             }
+
+            float lifetimeSeconds = patternData != null && patternData.ProjectileLifetimeSecondsOverride > 0f
+                ? patternData.ProjectileLifetimeSecondsOverride
+                : _projectileLifetimeSeconds;
+            float startSpeedMultiplier = patternData != null ? patternData.StartSpeedMultiplier : 1f;
+            float accelerationSecondsToFull = patternData != null ? patternData.AccelerationSecondsToFull : 0f;
+            float homingTurnRate = patternData != null ? patternData.HomingTurnRateDegreesPerSecond : 0f;
+            float homingDuration = patternData != null ? patternData.HomingDurationSeconds : 0f;
+            Transform homingTarget = homingTurnRate > 0f ? _playerTransform : null;
 
             _shotDirections.Clear();
             _bulletPattern.GetShotDirections(toPlayer, _shotDirections);
@@ -215,8 +252,14 @@ namespace Game.Enemies
                         _scaledDamagePerHit,
                         ProjectileTeam.Enemy,
                         State.EnemyId,
-                        _projectileLifetimeSeconds,
-                        hitIndex: i),
+                        lifetimeSeconds,
+                        hitIndex: i,
+                        startSpeedMultiplier: startSpeedMultiplier,
+                        accelerationSecondsToFull: accelerationSecondsToFull,
+                        homingTarget: homingTarget,
+                        homingTurnRateDegreesPerSecond: homingTurnRate,
+                        homingDurationSeconds: homingDuration,
+                        slowTurnsOnHit: _currentAction.SlowTurnsOnHit),
                     _projectilePool,
                     _hitSink);
                 launched = true;
@@ -227,7 +270,39 @@ namespace Game.Enemies
                 ProjectileFired?.Invoke();
             }
 
-            // 스케줄이 소비한 발사이므로 풀 고갈 여부와 무관하게 버스트 진행으로 센다.
+            return CountBurstShot();
+        }
+
+        /// <summary>
+        /// 현재 액션이 방어 의도 서포트 액션(BlockAmount > 0, 공격 없음)이면
+        /// 전투 컨텍스트의 자신을 제외한 살아있는 아군 전원에게 방어도를 부여하고 true를 반환한다.
+        /// </summary>
+        private bool TryResolveSupportBlockAction()
+        {
+            if (_currentAction == null
+                || _currentAction.IntentType != IntentType.Defend
+                || _currentAction.BlockAmount <= 0)
+            {
+                return false;
+            }
+
+            if (_hitSink is ActionBattleController battle && battle.Context != null)
+            {
+                AllyBlockSupport.GrantBlockToAllies(
+                    battle.Context.EnemyStates,
+                    State.EnemyId,
+                    _currentAction.BlockAmount);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 스케줄이 소비한 발사 1회를 버스트 진행으로 센다 (풀 고갈 여부와 무관).
+        /// 이 발사로 버스트가 끝나 다음 액션으로 전환됐으면 true를 반환한다.
+        /// </summary>
+        private bool CountBurstShot()
+        {
             _shotsFiredInBurst++;
             if (_actions.Length > 1 && _shotsFiredInBurst >= _actionShotsPerBurst[_actionIndex])
             {
@@ -255,6 +330,29 @@ namespace Game.Enemies
             _shotsFiredInBurst = 0;
             _scaledDamagePerHit = Mathf.Max(0, Mathf.RoundToInt(_currentAction.DamagePerHit * _damageMultiplier));
             State.CurrentActionId = _currentAction.Id;
+        }
+
+        /// <summary>
+        /// 봉인기 같은 특수 기믹이 특정 액션으로 강제 전환할 때 사용하는 최소 훅.
+        /// 새 액션의 행동 간격 대기부터 다시 시작하며(스케줄 리셋), 자연 순환(AdvanceAction)은
+        /// 그대로 유지된다 — 강제를 지속하려면 호출자가 CurrentActionIndex를 보고 재호출한다.
+        /// 미초기화·범위 밖·이미 해당 액션이면 아무것도 하지 않고 false를 반환한다.
+        /// </summary>
+        public bool TryForceActionByIndex(int index)
+        {
+            if (_simulationClock == null
+                || _actions == null
+                || index < 0
+                || index >= _actions.Length
+                || index == _actionIndex)
+            {
+                return false;
+            }
+
+            _actionSchedules[index].Reset();
+            _simulationClock.ReplaceSchedule(_actionSchedules[index]);
+            ApplyAction(index);
+            return true;
         }
 
         /// <summary>

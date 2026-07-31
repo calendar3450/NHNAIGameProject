@@ -81,6 +81,19 @@ namespace Game.Core.Runtime
 
         public BattleResult BattleResult { get; private set; }
 
+        /// <summary>
+        /// 모드 전환 봉인 활성 여부 (보스 '기관 군신상' 봉인기).
+        /// 활성 중에는 액션→카드 진입과 카드→액션 수동 복귀가 모두 막힌다.
+        /// 대상 사망 등 자동 복귀 경로는 봉인과 무관하게 동작한다.
+        /// </summary>
+        public bool IsModeSwitchSealed { get; private set; }
+
+        /// <summary>
+        /// 카드 턴 기준 남은 봉인 턴 수. 카드 턴 완료마다 1씩 줄어 0이 되면 봉인이 풀린다.
+        /// 0이면서 봉인 활성이면 시간 기반 봉인(시전자가 직접 해제)이다.
+        /// </summary>
+        public int ModeSealRemainingCardTurns { get; private set; }
+
         /// <summary>보상 중복 지급 방지 플래그. 지급 로직은 M7에서 구현한다.</summary>
         public bool RewardGranted { get; set; }
 
@@ -99,6 +112,50 @@ namespace Game.Core.Runtime
         public void ConsumeCardModeCooldownBypass()
         {
             HasCardModeCooldownBypass = false;
+        }
+
+        /// <summary>
+        /// 모드 전환 봉인을 건다. cardTurnDuration은 카드 턴 기준 지속 턴 수 —
+        /// 0이면 시간 기반 봉인으로 취급해 시전자가 <see cref="ClearModeSeal"/>로 직접 푼다.
+        /// 재시전은 지속을 갱신한다 (중첩 없음).
+        /// </summary>
+        public void ActivateModeSeal(int cardTurnDuration)
+        {
+            if (cardTurnDuration < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(cardTurnDuration),
+                    cardTurnDuration,
+                    "봉인 지속 턴 수는 음수일 수 없습니다.");
+            }
+
+            IsModeSwitchSealed = true;
+            ModeSealRemainingCardTurns = cardTurnDuration;
+        }
+
+        /// <summary>모드 전환 봉인을 즉시 해제한다. 비활성 상태에서 호출해도 무해하다.</summary>
+        public void ClearModeSeal()
+        {
+            IsModeSwitchSealed = false;
+            ModeSealRemainingCardTurns = 0;
+        }
+
+        /// <summary>
+        /// 카드 턴 1회 완료 시 호출 — 턴 기반 봉인을 1턴 감소시키고 0이 되면 해제한다.
+        /// 봉인이 없거나 시간 기반 봉인(잔여 턴 0)이면 아무것도 하지 않는다.
+        /// </summary>
+        public void TickModeSealCardTurn()
+        {
+            if (!IsModeSwitchSealed || ModeSealRemainingCardTurns <= 0)
+            {
+                return;
+            }
+
+            ModeSealRemainingCardTurns--;
+            if (ModeSealRemainingCardTurns == 0)
+            {
+                IsModeSwitchSealed = false;
+            }
         }
 
         public bool AreAllEnemiesDead()

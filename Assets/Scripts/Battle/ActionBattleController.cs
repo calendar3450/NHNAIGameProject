@@ -324,6 +324,15 @@ namespace Game.Battle
                 request,
                 target.State,
                 FindProjectileSourceState(projectile));
+
+            // 둔화 몹 탄환: 피해 해결 후 생존한 대상에게 둔화를 적용한다 (방어도로 막혀도 명중은 명중).
+            if (projectile.SlowTurnsOnHit > 0 && !target.State.IsDead)
+            {
+                StatusEffects.ApplySlow(
+                    target.State,
+                    projectile.SlowTurnsOnHit,
+                    projectile.SourceId);
+            }
             // 승리 감지는 RoomBattleTracker, 패배 감지는 PlayerState.OnDied가 담당한다.
         }
 

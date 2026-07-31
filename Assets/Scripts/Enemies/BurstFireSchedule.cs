@@ -19,6 +19,12 @@ namespace Game.Enemies
         private float _timeUntilNextShot;
         private int _shotsLeftInBurst;
 
+        /// <summary>다음 발사까지 남은 시간 초 — 레이저 조준선 같은 표현 레이어가 읽는다.</summary>
+        public float TimeUntilNextShot => _timeUntilNextShot;
+
+        /// <summary>연발 진행 중 여부 — 현재 연발에 남은 발사가 있으면 true.</summary>
+        public bool IsMidBurst => _shotsLeftInBurst > 0;
+
         public BurstFireSchedule(float actionIntervalSeconds, int shotsPerBurst, float intraShotIntervalSeconds)
         {
             if (actionIntervalSeconds <= 0f)

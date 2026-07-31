@@ -61,7 +61,27 @@ namespace Game.Battle
             bool isTransitioning,
             bool hasCooldownBypass)
         {
+            return CanEnterCardMode(
+                elapsedSeconds,
+                candidateCount,
+                isTransitioning,
+                hasCooldownBypass,
+                isModeSwitchSealed: false);
+        }
+
+        /// <summary>
+        /// 보스 모드 전환 봉인(BattleContext.IsModeSwitchSealed)까지 검사하는 판정.
+        /// 봉인 중에는 쿨타임 우회 여부와 무관하게 카드 모드 진입이 막힌다.
+        /// </summary>
+        public bool CanEnterCardMode(
+            float elapsedSeconds,
+            int candidateCount,
+            bool isTransitioning,
+            bool hasCooldownBypass,
+            bool isModeSwitchSealed)
+        {
             return !isTransitioning
+                && !isModeSwitchSealed
                 && (elapsedSeconds >= ActionSecondsBeforeCardMode
                     || hasCooldownBypass)
                 && candidateCount > 0;
@@ -75,11 +95,33 @@ namespace Game.Battle
             bool isCardTurnResolving,
             bool isTransitioning)
         {
+            return CanReturnToActionMode(
+                completedTurns,
+                currentEnergy,
+                phase,
+                isCardTurnResolving,
+                isTransitioning,
+                isModeSwitchSealed: false);
+        }
+
+        /// <summary>
+        /// 보스 모드 전환 봉인까지 검사하는 카드→액션 수동 복귀 판정.
+        /// 봉인 중에는 수동 복귀가 막힌다 (대상 사망 등 자동 복귀는 이 판정을 거치지 않는다).
+        /// </summary>
+        public bool CanReturnToActionMode(
+            int completedTurns,
+            int currentEnergy,
+            CardTurnPhase phase,
+            bool isCardTurnResolving,
+            bool isTransitioning,
+            bool isModeSwitchSealed)
+        {
             return completedTurns >= CardTurnsBeforeActionMode
                 && currentEnergy >= ActionModeEnergyCost
                 && phase == CardTurnPhase.PlayerCardPhase
                 && !isCardTurnResolving
-                && !isTransitioning;
+                && !isTransitioning
+                && !isModeSwitchSealed;
         }
     }
 
@@ -116,7 +158,8 @@ namespace Game.Battle
                     _deckRuntime.CurrentEnergy,
                     _turnController.Phase,
                     _context.IsCardTurnResolving,
-                    isTransitioning))
+                    isTransitioning,
+                    _context.IsModeSwitchSealed))
             {
                 return false;
             }
