@@ -641,7 +641,7 @@ namespace Game.EditorTools
 
             var trigger = chestGo.AddComponent<CircleCollider2D>();
             trigger.isTrigger = true;
-            trigger.radius = chestSprite != null ? 0.8f : 0.3f;   // 월드 반경 ~0.8-0.9
+            trigger.radius = chestSprite != null ? 1.1f : 0.37f;   // 월드 반경 ~1.1 — 근처만 가도 개봉
 
             return chestGo.AddComponent<RewardChest>();
         }

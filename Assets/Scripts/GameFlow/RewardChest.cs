@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using Game.ActionMode;
 using Game.Core.Runtime;
 using UnityEngine;
@@ -6,8 +7,10 @@ using UnityEngine;
 namespace Game.GameFlow
 {
     /// <summary>
-    /// 방 클리어 보상 상자: 방을 클리어하면 방 중앙에 나타나고, 플레이어가 접촉하면
-    /// OnOpened를 1회 발행한다 (RewardFlowController가 구독해 보상 패널을 연다).
+    /// 방 클리어 보상 상자: 방을 클리어하면 방 중앙에 나타나고, 플레이어가 다가오면
+    /// 개봉 애니메이션(뚜껑 들림 → 보물빛)을 재생한 뒤 OnOpened를 1회 발행한다
+    /// (RewardFlowController가 구독해 보상 패널을 연다). 열린 상자는 숨기지 않고
+    /// 그대로 남긴다 — 다음 등장(AppearAt) 때 닫힌 모습으로 재설정된다.
     /// 마지막 적 처치가 곧바로 보상 선택으로 이어지며 생기는 오클릭을 막는 장치라,
     /// 등장 직후 상자 위에 서 있던 플레이어가 즉시 열어버리지 않도록
     /// 짧은 무장 지연이 지나야 접촉을 받는다. 플레이어 판별·표시 토글은 FloorPortal과 같은 패턴.
@@ -18,12 +21,20 @@ namespace Game.GameFlow
         [Tooltip("등장 후 접촉을 받기 시작할 때까지의 지연(초) — 상자 자리 위 즉시 개봉 방지")]
         [SerializeField] private float _armDelaySeconds = 0.5f;
 
+        [Tooltip("개봉 애니메이션 프레임. 비우면 Resources/Sprites/reward_chest_open_1~3을 로드한다")]
+        [SerializeField] private Sprite[] _openFrames;
+
+        [Tooltip("개봉 프레임 간 간격(초)")]
+        [SerializeField] private float _openFrameSeconds = 0.12f;
+
         private CircleCollider2D _trigger;
         private SpriteRenderer _sprite;
-        private bool _isVisible;
+        private Sprite _closedSprite;
+        private Coroutine _openRoutine;
+        private bool _isArmed;
         private float _armedAt;
 
-        /// <summary>플레이어가 상자를 열었을 때 발생 (등장당 1회 — 열리는 즉시 숨긴다).</summary>
+        /// <summary>플레이어가 상자를 열었을 때 발생 (등장당 1회 — 개봉 연출이 끝난 직후).</summary>
         public event Action OnOpened;
 
         /// <summary>
@@ -51,7 +62,7 @@ namespace Game.GameFlow
 
             var trigger = go.AddComponent<CircleCollider2D>();
             trigger.isTrigger = true;
-            trigger.radius = 0.8f;
+            trigger.radius = 1.1f;   // 근처에만 가도 열리도록 상자 그림보다 넉넉하게
 
             return go.AddComponent<RewardChest>();
         }
@@ -91,20 +102,37 @@ namespace Game.GameFlow
             _trigger = GetComponent<CircleCollider2D>();
             _sprite = GetComponent<SpriteRenderer>();
             _trigger.isTrigger = true;
+            _closedSprite = _sprite.sprite;
+
+            // 씬 배선이 없으면 개봉 프레임을 Resources에서 로드한다 (에디터·런타임 상자 공용).
+            // 하나도 없으면(폴백 원형 등) 연출 없이 즉시 개봉으로 동작한다.
+            if (_openFrames == null || _openFrames.Length == 0)
+            {
+                _openFrames = new[]
+                {
+                    Resources.Load<Sprite>("Sprites/reward_chest_open_1"),
+                    Resources.Load<Sprite>("Sprites/reward_chest_open_2"),
+                    Resources.Load<Sprite>("Sprites/reward_chest_open_3"),
+                };
+            }
+
             SetVisible(false);
         }
 
-        /// <summary>클리어된 방 중앙에 상자를 등장시킨다.</summary>
+        /// <summary>클리어된 방 중앙에 상자를 닫힌 모습으로 등장시킨다.</summary>
         public void AppearAt(Vector3 position)
         {
+            CancelOpening();
             transform.position = position;
+            _sprite.sprite = _closedSprite;
             _armedAt = Time.time + _armDelaySeconds;
             SetVisible(true);
         }
 
-        /// <summary>상자를 숨긴다 (보상 개봉 후 또는 흐름 재설정).</summary>
+        /// <summary>상자를 숨긴다 (흐름 재설정).</summary>
         public void Hide()
         {
+            CancelOpening();
             SetVisible(false);
         }
 
@@ -112,7 +140,7 @@ namespace Game.GameFlow
         // 다시 밖으로 나갔다 들어오지 않아도 지연이 끝나는 순간 열 수 있어야 한다.
         private void OnTriggerStay2D(Collider2D other)
         {
-            if (!_isVisible || Time.time < _armedAt)
+            if (!_isArmed || Time.time < _armedAt)
             {
                 return;
             }
@@ -125,13 +153,42 @@ namespace Game.GameFlow
                 return;
             }
 
-            SetVisible(false);
+            // 접촉 즉시 무장 해제(재발동 차단)하고 개봉 연출을 시작한다.
+            _isArmed = false;
+            _trigger.enabled = false;
+            _openRoutine = StartCoroutine(PlayOpenThenNotify());
+        }
+
+        private IEnumerator PlayOpenThenNotify()
+        {
+            for (int i = 0; i < _openFrames.Length; i++)
+            {
+                if (_openFrames[i] == null)
+                {
+                    continue;
+                }
+
+                _sprite.sprite = _openFrames[i];
+                yield return new WaitForSeconds(_openFrameSeconds);
+            }
+
+            _openRoutine = null;
+            // 열린 상자는 화면에 남긴다 — 패널이 곧 월드를 정지시키므로 마지막 프레임이 유지된다.
             OnOpened?.Invoke();
+        }
+
+        private void CancelOpening()
+        {
+            if (_openRoutine != null)
+            {
+                StopCoroutine(_openRoutine);
+                _openRoutine = null;
+            }
         }
 
         private void SetVisible(bool visible)
         {
-            _isVisible = visible;
+            _isArmed = visible;
             _trigger.enabled = visible;
             _sprite.enabled = visible;
         }
