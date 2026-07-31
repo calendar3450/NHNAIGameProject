@@ -58,6 +58,27 @@ namespace Game.Cards
             return CreateCore(
                 battleContext,
                 starterDeck,
+                null,
+                weaponInventory,
+                target,
+                enemyAction,
+                randomProvider,
+                playerBlockRuntime: null);
+        }
+
+        public CardModeSession Create(
+            BattleContext battleContext,
+            IReadOnlyList<CardData> starterDeck,
+            int requiredBasicAttackSlotCount,
+            WeaponInventory weaponInventory,
+            EnemyState target,
+            EnemyActionData enemyAction,
+            IRandomProvider randomProvider)
+        {
+            return CreateCore(
+                battleContext,
+                starterDeck,
+                requiredBasicAttackSlotCount,
                 weaponInventory,
                 target,
                 enemyAction,
@@ -86,6 +107,33 @@ namespace Game.Cards
             return CreateCore(
                 battleContext,
                 starterDeck,
+                null,
+                weaponInventory,
+                target,
+                enemyAction,
+                randomProvider,
+                playerBlockRuntime);
+        }
+
+        public CardModeSession Create(
+            BattleContext battleContext,
+            IReadOnlyList<CardData> starterDeck,
+            int requiredBasicAttackSlotCount,
+            WeaponInventory weaponInventory,
+            EnemyState target,
+            EnemyActionData enemyAction,
+            IRandomProvider randomProvider,
+            BlockRuntime playerBlockRuntime)
+        {
+            if (playerBlockRuntime == null)
+            {
+                throw new ArgumentNullException(nameof(playerBlockRuntime));
+            }
+
+            return CreateCore(
+                battleContext,
+                starterDeck,
+                requiredBasicAttackSlotCount,
                 weaponInventory,
                 target,
                 enemyAction,
@@ -96,6 +144,7 @@ namespace Game.Cards
         private CardModeSession CreateCore(
             BattleContext battleContext,
             IReadOnlyList<CardData> starterDeck,
+            int? requiredBasicAttackSlotCount,
             WeaponInventory weaponInventory,
             EnemyState target,
             EnemyActionData enemyAction,
@@ -111,12 +160,23 @@ namespace Game.Cards
                 randomProvider);
 
             WeaponInventorySnapshot weaponSnapshot = weaponInventory.CreateSnapshot();
-            if (!_basicAttackDeckResolver.TryResolve(
+            BasicAttackDeckResolution deckResolution;
+            string deckError;
+            bool deckResolved = requiredBasicAttackSlotCount.HasValue
+                ? _basicAttackDeckResolver.TryResolve(
+                    starterDeck,
+                    requiredBasicAttackSlotCount.Value,
+                    weaponSnapshot,
+                    _basicAttackCardCatalog,
+                    out deckResolution,
+                    out deckError)
+                : _basicAttackDeckResolver.TryResolve(
                     starterDeck,
                     weaponSnapshot,
                     _basicAttackCardCatalog,
-                    out BasicAttackDeckResolution deckResolution,
-                    out string deckError))
+                    out deckResolution,
+                    out deckError);
+            if (!deckResolved)
             {
                 throw new InvalidOperationException(
                     "The card-session deck could not be resolved: " + deckError);

@@ -530,7 +530,7 @@ namespace Game.Battle
                 && _battle.WeaponInventory != null
                 && _battle.DamageResolver != null
                 && _basicAttackCardCatalog != null
-                && (_cardDuel != null
+                && ((_cardDuel != null && _cardDuel.CanStartDuel)
                     || (_starterDeck != null
                         && _starterDeck.Length >= CardTurnController.CardsPerTurn
                         && _cardBattleHud != null));

@@ -1,9 +1,27 @@
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using Game.Cards;
 using UnityEngine;
 
 namespace Game.GameFlow
 {
+    public sealed class CarriedDeckState
+    {
+        internal CarriedDeckState(
+            List<CardData> cards,
+            string profileId,
+            int requiredBasicAttackSlotCount)
+        {
+            Cards = new ReadOnlyCollection<CardData>(cards);
+            ProfileId = profileId ?? string.Empty;
+            RequiredBasicAttackSlotCount = requiredBasicAttackSlotCount;
+        }
+
+        public IReadOnlyList<CardData> Cards { get; }
+        public string ProfileId { get; }
+        public int RequiredBasicAttackSlotCount { get; }
+    }
+
     /// <summary>
     /// 런(1회 플레이) 진행 상태 — 씬 재로드로 층을 전환해도 유지되어야 하는 값만 담는다
     /// (GAME_STATE_FLOW 22: FloorCompleted → NextFloor → RoomEntering).
@@ -16,7 +34,7 @@ namespace Game.GameFlow
         private const float HealthGrowthPerFloor = 0.25f;
         private const float DamageGrowthPerFloor = 0.15f;
 
-        private static List<CardData> _carriedDeck;
+        private static CarriedDeckState _carriedDeckState;
         private static int? _carriedPlayerHealth;
         private static List<string> _carriedWeaponIds;
         private static string _carriedEquippedWeaponId;
@@ -47,10 +65,17 @@ namespace Game.GameFlow
             IEnumerable<string> weaponIds = null,
             string equippedWeaponId = null,
             int? magazineAmmo = null,
-            int? reserveAmmo = null)
+            int? reserveAmmo = null,
+            string deckProfileId = null,
+            int requiredBasicAttackSlotCount = 0)
         {
             CurrentFloor++;
-            _carriedDeck = deckCards != null ? new List<CardData>(deckCards) : null;
+            _carriedDeckState = deckCards != null
+                ? new CarriedDeckState(
+                    new List<CardData>(deckCards),
+                    deckProfileId,
+                    requiredBasicAttackSlotCount)
+                : null;
             _carriedPlayerHealth = playerHealth;
             _carriedWeaponIds = weaponIds != null ? new List<string>(weaponIds) : null;
             _carriedEquippedWeaponId = equippedWeaponId;
@@ -61,8 +86,13 @@ namespace Game.GameFlow
         /// <summary>실려 온 덱을 꺼내고 비운다 (1회 소비). 없으면 null.</summary>
         public static IReadOnlyList<CardData> ConsumeCarriedDeck()
         {
-            List<CardData> carried = _carriedDeck;
-            _carriedDeck = null;
+            return ConsumeCarriedDeckState()?.Cards;
+        }
+
+        public static CarriedDeckState ConsumeCarriedDeckState()
+        {
+            CarriedDeckState carried = _carriedDeckState;
+            _carriedDeckState = null;
             return carried;
         }
 
@@ -109,7 +139,7 @@ namespace Game.GameFlow
         public static void ResetRun()
         {
             CurrentFloor = 1;
-            _carriedDeck = null;
+            _carriedDeckState = null;
             _carriedPlayerHealth = null;
             _carriedWeaponIds = null;
             _carriedEquippedWeaponId = null;

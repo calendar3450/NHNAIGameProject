@@ -232,6 +232,7 @@ namespace Game.Tests.EditMode
             Assert.Throws<InvalidOperationException>(() => fixture.Initializer.Create(
                 fixture.Context,
                 invalidDeck,
+                3,
                 fixture.Inventory,
                 fixture.Target,
                 fixture.EnemyAction,

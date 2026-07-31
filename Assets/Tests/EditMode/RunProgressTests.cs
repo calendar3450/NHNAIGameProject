@@ -124,6 +124,37 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void AdvanceFloor_CarriesDeckProfileContract_Atomically()
+        {
+            CardData card = CreateCard("a");
+            RunProgress.AdvanceFloor(
+                new[] { card },
+                deckProfileId: "deck.starter.block",
+                requiredBasicAttackSlotCount: 4);
+
+            CarriedDeckState carried = RunProgress.ConsumeCarriedDeckState();
+
+            Assert.That(carried, Is.Not.Null);
+            Assert.That(carried.Cards, Is.EqualTo(new[] { card }));
+            Assert.That(carried.ProfileId, Is.EqualTo("deck.starter.block"));
+            Assert.That(carried.RequiredBasicAttackSlotCount, Is.EqualTo(4));
+            Assert.That(RunProgress.ConsumeCarriedDeckState(), Is.Null);
+        }
+
+        [Test]
+        public void ResetRun_ClearsCarriedDeckProfileContract()
+        {
+            RunProgress.AdvanceFloor(
+                new[] { CreateCard("a") },
+                deckProfileId: "deck.starter.burn",
+                requiredBasicAttackSlotCount: 4);
+
+            RunProgress.ResetRun();
+
+            Assert.That(RunProgress.ConsumeCarriedDeckState(), Is.Null);
+        }
+
+        [Test]
         public void AdvanceFloor_NullDeck_LeavesNoCarriedDeck()
         {
             RunProgress.AdvanceFloor(null);

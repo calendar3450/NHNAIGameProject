@@ -76,7 +76,7 @@ namespace Game.Tests.EditMode
         [TestCase(
             StandardWeaponIds.Flamethrower,
             BasicAttackCardCatalog.FlamethrowerCardId)]
-        public void Resolve_ExactlyThreeSlots_ReplacesInPlaceWithMappedReference(
+        public void Resolve_InferredThreeSlots_ReplacesInPlaceWithMappedReference(
             string weaponId,
             string expectedCardId)
         {
@@ -133,6 +133,7 @@ namespace Game.Tests.EditMode
             var resolver = new BasicAttackDeckResolver();
             bool succeeded = resolver.TryResolve(
                 permanentDeck,
+                4,
                 CreateStandardInventorySnapshot(StandardWeaponIds.Pistol),
                 catalog,
                 out BasicAttackDeckResolution resolution,
@@ -140,7 +141,7 @@ namespace Game.Tests.EditMode
 
             Assert.That(succeeded, Is.False);
             Assert.That(resolution, Is.Null);
-            Assert.That(error, Does.Contain("exactly 3"));
+            Assert.That(error, Does.Contain("exactly 4"));
         }
 
         [Test]
@@ -153,6 +154,7 @@ namespace Game.Tests.EditMode
 
             bool succeeded = resolver.TryResolve(
                 permanentDeck,
+                4,
                 CreateStandardInventorySnapshot(StandardWeaponIds.Pistol),
                 catalog,
                 out BasicAttackDeckResolution resolution,
@@ -160,6 +162,35 @@ namespace Game.Tests.EditMode
 
             Assert.That(succeeded, Is.True, error);
             Assert.That(resolution.Cards, Has.Count.EqualTo(4));
+        }
+
+        [TestCase(1)]
+        [TestCase(4)]
+        [TestCase(5)]
+        public void Resolve_ExplicitSupportedSlotCount_Succeeds(int slotCount)
+        {
+            BasicAttackCardCatalog catalog = CreateValidCatalog();
+            var permanentDeck = new List<CardData>();
+            for (int index = 0; index < slotCount; index++)
+            {
+                permanentDeck.Add(catalog.BasicAttackSlotCard);
+            }
+
+            var resolver = new BasicAttackDeckResolver();
+            bool succeeded = resolver.TryResolve(
+                permanentDeck,
+                slotCount,
+                CreateStandardInventorySnapshot(StandardWeaponIds.Pistol),
+                catalog,
+                out BasicAttackDeckResolution resolution,
+                out string error);
+
+            Assert.That(succeeded, Is.True, error);
+            Assert.That(resolution.Cards, Has.Count.EqualTo(slotCount));
+            Assert.That(
+                resolution.Cards,
+                Has.All.Matches<CardData>(card =>
+                    card.Id == BasicAttackCardCatalog.PistolCardId));
         }
 
         [Test]
