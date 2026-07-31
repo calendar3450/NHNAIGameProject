@@ -29,7 +29,8 @@ namespace Game.Cards
     /// </summary>
     public sealed class BasicAttackDeckResolver
     {
-        public const int RequiredBasicAttackSlotCount = 4;
+        public const int RequiredBasicAttackSlotCount = 3;
+        public const int LegacyBasicAttackSlotCount = 4;
 
         public bool TryResolve(
             IReadOnlyList<CardData> permanentDeck,
@@ -139,11 +140,13 @@ namespace Game.Cards
                 }
             }
 
-            if (slotCount != RequiredBasicAttackSlotCount)
+            if (slotCount != RequiredBasicAttackSlotCount
+                && slotCount != LegacyBasicAttackSlotCount)
             {
                 error =
                     $"Permanent deck must contain exactly {RequiredBasicAttackSlotCount} " +
-                    $"basic attack slots, but found {slotCount}.";
+                    $"basic attack slots (or {LegacyBasicAttackSlotCount} for a legacy " +
+                    $"development Scene), but found {slotCount}.";
                 return false;
             }
 
