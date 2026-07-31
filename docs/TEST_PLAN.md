@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.6.2 |
-| 최종 수정일 | 2026-07-31 20:07 KST |
+| 버전 | 0.8.0 |
+| 최종 수정일 | 2026-08-01 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -2175,12 +2175,12 @@ Window
 | WEAPON-CARD-E-004 | null·빈 ID | 오류 후 권총으로 복구 |
 | WEAPON-CARD-E-005 | 권총 등록 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
 | WEAPON-CARD-E-006 | 권총 매핑 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
-| WEAPON-CARD-E-010 | 권총 snapshot | 슬롯 3장이 비용 1·피해 4 권총 카드로 치환 |
-| WEAPON-CARD-E-011 | 소총 snapshot | 슬롯 3장이 비용 1·피해 7 소총 카드로 치환 |
-| WEAPON-CARD-E-012 | 화염방사기 snapshot | 슬롯 3장이 비용 1·피해 2+화상 1 카드로 치환 |
+| WEAPON-CARD-E-010 | 권총 snapshot | 프로필 슬롯 4장이 비용 1·피해 4 권총 카드로 치환 |
+| WEAPON-CARD-E-011 | 소총 snapshot | 프로필 슬롯 4장이 비용 1·피해 7 소총 카드로 치환 |
+| WEAPON-CARD-E-012 | 화염방사기 snapshot | 프로필 슬롯 4장이 비용 1·피해 2+화상 1 카드로 치환 |
 | WEAPON-CARD-E-013 | 영구 덱·출력 보존 | 입력 덱 불변, 출력 세션 덱의 비슬롯 참조·상대 순서와 원래 슬롯 위치를 유지하고 슬롯 참조만 교체 |
 | WEAPON-CARD-E-014 | 세션 중 장착 변경 | 현재 세션 불변, 다음 진입부터 새 카드 반영 |
-| WEAPON-CARD-E-015 | 슬롯 수 오류 | 신규 덱은 정확히 3장, 기존 개발 Scene의 4장은 한시적 호환, 그 외 실패 |
+| WEAPON-CARD-E-015 | 슬롯 수 오류 | 선택 프로필이 선언한 슬롯 수와 실제 수량이 다르면 실패, raw 배열 개발 Scene은 한시적 호환 |
 | WEAPON-CARD-E-016 | Catalog 중복·누락 | 부분 세션 없이 원자적 진입 실패 |
 | WEAPON-CARD-E-017 | 보상 후보 | 슬롯·레거시·세션 전용 공격 카드와 명세 전용 신규 MVP 카드 10종 제외 |
 | WEAPON-CARD-E-018 | 카드 공격 전후 | 탄창·예비 탄약·재장전·쿨다운 불변 |
@@ -2204,7 +2204,7 @@ Window
 |---|---|---|---|
 | WEAPON-CARD-P-001 | 네 진입 상태 | PlayMode | 권총·소총·화염방사기·미장착 권총 fallback 표시 |
 | WEAPON-CARD-P-002 | 진입 오류 | PlayMode | 액션 모드·입력·덱·턴 상태 복원 |
-| WEAPON-CARD-P-003 | 개발 Scene 구성 | PlayMode | 레거시 `card.basic_attack` 없이 슬롯 3장 사용 |
+| WEAPON-CARD-P-003 | 개발 Scene 구성 | PlayMode | 레거시 `card.basic_attack` 없이 선택 프로필 슬롯 4장 사용 |
 
 ### 36.5.1 MVP 카드 구현 집중 검증
 
@@ -2222,7 +2222,24 @@ Window
 | MVP-CARD-E-010 | 적 행동 표시 순서 | Hit→Reaction→ActionEndStatus 불변 목록 |
 | MVP-CARD-E-011 | 콘텐츠 에셋 | 확정 ID·비용·대상·효과 순서·수치 일치 |
 | MVP-CARD-P-001 | 투사체 발사 snapshot | 비행 중 피해·속도가 후속 둔화 변경으로 변하지 않음 |
-| MVP-CARD-P-002 | `Dev_CardGame` Scene | 카메라·2D 광원, 3/3/1/1의 8장 참조 |
+| MVP-CARD-P-002 | `Dev_CardGame` Scene | 카메라·2D 광원, 선택 가능한 방밀·화상 14장 프로필 참조 |
+
+### 36.5.2 아키타입 시작 덱 비교 검증
+
+| ID | 조건 | 모드 | 기대 결과 |
+|---|---|---|---|
+| ARCHDECK-E-001 | 공통 프로필 평탄화 | EditMode | 4/4/1/1의 10장, 기본 공격 슬롯 선언 4 |
+| ARCHDECK-E-002 | 방밀 프로필 평탄화 | EditMode | 공통 10장과 방밀 카드 4종 각 1장, 합계 14 |
+| ARCHDECK-E-003 | 화상 프로필 평탄화 | EditMode | 공통 10장과 화상 카드 4종 각 1장, 합계 14 |
+| ARCHDECK-E-004 | 선언 슬롯과 실제 슬롯 불일치 | EditMode | 부분 `PlayerDeck`·세션 없이 실패 |
+| ARCHDECK-E-005 | 층 전환 | EditMode | 카드 목록, 프로필 ID와 기대 슬롯 수를 함께 보존 |
+| ARCHDECK-P-001 | 프로필 미선택 | PlayMode | 카드 진입 비활성, 전투 상태 불변 |
+| ARCHDECK-P-002 | 방밀 선택 후 실제 포인터 진입 | PlayMode | 14장, 구체 기본 공격 4장, 슬롯 카드 0장 |
+| ARCHDECK-P-003 | 화상 선택 후 실제 포인터 진입 | PlayMode | 14장, 구체 기본 공격 4장, 슬롯 카드 0장 |
+| ARCHDECK-P-004 | 활성 런 중 프로필 변경 | PlayMode | 변경 거부, `PlayerDeck`과 보상 누적 불변 |
+| ARCHDECK-P-005 | 전체 reset과 Scene reload | PlayMode | 기본 전투 상태 복원 후 다른 프로필 1회 생성 |
+| ARCHDECK-M-001 | 동일 권총·적·초기 상태·seed로 각 덱 5회 | 수동 | 승패·턴·피해·Block·사용 불가 횟수 비교표 기록 |
+| ARCHDECK-M-002 | 화상 덱과 화염방사기 5회 | 수동 | 동일 무기 비교와 분리한 시너지 결과 기록 |
 
 ### 36.6 카드 모드 데모 UI·상태 흐름
 
@@ -2308,3 +2325,6 @@ Window
 | 0.6.0 | 2026-07-31 17:38 KST | MVP 카드 집중 EditMode·PlayMode, ordered 반응 결과, `Dev_CardGame` 8장 Scene과 통합 승격 Gate 반영 | 이서영 |
 | 0.6.1 | 2026-07-31 19:01 KST | 공격 해결 콜백의 재진입 덱 변이 거절과 단일 정산 회귀 테스트 추가 | 이서영 |
 | 0.6.2 | 2026-07-31 20:07 KST | 신규 MVP 카드 보상 풀 제외와 `Dev_CardGame` 실제 입력·승패 통합 회귀 테스트 추가 | 이서영 |
+| 0.7.0 | 2026-07-31 22:56 KST | `Dev_Integration` 8장·3슬롯 승격, 실제 입력 장치 필터 복원 및 전체 EditMode 738/738·PlayMode 110/110 회귀 결과 반영 | 이서영 |
+| 0.7.1 | 2026-07-31 23:08 KST | 기존 통합 Scene 덮어쓰기 거부, 실제 카드 hitbox·전환 clock 검증 추가 및 최종 EditMode 741/741·PlayMode 110/110 반영 | 이서영 |
+| 0.8.0 | 2026-08-01 KST | 프로필별 슬롯 검증과 방밀·화상 14장 선택·동일 조건 비교 테스트 계약 추가 | 이서영 |

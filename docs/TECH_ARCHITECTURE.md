@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 0.7.3 |
-| 최종 수정일 | 2026-07-31 20:58 KST |
+| 버전 | 0.9.0 |
+| 최종 수정일 | 2026-08-01 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -2240,7 +2240,7 @@ BlockRuntime
 ```text
 이전 손패 정리
 → EquippedWeaponId snapshot
-→ card.slot.basic_attack 3장 검증·치환
+→ 프로필이 선언한 수량의 card.slot.basic_attack 검증·치환
 → 전체 세션 덱 검증
 → 셔플
 → 기본 손패 드로우
@@ -2257,9 +2257,10 @@ BlockRuntime
 반영한다. 검증·fallback에 실패하면 부분 세션이나 부분 덱을 남기지 않고
 이전 액션 모드 상태를 복원한다.
 
-기존 `Dev_ActionEnemy.unity`와 승격 전 `Dev_Integration.unity`의 4슬롯
-데이터는 Scene 소유권을 보존하기 위한 한시적 입력 호환으로만 허용한다.
-새 콘텐츠와 `Dev_CardGame.unity`는 반드시 3슬롯 계약을 사용한다.
+기존 `Dev_ActionEnemy.unity`의 raw 배열 데이터는 Scene 소유권을 보존하기 위한
+한시적 입력 호환으로만 허용한다. 새 콘텐츠, `Dev_CardGame.unity`,
+`Dev_Integration.unity`는 `CardDeckProfileData`가 선언한 슬롯 수를 사용하며
+최초 방밀·화상 프로필은 4슬롯 계약을 사용한다.
 
 ### 34.4 공통 카드 실행 경계
 
@@ -2306,13 +2307,14 @@ BlockRuntime
 카드 구현과 Scene 연결의 기준은
 `Assets/Scenes/Development/Dev_CardGame.unity`다. 이 Scene은
 `Dev_Integration.unity`를 Unity Editor로 복제한 뒤 카드 전용 생성기가
-3 기본 공격 슬롯, 3 기본 방어, 추가 드로우 1, 할로포인트 탄 1의
-8장 구성을 연결한다.
+4 기본 공격 슬롯, 4 기본 방어, 추가 드로우 1, 할로포인트 탄 1의
+공통 10장과 아키타입 카드 4장을 합친 14장 프로필을 연결한다.
 
 `Dev_ActionEnemy.unity`는 카드 작업 수정 범위가 아니다.
-`Dev_Integration.unity`는 협업자의 최신 `main` 변경을 확인하고
-재조정한 뒤 검증된 카드 참조만 좁게 승격한다. 최신 통합 Scene과 기준이
-다르면 승격을 중단하며 Scene 전체를 재생성하거나 덮어쓰지 않는다.
+`Dev_Integration.unity`는 협업자의 최신 `main` 변경을 병합한 뒤 Unity
+Editor의 카드 UI 생성기와 카드 전용 승격 메뉴를 순서대로 실행해 카드 HUD
+참조와 선택 가능한 방밀·화상 14장 시작 덱 프로필을 반영한다. 액션 전용 구성은 재생성하거나
+`Dev_ActionEnemy.unity`에서 복사하지 않는다.
 
 ---
 
@@ -2331,3 +2333,5 @@ BlockRuntime
 | 0.7.1 | 2026-07-31 19:01 KST | 카드 효과 해결 중 덱 정산 예약과 재진입 공개 변이 거절 경계를 명시 | 이서영 |
 | 0.7.2 | 2026-07-31 20:07 KST | 상태 런타임 필드의 구현 완료 의미와 둔화·화상 소유권을 현재 코드에 맞게 확정 | 이서영 |
 | 0.7.3 | 2026-07-31 20:58 KST | 적 턴 Presentation Coordinator의 운영 clock과 테스트 주입 오버로드 경계를 명시 | 이서영 |
+| 0.8.0 | 2026-07-31 22:56 KST | 최신 `main` 기반 `Dev_Integration` 카드 HUD·3슬롯 승격 완료와 `Dev_ActionEnemy` 단독 4슬롯 예외 경계 반영 | 이서영 |
+| 0.9.0 | 2026-08-01 KST | CardDeckProfileData 권위와 방밀·화상 14장 프로필·4슬롯 통합 경계 반영 | 이서영 |
