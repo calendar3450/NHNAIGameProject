@@ -15,7 +15,7 @@ namespace Game.EditorTools
 {
     /// <summary>
     /// 몹 스폰 구조(EnemySpawnPoint) 검증용 최소 씬을 자동 구성한다 (TECH 27.2 — Editor Script 방식).
-    /// 씬 구성: 시작 공간 + 전투방 1개 — 미리 배치된 포탑 1 + 스폰 지점 2(포탑·혼불 프리팹).
+    /// 씬 구성: 시작 공간 + 전투방 1개 — 스폰 지점 3(포탑 2·혼불 1 프리팹). 적은 미리 배치하지 않는다.
     /// 방 입장 시 문이 닫히며 스폰 지점에서 적이 소환되고, 전멸 시 문이 열린다.
     /// 선행 조건: 메뉴 1(데이터 에셋)과 메뉴 2(탄환 프리팹 생성 포함)를 먼저 실행한다.
     /// 멱등: 적 프리팹은 있으면 재사용하고, 씬은 매번 새로 만든다.
@@ -122,9 +122,7 @@ namespace Game.EditorTools
             SetPrivateField(playerController, "_inputActions", inputAsset);
             SetPrivateField(cameraController, "_player", playerController);
 
-            // 전투방 — 미리 배치된 포탑 1 + 스폰 지점 2 (혼용 예시)
-            EnemyController preplaced = CreatePreplacedEnemy(enemyRoot, "Enemy_Normal1_Preplaced", new Vector2(18f, 4f), enemyData, new Color(0.95f, 0.4f, 0.35f));
-
+            // 전투방 — 스폰 지점 3 (미리 배치 없음: 모든 적은 방 입장 시 소환)
             GameObject roomGo = CreateChild(worldRoot, "SpawnRoom");
             roomGo.transform.position = new Vector3(12f, 0f, 0f);
             var roomTrigger = roomGo.AddComponent<BoxCollider2D>();
@@ -134,8 +132,8 @@ namespace Game.EditorTools
 
             EnemySpawnPoint spawnA = CreateSpawnPoint(roomGo, "SpawnPoint_Turret", new Vector2(16f, -4f), turretPrefab);
             EnemySpawnPoint spawnB = CreateSpawnPoint(roomGo, "SpawnPoint_Wisp", new Vector2(8f, 3f), wispPrefab);
-            SetPrivateField(room, "_enemies", new[] { preplaced });
-            SetPrivateField(room, "_spawnPoints", new[] { spawnA, spawnB });
+            EnemySpawnPoint spawnC = CreateSpawnPoint(roomGo, "SpawnPoint_Turret_B", new Vector2(18f, 4f), turretPrefab);
+            SetPrivateField(room, "_spawnPoints", new[] { spawnA, spawnB, spawnC });
             SetPrivateField(room, "_doors", new[] { door });
 
             // 전투 조립자 (HUD 없는 최소 구성 — _hud는 선택 참조)
@@ -152,12 +150,11 @@ namespace Game.EditorTools
 
             bool wiringValid = CheckField(playerController, "_inputActions")
                 & CheckField(cameraController, "_player")
-                & CheckField(preplaced, "_data")
-                & CheckField(room, "_enemies")
                 & CheckField(room, "_spawnPoints")
                 & CheckField(room, "_doors")
                 & CheckField(spawnA, "_enemyPrefab")
                 & CheckField(spawnB, "_enemyPrefab")
+                & CheckField(spawnC, "_enemyPrefab")
                 & CheckField(battleController, "_player")
                 & CheckField(battleController, "_rooms")
                 & CheckField(battleController, "_weaponData")
@@ -215,27 +212,6 @@ namespace Game.EditorTools
             var spawnPoint = go.AddComponent<EnemySpawnPoint>();
             SetPrivateField(spawnPoint, "_enemyPrefab", enemyPrefab);
             return spawnPoint;
-        }
-
-        private static EnemyController CreatePreplacedEnemy(GameObject parent, string name, Vector2 position, EnemyData data, Color color)
-        {
-            GameObject enemy = CreateChild(parent, name);
-            enemy.transform.position = position;
-
-            if (data.MovePattern != MovePatternType.Stationary)
-            {
-                var body = enemy.AddComponent<Rigidbody2D>();
-                body.gravityScale = 0f;
-                body.freezeRotation = true;
-            }
-
-            var collider = enemy.AddComponent<CircleCollider2D>();
-            collider.radius = 0.4f;
-            AddSprite(enemy, color, 0.8f);
-            var controller = enemy.AddComponent<EnemyController>();
-            enemy.AddComponent<CombatantBinder>();
-            SetPrivateField(controller, "_data", data);
-            return controller;
         }
 
         /// <summary>시작 공간 + 전투방 + 구분벽 지형을 만들고 문 오브젝트를 반환한다 (문은 열린 상태로 시작).</summary>

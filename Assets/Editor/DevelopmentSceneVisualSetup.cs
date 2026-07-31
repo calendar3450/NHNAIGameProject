@@ -27,11 +27,11 @@ namespace Game.EditorTools
             // floor and wall renderers and rebuilds the visual door children.
             TempleTilemapSceneSetup.Build();
             SoldierVisualSceneSetup.Attach();
-            GolemVisualSceneSetup.Attach();
-            WatcherVisualSceneSetup.Attach();
-            BossVisualSceneSetup.Attach();
-            SentinelStatueVisualSceneSetup.Attach();
-            FlameWispVisualSceneSetup.Attach();
+            // Enemy decorators are intentionally NOT bundled here anymore: enemies are
+            // spawn-only (EnemySpawnPoint prefabs carry their visuals), and each enemy
+            // Attach() builds a demo rig when it finds no scene instances, which would
+            // pollute regenerated scenes. DevActionEnemySceneSetup attaches them to its
+            // temporary instances before snapshotting the spawn prefabs.
 
             EditorSceneManager.MarkSceneDirty(scene);
             Debug.Log(

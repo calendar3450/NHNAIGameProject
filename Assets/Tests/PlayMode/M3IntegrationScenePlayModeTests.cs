@@ -69,18 +69,15 @@ namespace Game.Tests.PlayMode
                 Object.FindFirstObjectByType<SoldierAimVisual>(
                     FindObjectsInactive.Include),
                 Is.Not.Null);
-            Assert.That(
-                Object.FindObjectsByType<GolemTurretVisual>(
-                    FindObjectsInactive.Include),
-                Has.Length.EqualTo(2));
-            Assert.That(
-                Object.FindObjectsByType<WatcherCoreVisual>(
-                    FindObjectsInactive.Include),
-                Has.Length.EqualTo(1));
-            Assert.That(
-                Object.FindObjectsByType<BossIdolVisual>(
-                    FindObjectsInactive.Include),
-                Has.Length.EqualTo(1));
+            // Enemies are spawn-only, so their pixel-art visuals ship on the spawn
+            // prefabs instead of scene instances at load time.
+            EnemySpawnPoint[] spawnPoints =
+                Object.FindObjectsByType<EnemySpawnPoint>(
+                    FindObjectsInactive.Include);
+            Assert.That(spawnPoints, Has.Length.EqualTo(8));
+            Assert.That(CountSpawnVisual<GolemTurretVisual>(spawnPoints), Is.EqualTo(2));
+            Assert.That(CountSpawnVisual<WatcherCoreVisual>(spawnPoints), Is.EqualTo(1));
+            Assert.That(CountSpawnVisual<BossIdolVisual>(spawnPoints), Is.EqualTo(1));
 
             SpriteRenderer[] placeholders =
                 Object.FindObjectsByType<SpriteRenderer>(
@@ -1364,6 +1361,23 @@ namespace Game.Tests.PlayMode
             Assert.That(context.IsCardTurnResolving, Is.False);
             Assert.That(context.FrozenNonSelectedEnemies.Count, Is.Zero);
             Assert.That(Time.timeScale, Is.EqualTo(1f));
+        }
+
+        private static int CountSpawnVisual<T>(EnemySpawnPoint[] spawnPoints)
+            where T : Component
+        {
+            int count = 0;
+            for (int index = 0; index < spawnPoints.Length; index++)
+            {
+                EnemyController prefab = spawnPoints[index].EnemyPrefab;
+                if (prefab != null
+                    && prefab.GetComponentInChildren<T>(true) != null)
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
         private static IEnumerator LoadIntegrationScene()

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Reflection;
 using Game.ActionMode;
 using Game.Battle;
@@ -26,6 +27,8 @@ namespace Game.EditorTools
     /// M2 개발용 데이터 에셋과 Dev_ActionEnemy 씬을 자동 구성한다 (TECH 27.2 — Editor Script 방식).
     /// 씬 구성: 방 4개 — 시작방(비어 있음), 전투방1(포탑 2 + 영역형 1·부채꼴),
     /// 전투방2(수호 석상·회전 십자 + 성화 혼불·나선 2), 보스방(추적 보스·다중 패턴 + 석상 호위).
+    /// 적은 씬에 미리 배치하지 않는다 — 방마다 EnemySpawnPoint를 두고, 방 입장(Room.Activate) 시
+    /// 픽셀아트가 입혀진 프리팹(Assets/Prefabs/Enemies)에서 소환한다.
     /// 각 전투방은 입장 시 문 폐쇄 → 섬멸 시 개방 (COMBAT_RULES 3.1).
     /// 사용 순서: 메뉴 1 → 메뉴 2. 두 메뉴 모두 멱등(이미 있으면 건너뜀/갱신)이다.
     /// 주의: 에셋 로드는 반드시 NewScene 이후에 한다 — Single 모드 씬 전환이
@@ -456,7 +459,6 @@ namespace Game.EditorTools
             room2Trigger.isTrigger = true;
             room2Trigger.size = new Vector2(36f, 20f);
             var room2 = room2Go.AddComponent<Room>();
-            SetPrivateField(room2, "_enemies", new[] { enemyA, enemyB, enemyT });
             // 입구·출구 문을 함께 닫아 전투 중 다음 방으로 빠져나가는 것을 막는다
             SetPrivateField(room2, "_doors", new[] { door, room3Door });
 
@@ -473,7 +475,6 @@ namespace Game.EditorTools
             room3Trigger.isTrigger = true;
             room3Trigger.size = new Vector2(36f, 20f);
             var room3 = room3Go.AddComponent<Room>();
-            SetPrivateField(room3, "_enemies", new[] { enemyS, enemyW1, enemyW2 });
             SetPrivateField(room3, "_doors", new[] { room3Door, room4Door });
 
             // Room4(보스방) — 추적 보스(전방위 링↔회전 십자) + 수호 석상 호위
@@ -486,7 +487,6 @@ namespace Game.EditorTools
             room4Trigger.isTrigger = true;
             room4Trigger.size = new Vector2(36f, 20f);
             var room4 = room4Go.AddComponent<Room>();
-            SetPrivateField(room4, "_enemies", new[] { enemyC, enemyS2 });
             SetPrivateField(room4, "_doors", new[] { room4Door });
 
             // HUD + 모드 전환 UI (패널을 먼저 만들어 힌트 텍스트가 패널 위에 그려지게 한다)
@@ -561,23 +561,41 @@ namespace Game.EditorTools
             FloorPortal portal = CreateFloorPortal(worldRoot, new Vector2(142f, 0f), room4, cardDuel, battleController);
 
             // The base composition deliberately keeps simple collision renderers.
-            // Reapply every pixel-art decorator before saving so regeneration cannot
-            // expose those placeholders or discard character visuals.
+            // Reapply the environment/player decorators before saving so regeneration
+            // cannot expose those placeholders or discard character visuals.
             DevelopmentSceneVisualSetup.ApplyToActiveScene();
+
+            // 적 픽셀아트는 씬 인스턴스에 장착한다 — 대상 적이 없으면 데모 리그를
+            // 만들어버리므로 반드시 스폰 지점 전환(아래) 전에 실행한다.
+            GolemVisualSceneSetup.Attach();
+            WatcherVisualSceneSetup.Attach();
+            BossVisualSceneSetup.Attach();
+            SentinelStatueVisualSceneSetup.Attach();
+            FlameWispVisualSceneSetup.Attach();
+
+            // 미리 배치 방식 제거: 장식이 끝난 적 인스턴스를 타입별 프리팹으로 저장하고
+            // 같은 위치의 스폰 지점으로 대체한다 — 방의 모든 적은 Room.Activate 때 소환된다.
+            var prefabCache = new Dictionary<EnemyData, EnemyController>();
+            EnemySpawnPoint[] room2Spawns = ConvertEnemiesToSpawnPoints(
+                room2Go, new[] { enemyA, enemyB, enemyT }, prefabCache);
+            EnemySpawnPoint[] room3Spawns = ConvertEnemiesToSpawnPoints(
+                room3Go, new[] { enemyS, enemyW1, enemyW2 }, prefabCache);
+            EnemySpawnPoint[] room4Spawns = ConvertEnemiesToSpawnPoints(
+                room4Go, new[] { enemyC, enemyS2 }, prefabCache);
+            SetPrivateField(room2, "_spawnPoints", room2Spawns);
+            SetPrivateField(room3, "_spawnPoints", room3Spawns);
+            SetPrivateField(room4, "_spawnPoints", room4Spawns);
 
             EnsureFolder("Assets/Scenes/Development");
             EditorSceneManager.SaveScene(scene, ScenePath);
 
-            bool wiringValid = VerifyWiring(playerController, enemyA, room2, battleController, playerPool, enemyPool, cameraController)
-                & CheckField(enemyC, "_data")
-                & CheckField(enemyT, "_data")
-                & CheckField(enemyS, "_data")
-                & CheckField(enemyW1, "_data")
-                & CheckField(enemyW2, "_data")
-                & CheckField(enemyS2, "_data")
-                & CheckField(room3, "_enemies")
+            bool wiringValid = VerifyWiring(playerController, room2, battleController, playerPool, enemyPool, cameraController)
+                & CheckSpawnPoints(room2Spawns)
+                & CheckSpawnPoints(room3Spawns)
+                & CheckSpawnPoints(room4Spawns)
+                & CheckField(room3, "_spawnPoints")
                 & CheckField(room3, "_doors")
-                & CheckField(room4, "_enemies")
+                & CheckField(room4, "_spawnPoints")
                 & CheckField(room4, "_doors")
                 & CheckField(modeController, "_battle")
                 & CheckField(modeController, "_inputActions")
@@ -783,15 +801,61 @@ namespace Game.EditorTools
             return controller;
         }
 
+        /// <summary>
+        /// 장식이 끝난 적 인스턴스들을 타입별 프리팹으로 저장한 뒤 같은 위치의 스폰 지점으로
+        /// 대체한다. 같은 EnemyData를 쓰는 인스턴스는 첫 번째 것 하나만 프리팹으로 저장해 공유한다.
+        /// 프리팹은 재생성 때마다 덮어써 최신 비주얼을 반영한다.
+        /// </summary>
+        private static EnemySpawnPoint[] ConvertEnemiesToSpawnPoints(
+            GameObject roomGo, EnemyController[] enemies, Dictionary<EnemyData, EnemyController> prefabCache)
+        {
+            var spawnPoints = new EnemySpawnPoint[enemies.Length];
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                EnemyController enemy = enemies[i];
+                string sourceName = enemy.name;
+                EnemyData data = enemy.Data;
+                if (!prefabCache.TryGetValue(data, out EnemyController prefab))
+                {
+                    EnsureFolder("Assets/Prefabs/Enemies");
+                    // 프리팹 이름은 인스턴스명("Enemy_Normal1_A")이 아니라 데이터 에셋명으로 맞춘다
+                    enemy.gameObject.name = data.name;
+                    GameObject prefabGo = PrefabUtility.SaveAsPrefabAsset(
+                        enemy.gameObject, $"Assets/Prefabs/Enemies/{data.name}.prefab");
+                    prefab = prefabGo.GetComponent<EnemyController>();
+                    prefabCache.Add(data, prefab);
+                }
+
+                GameObject go = CreateChild(roomGo, $"Spawn_{sourceName}");
+                go.transform.position = enemy.transform.position;
+                var spawnPoint = go.AddComponent<EnemySpawnPoint>();
+                SetPrivateField(spawnPoint, "_enemyPrefab", prefab);
+                spawnPoints[i] = spawnPoint;
+                Object.DestroyImmediate(enemy.gameObject);
+            }
+
+            return spawnPoints;
+        }
+
+        private static bool CheckSpawnPoints(EnemySpawnPoint[] spawnPoints)
+        {
+            bool valid = true;
+            for (int i = 0; i < spawnPoints.Length; i++)
+            {
+                valid &= CheckField(spawnPoints[i], "_enemyPrefab");
+            }
+
+            return valid;
+        }
+
         private static bool VerifyWiring(
-            PlayerActionController player, EnemyController enemy, Room room, ActionBattleController battle,
+            PlayerActionController player, Room room, ActionBattleController battle,
             ProjectilePool playerPool, ProjectilePool enemyPool, ActionCameraController cameraController)
         {
             bool valid = true;
             valid &= CheckField(player, "_inputActions");
             valid &= CheckField(cameraController, "_player");
-            valid &= CheckField(enemy, "_data");
-            valid &= CheckField(room, "_enemies");
+            valid &= CheckField(room, "_spawnPoints");
             valid &= CheckField(room, "_doors");
             valid &= CheckField(battle, "_player");
             valid &= CheckField(battle, "_rooms");
