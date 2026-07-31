@@ -33,12 +33,11 @@ namespace Game.Tests.EditMode
         private static readonly ExpectedCard[] ExpectedCards =
         {
             new ExpectedCard("card.basic_defense", 1, CardType.Defense, CardTargetType.Self, CardEffectType.GainBlock, CardTargetRule.Self, 5),
-            new ExpectedCard("card.extra_draw", 1, CardType.Utility, CardTargetType.Self, CardEffectType.Draw, CardTargetRule.Self, 2),
-            new ExpectedCard("card.slow", 1, CardType.Debuff, CardTargetType.SingleEnemy, CardEffectType.ApplyStatus, CardTargetRule.SelectedTarget, 0)
+            new ExpectedCard("card.extra_draw", 1, CardType.Utility, CardTargetType.Self, CardEffectType.Draw, CardTargetRule.Self, 2)
         };
 
         [Test]
-        public void PersistentStarterDeck_ContainsFourValidUniqueCardsWithPersistentEffects()
+        public void PersistentStarterCards_MatchCurrentSharedContracts()
         {
             var ids = new HashSet<string>();
             for (int index = 0; index < ExpectedCards.Length; index++)
@@ -62,6 +61,23 @@ namespace Game.Tests.EditMode
                 Assert.That(effect.TargetRule, Is.EqualTo(expected.TargetRule));
                 Assert.That(effect.BaseValue, Is.EqualTo(expected.Value));
             }
+
+            CardData hollowPoint = AssetDatabase.LoadAssetAtPath<CardData>(
+                CardsFolder + "card.slow.asset");
+            Assert.That(hollowPoint, Is.Not.Null);
+            Assert.That(hollowPoint.CardType, Is.EqualTo(CardType.Attack));
+            Assert.That(hollowPoint.Effects, Has.Length.EqualTo(2));
+            Assert.That(
+                hollowPoint.Effects[0].EffectType,
+                Is.EqualTo(CardEffectType.Damage));
+            Assert.That(hollowPoint.Effects[0].BaseValue, Is.EqualTo(3));
+            Assert.That(
+                hollowPoint.Effects[1].EffectType,
+                Is.EqualTo(CardEffectType.ApplyStatus));
+            Assert.That(
+                hollowPoint.Effects[1].StatusEffectId,
+                Is.EqualTo(StatusEffects.SlowId));
+            Assert.That(hollowPoint.Effects[1].Duration, Is.EqualTo(1f));
         }
 
         [Test]
@@ -91,8 +107,9 @@ namespace Game.Tests.EditMode
             Assert.That(flamethrower.Effects[0].BaseValue, Is.EqualTo(2));
             Assert.That(flamethrower.Effects[1].StatusEffectId,
                 Is.EqualTo(StatusEffects.BurnId));
-            Assert.That(flamethrower.Effects[1].BaseValue, Is.EqualTo(4));
-            Assert.That(flamethrower.Effects[1].Duration, Is.EqualTo(3f));
+            Assert.That(flamethrower.Effects[1].BaseValue, Is.Zero);
+            Assert.That(flamethrower.Effects[1].Duration, Is.Zero);
+            Assert.That(flamethrower.Effects[1].StackCount, Is.EqualTo(1));
         }
 
         [Test]

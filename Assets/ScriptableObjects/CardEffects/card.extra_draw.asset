@@ -10,11 +10,13 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 9d1ed0719c93fd5429688ea831996b98, type: 3}
-  m_Name: card.extra_draw Effect
+  m_Name: card.extra_draw
   m_EditorClassIdentifier: Game::Game.Cards.CardEffectData
   EffectType: 2
   BaseValue: 2
   Duration: 0
   StackCount: 1
+  Multiplier: 0
+  Limit: 0
   StatusEffectId: 
   TargetRule: 1

@@ -16,5 +16,7 @@ MonoBehaviour:
   BaseValue: 4
   Duration: 0
   StackCount: 1
+  Multiplier: 0
+  Limit: 0
   StatusEffectId: 
   TargetRule: 0

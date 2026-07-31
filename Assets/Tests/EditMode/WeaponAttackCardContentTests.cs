@@ -113,8 +113,8 @@ namespace Game.Tests.EditMode
                 Is.EqualTo(CardEffectType.ApplyStatus));
             Assert.That(effect.TargetRule,
                 Is.EqualTo(CardTargetRule.SelectedTarget));
-            Assert.That(effect.BaseValue, Is.EqualTo(4));
-            Assert.That(effect.Duration, Is.EqualTo(3f));
+            Assert.That(effect.BaseValue, Is.Zero);
+            Assert.That(effect.Duration, Is.Zero);
             Assert.That(effect.StackCount, Is.EqualTo(1));
             Assert.That(effect.StatusEffectId, Is.EqualTo(StatusEffects.BurnId));
         }
