@@ -6,11 +6,13 @@ using Game.Battle;
 using Game.Cards;
 using Game.Cards.Presentation;
 using Game.Core.Runtime;
+using Game.Development;
 using Game.Enemies;
 using Game.GameFlow;
 using Game.UI.Cards;
 using Game.UI.Cards.Demo;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -48,6 +50,136 @@ namespace Game.Tests.PlayMode
             InputSystem.settings.backgroundBehavior = previousBackgroundBehavior;
             RunProgress.ResetRun();
             yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator CarriedProfile_RestoresVisibleLockedSummary()
+        {
+            CardDeckProfileData profile =
+                AssetDatabase.LoadAssetAtPath<CardDeckProfileData>(
+                    "Assets/ScriptableObjects/CardDeckProfiles/deck.starter.block.asset");
+            Assert.That(profile, Is.Not.Null);
+            Assert.That(
+                CardDeckProfileSnapshotFactory.TryCreate(
+                    profile,
+                    out CardDeckProfileSnapshot snapshot,
+                    out string error),
+                Is.True,
+                error);
+            RunProgress.AdvanceFloor(
+                snapshot.Cards,
+                deckProfileId: snapshot.ProfileId,
+                requiredBasicAttackSlotCount:
+                    snapshot.RequiredBasicAttackSlotCount);
+
+            Scene scene = EditorSceneManager.LoadSceneInPlayMode(
+                ScenePath,
+                new LoadSceneParameters(LoadSceneMode.Single));
+            yield return null;
+            yield return null;
+
+            Assert.That(scene.IsValid(), Is.True);
+            CardDuelRunner runner = Find<CardDuelRunner>();
+            CardDeckProfileSelector selector = Find<CardDeckProfileSelector>();
+            Component status = ReadPrivateField<Component>(selector, "_statusText");
+            PropertyInfo textProperty = status.GetType().GetProperty("text");
+            Assert.That(textProperty, Is.Not.Null);
+            Assert.That(runner.SelectedDeckProfileId, Is.EqualTo(snapshot.ProfileId));
+            Assert.That(runner.CanChooseStarterDeckProfile, Is.False);
+            Assert.That(
+                (string)textProperty.GetValue(status),
+                Does.Contain(profile.DisplayName));
+            Assert.That(
+                ReadPrivateField<Button>(selector, "_blockButton").interactable,
+                Is.False);
+            Assert.That(
+                ReadPrivateField<Button>(selector, "_burnButton").interactable,
+                Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator RealPointer_SelectsProfileAndLocksArchetypeButtons()
+        {
+            Mouse mouse = null;
+            InputActionAsset uiInputActions = null;
+            try
+            {
+                Scene scene = EditorSceneManager.LoadSceneInPlayMode(
+                    ScenePath,
+                    new LoadSceneParameters(LoadSceneMode.Single));
+                yield return null;
+                Assert.That(scene.IsValid(), Is.True);
+
+                CardDeckProfileSelector selector = Find<CardDeckProfileSelector>();
+                CardDuelRunner runner = Find<CardDuelRunner>();
+                Button blockButton = ReadPrivateField<Button>(selector, "_blockButton");
+                Button burnButton = ReadPrivateField<Button>(selector, "_burnButton");
+                Button resetButton = ReadPrivateField<Button>(selector, "_resetButton");
+                Assert.That(runner.CanStartDuel, Is.False);
+                Assert.That(blockButton.interactable, Is.True);
+                Assert.That(burnButton.interactable, Is.True);
+
+                mouse = InputSystem.AddDevice<Mouse>();
+                mouse.MakeCurrent();
+                InputSystemUIInputModule uiInputModule =
+                    EventSystem.current.currentInputModule as InputSystemUIInputModule;
+                Assert.That(uiInputModule, Is.Not.Null);
+                uiInputActions = uiInputModule.actionsAsset;
+                Assert.That(uiInputActions, Is.Not.Null);
+                uiInputActions.devices = new InputDevice[] { mouse };
+                InputSystem.ResetDevice(mouse);
+                yield return null;
+
+                IEnumerator click = ClickButton(mouse, blockButton);
+                while (click.MoveNext())
+                {
+                    yield return click.Current;
+                }
+
+                Assert.That(
+                    runner.SelectedDeckProfileId,
+                    Is.EqualTo("deck.starter.block"));
+                Assert.That(runner.CanStartDuel, Is.True);
+                Assert.That(blockButton.interactable, Is.False);
+                Assert.That(burnButton.interactable, Is.False);
+
+                CardDuelRunner selectedRunner = runner;
+                click = ClickButton(mouse, resetButton);
+                while (click.MoveNext())
+                {
+                    yield return click.Current;
+                }
+                for (int frame = 0; frame < 30; frame++)
+                {
+                    runner = Find<CardDuelRunner>();
+                    if (runner != null && runner != selectedRunner)
+                    {
+                        break;
+                    }
+
+                    yield return null;
+                }
+
+                selector = Find<CardDeckProfileSelector>();
+                Assert.That(runner, Is.Not.Null);
+                Assert.That(runner, Is.Not.SameAs(selectedRunner));
+                Assert.That(runner.SelectedDeckProfileId, Is.Empty);
+                Assert.That(runner.CanStartDuel, Is.False);
+                Assert.That(
+                    ReadPrivateField<Button>(selector, "_blockButton").interactable,
+                    Is.True);
+                Assert.That(
+                    ReadPrivateField<Button>(selector, "_burnButton").interactable,
+                    Is.True);
+            }
+            finally
+            {
+                if (uiInputActions != null)
+                {
+                    uiInputActions.devices = null;
+                }
+                RemoveDevice(mouse);
+            }
         }
 
         [UnityTest]
@@ -189,7 +321,7 @@ namespace Game.Tests.PlayMode
                     battle.Context.SelectedCardTarget,
                     Is.SameAs(target.State));
                 Assert.That(runner.Deck.Hand, Has.Count.EqualTo(5));
-                Assert.That(runner.Deck.DrawPile, Has.Count.EqualTo(3));
+                Assert.That(runner.Deck.DrawPile, Has.Count.EqualTo(9));
 
                 CardBattleHudPresenter hud = FindActiveHud();
                 CardEnemyTurnPresentationCoordinator coordinator =
@@ -300,6 +432,57 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator BlockProfile_EntersWithResolvedFourAttackSlots()
+        {
+            IEnumerator routine = AssertArchetypeSession(
+                selectBurn: false,
+                expectedCardId: "card.shield_bash");
+            while (routine.MoveNext())
+            {
+                yield return routine.Current;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator BurnProfile_EntersWithResolvedFourAttackSlots()
+        {
+            IEnumerator routine = AssertArchetypeSession(
+                selectBurn: true,
+                expectedCardId: "card.incendiary_round");
+            while (routine.MoveNext())
+            {
+                yield return routine.Current;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator FixedComparisonSeed_RepeatsOpeningDeckOrder()
+        {
+            List<string> firstOrder = null;
+            for (int run = 0; run < 2; run++)
+            {
+                yield return LoadScene();
+                ActionBattleController battle = Find<ActionBattleController>();
+                BattleModeController mode = Find<BattleModeController>();
+                CardDuelRunner runner = Find<CardDuelRunner>();
+                yield return WaitForBattleContext(battle);
+
+                runner.ConfigureComparisonSeed(true, 12345);
+                EnterCardMode(mode, battle.ActiveRoom.Enemies[0]);
+                Assert.That(runner.Session, Is.Not.Null);
+                List<string> currentOrder = CaptureRuntimeDeckOrder(runner.Deck);
+                if (firstOrder == null)
+                {
+                    firstOrder = currentOrder;
+                }
+                else
+                {
+                    Assert.That(currentOrder, Is.EqualTo(firstOrder));
+                }
+            }
+        }
+
+        [UnityTest]
         public IEnumerator PlayerDies_DefeatCleansSessionAndRemainsStable()
         {
             yield return LoadScene();
@@ -324,7 +507,7 @@ namespace Game.Tests.PlayMode
                 BattleResult.Defeat);
         }
 
-        private static IEnumerator LoadScene()
+        private static IEnumerator LoadScene(bool selectBurn = false)
         {
             Scene scene = EditorSceneManager.LoadSceneInPlayMode(
                 ScenePath,
@@ -332,6 +515,112 @@ namespace Game.Tests.PlayMode
             yield return null;
             Assert.That(scene.IsValid(), Is.True);
             Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("Dev_CardGame"));
+            CardDeckProfileSelector selector = Find<CardDeckProfileSelector>();
+            Assert.That(selector, Is.Not.Null);
+            if (selectBurn)
+            {
+                selector.SelectBurnProfile();
+            }
+            else
+            {
+                selector.SelectBlockProfile();
+            }
+        }
+
+        private static IEnumerator AssertArchetypeSession(
+            bool selectBurn,
+            string expectedCardId)
+        {
+            yield return LoadScene(selectBurn);
+            ActionBattleController battle = Find<ActionBattleController>();
+            BattleModeController mode = Find<BattleModeController>();
+            CardDuelRunner runner = Find<CardDuelRunner>();
+            yield return WaitForBattleContext(battle);
+
+            EnterCardMode(mode, battle.ActiveRoom.Enemies[0]);
+            Assert.That(runner.Session, Is.Not.Null);
+            Assert.That(runner.PlayerDeck.Cards, Has.Count.EqualTo(14));
+            Assert.That(CountCards(runner.PlayerDeck.Cards, expectedCardId), Is.EqualTo(1));
+            Assert.That(
+                CountRuntimeCards(
+                    runner.Deck,
+                    BasicAttackCardCatalog.SlotCardId),
+                Is.Zero);
+            Assert.That(
+                CountRuntimeCards(
+                    runner.Deck,
+                    BasicAttackCardCatalog.PistolCardId),
+                Is.EqualTo(4));
+
+            CardDeckProfileSelector selector = Find<CardDeckProfileSelector>();
+            CardDeckProfileData otherProfile = ReadPrivateField<CardDeckProfileData>(
+                selector,
+                selectBurn ? "_blockProfile" : "_burnProfile");
+            Assert.That(
+                runner.TrySelectStarterDeckProfile(
+                    otherProfile,
+                    out string selectionError),
+                Is.False);
+            Assert.That(selectionError, Does.Contain("active card session"));
+        }
+
+        private static int CountCards(
+            IReadOnlyList<CardData> cards,
+            string id)
+        {
+            int count = 0;
+            for (int i = 0; i < cards.Count; i++)
+            {
+                if (cards[i] != null && cards[i].Id == id)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static int CountRuntimeCards(DeckRuntime deck, string id)
+        {
+            return CountRuntimeCards(deck.DrawPile, id)
+                + CountRuntimeCards(deck.Hand, id)
+                + CountRuntimeCards(deck.DiscardPile, id)
+                + CountRuntimeCards(deck.ExhaustPile, id);
+        }
+
+        private static int CountRuntimeCards(
+            IReadOnlyList<CardRuntime> cards,
+            string id)
+        {
+            int count = 0;
+            for (int i = 0; i < cards.Count; i++)
+            {
+                if (cards[i].Data.Id == id)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static List<string> CaptureRuntimeDeckOrder(DeckRuntime deck)
+        {
+            var order = new List<string>();
+            AppendCardIds(deck.Hand, order);
+            AppendCardIds(deck.DrawPile, order);
+            AppendCardIds(deck.DiscardPile, order);
+            return order;
+        }
+
+        private static void AppendCardIds(
+            IReadOnlyList<CardRuntime> cards,
+            List<string> destination)
+        {
+            for (int index = 0; index < cards.Count; index++)
+            {
+                destination.Add(cards[index].Data.Id);
+            }
         }
 
         private static IEnumerator WaitForBattleContext(
