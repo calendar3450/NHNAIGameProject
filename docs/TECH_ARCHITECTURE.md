@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 0.7.1 |
-| 최종 수정일 | 2026-07-31 19:01 KST |
+| 버전 | 0.7.3 |
+| 최종 수정일 | 2026-07-31 20:58 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -941,6 +941,8 @@ CompleteEnemyActionPresentation
 
 - 순수 C# Presentation Sequence와 주입형 Clock이 Windup, impact, 결과 표시, 완료 gate를 소유한다.
 - `MonoBehaviour` Coordinator는 Sequence가 요청한 Controller 명령과 View 애니메이션만 연결한다.
+- 운영 `Bind`는 Unity clock을 사용하고, 검증은 clock을 명시적으로 받는 지원
+  오버로드를 사용한다. 테스트가 private 필드나 wall clock을 우회하지 않는다.
 - Sequence는 적 행동 해결과 연출 완료를 각각 정확히 한 번 요청한다.
 - 기본 표시 시간은 1초이며 Pause 중 clock delta는 0이다.
 - 카드 사용, 턴 종료, 더미 모달, 모드 전환 잠금은 phase와 overlay 상태를 함께 검사한다.
@@ -1175,10 +1177,12 @@ StatusEffectRuntime
 - SourceId
 ```
 
-기존 둔화는 호환 기간 동안 `StackCount`를 남은 지속 단위로 사용한다.
-화상은 `StackCount`를 현재 중첩으로 사용하고 `UnitProgressSeconds`로
-다음 틱까지의 부분 진행도를 보존한다. 기존 `Strength`·`RemainingUnits`
-필드의 유지·이관 여부와 카드별 상태 조작 표현은 구현 계획에서 결정한다.
+`RemainingUnits`는 둔화처럼 지속시간을 소비하는 효과의 남은 단위를,
+`StackCount`는 화상의 현재 중첩을 소유한다. `UnitProgressSeconds`는 모드
+전환 후에도 다음 단위 경계까지의 부분 진행도를 보존한다. `Strength`는
+강도 개념이 필요한 상태를 위한 기존 필드로 유지하며, 현재 둔화와 화상은
+0을 사용한다. 이전 생성자의 `stackCount` 인자는 직렬화 호환을 위해
+`RemainingUnits`로 이관된다.
 
 ### 15.2 처리 Controller
 
@@ -2325,3 +2329,5 @@ BlockRuntime
 | 0.6.0 | 2026-07-31 14:50 KST | 화상 중첩·부분 진행 보존, 둔화 누적·투사체 스냅샷을 카드 상세 명세와 동기화하고 구체 런타임 이관은 구현 계획으로 유보 | 이서영 |
 | 0.7.0 | 2026-07-31 17:38 KST | 공통 카드 실행·원자적 드로우 정산, 세션 반응, Block 연산, 투사체 스냅샷과 `Dev_CardGame` 버퍼 소유권 구현 구조 반영 | 이서영 |
 | 0.7.1 | 2026-07-31 19:01 KST | 카드 효과 해결 중 덱 정산 예약과 재진입 공개 변이 거절 경계를 명시 | 이서영 |
+| 0.7.2 | 2026-07-31 20:07 KST | 상태 런타임 필드의 구현 완료 의미와 둔화·화상 소유권을 현재 코드에 맞게 확정 | 이서영 |
+| 0.7.3 | 2026-07-31 20:58 KST | 적 턴 Presentation Coordinator의 운영 clock과 테스트 주입 오버로드 경계를 명시 | 이서영 |

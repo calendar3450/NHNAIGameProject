@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.6.1 |
-| 최종 수정일 | 2026-07-31 19:01 KST |
+| 버전 | 0.6.2 |
+| 최종 수정일 | 2026-07-31 20:07 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -2182,12 +2182,14 @@ Window
 | WEAPON-CARD-E-014 | 세션 중 장착 변경 | 현재 세션 불변, 다음 진입부터 새 카드 반영 |
 | WEAPON-CARD-E-015 | 슬롯 수 오류 | 신규 덱은 정확히 3장, 기존 개발 Scene의 4장은 한시적 호환, 그 외 실패 |
 | WEAPON-CARD-E-016 | Catalog 중복·누락 | 부분 세션 없이 원자적 진입 실패 |
-| WEAPON-CARD-E-017 | 보상 후보 | 슬롯·레거시·세션 전용 공격 카드 제외 |
+| WEAPON-CARD-E-017 | 보상 후보 | 슬롯·레거시·세션 전용 공격 카드와 명세 전용 신규 MVP 카드 10종 제외 |
 | WEAPON-CARD-E-018 | 카드 공격 전후 | 탄창·예비 탄약·재장전·쿨다운 불변 |
 | CARD-E-070 | 복합 효과 선검증 실패 | 에너지·카드 영역·체력·Block·상태 불변 |
 | CARD-E-071 | 화염 즉시 피해 후 생존 | 피해 2 후 화상 적용, 자원 정산 1회 |
 | CARD-E-072 | 화염 즉시 피해로 사망 | 화상 미적용, 자원 정산 1회 |
 | CARD-E-073 | 공격 해결 콜백 중 직접 덱 변이 시도 | 공개 덱 변이는 거절되고 바깥 카드 정산은 1회 완료 |
+| CARD-E-074 | `Dev_CardGame` 실제 입력 | TAB·적 선택·카드 버튼·턴 종료 후 다음 플레이어 턴 시작 |
+| CARD-E-075 | `Dev_CardGame` 전투 종료 | Victory·Defeat에서 카드 세션과 억제 lease가 정리되고 결과가 안정적으로 유지 |
 | DAMAGE-E-001 | 기본 피해 1 | 보정 없이 최종 피해 1 |
 | DAMAGE-E-002 | 피해 1·둔화 ×0.75 | 버림 후 최종 피해 0, Block·체력 불변 |
 | DAMAGE-E-003 | `0 × 5` Attack | 결과·공격 시도 이벤트와 가시 hook 각각 5회, payload의 Source·Target·HitIndex·Request·Result 및 발행 순서 일치 |
@@ -2305,3 +2307,4 @@ Window
 | 0.5.4 | 2026-07-31 15:23 KST | 일반 Block 획득이 기존의 더 긴 수명을 단축하지 않는 경계 테스트 추가 | 이서영 |
 | 0.6.0 | 2026-07-31 17:38 KST | MVP 카드 집중 EditMode·PlayMode, ordered 반응 결과, `Dev_CardGame` 8장 Scene과 통합 승격 Gate 반영 | 이서영 |
 | 0.6.1 | 2026-07-31 19:01 KST | 공격 해결 콜백의 재진입 덱 변이 거절과 단일 정산 회귀 테스트 추가 | 이서영 |
+| 0.6.2 | 2026-07-31 20:07 KST | 신규 MVP 카드 보상 풀 제외와 `Dev_CardGame` 실제 입력·승패 통합 회귀 테스트 추가 | 이서영 |
