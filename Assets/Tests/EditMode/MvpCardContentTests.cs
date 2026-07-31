@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using Game.Cards;
 using Game.Core.Runtime;
+using Game.Rewards;
 using NUnit.Framework;
 using UnityEditor;
 
@@ -81,6 +82,52 @@ namespace Game.Tests.EditMode
                 hollowPoint.Effects[1].StatusEffectId,
                 Is.EqualTo(StatusEffects.SlowId));
             Assert.That(hollowPoint.Effects[1].Duration, Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void NewMvpCards_AreExcludedFromNormalAndBossRewardPools()
+        {
+            string[] newCardIds =
+            {
+                "card.snipe",
+                "card.flame_shield",
+                "card.shield_bash",
+                "card.shield_throw",
+                "card.titanium_shield",
+                "card.ballistic_plate_upgrade",
+                "card.incendiary_round",
+                "card.fuel_injection",
+                "card.ignite",
+                "card.incinerate"
+            };
+            string[] rewardTablePaths =
+            {
+                "Assets/ScriptableObjects/Rewards/RewardTable_Normal.asset",
+                "Assets/ScriptableObjects/Rewards/RewardTable_Boss.asset"
+            };
+
+            foreach (string rewardTablePath in rewardTablePaths)
+            {
+                RewardTableData rewardTable =
+                    AssetDatabase.LoadAssetAtPath<RewardTableData>(rewardTablePath);
+                Assert.That(rewardTable, Is.Not.Null, rewardTablePath + " is missing.");
+                Assert.That(
+                    rewardTable.CardPool,
+                    Is.Not.Null,
+                    rewardTablePath + " has no CardPool.");
+
+                foreach (CardData rewardCard in rewardTable.CardPool)
+                {
+                    Assert.That(
+                        rewardCard,
+                        Is.Not.Null,
+                        rewardTablePath + " contains a null card.");
+                    Assert.That(
+                        newCardIds,
+                        Does.Not.Contain(rewardCard.Id),
+                        rewardTablePath + " contains a specification-only MVP card.");
+                }
+            }
         }
 
         private static void AssertCard(
