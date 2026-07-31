@@ -66,6 +66,9 @@ namespace Game.Battle
         /// <summary>방 클리어(적 전멸) 시 발행 — 보상 흐름(M7)이 구독한다. 인자는 클리어된 전투의 컨텍스트.</summary>
         public event Action<BattleContext> OnRoomCleared;
 
+        /// <summary>플레이어 사망(패배 확정) 시 정확히 한 번 발행 — 게임 오버 흐름이 구독한다.</summary>
+        public event Action OnDefeated;
+
         /// <summary>
         /// Raised from the single accepted action-time path after status progression.
         /// Battle-owned duration services subscribe instead of running a second Update clock.
@@ -495,8 +498,8 @@ namespace Game.Battle
             Context?.EvaluateBattleResult();
             LatchTerminalSimulation();
 
-            // 게임오버 화면은 M7 — 지금은 로그
             Debug.Log("[ActionBattleController] 게임 오버 (Defeat)");
+            OnDefeated?.Invoke();
         }
     }
 }
