@@ -1,8 +1,11 @@
+using System.Collections.Generic;
 using Game.Battle;
 using Game.Core.Runtime;
+using Game.GameFlow;
 using Game.Infrastructure;
 using Game.Infrastructure.Randomness;
 using Game.UI.Rewards;
+using Game.Weapons;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -10,10 +13,13 @@ namespace Game.Rewards
 {
     /// <summary>
     /// 방 클리어 보상 흐름 조립자 (GAME_DESIGN의 RewardController, M7 / CONTENT_DATA 9.1).
-    /// ActionBattleController.OnRoomCleared를 구독해 후보를 굴리고, 카드 모드와 같은
-    /// 일시정지 패턴(액션 입력맵 비활성 + 월드 정지)으로 선택 패널을 연다.
+    /// ActionBattleController.OnRoomCleared를 구독하되 패널을 바로 열지 않는다 —
+    /// 마지막 적 처치 직후 사격 클릭이 보상 오선택으로 이어지는 것을 막기 위해,
+    /// 클리어된 방 중앙에 보상 상자(RewardChest)를 등장시키고 플레이어가 상자에
+    /// 접촉했을 때 후보를 굴려 카드 모드와 같은 일시정지 패턴(액션 입력맵 비활성 +
+    /// 월드 정지)으로 선택 패널을 연다.
     /// 카드 듀얼 중 클리어되면(카드 데미지로 마지막 적 처치) 듀얼이 액션 모드로
-    /// 복귀한 다음 프레임에 연다 — 입력맵·타임스케일 소유권 충돌 방지.
+    /// 복귀한 다음 프레임에 상자를 등장시킨다 — 입력맵·타임스케일 소유권 충돌 방지.
     /// </summary>
     public sealed class RewardFlowController : MonoBehaviour
     {
@@ -28,8 +34,12 @@ namespace Game.Rewards
 
         [SerializeField] private RewardPanelPresenter _panel;
 
+        [Tooltip("클리어된 방 중앙에 등장하는 보상 상자 — 접촉 시 선택 패널이 열린다")]
+        [SerializeField] private RewardChest _chest;
+
         private InputActionMap _actionMap;
         private BattleContext _pendingContext;
+        private BattleContext _armedContext;
         private bool _pendingIsBossRoom;
         private int _pendingReadyFrames;
         private bool _isPanelOpen;
@@ -60,8 +70,19 @@ namespace Game.Rewards
                 return;
             }
 
+            // 씬 셋업 메뉴를 다시 돌리기 전의 씬에도 상자가 동작하도록 런타임 폴백을 둔다.
+            // 폴백 없이 비활성화되면 종결 정리가 건 입력 잠금을 풀 주체가 사라져 플레이어가 굳는다.
+            if (_chest == null)
+            {
+                _chest = RewardChest.CreateRuntimeFallback();
+                Debug.LogWarning(
+                    "[RewardFlowController] 씬에 보상 상자 미배선 — 런타임 상자로 대체합니다"
+                    + " (씬 셋업 메뉴 3을 다시 실행하면 에디터 배치 상자를 사용)", this);
+            }
+
             _actionMap = _inputActions.FindActionMap("GameplayAction", throwIfNotFound: true);
             _battle.OnRoomCleared += HandleRoomCleared;
+            _chest.OnOpened += HandleChestOpened;
         }
 
         private void OnDestroy()
@@ -70,13 +91,18 @@ namespace Game.Rewards
             {
                 _battle.OnRoomCleared -= HandleRoomCleared;
             }
+
+            if (_chest != null)
+            {
+                _chest.OnOpened -= HandleChestOpened;
+            }
         }
 
         private void Update()
         {
             // 클리어 시 ActionBattleController가 종결 래치로 모드를 BattleResolving으로 바꾸고,
             // BattleModeController가 다음 Update에서 카드 모드 잔재(입력맵·타임스케일)를 정리한다.
-            // 그 정리가 끝난 뒤에 열도록 조건 충족 후 한 프레임을 더 기다린다 (소유권 충돌 방지).
+            // 그 정리가 끝난 뒤에 상자를 내놓도록 조건 충족 후 한 프레임을 더 기다린다 (소유권 충돌 방지).
             if (_pendingContext == null || _isPanelOpen)
             {
                 return;
@@ -99,7 +125,7 @@ namespace Game.Rewards
             BattleContext context = _pendingContext;
             _pendingContext = null;
             _pendingReadyFrames = 0;
-            OpenPanel(context);
+            SpawnChest(context);
         }
 
         private void HandleRoomCleared(BattleContext context)
@@ -110,10 +136,40 @@ namespace Game.Rewards
             }
 
             _pendingContext = context;
-            // 패널이 2프레임 뒤에 열리므로 방 종류는 클리어 시점에 붙잡아 둔다.
+            // 상자·패널이 클리어보다 늦게 나오므로 방 종류는 클리어 시점에 붙잡아 둔다.
             _pendingIsBossRoom =
                 _battle.LastClearedRoom != null && _battle.LastClearedRoom.IsBossRoom;
             _pendingReadyFrames = 0;
+        }
+
+        private void SpawnChest(BattleContext context)
+        {
+            // 아직 열지 않은 이전 방 상자가 있으면 새 방 것으로 대체된다 —
+            // 상자를 건너뛰고 다음 전투를 시작한 것은 해당 보상 포기로 간주한다.
+            _armedContext = context;
+
+            Room cleared = _battle.LastClearedRoom;
+            Vector3 position = cleared != null
+                ? cleared.transform.position
+                : _battle.Player.transform.position;
+            _chest.AppearAt(position);
+
+            // 상자까지 걸어가야 하므로 종결 정리가 걸어 둔 이동·사격 잠금을 즉시 푼다.
+            // (기존에는 패널을 닫을 때 풀었다 — 상자 방식에서는 클리어 직후가 전투 사이 구간이다.)
+            ResumePlay();
+            Debug.Log("[RewardFlowController] 보상 상자 등장 — 방 중앙에서 개봉 대기");
+        }
+
+        private void HandleChestOpened()
+        {
+            if (_armedContext == null || _isPanelOpen)
+            {
+                return;
+            }
+
+            BattleContext context = _armedContext;
+            _armedContext = null;
+            OpenPanel(context);
         }
 
         private void OpenPanel(BattleContext context)
@@ -125,13 +181,19 @@ namespace Game.Rewards
             RewardTableData table = _pendingIsBossRoom && _bossRewardTable != null
                 ? _bossRewardTable
                 : _rewardTable;
+
+            // 이미 획득한 총기는 후보에서 제외한다. 전부 보유 중이면 확정 총기 슬롯도
+            // 강제할 수 없으므로 0으로 낮춘다 (총기 굴림 슬롯은 빈칸 강등 — RewardRoller 규칙).
+            List<WeaponData> gunPool = BuildUnownedGunPool(table.GunPool);
+            int guaranteedGunSlots = gunPool.Count > 0 ? table.GuaranteedGunSlots : 0;
+
             var roller = new RewardRoller(
                 new UnityRandomProvider(),
                 table.CardPool,
                 table.CardProbability,
                 table.SlotCount,
-                table.GunPool,
-                table.GuaranteedGunSlots);
+                gunPool,
+                guaranteedGunSlots);
             var candidates = roller.Roll();
 
             // 카드 모드와 동일한 일시정지: 액션 입력 차단 + 월드 보존 정지 (TECH 16.2). UI는 unscaled로 동작.
@@ -163,6 +225,27 @@ namespace Game.Rewards
             }
 
             Debug.Log($"[RewardFlowController] 보상 선택 시작 — 후보 {candidates.Count}개");
+        }
+
+        private List<WeaponData> BuildUnownedGunPool(WeaponData[] gunPool)
+        {
+            var result = new List<WeaponData>(gunPool != null ? gunPool.Length : 0);
+            if (gunPool == null)
+            {
+                return result;
+            }
+
+            WeaponInventory inventory = _battle.WeaponInventory;
+            for (int i = 0; i < gunPool.Length; i++)
+            {
+                WeaponData gun = gunPool[i];
+                if (gun != null && !inventory.IsRegistered(gun.Id))
+                {
+                    result.Add(gun);
+                }
+            }
+
+            return result;
         }
 
         private void HandleSelected(RewardCandidate candidate)
