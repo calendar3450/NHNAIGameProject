@@ -116,14 +116,14 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void TryGenerate_BurnUsesStrengthAndDuration()
+        public void TryGenerate_BurnUsesStackCountOnly()
         {
             CardEffectData burn = CreateEffect(
                 CardEffectType.ApplyStatus,
-                4,
+                0,
                 CardTargetRule.SelectedTarget);
             burn.StatusEffectId = StatusEffects.BurnId;
-            burn.Duration = 3f;
+            burn.StackCount = 4;
             _card.Effects = new[] { burn };
             var generator = new CardEffectDescriptionGenerator(_catalog);
 
@@ -136,7 +136,73 @@ namespace Game.Tests.EditMode
             Assert.That(
                 description,
                 Is.EqualTo(
-                    "적에게 화상<sprite name=\"status_burn\"> 4를 3턴 동안 적용합니다."));
+                    "적에게 화상<sprite name=\"status_burn\">을 4 부여합니다."));
+        }
+
+        [Test]
+        public void TryGenerate_AdvancedMvpOperations_UsesOrderedKoreanFormats()
+        {
+            CardEffectData blockDamage = CreateEffect(
+                CardEffectType.DamageFromBlock,
+                2,
+                CardTargetRule.SelectedTarget);
+            blockDamage.Multiplier = 0.75f;
+            CardEffectData consumeBlock = CreateEffect(
+                CardEffectType.ConsumeBlock,
+                0,
+                CardTargetRule.Self);
+            CardEffectData extendBlock = CreateEffect(
+                CardEffectType.ExtendBlockLifetime,
+                1,
+                CardTargetRule.Self);
+            extendBlock.Limit = 2;
+            CardEffectData reaction = CreateEffect(
+                CardEffectType.ArmAttackReaction,
+                0,
+                CardTargetRule.Self);
+            reaction.StatusEffectId = StatusEffects.BurnId;
+            reaction.StackCount = 2;
+            CardEffectData conditionalDraw = CreateEffect(
+                CardEffectType.DrawIfStatusPresentAtStart,
+                1,
+                CardTargetRule.SelectedTarget);
+            conditionalDraw.StatusEffectId = StatusEffects.BurnId;
+            CardEffectData trigger = CreateEffect(
+                CardEffectType.TriggerStatus,
+                0,
+                CardTargetRule.SelectedTarget);
+            trigger.StatusEffectId = StatusEffects.BurnId;
+            CardEffectData consumeBurn = CreateEffect(
+                CardEffectType.ConsumeStatusForDamage,
+                0,
+                CardTargetRule.SelectedTarget);
+            consumeBurn.StatusEffectId = StatusEffects.BurnId;
+            consumeBurn.Multiplier = 5f;
+            _card.Effects = new[]
+            {
+                blockDamage,
+                consumeBlock,
+                extendBlock,
+                reaction,
+                conditionalDraw,
+                trigger,
+                consumeBurn
+            };
+            var generator = new CardEffectDescriptionGenerator(_catalog);
+
+            bool success = generator.TryGenerate(
+                _card,
+                out string description,
+                out string error);
+
+            Assert.That(success, Is.True, error);
+            Assert.That(description, Does.Contain("현재 방어도의 75%"));
+            Assert.That(description, Does.Contain("방어도를 모두 소모"));
+            Assert.That(description, Does.Contain("최대 2"));
+            Assert.That(description, Does.Contain("공격자에게 화상을 2"));
+            Assert.That(description, Does.Contain("사용 전 화상 상태"));
+            Assert.That(description, Does.Contain("즉시 한 번 발동"));
+            Assert.That(description, Does.Contain("소모한 수치의 5배"));
         }
 
         [Test]

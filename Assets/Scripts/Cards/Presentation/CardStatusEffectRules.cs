@@ -11,11 +11,13 @@ namespace Game.Cards.Presentation
         public CardStatusEffectValues(
             string statusEffectId,
             int strength,
-            int durationUnits)
+            int durationUnits,
+            int stackCount = 0)
         {
             StatusEffectId = statusEffectId;
             Strength = strength;
             DurationUnits = durationUnits;
+            StackCount = stackCount;
         }
 
         public string StatusEffectId { get; }
@@ -23,6 +25,8 @@ namespace Game.Cards.Presentation
         public int Strength { get; }
 
         public int DurationUnits { get; }
+
+        public int StackCount { get; }
     }
 
     /// <summary>
@@ -51,48 +55,54 @@ namespace Game.Cards.Presentation
 
             if (float.IsNaN(effect.Duration)
                 || float.IsInfinity(effect.Duration)
-                || effect.Duration <= 0f)
+                || effect.Duration < 0f)
             {
-                error = "Status duration must be finite and positive.";
+                error = "Status duration must be finite and non-negative.";
                 return false;
             }
 
-            double roundedDuration = Math.Ceiling(effect.Duration);
-            if (roundedDuration > int.MaxValue)
-            {
-                error = "Status duration exceeds the supported range.";
-                return false;
-            }
-
-            int durationUnits = (int)roundedDuration;
             if (effect.StatusEffectId == StatusEffects.SlowId)
             {
+                if (effect.Duration <= 0f)
+                {
+                    error = "Slow duration must be positive.";
+                    return false;
+                }
+
                 if (effect.BaseValue != 0)
                 {
                     error = "Slow does not accept a strength value.";
                     return false;
                 }
 
+                double roundedDuration = Math.Ceiling(effect.Duration);
+                if (roundedDuration > int.MaxValue)
+                {
+                    error = "Status duration exceeds the supported range.";
+                    return false;
+                }
+
                 values = new CardStatusEffectValues(
                     StatusEffects.SlowId,
                     strength: 0,
-                    durationUnits);
+                    durationUnits: (int)roundedDuration);
                 error = string.Empty;
                 return true;
             }
 
             if (effect.StatusEffectId == StatusEffects.BurnId)
             {
-                if (effect.BaseValue <= 0)
+                if (effect.BaseValue != 0 || effect.Duration != 0f)
                 {
-                    error = "Burn strength must be positive.";
+                    error = "Burn uses StackCount only.";
                     return false;
                 }
 
                 values = new CardStatusEffectValues(
                     StatusEffects.BurnId,
-                    effect.BaseValue,
-                    durationUnits);
+                    strength: 0,
+                    durationUnits: 0,
+                    stackCount: effect.StackCount);
                 error = string.Empty;
                 return true;
             }

@@ -177,7 +177,7 @@ namespace Game.EditorTools
                     HudSprite = LoadSprite(Root + "/Icons/icon_status_burn.png"),
                     InlineSpriteName = "status_burn",
                     DisplayPriority = 90,
-                    CounterDisplayMode = StatusEffectCounterDisplayMode.StrengthAndDuration
+                    CounterDisplayMode = StatusEffectCounterDisplayMode.Strength
                 }
             };
             EditorUtility.SetDirty(statusCatalog);
