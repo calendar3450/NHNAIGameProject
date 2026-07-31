@@ -187,13 +187,14 @@ namespace Game.Enemies
                 : (Vector2)transform.position;
             Vector2 toPlayer =
                 AimMath.GetAimDirection(origin, _playerTransform.position);
-            float speed = _currentAction.BulletPattern != null
+            float baseSpeed = _currentAction.BulletPattern != null
                 ? _currentAction.BulletPattern.ProjectileSpeed
                 : 6f;
-            if (StatusEffects.HasSlow(State))
-            {
-                speed *= StatusEffects.SlowMultiplier;
-            }
+            EnemyProjectileSnapshot launchSnapshot =
+                EnemyProjectileSnapshotPolicy.Create(
+                    _scaledDamagePerHit,
+                    baseSpeed,
+                    StatusEffects.HasSlow(State));
 
             _shotDirections.Clear();
             _bulletPattern.GetShotDirections(toPlayer, _shotDirections);
@@ -211,8 +212,8 @@ namespace Game.Enemies
                     new ProjectileLaunchData(
                         origin,
                         _shotDirections[i],
-                        speed,
-                        _scaledDamagePerHit,
+                        launchSnapshot.Speed,
+                        launchSnapshot.Damage,
                         ProjectileTeam.Enemy,
                         State.EnemyId,
                         _projectileLifetimeSeconds,
