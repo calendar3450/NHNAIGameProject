@@ -102,7 +102,8 @@ namespace Game.Tests.PlayMode
                 sceneName + " did not become active.");
         }
 
-        private static IEnumerator WaitForBattleContext(
+        // MainMenuPlayModeTests도 같은 방식으로 전투를 시작시킨다 — internal로 공유
+        internal static IEnumerator WaitForBattleContext(
             ActionBattleController battle)
         {
             Assert.That(
