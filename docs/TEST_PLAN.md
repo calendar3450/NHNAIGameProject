@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.8.0 |
-| 최종 수정일 | 2026-08-01 KST |
+| 버전 | 0.9.1 |
+| 최종 수정일 | 2026-08-01 03:56 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -996,7 +996,7 @@ Chrome과 Edge에서 각각 수행한다.
 | 기능 완료 | 관련 EditMode + PlayMode |
 | 브랜치 병합 전 | 전체 EditMode + 관련 PlayMode |
 | `develop` 병합 후 | Smoke Test |
-| 매일 종료 | Daily Regression + Web 실행 |
+| 매일 종료 | Daily Regression, Web은 사용자 명시 요청 시 실행 |
 | 마일스톤 Gate | 해당 Gate 전체 |
 | 기능 동결 후 | 전체 자동화 + Release Regression |
 | 제출 전 | 외부 URL 전체 플레이 |
@@ -2079,7 +2079,7 @@ Window
 - Unity 연결은 PlayMode
 - Web 차이는 수동 테스트
 - 핵심 수직 슬라이스를 대표 회귀 테스트로 사용
-- 매일 Web 빌드와 Smoke Test 수행
+- 매일 Editor Daily Regression을 수행하며 Web 빌드와 Smoke Test는 사용자가 명시적으로 요청한 경우에만 수행
 
 규칙은 확정됐지만 구현·검증이 Pending인 항목:
 
@@ -2267,6 +2267,12 @@ Window
 | UI-E-100 | 피해 피드백 분기 | 체력 피해·완전 Block·0 피해가 서로 다른 표시 신호 생성 |
 | UI-E-101 | 피해 popup 정렬 | Block 흡수량이 방패색으로 먼저, 체력 피해가 붉은색으로 다음 |
 | UI-E-102 | 더미 스냅샷 그룹화 | 같은 `CardData`를 묶고 원본 순서·상태 불변 |
+| ART-E-100 | 신규 원화 ID·경로 매핑 | 신규 카드 10종이 카탈로그의 정확한 `CardData.Id → Artwork 경로`와 일치 |
+| ART-E-101 | 원화 파일·Sprite 고유성 | 10개 PNG와 Sprite 경로·GUID가 모두 서로 다름 |
+| ART-E-102 | 원화 규격과 Import | 각 파일 512×336, Sprite/Single, PPU 100, Point, mipmap Off, compression None, Full Rect, alpha transparency On, Clamp, sRGB |
+| ART-E-103 | 정상 카드 fallback 배제 | 실제 플레이 원화 대상 16종의 `Artwork`가 비어 있지 않고 `art_card_missing`을 참조하지 않음 |
+| ART-E-104 | Builder 누락 입력 원자성 | 대상 PNG 또는 CardData 하나가 누락되면 오류를 보고하고 모든 대상 `CardData.Artwork`가 실행 전 상태를 보존 |
+| ART-E-105 | Builder 재실행 안정성 | 두 번 실행해도 파일 GUID·Sprite 경로·`CardData.Artwork` 참조가 변하지 않음 |
 
 #### PlayMode — View·입력·수명주기
 
@@ -2289,6 +2295,9 @@ Window
 | UI-P-114 | Debug HUD | 모든 데모 빌드에서 기본 OFF, F8 전환, 전투 상태 불변 |
 | UI-P-115 | 해상도 경계 | 1920×1080·1280×720에서 잘림·겹침·클릭 영역 오류 없음 |
 | UI-P-116 | 적 행동 1초 gate 입력 잠금 | 카드 사용·턴 종료·더미 열기·모드 전환이 모두 차단되고 gate 완료 후 복구 |
+| ART-P-100 | 손패 직접 바인딩 | 승인된 신규 `CardData` 배열을 presenter에 직접 공급했을 때 10종 모두 전용 Artwork를 표시 |
+| ART-P-101 | View 재사용 후 Artwork 교체 | 같은 CardView를 서로 다른 신규 카드에 재바인딩해도 이전 Sprite가 남지 않음 |
+| ART-P-102 | 더미 모달 Artwork | 신규 카드가 128×84 preserve-aspect 영역에서 올바른 Sprite로 표시되고 fallback이 나타나지 않음 |
 
 #### 통합·수동 Gate
 
@@ -2299,6 +2308,11 @@ Window
 | FLOW-P-102 | 해결 전 오류 복구 | 공유 상태·입력·카메라·비선택 적 정지 복원 후 안전 복귀 |
 | FLOW-P-103 | 카드 대상 사망·rollback | overlay와 입력 잠금 해제, 월드 시각 상태 복원 |
 | WEB-P-100 | Web Debug HUD·pointer | Development Web과 Release Web 양쪽에서 기본 OFF·F8, hover 지연, 모달 외부 클릭과 화면 경계 보정 정상 |
+| ART-M-100 | 신규 원화 blind contact sheet | 섞인 10종의 카드 행동을 모두 정확히 식별하고 혼동 쌍 0건 |
+| ART-M-101 | 1920×1080 손패·모달 검증 | 방밀·화상 손패와 더미 모달에서 잘림·뭉개짐·fallback·잘못된 원화 0건 |
+| ART-M-102 | 1280×720 손패·모달 검증 | 축소 해상도에서도 핵심 행동 식별 가능, hover 확대와 클릭 영역 이상 0건 |
+
+Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명시적으로 요청한 경우에만 `WEB-P-100`과 플랫폼 빌드 검증을 추가 실행한다.
 
 `Dev_CardGame.unity`의 실제 입력·실제 에셋·Scene 전환·PlayMode와 수동
 절차를 먼저 통과한다. 이후 최신 `main`의 `Dev_Integration.unity`와
@@ -2312,6 +2326,8 @@ Window
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 0.9.1 | 2026-08-01 03:56 KST | Web 빌드를 사용자 명시 요청 시에만 수행하는 프로젝트 공통 정책으로 기존 일일 실행 문구를 동기화 | 이서영 |
+| 0.9.0 | 2026-08-01 02:54 KST | 신규 MVP 카드 원화 10종의 정확한 ID·경로·고유성·Import·fallback 배제·Builder 원자성/재실행·직접 바인딩·두 해상도 시각 검증 계약 추가, Web 빌드는 명시 요청 시에만 수행하도록 범위 확정 | 이서영 |
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
 | 0.2.0 | 2026-07-24 | MVP 둔화 카드의 정상·실패·경계·HUD 테스트 계약 확정 | Codex |

@@ -4,18 +4,18 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 상태 | 구현 반영 · 통합 검증 진행 |
-| 버전 | 0.6.0 |
+| 문서 상태 | 구현 반영 · 신규 MVP 카드 원화 제작·연결 및 범위 자동화 완료 |
+| 버전 | 0.7.1 |
 | 큰 기능 단위 | 카드 모드 데모 플레이 UI·상태 흐름 |
 | 최초 작성일 | 2026-07-27 |
-| 최종 수정 시간 | 2026-07-31 17:38 KST |
+| 최종 수정 시간 | 2026-08-01 03:56 KST |
 | 담당자 | 이서영 |
-| 관련 작업 범위 | `WEAPON-CARD-001`~`004`, `CARD-DEMO-001`~`010` |
+| 관련 작업 범위 | `WEAPON-CARD-001`~`004`, `CARD-DEMO-001`~`010`, 신규 MVP 카드 원화 10종 |
 | 기본 검증 Scene | `Assets/Scenes/Development/Dev_CardGame.unity` |
 | 통합 승격 Scene | `Assets/Scenes/Development/Dev_Integration.unity` (최신 `main` 대조 후) |
 | 보조 검증 Scene | `Assets/Scenes/Development/Dev_CoreCard.unity` |
 | 관련 상위 문서 | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `TECH_ARCHITECTURE.md`, `CONTENT_DATA.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md` |
-| 관련 에셋 문서 | `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.4.0 |
+| 관련 에셋 문서 | `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.5.1 |
 | 구현 승인 상태 | 승인·구현 반영 |
 
 ## 1. 목적
@@ -134,7 +134,8 @@
 - 단색 사각형, 기본 Unity UI Sprite, 글자만 적은 임시 이미지는 기능 개발용 placeholder로만 허용하며 “그래픽 적용 완료”로 인정하지 않는다.
 - 칼·방패 의도는 실제 `Sprite` 에셋을 사용한다. enum 문자열, Unicode 기호, emoji를 최종 데모 아이콘으로 사용하지 않는다.
 - 현재 `Dev_Integration.unity`의 Unity 내장 사각형 방 표시는 그래픽 완료로 인정하지 않는다. 카탈로그의 승인된 실제 room Sprite를 연결해야 한다.
-- 데모 카드 4종은 각각 실제 `Artwork`가 필요하며 `art_card_missing`은 개발 오류 표시일 뿐 완료 에셋이 아니다.
+- 실제 플레이 원화 대상 16종은 각각 실제 `Artwork`가 필요하며 `art_card_missing`은 개발 오류 표시일 뿐 완료 에셋이 아니다. 공용 기본 공격 슬롯과 레거시 기본 공격은 직접 플레이 원화 대상에서 제외한다.
+- 신규 카드 원화 10종은 단일 상징물형이 아니라 카드 효과가 읽히는 장면형 액션 구도를 사용하고, 같은 아키타입 안에서도 서로 다른 행동 실루엣을 가져야 한다.
 - `EnemyCardViewCatalog`는 실제 데모 적의 `EnemyData.Id`를 정확한 대표 `*_idle_0` sub-Sprite에 매핑해야 한다.
 - 상태 HUD와 카드 inline 설명은 같은 원본 상태 아이콘을 사용하고, TMP Sprite Asset에는 동일한 이름의 항목을 등록한다.
 - 한글 Font Asset은 데모 전체 문구가 Web에서 깨지지 않는다는 검증을 통과해야 한다.
@@ -663,8 +664,8 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 | `TECH_ARCHITECTURE.md` 0.4.0 | Inventory·Catalog·Resolver, 복합 효과와 피해 결과 책임 | 반영 완료 |
 | `CONTENT_DATA.md` 0.4.0 | 카드 수치·표준 무기 ID·화상·보상 제외 | 반영 완료 |
 | `DEVELOPMENT_PLAN.md` 0.4.0 | `WEAPON-CARD-001`~`004` 선행 tranche | 반영 완료 |
-| `TEST_PLAN.md` 0.4.0 | Inventory·치환·0 피해·화상·복합 효과 Gate | 반영 완료 |
-| `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.3.0 | 무기별 원화·화상 아이콘과 제작 Gate | 사용자 ComfyUI 제작 규격 확정 |
+| `TEST_PLAN.md` 0.9.0 | Inventory·치환·0 피해·화상·복합 효과와 신규 카드 원화 Gate | 반영 완료 |
+| `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.5.0 | 기존 사용자 원화 소유권과 신규 10종의 Codex 제작·연결 Gate | 제작 규격 확정·구현 진행 |
 
 기존 `COMBAT_RULES.md` 6.4의 “턴 종료 후 상대의 행동 직후” 의도 공개 규칙은 0.4.0에서 `PlayerCardPhase` 중 공개로 정정되었다.
 
@@ -679,7 +680,7 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 - `CARD-DEMO-001`~`CARD-DEMO-010`의 구현 상태와 검증 상태가 모두 완료다.
 - `WEAPON-CARD-001`~`WEAPON-CARD-004`의 구현·검증과 액션 담당 인계 문서가 완료다.
 - `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md`의 필수 Sprite와 선택된 구현 경로의 조건부 필수 Unity 에셋이 제작·연결되어 에셋 완료 Gate를 통과한다.
-- 플레이 가능한 카드 6종의 실제 Artwork, 실제 room Sprite, `EnemyCardViewCatalog`, 둔화·화상 inline Sprite와 한글 TMP Font Asset이 런타임에 연결되어 있다.
+- 실제 플레이 원화 대상 16종의 전용 Artwork, 실제 room Sprite, `EnemyCardViewCatalog`, 둔화·화상 inline Sprite와 한글 TMP Font Asset이 런타임에 연결되어 있다.
 - 플레이어 입력으로 카드 모드 진입부터 적 자동 행동, 다음 턴, 전투 결과까지 진행할 수 있다.
 - EditMode·PlayMode 테스트가 통과한다.
 - `Dev_CardGame.unity` 수동 데모 절차가 통과하고 통합 승격 Gate 결과가 기록된다.
@@ -691,7 +692,6 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 
 - 의도 아이콘의 데이터 소유 위치: `EnemyActionData` 직접 참조 또는 `IntentType`별 공용 UI 매핑
 - 카드 더미 목록에서 소멸 더미도 별도 제공할지 여부
-- 카드 일러스트의 구도: 장면형 또는 단일 상징물형
 - 실제 데모 대상 적과 `EnemyData.Id → *_idle_0` 최종 매핑
 - NanumGothic SDF 보강 또는 카드 데모 전용 정적 SDF 생성 정책
 - 위 항목은 구현 세부 선택이며, 본 문서의 사용자 흐름과 승인 판단을 막지 않는다.
@@ -700,6 +700,8 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 
 | 버전 | 수정 시간 | 담당자 | 변경 내용 |
 |---|---|---|---|
+| 0.7.1 | 2026-08-01 03:56 KST | 이서영 | 신규 원화 10종 제작·연결과 손패·실제 더미 항목 자동화 완료 상태 및 에셋 카탈로그 0.5.1 참조 동기화 |
+| 0.7.0 | 2026-08-01 02:54 KST | 이서영 | 신규 MVP 카드 원화 10종을 장면형 액션 구도로 확정하고 실제 플레이 원화 16종의 연결·fallback 배제·카탈로그 및 테스트 문서 동기화 Gate 반영 |
 | 0.1.0 | 2026-07-27 KST | 이서영 | 카드 모드 데모용 1:1 화면, 그래픽 HUD, 적 행동 자동 진행, 카드·더미 상호작용, Debug HUD 토글 및 검증 계약 초안 작성 |
 | 0.1.1 | 2026-07-27 15:19 KST | 이서영 | 적 행동 해결과 다음 턴 시작 API 분리, 내부 연출 phase, 오류 복구, Pause 시계, 에셋·해상도·수명주기 검증 Gate 보강 |
 | 0.2.0 | 2026-07-27 15:38 KST | 이서영 | 양측 버프·디버프 HUD와 tooltip, 카드 설명 inline 효과 Sprite, 플레이어·적 피격 연출 및 `CARD-DEMO-008`~`010` 검증 계약 추가 |
