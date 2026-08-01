@@ -13,15 +13,12 @@ using UnityEngine.UI;
 namespace Game.EditorTools
 {
     /// <summary>
-    /// Adds the archetype selector to an explicitly selected card validation or
-    /// integration Scene. It refuses to save any other active Scene.
+    /// Adds the archetype selector only to the card validation Scene.
     /// </summary>
     public static class MvpCardValidationSceneBuilder
     {
         public const string ScenePath =
             "Assets/Scenes/Development/Dev_CardGame.unity";
-        public const string IntegrationScenePath =
-            "Assets/Scenes/Development/Dev_Integration.unity";
 
         [MenuItem("Game/Setup/7. Configure Card Deck Comparison Scene")]
         public static void Build()
@@ -29,10 +26,11 @@ namespace Game.EditorTools
             ConfigureActiveScene(ScenePath, "Dev_CardGame");
         }
 
-        [MenuItem("Game/Setup/8. Promote Card Deck Comparison to Integration Scene")]
         public static void PromoteToIntegration()
         {
-            ConfigureActiveScene(IntegrationScenePath, "Dev_Integration");
+            throw new InvalidOperationException(
+                "CardDeckProfileSelector is exclusive to Dev_CardGame. "
+                + "Dev_Integration validates deck growth through real rewards.");
         }
 
         private static void ConfigureActiveScene(
@@ -137,6 +135,7 @@ namespace Game.EditorTools
                     && existingBurn != null
                     && existingReset != null)
                 {
+                    existing.transform.SetAsLastSibling();
                     existing.GetComponent<RectTransform>().sizeDelta =
                         new Vector2(680f, 170f);
                     RectTransform statusRect =
