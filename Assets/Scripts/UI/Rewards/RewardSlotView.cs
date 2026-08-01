@@ -53,6 +53,7 @@ namespace Game.UI.Rewards
             _nameText = slotName;
             _descriptionText = description;
             _typeText = slotType;
+            NormalizePresentation();
 
             if (_isBound)
             {
@@ -62,6 +63,19 @@ namespace Game.UI.Rewards
 
             RefreshInteractable();
             return true;
+        }
+
+        public void ApplyResponsiveLayout(float centerX, float width)
+        {
+            RectTransform rect = transform as RectTransform;
+            if (rect == null)
+            {
+                return;
+            }
+
+            rect.anchoredPosition = new Vector2(centerX, rect.anchoredPosition.y);
+            rect.sizeDelta = new Vector2(width, rect.sizeDelta.y);
+            NormalizePresentation();
         }
 
         public bool Bind(RewardCandidate candidate, Action<RewardCandidate> onClicked)
@@ -236,6 +250,36 @@ namespace Game.UI.Rewards
                 && _nameText != null
                 && _descriptionText != null
                 && _typeText != null;
+        }
+
+        private void NormalizePresentation()
+        {
+            ConfigureText(_costText, 16, 20, HorizontalWrapMode.Overflow);
+            ConfigureText(_nameText, 16, 20, HorizontalWrapMode.Wrap);
+            ConfigureText(_descriptionText, 12, 20, HorizontalWrapMode.Wrap);
+            ConfigureText(_typeText, 12, 20, HorizontalWrapMode.Wrap);
+            if (_artworkImage != null)
+            {
+                _artworkImage.preserveAspect = true;
+            }
+        }
+
+        private static void ConfigureText(
+            Text text,
+            int minimumSize,
+            int maximumSize,
+            HorizontalWrapMode wrapMode)
+        {
+            if (text == null)
+            {
+                return;
+            }
+
+            text.horizontalOverflow = wrapMode;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = minimumSize;
+            text.resizeTextMaxSize = maximumSize;
         }
     }
 }

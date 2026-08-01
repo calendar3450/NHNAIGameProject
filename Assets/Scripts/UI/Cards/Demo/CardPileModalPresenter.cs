@@ -18,6 +18,8 @@ namespace Game.UI.Cards.Demo
         [SerializeField] private Button closeButton;
         [SerializeField] private Button backdropButton;
         [SerializeField] private TMP_Text titleText;
+        [SerializeField] private ScrollRect scrollRect;
+        [SerializeField] private GameObject emptyStateRoot;
 
         private readonly List<CardPileModalEntryView> entryPool =
             new List<CardPileModalEntryView>();
@@ -32,7 +34,9 @@ namespace Game.UI.Cards.Demo
             CardPileModalEntryView prefab,
             Button close,
             Button backdrop,
-            TMP_Text title = null)
+            TMP_Text title = null,
+            ScrollRect scroll = null,
+            GameObject emptyState = null)
         {
             if (root == null || content == null || prefab == null || close == null)
             {
@@ -46,6 +50,8 @@ namespace Game.UI.Cards.Demo
             closeButton = close;
             backdropButton = backdrop;
             titleText = title;
+            scrollRect = scroll;
+            emptyStateRoot = emptyState;
             RegisterListeners();
             Close();
             return true;
@@ -81,7 +87,9 @@ namespace Game.UI.Cards.Demo
                     : $"버린 카드 더미 · {snapshot.TotalCount}장";
             }
 
+            emptyStateRoot?.SetActive(snapshot.Entries.Count == 0);
             modalRoot.SetActive(true);
+            RefreshLayoutAndResetScroll();
             visibilityChanged?.Invoke(true);
         }
 
@@ -161,6 +169,21 @@ namespace Game.UI.Cards.Demo
                 view.gameObject.SetActive(false);
                 entryPool.Add(view);
             }
+        }
+
+        private void RefreshLayoutAndResetScroll()
+        {
+            if (scrollRect == null || contentRoot == null)
+            {
+                return;
+            }
+
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(contentRoot);
+            Canvas.ForceUpdateCanvases();
+            scrollRect.StopMovement();
+            scrollRect.velocity = Vector2.zero;
+            scrollRect.verticalNormalizedPosition = 1f;
         }
     }
 }

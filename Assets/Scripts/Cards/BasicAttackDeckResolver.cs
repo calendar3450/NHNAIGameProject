@@ -29,10 +29,25 @@ namespace Game.Cards
     /// </summary>
     public sealed class BasicAttackDeckResolver
     {
-        public const int RequiredBasicAttackSlotCount = 4;
+        public bool TryResolve(
+            IReadOnlyList<CardData> permanentDeck,
+            WeaponInventorySnapshot weaponSnapshot,
+            BasicAttackCardCatalog catalog,
+            out BasicAttackDeckResolution resolution,
+            out string error)
+        {
+            return TryResolve(
+                permanentDeck,
+                CountBasicAttackSlots(permanentDeck),
+                weaponSnapshot,
+                catalog,
+                out resolution,
+                out error);
+        }
 
         public bool TryResolve(
             IReadOnlyList<CardData> permanentDeck,
+            int requiredBasicAttackSlotCount,
             WeaponInventorySnapshot weaponSnapshot,
             BasicAttackCardCatalog catalog,
             out BasicAttackDeckResolution resolution,
@@ -55,6 +70,12 @@ namespace Game.Cards
             if (catalog == null)
             {
                 error = "BasicAttackCardCatalog is required.";
+                return false;
+            }
+
+            if (requiredBasicAttackSlotCount < 1)
+            {
+                error = "Required basic attack slot count must be at least one.";
                 return false;
             }
 
@@ -139,10 +160,10 @@ namespace Game.Cards
                 }
             }
 
-            if (slotCount != RequiredBasicAttackSlotCount)
+            if (slotCount != requiredBasicAttackSlotCount)
             {
                 error =
-                    $"Permanent deck must contain exactly {RequiredBasicAttackSlotCount} " +
+                    $"Permanent deck must contain exactly {requiredBasicAttackSlotCount} " +
                     $"basic attack slots, but found {slotCount}.";
                 return false;
             }
@@ -153,6 +174,29 @@ namespace Game.Cards
                 requiresPistolRecovery);
             error = string.Empty;
             return true;
+        }
+
+        private static int CountBasicAttackSlots(IReadOnlyList<CardData> cards)
+        {
+            if (cards == null)
+            {
+                return 0;
+            }
+
+            int count = 0;
+            for (int i = 0; i < cards.Count; i++)
+            {
+                if (cards[i] != null
+                    && string.Equals(
+                        cards[i].Id,
+                        BasicAttackCardCatalog.SlotCardId,
+                        StringComparison.Ordinal))
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
     }
 }

@@ -21,6 +21,12 @@ namespace Game.Cards
         [Min(1)]
         public int StackCount = 1;
 
+        [Min(0f)]
+        public float Multiplier;
+
+        [Min(0)]
+        public int Limit;
+
         [Tooltip("ApplyStatus 효과가 적용할 상태 이상 ID.")]
         public string StatusEffectId;
 
@@ -65,9 +71,23 @@ namespace Game.Cards
             }
 
             if (EffectType == CardEffectType.ApplyStatus
-                && (string.IsNullOrWhiteSpace(StatusEffectId) || Duration <= 0f))
+                && string.IsNullOrWhiteSpace(StatusEffectId))
             {
-                error = "ApplyStatus에는 StatusEffectId와 양수 Duration이 필요합니다.";
+                error = "ApplyStatus에는 StatusEffectId가 필요합니다.";
+                return false;
+            }
+
+            if (float.IsNaN(Multiplier)
+                || float.IsInfinity(Multiplier)
+                || Multiplier < 0f)
+            {
+                error = $"Multiplier는 유한한 0 이상의 값이어야 합니다: {Multiplier}.";
+                return false;
+            }
+
+            if (Limit < 0)
+            {
+                error = $"Limit은 0 이상이어야 합니다: {Limit}.";
                 return false;
             }
 

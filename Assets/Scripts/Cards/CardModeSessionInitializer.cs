@@ -58,6 +58,27 @@ namespace Game.Cards
             return CreateCore(
                 battleContext,
                 starterDeck,
+                null,
+                weaponInventory,
+                target,
+                enemyAction,
+                randomProvider,
+                playerBlockRuntime: null);
+        }
+
+        public CardModeSession Create(
+            BattleContext battleContext,
+            IReadOnlyList<CardData> starterDeck,
+            int requiredBasicAttackSlotCount,
+            WeaponInventory weaponInventory,
+            EnemyState target,
+            EnemyActionData enemyAction,
+            IRandomProvider randomProvider)
+        {
+            return CreateCore(
+                battleContext,
+                starterDeck,
+                requiredBasicAttackSlotCount,
                 weaponInventory,
                 target,
                 enemyAction,
@@ -86,6 +107,33 @@ namespace Game.Cards
             return CreateCore(
                 battleContext,
                 starterDeck,
+                null,
+                weaponInventory,
+                target,
+                enemyAction,
+                randomProvider,
+                playerBlockRuntime);
+        }
+
+        public CardModeSession Create(
+            BattleContext battleContext,
+            IReadOnlyList<CardData> starterDeck,
+            int requiredBasicAttackSlotCount,
+            WeaponInventory weaponInventory,
+            EnemyState target,
+            EnemyActionData enemyAction,
+            IRandomProvider randomProvider,
+            BlockRuntime playerBlockRuntime)
+        {
+            if (playerBlockRuntime == null)
+            {
+                throw new ArgumentNullException(nameof(playerBlockRuntime));
+            }
+
+            return CreateCore(
+                battleContext,
+                starterDeck,
+                requiredBasicAttackSlotCount,
                 weaponInventory,
                 target,
                 enemyAction,
@@ -96,6 +144,7 @@ namespace Game.Cards
         private CardModeSession CreateCore(
             BattleContext battleContext,
             IReadOnlyList<CardData> starterDeck,
+            int? requiredBasicAttackSlotCount,
             WeaponInventory weaponInventory,
             EnemyState target,
             EnemyActionData enemyAction,
@@ -111,12 +160,23 @@ namespace Game.Cards
                 randomProvider);
 
             WeaponInventorySnapshot weaponSnapshot = weaponInventory.CreateSnapshot();
-            if (!_basicAttackDeckResolver.TryResolve(
+            BasicAttackDeckResolution deckResolution;
+            string deckError;
+            bool deckResolved = requiredBasicAttackSlotCount.HasValue
+                ? _basicAttackDeckResolver.TryResolve(
+                    starterDeck,
+                    requiredBasicAttackSlotCount.Value,
+                    weaponSnapshot,
+                    _basicAttackCardCatalog,
+                    out deckResolution,
+                    out deckError)
+                : _basicAttackDeckResolver.TryResolve(
                     starterDeck,
                     weaponSnapshot,
                     _basicAttackCardCatalog,
-                    out BasicAttackDeckResolution deckResolution,
-                    out string deckError))
+                    out deckResolution,
+                    out deckError);
+            if (!deckResolved)
             {
                 throw new InvalidOperationException(
                     "The card-session deck could not be resolved: " + deckError);
@@ -126,41 +186,53 @@ namespace Game.Cards
             bool previousResolving = battleContext.IsCardTurnResolving;
             BattleMode entryMode = battleContext.CurrentBattleMode;
             CardModeSession session = null;
+            CardAttackReactionRuntime attackReactionRuntime = null;
+            BlockRuntime effectiveBlockRuntime = playerBlockRuntime;
+            bool ownsBlockRuntime = false;
 
             try
             {
+                if (effectiveBlockRuntime == null)
+                {
+                    effectiveBlockRuntime = new BlockRuntime(
+                        battleContext.PlayerState,
+                        _playerBlockDurationTurns);
+                    ownsBlockRuntime = true;
+                }
+
                 DeckRuntime deckRuntime =
                     new DeckRuntime(deckResolution.Cards, randomProvider);
                 // A card-mode entry always starts from a freshly shuffled draw pile.
                 // This must happen before StartTurn draws the opening hand.
                 deckRuntime.ShuffleDrawPile();
+                attackReactionRuntime =
+                    new CardAttackReactionRuntime(_damageResolver);
                 CardBattleController cardBattleController = new CardBattleController(
                     battleContext,
                     deckRuntime,
-                    new CardEffectResolver(_damageResolver));
+                    new CardEffectResolver(
+                        _damageResolver,
+                        effectiveBlockRuntime,
+                        attackReactionRuntime));
                 EnemyCardActionResolver enemyActionResolver =
                     new EnemyCardActionResolver(_damageResolver);
                 CardTurnController cardTurnController =
-                    playerBlockRuntime == null
-                        ? new CardTurnController(
-                            battleContext,
-                            deckRuntime,
-                            enemyAction,
-                            enemyActionResolver,
-                            _playerBlockDurationTurns,
-                            _damageResolver)
-                        : new CardTurnController(
-                            battleContext,
-                            deckRuntime,
-                            enemyAction,
-                            enemyActionResolver,
-                            playerBlockRuntime,
-                            _damageResolver);
+                    new CardTurnController(
+                        battleContext,
+                        deckRuntime,
+                        enemyAction,
+                        enemyActionResolver,
+                        effectiveBlockRuntime,
+                        _damageResolver,
+                        attackReactionRuntime);
 
                 session = new CardModeSession(
                     deckRuntime,
                     cardBattleController,
                     cardTurnController,
+                    attackReactionRuntime,
+                    effectiveBlockRuntime,
+                    ownsBlockRuntime,
                     weaponInventory,
                     weaponSnapshot,
                     deckResolution.EffectiveWeaponId,
@@ -194,6 +266,14 @@ namespace Game.Cards
             catch
             {
                 session?.Dispose();
+                if (session == null)
+                {
+                    attackReactionRuntime?.Dispose();
+                    if (ownsBlockRuntime)
+                    {
+                        effectiveBlockRuntime?.Dispose();
+                    }
+                }
                 battleContext.CardModeCompletedTurns = previousCompletedTurns;
                 battleContext.IsCardTurnResolving = previousResolving;
                 throw;

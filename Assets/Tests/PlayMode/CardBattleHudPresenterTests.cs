@@ -225,7 +225,7 @@ namespace Game.Tests.PlayMode
             slowView.GetComponent<Button>().onClick.Invoke();
 
             Assert.That(StatusEffects.HasSlow(enemy), Is.True);
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(2));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
             Assert.That(deck.CurrentEnergy, Is.EqualTo(2));
             Assert.That(deck.Hand.Count, Is.EqualTo(4));
             Assert.That(deck.DiscardPile.Count, Is.EqualTo(1));

@@ -11,6 +11,8 @@ namespace Game.Core.Runtime
         public const string SlowId = "status.slow";
         public const string BurnId = "status.burn";
         public const float SlowMultiplier = 0.75f;
+        public const int BurnMaxStacks = 5;
+        public const int BurnDamagePerStack = 2;
 
         public static bool HasSlow(CombatantState target)
         {
@@ -44,45 +46,100 @@ namespace Game.Core.Runtime
             return Find(target, BurnId) != null;
         }
 
-        /// <summary>
-        /// 화상을 적용한다. 재적용은 더 긴 남은 단위를 보존하고 현재 단위 진행률을
-        /// 초기화한다. 현재 콘텐츠는 항상 강도 4, 지속 3단위를 전달한다.
-        /// </summary>
+        /// <summary>화상 중첩을 더하고 부분 진행도를 보존한다.</summary>
         public static void ApplyBurn(
             CombatantState target,
-            int strength,
-            int units,
+            int stacks,
             string sourceId)
         {
             if (target == null) throw new ArgumentNullException(nameof(target));
-            if (strength <= 0)
+            if (stacks <= 0)
             {
-                throw new ArgumentOutOfRangeException(nameof(strength));
-            }
-
-            if (units <= 0)
-            {
-                throw new ArgumentOutOfRangeException(nameof(units));
+                throw new ArgumentOutOfRangeException(nameof(stacks));
             }
 
             StatusEffectRuntime existing = Find(target, BurnId);
             if (existing == null)
             {
                 target.AddStatusEffect(
-                    new StatusEffectRuntime(BurnId, strength, units, sourceId));
+                    new StatusEffectRuntime(
+                        BurnId,
+                        strength: 0,
+                        remainingUnits: 0,
+                        stackCount: Math.Min(stacks, BurnMaxStacks),
+                        sourceId: sourceId));
                 target.NotifyStatusEffectsChanged(
                     StatusEffectsChangeKind.Applied,
                     BurnId);
                 return;
             }
 
-            existing.Strength = strength;
-            existing.RemainingUnits = Math.Max(existing.RemainingUnits, units);
-            existing.UnitProgressSeconds = 0f;
+            existing.StackCount = (int)Math.Min(
+                (long)existing.StackCount + stacks,
+                BurnMaxStacks);
             existing.TransferSource(sourceId);
             target.NotifyStatusEffectsChanged(
                 StatusEffectsChangeKind.Reapplied,
                 BurnId);
+        }
+
+        public static int GetBurnStacks(CombatantState target)
+        {
+            StatusEffectRuntime burn = Find(target, BurnId);
+            return burn != null ? burn.StackCount : 0;
+        }
+
+        /// <summary>현재 화상 피해를 한 번 해결하되 중첩과 진행도는 변경하지 않는다.</summary>
+        public static DamageResult TriggerBurn(
+            CombatantState target,
+            DamageResolver damageResolver)
+        {
+            TryTriggerBurn(target, damageResolver, out DamageResult result);
+            return result;
+        }
+
+        public static bool TryTriggerBurn(
+            CombatantState target,
+            DamageResolver damageResolver,
+            out DamageResult result)
+        {
+            if (target == null) throw new ArgumentNullException(nameof(target));
+            if (damageResolver == null) throw new ArgumentNullException(nameof(damageResolver));
+
+            StatusEffectRuntime burn = Find(target, BurnId);
+            if (burn == null)
+            {
+                result = default;
+                return false;
+            }
+
+            DamageRequest request = CreateBurnDamageRequest(burn);
+            result = damageResolver.Resolve(in request, target);
+            return true;
+        }
+
+        /// <summary>화상을 먼저 제거하고 소비한 중첩 수를 반환한다.</summary>
+        public static int ConsumeBurn(CombatantState target)
+        {
+            if (target == null) throw new ArgumentNullException(nameof(target));
+
+            for (int index = 0; index < target.StatusEffects.Count; index++)
+            {
+                StatusEffectRuntime effect = target.StatusEffects[index];
+                if (effect.StatusEffectId != BurnId || effect.StackCount <= 0)
+                {
+                    continue;
+                }
+
+                int consumed = effect.StackCount;
+                target.RemoveStatusEffectAt(index);
+                target.NotifyStatusEffectsChanged(
+                    StatusEffectsChangeKind.Removed,
+                    BurnId);
+                return consumed;
+            }
+
+            return 0;
         }
 
         /// <summary>
@@ -140,7 +197,7 @@ namespace Game.Core.Runtime
             for (int index = target.StatusEffects.Count - 1; index >= 0; index--)
             {
                 StatusEffectRuntime effect = target.StatusEffects[index];
-                if (effect.RemainingUnits <= 0)
+                if (!IsActive(effect))
                 {
                     target.RemoveStatusEffectAt(index);
                     changed = true;
@@ -199,14 +256,14 @@ namespace Game.Core.Runtime
         /// </summary>
         public static void AdvanceCardTurn(CombatantState target)
         {
-            AdvanceCardTurn(target, new DamageResolver());
+            _ = AdvanceCardTurn(target, new DamageResolver());
         }
 
         /// <summary>
         /// 공유 피해 Resolver를 사용해 대상의 카드 단위 상태를 한 번 처리한다.
         /// 화상은 피해를 먼저 해결한 뒤 남은 단위를 감소시킨다.
         /// </summary>
-        public static void AdvanceCardTurn(
+        public static DamageResult? AdvanceCardTurn(
             CombatantState target,
             DamageResolver damageResolver)
         {
@@ -218,10 +275,11 @@ namespace Game.Core.Runtime
 
             int initialCount = target.StatusEffects.Count;
             bool changed = false;
+            DamageResult? burnDamageResult = null;
             for (int index = target.StatusEffects.Count - 1; index >= 0; index--)
             {
                 StatusEffectRuntime effect = target.StatusEffects[index];
-                if (effect.RemainingUnits <= 0)
+                if (!IsActive(effect))
                 {
                     target.RemoveStatusEffectAt(index);
                     changed = true;
@@ -230,10 +288,11 @@ namespace Game.Core.Runtime
 
                 if (effect.StatusEffectId == BurnId)
                 {
-                    ResolveBurnTick(target, effect, damageResolver);
-                    effect.RemainingUnits--;
+                    burnDamageResult =
+                        ResolveBurnTick(target, effect, damageResolver);
+                    effect.StackCount--;
                     changed = true;
-                    if (effect.RemainingUnits <= 0)
+                    if (effect.StackCount <= 0)
                     {
                         target.RemoveStatusEffectAt(index);
                     }
@@ -266,6 +325,8 @@ namespace Game.Core.Runtime
                         ? StatusEffectsChangeKind.Removed
                         : StatusEffectsChangeKind.Advanced);
             }
+
+            return burnDamageResult;
         }
 
         private static void AdvanceBurnActionTime(
@@ -290,14 +351,14 @@ namespace Game.Core.Runtime
                 return;
             }
 
-            long unitsToProcess = Math.Min(completedUnits, effect.RemainingUnits);
+            long unitsToProcess = Math.Min(completedUnits, effect.StackCount);
             for (long unit = 0; unit < unitsToProcess; unit++)
             {
                 ResolveBurnTick(target, effect, damageResolver);
-                effect.RemainingUnits--;
+                effect.StackCount--;
                 effect.UnitProgressSeconds = 0f;
 
-                if (effect.RemainingUnits <= 0)
+                if (effect.StackCount <= 0)
                 {
                     target.RemoveStatusEffectAt(effectIndex);
                     return;
@@ -312,13 +373,13 @@ namespace Game.Core.Runtime
             effect.UnitProgressSeconds = (float)unitProgressSeconds;
         }
 
-        private static void ResolveBurnTick(
+        private static DamageResult ResolveBurnTick(
             CombatantState target,
             StatusEffectRuntime effect,
             DamageResolver damageResolver)
         {
             DamageRequest request = CreateBurnDamageRequest(effect);
-            damageResolver.Resolve(in request, target);
+            return damageResolver.Resolve(in request, target);
         }
 
         private static DamageRequest CreateBurnDamageRequest(
@@ -327,7 +388,7 @@ namespace Game.Core.Runtime
             return new DamageRequest(
                 effect.SourceId,
                 targetId: null,
-                baseDamage: effect.Strength,
+                baseDamage: checked(effect.StackCount * BurnDamagePerStack),
                 cause: DamageCause.Status,
                 blockPolicy: DamageBlockPolicy.RespectBlock);
         }
@@ -376,9 +437,16 @@ namespace Game.Core.Runtime
             for (int index = 0; index < target.StatusEffects.Count; index++)
             {
                 StatusEffectRuntime effect = target.StatusEffects[index];
-                if (effect.StatusEffectId == id && effect.RemainingUnits > 0) return effect;
+                if (effect.StatusEffectId == id && IsActive(effect)) return effect;
             }
             return null;
+        }
+
+        private static bool IsActive(StatusEffectRuntime effect)
+        {
+            return effect.StatusEffectId == BurnId
+                ? effect.StackCount > 0
+                : effect.RemainingUnits > 0;
         }
     }
 }

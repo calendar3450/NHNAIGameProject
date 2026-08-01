@@ -29,14 +29,25 @@ namespace Game.UI.Cards.Demo
 
         public bool Bind(CardTurnController turnController)
         {
-            if (turnController == null)
+            return Bind(turnController, new UnityCardPresentationClock());
+        }
+
+        /// <summary>
+        /// Binds a presentation clock explicitly so tests can advance the existing
+        /// sequence without waiting for wall-clock time.
+        /// </summary>
+        public bool Bind(
+            CardTurnController turnController,
+            ICardPresentationClock presentationClock)
+        {
+            if (turnController == null || presentationClock == null)
             {
                 return false;
             }
 
             Unbind();
             controller = turnController;
-            clock = new UnityCardPresentationClock();
+            clock = presentationClock;
             sequence = CreateSequence();
             return true;
         }

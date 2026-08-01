@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2002116d81ccaa44f8355786703ef249, type: 3}
+  m_Name: card.ignite
+  m_EditorClassIdentifier: Game::Game.Cards.CardData
+  Id: card.ignite
+  DisplayName: "\uC810\uD654"
+  Description: "\uD53C\uD574\uB97C 2 \uC8FC\uACE0, \uC0B4\uC544\uB0A8\uC740 \uC801\uC758
+    \uD654\uC0C1\uC744 \uC989\uC2DC \uD55C \uBC88 \uBC1C\uB3D9\uC2DC\uD0B5\uB2C8\uB2E4."
+  Cost: 1
+  CardType: 0
+  TargetType: 0
+  Effects:
+  - {fileID: 11400000, guid: 6055b796b9802ef468cb92594fc23e6e, type: 2}
+  - {fileID: 11400000, guid: f8530cd9690d1ee4786fd1aa734a5f48, type: 2}
+  Rarity: 0
+  Tags:
+  - attack
+  - burn
+  Artwork: {fileID: 21300000, guid: 1153c8dd8ed73ad459bd64928a3f307c, type: 3}

@@ -14,12 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.basic_defense
   DisplayName: "\uAE30\uBCF8 \uBC29\uC5B4"
-  Description: Gain 5 block.
+  Description: "\uBC29\uC5B4\uB3C4\uB97C 5 \uC5BB\uC2B5\uB2C8\uB2E4."
   Cost: 1
   CardType: 1
   TargetType: 1
   Effects:
   - {fileID: 11400000, guid: 601e9909d81e4ed2865f889d12a6d002, type: 2}
   Rarity: 0
-  Tags: []
+  Tags:
+  - defense
   Artwork: {fileID: 21300000, guid: 3913e3a6efb4429408648b2983d78b90, type: 3}

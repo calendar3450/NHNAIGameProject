@@ -165,14 +165,16 @@ namespace Game.EditorTools
                 burn,
                 CardEffectType.ApplyStatus,
                 CardTargetRule.SelectedTarget,
-                4,
+                0,
                 StatusEffects.BurnId,
-                3f);
+                0f);
+            burn.StackCount = 1;
+            EditorUtility.SetDirty(burn);
 
             return ConfigureSessionAttackCard(
                 id,
                 "화염 방사",
-                "적에게 피해 2를 주고, 생존한 적에게 화상 4를 3턴 동안 적용합니다.",
+                "적에게 피해를 2 주고, 살아남으면 화상을 1 부여합니다.",
                 new[] { damage, burn });
         }
 

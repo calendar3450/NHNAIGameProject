@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f3ec33254dff53a47aecdf9c65cbf824, type: 3}
+  m_Name: deck.starter.common
+  m_EditorClassIdentifier: Game::Game.Cards.CardDeckProfileData
+  Id: deck.starter.common
+  DisplayName: "\uACF5\uD1B5 \uC2DC\uC791 \uB371"
+  RequiredBasicAttackSlotCount: 4
+  BaseProfile: {fileID: 0}
+  AdditionalEntries:
+  - Card: {fileID: 11400000, guid: b6086463baf35fe408058170312a2d63, type: 2}
+    Count: 4
+  - Card: {fileID: 11400000, guid: 601e9909d81e4ed2865f889d12a6d012, type: 2}
+    Count: 4
+  - Card: {fileID: 11400000, guid: 601e9909d81e4ed2865f889d12a6d013, type: 2}
+    Count: 1
+  - Card: {fileID: 11400000, guid: 2f723e16bdaa44da9f26dbe817d38cf9, type: 2}
+    Count: 1

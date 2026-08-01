@@ -52,7 +52,7 @@ namespace Game.Tests.EditMode
             Assert.That(deck.CurrentEnergy, Is.EqualTo(2));
             Assert.That(deck.Hand, Has.Count.EqualTo(2));
             Assert.That(deck.DiscardPile[0], Is.SameAs(card));
-            Assert.That(events, Is.EqualTo(new[] { "energy", "cards", "cards", "played" }));
+            Assert.That(events, Is.EqualTo(new[] { "energy", "cards", "played" }));
         }
 
         [Test]

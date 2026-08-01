@@ -232,6 +232,7 @@ namespace Game.Tests.EditMode
             Assert.Throws<InvalidOperationException>(() => fixture.Initializer.Create(
                 fixture.Context,
                 invalidDeck,
+                3,
                 fixture.Inventory,
                 fixture.Target,
                 fixture.EnemyAction,
@@ -276,7 +277,7 @@ namespace Game.Tests.EditMode
                     }
                 }
 
-                Assert.That(pistolCount, Is.EqualTo(4));
+                Assert.That(pistolCount, Is.EqualTo(3));
             }
         }
 
@@ -285,7 +286,7 @@ namespace Game.Tests.EditMode
         [TestCase(
             StandardWeaponIds.Flamethrower,
             BasicAttackCardCatalog.FlamethrowerCardId)]
-        public void Create_EquippedWeapon_ResolvesAllFourSlotsForWholeSession(
+        public void Create_EquippedWeapon_ResolvesAllThreeSlotsForWholeSession(
             string weaponId,
             string expectedCardId)
         {
@@ -316,7 +317,7 @@ namespace Game.Tests.EditMode
                     }
                 }
 
-                Assert.That(resolvedAttackCount, Is.EqualTo(4));
+                Assert.That(resolvedAttackCount, Is.EqualTo(3));
             }
         }
 
@@ -402,7 +403,7 @@ namespace Game.Tests.EditMode
             BasicAttackCardCatalog catalog)
         {
             CardData[] cards = new CardData[5];
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 3; i++)
             {
                 CardData card = ScriptableObject.CreateInstance<CardData>();
                 card.Id = BasicAttackCardCatalog.SlotCardId;
@@ -415,6 +416,7 @@ namespace Game.Tests.EditMode
                 cards[i] = card;
             }
 
+            cards[3] = CreateDefenseCard();
             cards[4] = CreateDefenseCard();
             return cards;
         }

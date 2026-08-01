@@ -9,12 +9,13 @@ namespace Game.Tests.EditMode
     public sealed class BlockRuntimeTests
     {
         [Test]
-        public void GainBlock_RefreshesWholeDurationAndClearsPartialProgress()
+        public void GainBlock_PreservesLongerLifetimeAndClearsPartialProgress()
         {
             var player = new PlayerState();
-            using var runtime = new BlockRuntime(player, durationUnits: 2);
+            using var runtime = new BlockRuntime(player, durationUnits: 1);
             var timing = new StatusTimingConfig();
             player.GainBlock(5);
+            runtime.ExtendLifetime(1, maximumUnits: 2);
             runtime.AdvanceActionTime(1.25f, timing);
 
             player.GainBlock(2);
@@ -22,6 +23,35 @@ namespace Game.Tests.EditMode
             Assert.That(player.Block, Is.EqualTo(7));
             Assert.That(runtime.RemainingUnits, Is.EqualTo(2));
             Assert.That(runtime.UnitProgressSeconds, Is.Zero);
+        }
+
+        [Test]
+        public void ExtendLifetime_AddsUnitsUpToCap()
+        {
+            var player = new PlayerState();
+            using var runtime = new BlockRuntime(player, durationUnits: 1);
+            player.GainBlock(5);
+
+            runtime.ExtendLifetime(1, maximumUnits: 2);
+            runtime.ExtendLifetime(1, maximumUnits: 2);
+
+            Assert.That(runtime.RemainingUnits, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ConsumeAll_ClearsBlockWithConsumedReason()
+        {
+            var player = new PlayerState();
+            using var runtime = new BlockRuntime(player, durationUnits: 1);
+            BlockChangeReason observedReason = BlockChangeReason.Unknown;
+            player.OnBlockChanged += args => observedReason = args.Reason;
+            player.GainBlock(5);
+
+            runtime.ConsumeAll();
+
+            Assert.That(player.Block, Is.Zero);
+            Assert.That(runtime.RemainingUnits, Is.Zero);
+            Assert.That(observedReason, Is.EqualTo(BlockChangeReason.Consumed));
         }
 
         [Test]
@@ -59,6 +89,7 @@ namespace Game.Tests.EditMode
             var player = new PlayerState();
             using var runtime = new BlockRuntime(player, durationUnits: 3);
             player.GainBlock(5);
+            runtime.ExtendLifetime(2, maximumUnits: 3);
 
             runtime.AdvanceActionTime(6.5f, new StatusTimingConfig());
 
@@ -91,6 +122,7 @@ namespace Game.Tests.EditMode
             var player = new PlayerState();
             using var runtime = new BlockRuntime(player, durationUnits: 2);
             player.GainBlock(5);
+            runtime.ExtendLifetime(1, maximumUnits: 2);
             runtime.AdvanceActionTime(0.6f, new StatusTimingConfig());
 
             runtime.AdvanceUnit();

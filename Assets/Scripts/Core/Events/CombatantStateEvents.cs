@@ -59,7 +59,8 @@ namespace Game.Core.Events
         Unknown,
         Gain,
         DamageAbsorbed,
-        Expired
+        Expired,
+        Consumed
     }
 
     public readonly struct BlockChangedEventArgs

@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.5.4 |
-| 최종 수정일 | 2026-07-31 15:23 KST |
+| 버전 | 1.0.0 |
+| 최종 수정일 | 2026-08-01 16:07 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -719,7 +719,9 @@ PlayMode:
 | REWARD-E-006 | 잘못된 데이터 | 오류 로그와 제외 |
 
 확률 검증은 단일 실행 결과가 아니라 충분한 반복 샘플로 허용 오차 내 분포를 검사한다.
-각 슬롯은 독립적으로 카드 75%, 총기 25% 확률을 적용하므로 세 슬롯 모두 같은 유형이 등장할 수 있다.
+일반 전투의 각 슬롯은 독립적으로 카드 95%, 총기 5% 확률을 적용하므로
+세 슬롯 모두 같은 유형이 등장할 수 있다. 보스 보상은 후보 5개 중 총기
+후보 1개를 보장하고 나머지 4개에 같은 95%·5% 규칙을 적용한다.
 
 ## 18.2 선택과 적용
 
@@ -731,7 +733,7 @@ PlayMode:
 | REWARD-P-013 | 총기 선택 | 장비 상태 반영 |
 | REWARD-P-014 | 선택 후 | 나머지 선택 불가 |
 | REWARD-P-015 | 적용 완료 | 다음 방 진입 가능 |
-| REWARD-E-020 | 보스 보상 생성 | 높은 등급 풀에서 후보 3개 생성 |
+| REWARD-E-020 | 보스 보상 생성 | 후보 5개 생성, 총기 후보 1개 보장 |
 | REWARD-P-021 | 보스 보상 선택 | 1개 적용 후 GameClear 진행 |
 
 ---
@@ -996,7 +998,7 @@ Chrome과 Edge에서 각각 수행한다.
 | 기능 완료 | 관련 EditMode + PlayMode |
 | 브랜치 병합 전 | 전체 EditMode + 관련 PlayMode |
 | `develop` 병합 후 | Smoke Test |
-| 매일 종료 | Daily Regression + Web 실행 |
+| 매일 종료 | Daily Regression, Web은 사용자 명시 요청 시 실행 |
 | 마일스톤 Gate | 해당 Gate 전체 |
 | 기능 동결 후 | 전체 자동화 + Release Regression |
 | 제출 전 | 외부 URL 전체 플레이 |
@@ -1663,7 +1665,7 @@ public sealed class FixedRandomProvider : IRandomProvider
 
 확률 분포 검증 시에는 충분한 반복 횟수와 허용 오차를 사용한다.
 
-단일 랜덤 결과만으로 75%와 25% 확률이 정확하다고 판정하지 않는다.
+단일 랜덤 결과만으로 95%와 5% 확률이 정확하다고 판정하지 않는다.
 
 ## 35.9 테스트 데이터 규칙
 
@@ -2079,7 +2081,7 @@ Window
 - Unity 연결은 PlayMode
 - Web 차이는 수동 테스트
 - 핵심 수직 슬라이스를 대표 회귀 테스트로 사용
-- 매일 Web 빌드와 Smoke Test 수행
+- 매일 Editor Daily Regression을 수행하며 Web 빌드와 Smoke Test는 사용자가 명시적으로 요청한 경우에만 수행
 
 규칙은 확정됐지만 구현·검증이 Pending인 항목:
 
@@ -2175,18 +2177,21 @@ Window
 | WEAPON-CARD-E-004 | null·빈 ID | 오류 후 권총으로 복구 |
 | WEAPON-CARD-E-005 | 권총 등록 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
 | WEAPON-CARD-E-006 | 권총 매핑 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
-| WEAPON-CARD-E-010 | 권총 snapshot | 슬롯 3장이 비용 1·피해 4 권총 카드로 치환 |
-| WEAPON-CARD-E-011 | 소총 snapshot | 슬롯 3장이 비용 1·피해 7 소총 카드로 치환 |
-| WEAPON-CARD-E-012 | 화염방사기 snapshot | 슬롯 3장이 비용 1·피해 2+화상 1 카드로 치환 |
+| WEAPON-CARD-E-010 | 권총 snapshot | 프로필 슬롯 4장이 비용 1·피해 4 권총 카드로 치환 |
+| WEAPON-CARD-E-011 | 소총 snapshot | 프로필 슬롯 4장이 비용 1·피해 7 소총 카드로 치환 |
+| WEAPON-CARD-E-012 | 화염방사기 snapshot | 프로필 슬롯 4장이 비용 1·피해 2+화상 1 카드로 치환 |
 | WEAPON-CARD-E-013 | 영구 덱·출력 보존 | 입력 덱 불변, 출력 세션 덱의 비슬롯 참조·상대 순서와 원래 슬롯 위치를 유지하고 슬롯 참조만 교체 |
 | WEAPON-CARD-E-014 | 세션 중 장착 변경 | 현재 세션 불변, 다음 진입부터 새 카드 반영 |
-| WEAPON-CARD-E-015 | 슬롯 수 오류 | 정확히 3장이 아니면 콘텐츠 검증 실패 |
+| WEAPON-CARD-E-015 | 슬롯 수 오류 | 선택 프로필이 선언한 슬롯 수와 실제 수량이 다르면 실패, raw 배열 개발 Scene은 한시적 호환 |
 | WEAPON-CARD-E-016 | Catalog 중복·누락 | 부분 세션 없이 원자적 진입 실패 |
-| WEAPON-CARD-E-017 | 보상 후보 | 슬롯·레거시·세션 전용 공격 카드 제외 |
+| WEAPON-CARD-E-017 | 보상 후보 | 슬롯·레거시·세션 전용 공격 카드는 제외하고 기본 방어·추가 드로우·둔화·신규 MVP 카드 10종의 정확한 13종 포함 |
 | WEAPON-CARD-E-018 | 카드 공격 전후 | 탄창·예비 탄약·재장전·쿨다운 불변 |
 | CARD-E-070 | 복합 효과 선검증 실패 | 에너지·카드 영역·체력·Block·상태 불변 |
 | CARD-E-071 | 화염 즉시 피해 후 생존 | 피해 2 후 화상 적용, 자원 정산 1회 |
 | CARD-E-072 | 화염 즉시 피해로 사망 | 화상 미적용, 자원 정산 1회 |
+| CARD-E-073 | 공격 해결 콜백 중 직접 덱 변이 시도 | 공개 덱 변이는 거절되고 바깥 카드 정산은 1회 완료 |
+| CARD-E-074 | `Dev_CardGame` 실제 입력 | TAB·적 선택·카드 버튼·턴 종료 후 다음 플레이어 턴 시작 |
+| CARD-E-075 | `Dev_CardGame` 전투 종료 | Victory·Defeat에서 카드 세션과 억제 lease가 정리되고 결과가 안정적으로 유지 |
 | DAMAGE-E-001 | 기본 피해 1 | 보정 없이 최종 피해 1 |
 | DAMAGE-E-002 | 피해 1·둔화 ×0.75 | 버림 후 최종 피해 0, Block·체력 불변 |
 | DAMAGE-E-003 | `0 × 5` Attack | 결과·공격 시도 이벤트와 가시 hook 각각 5회, payload의 Source·Target·HitIndex·Request·Result 및 발행 순서 일치 |
@@ -2201,7 +2206,42 @@ Window
 |---|---|---|---|
 | WEAPON-CARD-P-001 | 네 진입 상태 | PlayMode | 권총·소총·화염방사기·미장착 권총 fallback 표시 |
 | WEAPON-CARD-P-002 | 진입 오류 | PlayMode | 액션 모드·입력·덱·턴 상태 복원 |
-| WEAPON-CARD-P-003 | 개발 Scene 구성 | PlayMode | 레거시 `card.basic_attack` 없이 슬롯 3장 사용 |
+| WEAPON-CARD-P-003 | 개발 Scene 구성 | PlayMode | 레거시 `card.basic_attack` 없이 선택 프로필 슬롯 4장 사용 |
+
+### 36.5.1 MVP 카드 구현 집중 검증
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| MVP-CARD-E-001 | 방패 밀치기 Block 5 | 피해 5, Block 5 유지 |
+| MVP-CARD-E-002 | 방패 던지기 Block 5 | 피해 7 시도 후 Block 0 |
+| MVP-CARD-E-003 | 방패 던지기 Block 0 | 사용 거부, 에너지·손패·대상 불변 |
+| MVP-CARD-E-004 | 방탄판 강화 | Block 5와 수명 +1, 최대 2 |
+| MVP-CARD-E-005 | 연료 투입 전 화상 snapshot | 첫 사용 드로우 0, 기존 화상 시 드로우 1 |
+| MVP-CARD-E-006 | 점화 | 직접 피해 후 즉시 화상, 중첩·부분 진행 불변 |
+| MVP-CARD-E-007 | 소각 | 화상 선소비 후 스택×5 피해, 방지되어도 복구 없음 |
+| MVP-CARD-E-008 | 화염 방패 다단·치명 공격 | 첫 타격 반응 1회, 같은 행동 종료 틱 후 결과 평가 |
+| MVP-CARD-E-009 | 화염 방패 0 피해·무적·완전 Block | 유효 Attack 시도에 모두 반응 |
+| MVP-CARD-E-010 | 적 행동 표시 순서 | Hit→Reaction→ActionEndStatus 불변 목록 |
+| MVP-CARD-E-011 | 콘텐츠 에셋 | 확정 ID·비용·대상·효과 순서·수치 일치 |
+| MVP-CARD-P-001 | 투사체 발사 snapshot | 비행 중 피해·속도가 후속 둔화 변경으로 변하지 않음 |
+| MVP-CARD-P-002 | `Dev_CardGame` Scene | 카메라·2D 광원, 선택 가능한 방밀·화상 14장 프로필 참조 |
+
+### 36.5.2 아키타입 시작 덱 비교 검증
+
+| ID | 조건 | 모드 | 기대 결과 |
+|---|---|---|---|
+| ARCHDECK-E-001 | 공통 프로필 평탄화 | EditMode | 4/4/1/1의 10장, 기본 공격 슬롯 선언 4 |
+| ARCHDECK-E-002 | 방밀 프로필 평탄화 | EditMode | 공통 10장과 방밀 카드 4종 각 1장, 합계 14 |
+| ARCHDECK-E-003 | 화상 프로필 평탄화 | EditMode | 공통 10장과 화상 카드 4종 각 1장, 합계 14 |
+| ARCHDECK-E-004 | 선언 슬롯과 실제 슬롯 불일치 | EditMode | 부분 `PlayerDeck`·세션 없이 실패 |
+| ARCHDECK-E-005 | 층 전환 | EditMode | 카드 목록, 프로필 ID와 기대 슬롯 수를 함께 보존 |
+| ARCHDECK-P-001 | 프로필 미선택 | PlayMode | 카드 진입 비활성, 전투 상태 불변 |
+| ARCHDECK-P-002 | 방밀 선택 후 실제 포인터 진입 | PlayMode | 14장, 구체 기본 공격 4장, 슬롯 카드 0장 |
+| ARCHDECK-P-003 | 화상 선택 후 실제 포인터 진입 | PlayMode | 14장, 구체 기본 공격 4장, 슬롯 카드 0장 |
+| ARCHDECK-P-004 | 활성 런 중 프로필 변경 | PlayMode | 변경 거부, `PlayerDeck`과 보상 누적 불변 |
+| ARCHDECK-P-005 | 전체 reset과 Scene reload | PlayMode | 기본 전투 상태 복원 후 다른 프로필 1회 생성 |
+| ARCHDECK-M-001 | 동일 권총·적·초기 상태·seed로 각 덱 5회 | 수동 | 승패·턴·피해·Block·사용 불가 횟수 비교표 기록 |
+| ARCHDECK-M-002 | 화상 덱과 화염방사기 5회 | 수동 | 동일 무기 비교와 분리한 시너지 결과 기록 |
 
 ### 36.6 카드 모드 데모 UI·상태 흐름
 
@@ -2229,6 +2269,14 @@ Window
 | UI-E-100 | 피해 피드백 분기 | 체력 피해·완전 Block·0 피해가 서로 다른 표시 신호 생성 |
 | UI-E-101 | 피해 popup 정렬 | Block 흡수량이 방패색으로 먼저, 체력 피해가 붉은색으로 다음 |
 | UI-E-102 | 더미 스냅샷 그룹화 | 같은 `CardData`를 묶고 원본 순서·상태 불변 |
+| UI-E-103 | 보상 3개·5개 반응형 배치 | 1920×1080·1280×720에서 중앙 정렬, 외곽 24px·간격 12px 이상, 슬롯 겹침 없음 |
+| REWARD-E-100 | 카드 보상 풀 | 일반·보스 `CardPool`이 승인된 13종을 정확히 포함하고 재생성에도 확률·총기 풀 불변 |
+| ART-E-100 | 신규 원화 ID·경로 매핑 | 신규 카드 10종이 카탈로그의 정확한 `CardData.Id → Artwork 경로`와 일치 |
+| ART-E-101 | 원화 파일·Sprite 고유성 | 10개 PNG와 Sprite 경로·GUID가 모두 서로 다름 |
+| ART-E-102 | 원화 규격과 Import | 각 파일 512×336, Sprite/Single, PPU 100, Point, mipmap Off, compression None, Full Rect, alpha transparency On, Clamp, sRGB |
+| ART-E-103 | 정상 카드 fallback 배제 | 실제 플레이 원화 대상 16종의 `Artwork`가 비어 있지 않고 `art_card_missing`을 참조하지 않음 |
+| ART-E-104 | Builder 누락 입력 원자성 | 대상 PNG 또는 CardData 하나가 누락되면 오류를 보고하고 모든 대상 `CardData.Artwork`가 실행 전 상태를 보존 |
+| ART-E-105 | Builder 재실행 안정성 | 두 번 실행해도 파일 GUID·Sprite 경로·`CardData.Artwork` 참조가 변하지 않음 |
 
 #### PlayMode — View·입력·수명주기
 
@@ -2251,18 +2299,34 @@ Window
 | UI-P-114 | Debug HUD | 모든 데모 빌드에서 기본 OFF, F8 전환, 전투 상태 불변 |
 | UI-P-115 | 해상도 경계 | 1920×1080·1280×720에서 잘림·겹침·클릭 영역 오류 없음 |
 | UI-P-116 | 적 행동 1초 gate 입력 잠금 | 카드 사용·턴 종료·더미 열기·모드 전환이 모두 차단되고 gate 완료 후 복구 |
+| UI-P-117 | 더미 모달 오버플로 | 긴 목록을 마스크 안에서 휠·드래그로 세로 탐색하고 재개방 시 최상단으로 복귀 |
+| UI-P-118 | 보상 3개·5개 화면 | 두 기준 해상도에서 이름·설명·유형 최소 폰트, 원화 비율, 클릭 영역이 카드 경계를 넘지 않음 |
+| ART-P-100 | 손패 직접 바인딩 | 승인된 신규 `CardData` 배열을 presenter에 직접 공급했을 때 10종 모두 전용 Artwork를 표시 |
+| ART-P-101 | View 재사용 후 Artwork 교체 | 같은 CardView를 서로 다른 신규 카드에 재바인딩해도 이전 Sprite가 남지 않음 |
+| ART-P-102 | 더미 모달 Artwork | 신규 카드가 128×84 preserve-aspect 영역에서 올바른 Sprite로 표시되고 fallback이 나타나지 않음 |
 
 #### 통합·수동 Gate
 
 | ID | 테스트 | 기대 결과 |
 |---|---|---|
-| FLOW-P-100 | `Dev_Integration` 실제 입력 E2E | 카드 진입→카드 사용→자동 적 행동→다음 턴→Victory/Defeat 진행 |
+| FLOW-P-100 | `Dev_CardGame` 실제 입력 E2E | 카드 진입→카드 사용→자동 적 행동→다음 턴→Victory/Defeat 진행 |
 | FLOW-P-101 | terminal 적 행동 | 마지막 시각 결과 후에만 `BattleResolving` 전환 |
 | FLOW-P-102 | 해결 전 오류 복구 | 공유 상태·입력·카메라·비선택 적 정지 복원 후 안전 복귀 |
 | FLOW-P-103 | 카드 대상 사망·rollback | overlay와 입력 잠금 해제, 월드 시각 상태 복원 |
+| FLOW-P-104 | `Dev_Integration` 실제 보상 성장 | 아키타입 선택기 없이 전투 보상 카드 선택이 `PlayerDeck`에 추가되고 다음 전투에서 유지 |
 | WEB-P-100 | Web Debug HUD·pointer | Development Web과 Release Web 양쪽에서 기본 OFF·F8, hover 지연, 모달 외부 클릭과 화면 경계 보정 정상 |
+| ART-M-100 | 신규 원화 blind contact sheet | 섞인 10종의 카드 행동을 모두 정확히 식별하고 혼동 쌍 0건 |
+| ART-M-101 | 1920×1080 손패·모달 검증 | 방밀·화상 손패와 더미 모달에서 잘림·뭉개짐·fallback·잘못된 원화 0건 |
+| ART-M-102 | 1280×720 손패·모달 검증 | 축소 해상도에서도 핵심 행동 식별 가능, hover 확대와 클릭 영역 이상 0건 |
 
-`Dev_Integration.unity`의 실제 입력·실제 에셋·Scene 전환·PlayMode와 수동 절차를 모두 통과하기 전에는 카드 모드 데모를 playable 완료로 판정하지 않는다. 별도 통합 승인 전에는 `Game.unity`를 변경하거나 검증 기준 Scene으로 사용하지 않는다.
+Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명시적으로 요청한 경우에만 `WEB-P-100`과 플랫폼 빌드 검증을 추가 실행한다.
+
+`Dev_CardGame.unity`의 실제 입력·실제 에셋·Scene 전환·PlayMode와 수동
+절차를 먼저 통과한다. 아키타입 선택 비교는 이 Scene에서만 수행한다. 이후
+최신 `main`과의 충돌 감사 및 사용자 결정을 거쳐 `Dev_Integration.unity`에
+선택기를 제외한 카드 참조와 실제 보상 성장 흐름을 검증하기 전에는 통합 playable 완료로
+판정하지 않는다. 별도 통합 승인 전에는 `Game.unity`를 변경하거나 검증
+기준 Scene으로 사용하지 않는다.
 
 ---
 
@@ -2270,6 +2334,8 @@ Window
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 0.9.1 | 2026-08-01 03:56 KST | Web 빌드를 사용자 명시 요청 시에만 수행하는 프로젝트 공통 정책으로 기존 일일 실행 문구를 동기화 | 이서영 |
+| 0.9.0 | 2026-08-01 02:54 KST | 신규 MVP 카드 원화 10종의 정확한 ID·경로·고유성·Import·fallback 배제·Builder 원자성/재실행·직접 바인딩·두 해상도 시각 검증 계약 추가, Web 빌드는 명시 요청 시에만 수행하도록 범위 확정 | 이서영 |
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
 | 0.2.0 | 2026-07-24 | MVP 둔화 카드의 정상·실패·경계·HUD 테스트 계약 확정 | Codex |
@@ -2280,3 +2346,10 @@ Window
 | 0.5.2 | 2026-07-31 15:19 KST | 화염 방패가 기존 화상에 합산된 뒤 같은 행동 종료 틱을 계산하는 경계 테스트 추가 | 이서영 |
 | 0.5.3 | 2026-07-31 15:21 KST | 할로포인트 탄의 오래된 둔화 2턴 기대값을 피해 3 후 Slow 1 계약으로 교체 | 이서영 |
 | 0.5.4 | 2026-07-31 15:23 KST | 일반 Block 획득이 기존의 더 긴 수명을 단축하지 않는 경계 테스트 추가 | 이서영 |
+| 0.6.0 | 2026-07-31 17:38 KST | MVP 카드 집중 EditMode·PlayMode, ordered 반응 결과, `Dev_CardGame` 8장 Scene과 통합 승격 Gate 반영 | 이서영 |
+| 0.6.1 | 2026-07-31 19:01 KST | 공격 해결 콜백의 재진입 덱 변이 거절과 단일 정산 회귀 테스트 추가 | 이서영 |
+| 0.6.2 | 2026-07-31 20:07 KST | 신규 MVP 카드 보상 풀 제외와 `Dev_CardGame` 실제 입력·승패 통합 회귀 테스트 추가 | 이서영 |
+| 0.7.0 | 2026-07-31 22:56 KST | `Dev_Integration` 8장·3슬롯 승격, 실제 입력 장치 필터 복원 및 전체 EditMode 738/738·PlayMode 110/110 회귀 결과 반영 | 이서영 |
+| 0.7.1 | 2026-07-31 23:08 KST | 기존 통합 Scene 덮어쓰기 거부, 실제 카드 hitbox·전환 clock 검증 추가 및 최종 EditMode 741/741·PlayMode 110/110 반영 | 이서영 |
+| 0.8.0 | 2026-08-01 KST | 프로필별 슬롯 검증과 방밀·화상 14장 선택·동일 조건 비교 테스트 계약 추가 | 이서영 |
+| 1.0.0 | 2026-08-01 16:07 KST | 더미 오버플로, 3·5개 보상 UI, 정확한 13종 카드 풀과 Dev_CardGame·Dev_Integration Scene 역할 분리 검증 계약 추가 | 이서영 |

@@ -93,7 +93,7 @@ namespace Game.Tests.EditMode
 
             Assert.That(
                 events,
-                Is.EqualTo(new[] { "energy", "block", "block", "cards", "played" }));
+                Is.EqualTo(new[] { "block", "block", "energy", "cards", "played" }));
         }
 
         [TestCase(CardPlayFailureReason.CardMissing)]

@@ -198,9 +198,9 @@ namespace Game.UI.Cards.Demo
                 StatusEffects.BurnId,
                 out StatusEffectPresentationData burn);
             if (burn.CounterDisplayMode
-                != StatusEffectCounterDisplayMode.StrengthAndDuration)
+                != StatusEffectCounterDisplayMode.Strength)
             {
-                error = "Burn must display strength and remaining duration.";
+                error = "Burn must display its current stack count.";
                 return false;
             }
 

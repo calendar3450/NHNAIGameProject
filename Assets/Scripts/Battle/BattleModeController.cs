@@ -354,6 +354,11 @@ namespace Game.Battle
                 return false;
             }
 
+            if (_cardBattleHud != null && _cardBattleHud.IsPileModalOpen)
+            {
+                return false;
+            }
+
             if (!_exitCommit.TryCommitManual(_isTransitioning))
             {
                 return false;
@@ -530,7 +535,7 @@ namespace Game.Battle
                 && _battle.WeaponInventory != null
                 && _battle.DamageResolver != null
                 && _basicAttackCardCatalog != null
-                && (_cardDuel != null
+                && ((_cardDuel != null && _cardDuel.CanStartDuel)
                     || (_starterDeck != null
                         && _starterDeck.Length >= CardTurnController.CardsPerTurn
                         && _cardBattleHud != null));

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Game.Cards;
 using Game.UI.Cards;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -207,6 +208,48 @@ namespace Game.Tests.PlayMode
             Assert.That(emptyHandText.gameObject.activeSelf, Is.True);
             deck.Draw(1);
             Assert.That(emptyHandText.gameObject.activeSelf, Is.False);
+        }
+
+        [Test]
+        public void ApprovedMvpArtworkArray_BindsEveryVisibleCardToItsDedicatedSprite()
+        {
+            string[] cardIds =
+            {
+                "card.snipe",
+                "card.flame_shield",
+                "card.shield_bash",
+                "card.shield_throw",
+                "card.titanium_shield",
+                "card.ballistic_plate_upgrade",
+                "card.incendiary_round",
+                "card.fuel_injection",
+                "card.ignite",
+                "card.incinerate"
+            };
+            var cards = new CardData[cardIds.Length];
+            for (int index = 0; index < cards.Length; index++)
+            {
+                cards[index] = AssetDatabase.LoadAssetAtPath<CardData>(
+                    "Assets/ScriptableObjects/Cards/" + cardIds[index] + ".asset");
+                Assert.That(cards[index], Is.Not.Null, cardIds[index]);
+                Assert.That(cards[index].Artwork, Is.Not.Null, cardIds[index]);
+            }
+
+            var deck = new DeckRuntime(cards);
+            Assert.That(deck.Draw(cards.Length), Is.EqualTo(cards.Length));
+            Assert.That(presenter.Bind(deck, _ => { }, _ => true), Is.True);
+            Assert.That(presenter.VisibleCardCount, Is.EqualTo(cards.Length));
+
+            for (int index = 0; index < presenter.VisibleCardCount; index++)
+            {
+                CardView visibleView = presenter.GetVisibleCardView(index);
+                CardRuntime boundCard = visibleView.BoundCard;
+                Image artworkImage = visibleView.transform
+                    .Find("Artwork")
+                    .GetComponent<Image>();
+                Assert.That(artworkImage.sprite, Is.SameAs(boundCard.Data.Artwork));
+                Assert.That(artworkImage.enabled, Is.True);
+            }
         }
 
         private CardData CreateAttackData(string id)

@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Game.ActionMode;
@@ -8,7 +9,10 @@ using Game.Core.Runtime;
 using Game.Development;
 using Game.Enemies;
 using Game.GameFlow;
+using Game.Rewards;
 using Game.UI.Cards;
+using Game.UI.Cards.Demo;
+using Game.UI.Rewards;
 using Game.Weapons;
 using NUnit.Framework;
 using UnityEditor;
@@ -17,28 +21,36 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.Tilemaps;
+using UnityEngine.UI;
 
 namespace Game.Tests.EditMode
 {
     public sealed class M3IntegrationContentTests
     {
         private const string ScenePath = "Assets/Scenes/Development/Dev_Integration.unity";
+        private const string CardValidationScenePath =
+            "Assets/Scenes/Development/Dev_CardGame.unity";
         private const string ActionScenePath =
             "Assets/Scenes/Development/Dev_ActionEnemy.unity";
         private const string CardsFolder = "Assets/ScriptableObjects/Cards/";
         private const string EffectsFolder = "Assets/ScriptableObjects/CardEffects/";
         private const string BasicEnemyActionPath =
             "Assets/ScriptableObjects/EnemyActions/EnemyAction_BasicShot.asset";
+        private const string ValidationBuilderTypeName =
+            "Game.EditorTools.MvpCardValidationSceneBuilder, Assembly-CSharp-Editor";
+        private const string IntegrationBuilderTypeName =
+            "Game.EditorTools.M3IntegrationSceneBuilder, Assembly-CSharp-Editor";
+        private const string IntegrationPatcherTypeName =
+            "Game.EditorTools.CardModeUiScenePatcher, Assembly-CSharp-Editor";
 
         private static readonly ExpectedCard[] ExpectedCards =
         {
             new ExpectedCard("card.basic_defense", 1, CardType.Defense, CardTargetType.Self, CardEffectType.GainBlock, CardTargetRule.Self, 5),
-            new ExpectedCard("card.extra_draw", 1, CardType.Utility, CardTargetType.Self, CardEffectType.Draw, CardTargetRule.Self, 2),
-            new ExpectedCard("card.slow", 1, CardType.Debuff, CardTargetType.SingleEnemy, CardEffectType.ApplyStatus, CardTargetRule.SelectedTarget, 0)
+            new ExpectedCard("card.extra_draw", 1, CardType.Utility, CardTargetType.Self, CardEffectType.Draw, CardTargetRule.Self, 2)
         };
 
         [Test]
-        public void PersistentStarterDeck_ContainsFourValidUniqueCardsWithPersistentEffects()
+        public void PersistentStarterCards_MatchCurrentSharedContracts()
         {
             var ids = new HashSet<string>();
             for (int index = 0; index < ExpectedCards.Length; index++)
@@ -62,6 +74,90 @@ namespace Game.Tests.EditMode
                 Assert.That(effect.TargetRule, Is.EqualTo(expected.TargetRule));
                 Assert.That(effect.BaseValue, Is.EqualTo(expected.Value));
             }
+
+            CardData hollowPoint = AssetDatabase.LoadAssetAtPath<CardData>(
+                CardsFolder + "card.slow.asset");
+            Assert.That(hollowPoint, Is.Not.Null);
+            Assert.That(hollowPoint.CardType, Is.EqualTo(CardType.Attack));
+            Assert.That(hollowPoint.Effects, Has.Length.EqualTo(2));
+            Assert.That(
+                hollowPoint.Effects[0].EffectType,
+                Is.EqualTo(CardEffectType.Damage));
+            Assert.That(hollowPoint.Effects[0].BaseValue, Is.EqualTo(3));
+            Assert.That(
+                hollowPoint.Effects[1].EffectType,
+                Is.EqualTo(CardEffectType.ApplyStatus));
+            Assert.That(
+                hollowPoint.Effects[1].StatusEffectId,
+                Is.EqualTo(StatusEffects.SlowId));
+            Assert.That(hollowPoint.Effects[1].Duration, Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void MvpStarterDeckLoader_LoadsApprovedCommonProfile()
+        {
+            Type builderType = Type.GetType(ValidationBuilderTypeName, throwOnError: true);
+            MethodInfo loadStarterDeck = builderType.GetMethod(
+                "LoadStarterDeck",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(loadStarterDeck, Is.Not.Null);
+
+            CardData[] approved = (CardData[])loadStarterDeck.Invoke(null, null);
+            Assert.That(approved, Has.Length.EqualTo(10));
+            Assert.That(
+                CountCards(approved, BasicAttackCardCatalog.SlotCardId),
+                Is.EqualTo(4));
+            Assert.That(CountCards(approved, "card.basic_defense"), Is.EqualTo(4));
+            Assert.That(CountCards(approved, "card.extra_draw"), Is.EqualTo(1));
+            Assert.That(CountCards(approved, "card.slow"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PromoteToIntegration_RefusesDifferentActiveScene()
+        {
+            Type builderType = Type.GetType(ValidationBuilderTypeName, throwOnError: true);
+            MethodInfo promote = builderType.GetMethod(
+                "PromoteToIntegration",
+                BindingFlags.Static | BindingFlags.Public);
+            Assert.That(promote, Is.Not.Null);
+
+            Scene previous = SceneManager.GetActiveScene();
+            Scene probe = EditorSceneManager.OpenScene(
+                CardValidationScenePath,
+                OpenSceneMode.Additive);
+            try
+            {
+                Assert.That(SceneManager.SetActiveScene(probe), Is.True);
+                Assert.That(
+                    () => promote.Invoke(null, null),
+                    Throws.TypeOf<TargetInvocationException>()
+                        .With.InnerException.TypeOf<System.InvalidOperationException>());
+            }
+            finally
+            {
+                if (previous.IsValid() && previous.isLoaded)
+                {
+                    SceneManager.SetActiveScene(previous);
+                }
+
+                EditorSceneManager.CloseScene(probe, removeScene: true);
+            }
+        }
+
+        [Test]
+        public void M3IntegrationBuilder_RefusesToOverwriteExistingScene()
+        {
+            Type builderType = Type.GetType(IntegrationBuilderTypeName, throwOnError: true);
+            MethodInfo create = builderType.GetMethod(
+                "CreateContentAndScene",
+                BindingFlags.Static | BindingFlags.Public);
+            Assert.That(create, Is.Not.Null);
+            Assert.That(
+                () => create.Invoke(null, null),
+                Throws.TypeOf<TargetInvocationException>()
+                    .With.InnerException.TypeOf<System.InvalidOperationException>()
+                    .And.InnerException.Message.Contains(
+                        "Game/Setup/8. Promote Card Deck Comparison"));
         }
 
         [Test]
@@ -91,8 +187,9 @@ namespace Game.Tests.EditMode
             Assert.That(flamethrower.Effects[0].BaseValue, Is.EqualTo(2));
             Assert.That(flamethrower.Effects[1].StatusEffectId,
                 Is.EqualTo(StatusEffects.BurnId));
-            Assert.That(flamethrower.Effects[1].BaseValue, Is.EqualTo(4));
-            Assert.That(flamethrower.Effects[1].Duration, Is.EqualTo(3f));
+            Assert.That(flamethrower.Effects[1].BaseValue, Is.Zero);
+            Assert.That(flamethrower.Effects[1].Duration, Is.Zero);
+            Assert.That(flamethrower.Effects[1].StackCount, Is.EqualTo(1));
         }
 
         [Test]
@@ -129,13 +226,19 @@ namespace Game.Tests.EditMode
                 BattleModeController mode = FindComponent<BattleModeController>(scene);
                 CardData[] starterDeck =
                     ReadPrivateField<CardData[]>(mode, "_starterDeck");
-                Assert.That(starterDeck, Has.Length.EqualTo(12));
+                Assert.That(starterDeck, Has.Length.EqualTo(8));
                 Assert.That(
                     CountCards(starterDeck, BasicAttackCardCatalog.SlotCardId),
-                    Is.EqualTo(4));
-                Assert.That(CountCards(starterDeck, "card.basic_defense"), Is.EqualTo(4));
-                Assert.That(CountCards(starterDeck, "card.extra_draw"), Is.EqualTo(2));
-                Assert.That(CountCards(starterDeck, "card.slow"), Is.EqualTo(2));
+                    Is.EqualTo(3));
+                Assert.That(
+                    CountCards(starterDeck, "card.basic_defense"),
+                    Is.EqualTo(3));
+                Assert.That(
+                    CountCards(starterDeck, "card.extra_draw"),
+                    Is.EqualTo(1));
+                Assert.That(
+                    CountCards(starterDeck, "card.slow"),
+                    Is.EqualTo(1));
                 Assert.That(ReadPrivateField<CardBattleHudPresenter>(mode, "_cardBattleHud"), Is.SameAs(hud));
                 Assert.That(
                     ReadPrivateField<BasicAttackCardCatalog>(
@@ -152,6 +255,62 @@ namespace Game.Tests.EditMode
                 CardData[] duelDeck =
                     ReadPrivateField<CardData[]>(cardDuel, "_deckComposition");
                 Assert.That(duelDeck, Is.EqualTo(starterDeck));
+                Assert.That(
+                    FindComponent<CardDeckProfileSelector>(scene),
+                    Is.Null,
+                    "Dev_Integration grows its common deck through rewards; "
+                    + "archetype selection belongs only in Dev_CardGame.");
+                CardPileModalPresenter pile =
+                    FindComponent<CardPileModalPresenter>(scene);
+                Assert.That(pile, Is.Not.Null);
+                ScrollRect scroll = ReadPrivateField<ScrollRect>(
+                    pile,
+                    "scrollRect");
+                Assert.That(scroll, Is.Not.Null);
+                RectTransform content = ReadPrivateField<RectTransform>(
+                    pile,
+                    "contentRoot");
+                Assert.That(scroll.content, Is.SameAs(content));
+                Assert.That(content.parent, Is.SameAs(scroll.viewport));
+                Assert.That(scroll.viewport.GetComponent<RectMask2D>(), Is.Not.Null);
+                Assert.That(content.GetComponent<VerticalLayoutGroup>(), Is.Not.Null);
+                Assert.That(content.GetComponent<ContentSizeFitter>(), Is.Not.Null);
+                Assert.That(scroll.horizontal, Is.False);
+                Assert.That(scroll.vertical, Is.True);
+                Assert.That(scroll.verticalScrollbar, Is.Not.Null);
+                Assert.That(
+                    ReadPrivateField<GameObject>(pile, "emptyStateRoot"),
+                    Is.Not.Null);
+
+                RewardPanelPresenter rewardPanel =
+                    FindComponent<RewardPanelPresenter>(scene);
+                Assert.That(rewardPanel, Is.Not.Null);
+                Assert.That(
+                    ReadPrivateField<RewardSlotView[]>(rewardPanel, "_slots"),
+                    Has.Length.EqualTo(5));
+
+                RewardFlowController rewardFlow =
+                    FindComponent<RewardFlowController>(scene);
+                Assert.That(rewardFlow, Is.Not.Null);
+                RewardTableData normal = ReadPrivateField<RewardTableData>(
+                    rewardFlow,
+                    "_rewardTable");
+                RewardTableData boss = ReadPrivateField<RewardTableData>(
+                    rewardFlow,
+                    "_bossRewardTable");
+                Assert.That(
+                    normal,
+                    Is.SameAs(AssetDatabase.LoadAssetAtPath<RewardTableData>(
+                        "Assets/ScriptableObjects/Rewards/RewardTable_Normal.asset")));
+                Assert.That(
+                    boss,
+                    Is.SameAs(AssetDatabase.LoadAssetAtPath<RewardTableData>(
+                        "Assets/ScriptableObjects/Rewards/RewardTable_Boss.asset")));
+                Assert.That(normal.CardPool, Has.Length.EqualTo(13));
+                Assert.That(boss.CardPool, Has.Length.EqualTo(13));
+                Assert.That(normal.SlotCount, Is.EqualTo(3));
+                Assert.That(boss.SlotCount, Is.EqualTo(5));
+                Assert.That(boss.GuaranteedGunSlots, Is.EqualTo(1));
                 Assert.That(FindGameObject(scene, "M3CardBattlePanel"), Is.Not.Null);
                 Assert.That(FindGameObject(scene, "PlayerHealth"), Is.Not.Null);
                 Assert.That(FindGameObject(scene, "PlayerHealthBar"), Is.Not.Null);
@@ -211,6 +370,93 @@ namespace Game.Tests.EditMode
                 {
                     EditorSceneManager.ClosePreviewScene(scene);
                 }
+            }
+        }
+
+        [Test]
+        public void CardModeUiScenePatcher_PreflightRejectsMissingComposition()
+        {
+            Scene scene = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                Exception error = InvokeIntegrationPatcher("PreflightPatch", scene);
+                Assert.That(error, Is.TypeOf<InvalidOperationException>());
+                Assert.That(
+                    scene.GetRootGameObjects(),
+                    Is.Empty,
+                    "Preflight must not mutate an invalid Scene.");
+            }
+            finally
+            {
+                EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+
+        [Test]
+        public void CardModeUiScenePatcher_PreflightRejectsArchetypeSelectorWithoutMutation()
+        {
+            Scene scene = EditorSceneManager.OpenPreviewScene(ScenePath);
+            try
+            {
+                BattleModeController mode = FindComponent<BattleModeController>(scene);
+                CardData[] before = ReadPrivateField<CardData[]>(mode, "_starterDeck");
+                var selectorRoot = new GameObject("ForbiddenArchetypeSelector");
+                SceneManager.MoveGameObjectToScene(selectorRoot, scene);
+                selectorRoot.AddComponent<CardDeckProfileSelector>();
+
+                Exception error = InvokeIntegrationPatcher("PreflightPatch", scene);
+
+                Assert.That(error, Is.TypeOf<InvalidOperationException>());
+                Assert.That(
+                    ReadPrivateField<CardData[]>(mode, "_starterDeck"),
+                    Is.EqualTo(before));
+            }
+            finally
+            {
+                EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+
+        [Test]
+        public void CardModeUiScenePatcher_IsIdempotentInPreviewScene()
+        {
+            Scene scene = EditorSceneManager.OpenPreviewScene(ScenePath);
+            try
+            {
+                Assert.That(
+                    InvokeIntegrationPatcher("PreflightPatch", scene),
+                    Is.Null);
+                Assert.That(
+                    InvokeIntegrationPatcher("PatchCommonStarterDeck", scene),
+                    Is.Null);
+                Assert.That(
+                    InvokeIntegrationPatcher("PatchPileModal", scene),
+                    Is.Null);
+                Assert.That(
+                    InvokeIntegrationPatcher("PatchCommonStarterDeck", scene),
+                    Is.Null);
+                Assert.That(
+                    InvokeIntegrationPatcher("PatchPileModal", scene),
+                    Is.Null);
+
+                CardPileModalPresenter pile =
+                    FindComponent<CardPileModalPresenter>(scene);
+                ScrollRect[] scrolls =
+                    pile.GetComponentsInChildren<ScrollRect>(true);
+                Assert.That(scrolls, Has.Length.EqualTo(1));
+                Assert.That(
+                    scrolls[0].GetComponentsInChildren<Scrollbar>(true),
+                    Has.Length.EqualTo(1));
+                Assert.That(
+                    scrolls[0].viewport.Find("EmptyState"),
+                    Is.Not.Null);
+                Assert.That(
+                    scrolls[0].content.parent,
+                    Is.SameAs(scrolls[0].viewport));
+            }
+            finally
+            {
+                EditorSceneManager.ClosePreviewScene(scene);
             }
         }
 
@@ -492,6 +738,27 @@ namespace Game.Tests.EditMode
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(field, Is.Not.Null, fieldName + " field is missing.");
             return (T)field.GetValue(component);
+        }
+
+        private static Exception InvokeIntegrationPatcher(
+            string methodName,
+            Scene scene)
+        {
+            Type patcher = Type.GetType(IntegrationPatcherTypeName);
+            Assert.That(patcher, Is.Not.Null);
+            MethodInfo method = patcher.GetMethod(
+                methodName,
+                BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null, methodName + " is missing.");
+            try
+            {
+                method.Invoke(null, new object[] { scene });
+                return null;
+            }
+            catch (TargetInvocationException exception)
+            {
+                return exception.InnerException ?? exception;
+            }
         }
 
         private static int CountCards(IReadOnlyList<CardData> cards, string id)

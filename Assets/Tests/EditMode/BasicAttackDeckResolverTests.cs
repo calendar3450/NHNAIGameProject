@@ -76,7 +76,7 @@ namespace Game.Tests.EditMode
         [TestCase(
             StandardWeaponIds.Flamethrower,
             BasicAttackCardCatalog.FlamethrowerCardId)]
-        public void Resolve_ExactlyFourSlots_ReplacesInPlaceWithMappedReference(
+        public void Resolve_InferredThreeSlots_ReplacesInPlaceWithMappedReference(
             string weaponId,
             string expectedCardId)
         {
@@ -89,7 +89,6 @@ namespace Game.Tests.EditMode
                 catalog.BasicAttackSlotCard,
                 catalog.BasicAttackSlotCard,
                 CreateAttackCard("card.other.middle"),
-                catalog.BasicAttackSlotCard,
                 catalog.BasicAttackSlotCard,
                 last
             };
@@ -109,19 +108,18 @@ namespace Game.Tests.EditMode
             Assert.That(resolution.Cards, Has.Count.EqualTo(permanentDeck.Count));
             Assert.That(resolution.Cards[0], Is.SameAs(first));
             Assert.That(resolution.Cards[3], Is.SameAs(permanentDeck[3]));
-            Assert.That(resolution.Cards[6], Is.SameAs(last));
+            Assert.That(resolution.Cards[5], Is.SameAs(last));
 
             Assert.That(catalog.TryGetAttackCard(weaponId, out CardData expected), Is.True);
             Assert.That(expected.Id, Is.EqualTo(expectedCardId));
             Assert.That(resolution.Cards[1], Is.SameAs(expected));
             Assert.That(resolution.Cards[2], Is.SameAs(expected));
             Assert.That(resolution.Cards[4], Is.SameAs(expected));
-            Assert.That(resolution.Cards[5], Is.SameAs(expected));
             Assert.That(permanentDeck, Is.EqualTo(originalReferences));
         }
 
         [TestCase(0)]
-        [TestCase(3)]
+        [TestCase(2)]
         [TestCase(5)]
         public void Resolve_WrongSlotCount_FailsWithoutOutput(int slotCount)
         {
@@ -135,6 +133,7 @@ namespace Game.Tests.EditMode
             var resolver = new BasicAttackDeckResolver();
             bool succeeded = resolver.TryResolve(
                 permanentDeck,
+                4,
                 CreateStandardInventorySnapshot(StandardWeaponIds.Pistol),
                 catalog,
                 out BasicAttackDeckResolution resolution,
@@ -146,10 +145,59 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void Resolve_LegacyFourSlotDevelopmentDeck_RemainsCompatible()
+        {
+            BasicAttackCardCatalog catalog = CreateValidCatalog();
+            List<CardData> permanentDeck = CreateThreeSlotDeck(catalog);
+            permanentDeck.Add(catalog.BasicAttackSlotCard);
+            var resolver = new BasicAttackDeckResolver();
+
+            bool succeeded = resolver.TryResolve(
+                permanentDeck,
+                4,
+                CreateStandardInventorySnapshot(StandardWeaponIds.Pistol),
+                catalog,
+                out BasicAttackDeckResolution resolution,
+                out string error);
+
+            Assert.That(succeeded, Is.True, error);
+            Assert.That(resolution.Cards, Has.Count.EqualTo(4));
+        }
+
+        [TestCase(1)]
+        [TestCase(4)]
+        [TestCase(5)]
+        public void Resolve_ExplicitSupportedSlotCount_Succeeds(int slotCount)
+        {
+            BasicAttackCardCatalog catalog = CreateValidCatalog();
+            var permanentDeck = new List<CardData>();
+            for (int index = 0; index < slotCount; index++)
+            {
+                permanentDeck.Add(catalog.BasicAttackSlotCard);
+            }
+
+            var resolver = new BasicAttackDeckResolver();
+            bool succeeded = resolver.TryResolve(
+                permanentDeck,
+                slotCount,
+                CreateStandardInventorySnapshot(StandardWeaponIds.Pistol),
+                catalog,
+                out BasicAttackDeckResolution resolution,
+                out string error);
+
+            Assert.That(succeeded, Is.True, error);
+            Assert.That(resolution.Cards, Has.Count.EqualTo(slotCount));
+            Assert.That(
+                resolution.Cards,
+                Has.All.Matches<CardData>(card =>
+                    card.Id == BasicAttackCardCatalog.PistolCardId));
+        }
+
+        [Test]
         public void Resolve_NullCard_FailsAtomically()
         {
             BasicAttackCardCatalog catalog = CreateValidCatalog();
-            List<CardData> permanentDeck = CreateFourSlotDeck(catalog);
+            List<CardData> permanentDeck = CreateThreeSlotDeck(catalog);
             permanentDeck.Insert(2, null);
 
             AssertResolutionFails(permanentDeck, StandardWeaponIds.Pistol, catalog, "null");
@@ -164,7 +212,7 @@ namespace Game.Tests.EditMode
             string forbiddenCardId)
         {
             BasicAttackCardCatalog catalog = CreateValidCatalog();
-            List<CardData> permanentDeck = CreateFourSlotDeck(catalog);
+            List<CardData> permanentDeck = CreateThreeSlotDeck(catalog);
             permanentDeck.Add(CreateAttackCard(forbiddenCardId));
 
             AssertResolutionFails(
@@ -178,7 +226,7 @@ namespace Game.Tests.EditMode
         public void Resolve_DifferentValidSlotObjectWithCanonicalId_Succeeds()
         {
             BasicAttackCardCatalog catalog = CreateValidCatalog();
-            List<CardData> permanentDeck = CreateFourSlotDeck(catalog);
+            List<CardData> permanentDeck = CreateThreeSlotDeck(catalog);
             permanentDeck[1] = CreateSlotCard();
             var resolver = new BasicAttackDeckResolver();
 
@@ -257,7 +305,7 @@ namespace Game.Tests.EditMode
             string inventoryBefore = inventory.EquippedWeaponId;
 
             bool succeeded = resolver.TryResolve(
-                CreateFourSlotDeck(catalog),
+                CreateThreeSlotDeck(catalog),
                 new WeaponInventorySnapshot(
                     equippedWeaponId,
                     StandardWeaponIdArray()),
@@ -278,7 +326,7 @@ namespace Game.Tests.EditMode
             var resolver = new BasicAttackDeckResolver();
 
             bool succeeded = resolver.TryResolve(
-                CreateFourSlotDeck(catalog),
+                CreateThreeSlotDeck(catalog),
                 new WeaponInventorySnapshot(
                     null,
                     new[]
@@ -306,7 +354,7 @@ namespace Game.Tests.EditMode
             };
 
             AssertResolutionFails(
-                CreateFourSlotDeck(catalog),
+                CreateThreeSlotDeck(catalog),
                 null,
                 catalog,
                 "missing");
@@ -321,7 +369,7 @@ namespace Game.Tests.EditMode
             var resolver = new BasicAttackDeckResolver();
 
             bool succeeded = resolver.TryResolve(
-                CreateFourSlotDeck(catalog),
+                CreateThreeSlotDeck(catalog),
                 new WeaponInventorySnapshot(
                     equippedWeaponId,
                     new[] { StandardWeaponIds.Pistol }),
@@ -354,7 +402,7 @@ namespace Game.Tests.EditMode
         public void Resolve_ResultIsIsolatedFromLaterSnapshotAndDeckChanges()
         {
             BasicAttackCardCatalog catalog = CreateValidCatalog();
-            List<CardData> permanentDeck = CreateFourSlotDeck(catalog);
+            List<CardData> permanentDeck = CreateThreeSlotDeck(catalog);
             WeaponInventorySnapshot weaponSnapshot =
                 CreateStandardInventorySnapshot(StandardWeaponIds.Rifle);
             var resolver = new BasicAttackDeckResolver();
@@ -373,7 +421,7 @@ namespace Game.Tests.EditMode
             catalog.WeaponMappings[1].AttackCard =
                 CreateAttackCard(BasicAttackCardCatalog.RifleCardId);
 
-            Assert.That(resolution.Cards, Has.Count.EqualTo(4));
+            Assert.That(resolution.Cards, Has.Count.EqualTo(3));
             Assert.That(
                 resolution.Cards[0].Id,
                 Is.EqualTo(BasicAttackCardCatalog.RifleCardId));
@@ -465,11 +513,10 @@ namespace Game.Tests.EditMode
             };
         }
 
-        private List<CardData> CreateFourSlotDeck(BasicAttackCardCatalog catalog)
+        private List<CardData> CreateThreeSlotDeck(BasicAttackCardCatalog catalog)
         {
             return new List<CardData>
             {
-                catalog.BasicAttackSlotCard,
                 catalog.BasicAttackSlotCard,
                 catalog.BasicAttackSlotCard,
                 catalog.BasicAttackSlotCard

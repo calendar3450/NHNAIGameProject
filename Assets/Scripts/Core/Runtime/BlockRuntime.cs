@@ -5,7 +5,8 @@ namespace Game.Core.Runtime
 {
     /// <summary>
     /// Tracks the remaining shared duration units for one combatant's block pool.
-    /// Each new block gain refreshes the complete pool to the configured duration.
+    /// Positive Block gain resets partial progress while preserving any longer
+    /// remaining lifetime, with one unit as the minimum.
     /// </summary>
     public sealed class BlockRuntime : IDisposable
     {
@@ -134,6 +135,37 @@ namespace Game.Core.Runtime
             UnitProgressSeconds = (float)unitProgressSeconds;
         }
 
+        /// <summary>남은 Block 수명을 늘리되 지정한 상한을 넘지 않는다.</summary>
+        public void ExtendLifetime(int units, int maximumUnits)
+        {
+            ThrowIfDisposed();
+            if (units < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(units));
+            }
+
+            if (maximumUnits < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(maximumUnits));
+            }
+
+            if (owner.Block == 0 || units == 0)
+            {
+                return;
+            }
+
+            RemainingUnits = (int)Math.Min(
+                (long)RemainingUnits + units,
+                maximumUnits);
+        }
+
+        /// <summary>카드 효과로 현재 Block 풀 전체를 소비한다.</summary>
+        public void ConsumeAll()
+        {
+            ThrowIfDisposed();
+            owner.ClearBlock(BlockChangeReason.Consumed);
+        }
+
         public void Dispose()
         {
             if (isDisposed)
@@ -154,7 +186,7 @@ namespace Game.Core.Runtime
             }
             else if (args.Current > args.Previous)
             {
-                RemainingUnits = DurationUnits;
+                RemainingUnits = Math.Max(RemainingUnits, 1);
                 UnitProgressSeconds = 0f;
             }
         }

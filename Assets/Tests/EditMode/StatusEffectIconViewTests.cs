@@ -8,7 +8,7 @@ namespace Game.Tests.EditMode
     public sealed class StatusEffectIconViewTests
     {
         [Test]
-        public void FormatCounter_SlowUsesDuration_BurnUsesStrengthAndDuration()
+        public void FormatCounter_SlowUsesDuration_BurnUsesStackCount()
         {
             var slow = new StatusEffectDisplayModel(
                 new StatusEffectRuntime(StatusEffects.SlowId, 2, "source"),
@@ -19,17 +19,21 @@ namespace Game.Tests.EditMode
                 },
                 isFallback: false);
             var burn = new StatusEffectDisplayModel(
-                new StatusEffectRuntime(StatusEffects.BurnId, 4, 3, "source"),
+                new StatusEffectRuntime(
+                    StatusEffects.BurnId,
+                    strength: 0,
+                    remainingUnits: 0,
+                    stackCount: 4,
+                    sourceId: "source"),
                 new StatusEffectPresentationData
                 {
                     DisplayName = "화상",
-                    CounterDisplayMode =
-                        StatusEffectCounterDisplayMode.StrengthAndDuration
+                    CounterDisplayMode = StatusEffectCounterDisplayMode.Strength
                 },
                 isFallback: false);
 
             Assert.That(StatusEffectIconView.FormatCounter(slow), Is.EqualTo("× 2"));
-            Assert.That(StatusEffectIconView.FormatCounter(burn), Is.EqualTo("4 × 3"));
+            Assert.That(StatusEffectIconView.FormatCounter(burn), Is.EqualTo("4"));
         }
     }
 }

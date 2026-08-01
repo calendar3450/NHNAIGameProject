@@ -136,7 +136,7 @@ namespace Game.Tests.PlayMode
             StatusEffects.AdvanceCardTurn(enemy);
             InvokeAdvance(10f, isGamePaused: false);
 
-            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
+            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(1));
             Assert.That(
                 enemy.StatusEffects[0].UnitProgressSeconds,
                 Is.EqualTo(1.2f).Within(0.0001f));
@@ -156,13 +156,13 @@ namespace Game.Tests.PlayMode
                 new PlayerState(),
                 new[] { enemy },
                 new StatusTimingConfig());
-            StatusEffects.ApplyBurn(enemy, 4, 3, "card.flamethrower");
+            StatusEffects.ApplyBurn(enemy, 2, "card.flamethrower");
 
             InvokeAdvance(2.9f, isGamePaused: false);
             InvokeAdvance(0.1f, isGamePaused: false);
 
             Assert.That(enemy.CurrentHealth, Is.EqualTo(16));
-            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
+            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.Zero);
             Assert.That(context.ActionModeElapsedTime, Is.EqualTo(3f).Within(0.0001f));
         }
@@ -175,7 +175,7 @@ namespace Game.Tests.PlayMode
                 new PlayerState(),
                 new[] { enemy },
                 new StatusTimingConfig());
-            StatusEffects.ApplyBurn(enemy, 4, 3, "card.flamethrower");
+            StatusEffects.ApplyBurn(enemy, 2, "card.flamethrower");
 
             InvokeAdvance(1.2f, isGamePaused: false);
             InvokeAdvance(1f, isGamePaused: true);
@@ -191,7 +191,7 @@ namespace Game.Tests.PlayMode
             InvokeAdvance(1.8f, isGamePaused: false);
 
             Assert.That(enemy.CurrentHealth, Is.EqualTo(16));
-            Assert.That(enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
+            Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.Zero);
         }
 

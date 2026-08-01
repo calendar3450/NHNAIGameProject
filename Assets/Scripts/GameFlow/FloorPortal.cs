@@ -97,7 +97,11 @@ namespace Game.GameFlow
                 weapons?.RegisteredWeaponIds,
                 weapons?.EquippedWeaponId,
                 equippedRuntime?.CurrentMagazineAmmo,
-                equippedRuntime?.CurrentReserveAmmo);
+                equippedRuntime?.CurrentReserveAmmo,
+                _cardDuel != null ? _cardDuel.SelectedDeckProfileId : null,
+                _cardDuel != null
+                    ? _cardDuel.RequiredBasicAttackSlotCount
+                    : 0);
             Debug.Log($"[FloorPortal] {nextFloor - 1}층 완료 — {nextFloor}층으로 이동 " +
                 $"(보유 덱·체력 {binder.State.CurrentHealth}·무기 {weapons?.EquippedWeaponId ?? "기본"} 유지)");
             SceneReloader.ReloadActiveScene();

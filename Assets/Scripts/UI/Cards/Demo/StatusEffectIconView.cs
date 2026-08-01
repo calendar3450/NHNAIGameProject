@@ -106,9 +106,9 @@ namespace Game.UI.Cards.Demo
             switch (displayModel.Presentation.CounterDisplayMode)
             {
                 case StatusEffectCounterDisplayMode.Strength:
-                    return displayModel.Runtime.Strength.ToString();
+                    return displayModel.Runtime.StackCount.ToString();
                 case StatusEffectCounterDisplayMode.StrengthAndDuration:
-                    return $"{displayModel.Runtime.Strength} × {displayModel.Runtime.RemainingUnits}";
+                    return $"{displayModel.Runtime.StackCount} × {displayModel.Runtime.RemainingUnits}";
                 default:
                     return $"× {displayModel.Runtime.RemainingUnits}";
             }

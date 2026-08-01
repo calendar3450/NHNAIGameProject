@@ -18,6 +18,7 @@ namespace Game.Cards
         private readonly List<CardRuntime> _discardPile;
         private readonly List<CardRuntime> _exhaustPile;
         private readonly IRandomProvider _randomProvider;
+        private CardRuntime _reservedCardPlay;
 
         public IReadOnlyList<CardRuntime> DrawPile { get; }
         public IReadOnlyList<CardRuntime> Hand { get; }
@@ -119,7 +120,7 @@ namespace Game.Cards
         /// </summary>
         public void RefreshEnergy()
         {
-            if (CurrentEnergy == MaxEnergy)
+            if (_reservedCardPlay != null || CurrentEnergy == MaxEnergy)
             {
                 return;
             }
@@ -175,7 +176,10 @@ namespace Game.Cards
                     "Energy cost cannot be negative.");
             }
 
-            if (card == null || energyCost > CurrentEnergy)
+            if (card == null
+                || energyCost > CurrentEnergy
+                || (_reservedCardPlay != null
+                    && !ReferenceEquals(_reservedCardPlay, card)))
             {
                 return false;
             }
@@ -190,7 +194,79 @@ namespace Game.Cards
             CurrentEnergy -= energyCost;
             _hand.RemoveAt(handIndex);
             _discardPile.Add(card);
+            ReleaseCardPlayReservation(card);
+            NotifyCardPlayCommitted(previousEnergy, energyCost);
+            return true;
+        }
 
+        /// <summary>
+        /// 사전 준비된 드로우와 카드 이동·에너지 소비를 하나의 관찰 가능한
+        /// 정산으로 커밋한다.
+        /// </summary>
+        internal bool TryCommitCardPlay(
+            CardRuntime card,
+            int energyCost,
+            PreparedDraw preparedDraw)
+        {
+            if (energyCost < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(energyCost),
+                    energyCost,
+                    "Energy cost cannot be negative.");
+            }
+
+            if (card == null
+                || preparedDraw == null
+                || energyCost > CurrentEnergy
+                || (_reservedCardPlay != null
+                    && !ReferenceEquals(_reservedCardPlay, card)))
+            {
+                return false;
+            }
+
+            int handIndex = preparedDraw.Hand.IndexOf(card);
+            if (handIndex < 0)
+            {
+                return false;
+            }
+
+            int previousEnergy = CurrentEnergy;
+            CurrentEnergy -= energyCost;
+            preparedDraw.Hand.RemoveAt(handIndex);
+            preparedDraw.DiscardPile.Add(card);
+            ReplaceContents(_drawPile, preparedDraw.DrawPile);
+            ReplaceContents(_hand, preparedDraw.Hand);
+            ReplaceContents(_discardPile, preparedDraw.DiscardPile);
+
+            ReleaseCardPlayReservation(card);
+            NotifyCardPlayCommitted(previousEnergy, energyCost);
+            return true;
+        }
+
+        internal bool TryReserveCardPlay(CardRuntime card)
+        {
+            if (card == null
+                || _reservedCardPlay != null
+                || !_hand.Contains(card))
+            {
+                return false;
+            }
+
+            _reservedCardPlay = card;
+            return true;
+        }
+
+        internal void ReleaseCardPlayReservation(CardRuntime card)
+        {
+            if (ReferenceEquals(_reservedCardPlay, card))
+            {
+                _reservedCardPlay = null;
+            }
+        }
+
+        private void NotifyCardPlayCommitted(int previousEnergy, int energyCost)
+        {
             // Callbacks observe one fully committed state: the card is already in the
             // discard pile and the new energy value is already authoritative.
             if (energyCost > 0)
@@ -203,7 +279,6 @@ namespace Game.Cards
             }
 
             OnCardsChanged?.Invoke();
-            return true;
         }
 
         /// <summary>
@@ -212,7 +287,7 @@ namespace Game.Cards
         /// </summary>
         public void ShuffleDrawPile()
         {
-            if (_drawPile.Count < 2)
+            if (_reservedCardPlay != null || _drawPile.Count < 2)
             {
                 return;
             }
@@ -230,6 +305,19 @@ namespace Game.Cards
         /// </summary>
         public int Draw(int count)
         {
+            if (count < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(count),
+                    count,
+                    "Draw count cannot be negative.");
+            }
+
+            if (_reservedCardPlay != null)
+            {
+                return 0;
+            }
+
             return Draw(count, beforeCommit: null);
         }
 
@@ -239,6 +327,21 @@ namespace Game.Cards
         /// </summary>
         internal int Draw(int count, Action beforeCommit)
         {
+            PreparedDraw preparedDraw = PrepareDraw(count);
+            beforeCommit?.Invoke();
+            if (preparedDraw.DrawnCount > 0)
+            {
+                ReplaceContents(_drawPile, preparedDraw.DrawPile);
+                ReplaceContents(_hand, preparedDraw.Hand);
+                ReplaceContents(_discardPile, preparedDraw.DiscardPile);
+                OnCardsChanged?.Invoke();
+            }
+
+            return preparedDraw.DrawnCount;
+        }
+
+        internal PreparedDraw PrepareDraw(int count)
+        {
             if (count < 0)
             {
                 throw new ArgumentOutOfRangeException(
@@ -247,12 +350,6 @@ namespace Game.Cards
                     "Draw count cannot be negative.");
             }
 
-            if (count == 0)
-            {
-                return 0;
-            }
-
-            // Work against copies so provider failures do not leave partially moved cards.
             List<CardRuntime> nextDrawPile = new List<CardRuntime>(_drawPile);
             List<CardRuntime> nextHand = new List<CardRuntime>(_hand);
             List<CardRuntime> nextDiscardPile = new List<CardRuntime>(_discardPile);
@@ -276,24 +373,17 @@ namespace Game.Cards
                 }
 
                 int topIndex = nextDrawPile.Count - 1;
-                CardRuntime card = nextDrawPile[topIndex];
+                CardRuntime drawnCard = nextDrawPile[topIndex];
                 nextDrawPile.RemoveAt(topIndex);
-                nextHand.Add(card);
+                nextHand.Add(drawnCard);
                 drawnCount++;
             }
 
-            if (drawnCount == 0)
-            {
-                beforeCommit?.Invoke();
-                return 0;
-            }
-
-            beforeCommit?.Invoke();
-            ReplaceContents(_drawPile, nextDrawPile);
-            ReplaceContents(_hand, nextHand);
-            ReplaceContents(_discardPile, nextDiscardPile);
-            OnCardsChanged?.Invoke();
-            return drawnCount;
+            return new PreparedDraw(
+                nextDrawPile,
+                nextHand,
+                nextDiscardPile,
+                drawnCount);
         }
 
         /// <summary>
@@ -301,7 +391,7 @@ namespace Game.Cards
         /// </summary>
         public bool TryDiscardFromHand(CardRuntime card)
         {
-            if (card == null)
+            if (_reservedCardPlay != null || card == null)
             {
                 return false;
             }
@@ -323,6 +413,11 @@ namespace Game.Cards
         /// </summary>
         public int DiscardHand()
         {
+            if (_reservedCardPlay != null)
+            {
+                return 0;
+            }
+
             int discardedCount = _hand.Count;
             if (discardedCount == 0)
             {
@@ -359,6 +454,29 @@ namespace Game.Cards
         {
             destination.Clear();
             destination.AddRange(source);
+        }
+
+        internal sealed class PreparedDraw
+        {
+            public PreparedDraw(
+                List<CardRuntime> drawPile,
+                List<CardRuntime> hand,
+                List<CardRuntime> discardPile,
+                int drawnCount)
+            {
+                DrawPile = drawPile;
+                Hand = hand;
+                DiscardPile = discardPile;
+                DrawnCount = drawnCount;
+            }
+
+            internal List<CardRuntime> DrawPile { get; }
+
+            internal List<CardRuntime> Hand { get; }
+
+            internal List<CardRuntime> DiscardPile { get; }
+
+            public int DrawnCount { get; }
         }
     }
 }

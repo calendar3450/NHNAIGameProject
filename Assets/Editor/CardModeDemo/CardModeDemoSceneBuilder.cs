@@ -21,7 +21,7 @@ namespace Game.EditorTools
     /// </summary>
     public static class CardModeDemoSceneBuilder
     {
-        private const string ScenePath = "Assets/Scenes/Development/Dev_Integration.unity";
+        private const string ScenePath = "Assets/Scenes/Development/Dev_CardGame.unity";
         private const string CardViewPrefabPath = "Assets/Prefabs/UI/CardView.prefab";
         private const string AssetRoot = "Assets/Art/UI/CardMode";
         private const string CatalogRoot = "Assets/ScriptableObjects/UI/CardMode";
@@ -36,7 +36,9 @@ namespace Game.EditorTools
             Scene scene = SceneManager.GetActiveScene();
             if (scene.path != ScenePath)
             {
-                scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+                throw new InvalidOperationException(
+                    "Open Dev_CardGame before rebuilding the card-mode demo UI. "
+                    + "Dev_Integration is updated only after its conflict gate.");
             }
             GameObject panel = Find(scene, "M3CardBattlePanel");
             if (panel == null)
@@ -87,7 +89,7 @@ namespace Game.EditorTools
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
-            Debug.Log("[CardModeDemoSceneBuilder] Dev_Integration card-mode demo UI is ready.");
+            Debug.Log("[CardModeDemoSceneBuilder] Dev_CardGame card-mode demo UI is ready.");
         }
 
         private static void BuildDemoHierarchy(
@@ -499,13 +501,80 @@ namespace Game.EditorTools
             close.targetGraphic = closeImage;
             Place(close.GetComponent<RectTransform>(), new Vector2(325f, 315f), new Vector2(44f, 44f));
 
-            GameObject content = Ui("Content", panel.transform);
-            Place(content.GetComponent<RectTransform>(), new Vector2(0f, -25f), new Vector2(650f, 590f));
+            GameObject scrollRoot = Ui("ScrollRect", panel.transform);
+            Place(
+                scrollRoot.GetComponent<RectTransform>(),
+                new Vector2(0f, -25f),
+                new Vector2(650f, 590f));
+            ScrollRect scrollRect = scrollRoot.AddComponent<ScrollRect>();
+            scrollRect.horizontal = false;
+            scrollRect.vertical = true;
+            scrollRect.movementType = ScrollRect.MovementType.Clamped;
+            scrollRect.scrollSensitivity = 28f;
+
+            GameObject viewport = Ui("Viewport", scrollRoot.transform);
+            RectTransform viewportRect = viewport.GetComponent<RectTransform>();
+            Stretch(viewportRect);
+            Image viewportImage = viewport.AddComponent<Image>();
+            viewportImage.color = new Color(1f, 1f, 1f, 0f);
+            viewport.AddComponent<RectMask2D>();
+
+            GameObject content = Ui("Content", viewport.transform);
+            RectTransform contentRect = content.GetComponent<RectTransform>();
+            contentRect.anchorMin = new Vector2(0.5f, 1f);
+            contentRect.anchorMax = new Vector2(0.5f, 1f);
+            contentRect.pivot = new Vector2(0.5f, 1f);
+            contentRect.anchoredPosition = Vector2.zero;
+            contentRect.sizeDelta = new Vector2(620f, 0f);
             VerticalLayoutGroup layout = content.AddComponent<VerticalLayoutGroup>();
             layout.spacing = 8f;
             layout.childControlWidth = false;
             layout.childControlHeight = false;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
             layout.childAlignment = TextAnchor.UpperCenter;
+            ContentSizeFitter fitter = content.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            GameObject scrollbarRoot = Ui("VerticalScrollbar", scrollRoot.transform);
+            RectTransform scrollbarRect = scrollbarRoot.GetComponent<RectTransform>();
+            scrollbarRect.anchorMin = new Vector2(1f, 0f);
+            scrollbarRect.anchorMax = new Vector2(1f, 1f);
+            scrollbarRect.pivot = new Vector2(1f, 0.5f);
+            scrollbarRect.offsetMin = new Vector2(-18f, 0f);
+            scrollbarRect.offsetMax = Vector2.zero;
+            Image scrollbarImage = scrollbarRoot.AddComponent<Image>();
+            scrollbarImage.sprite = Sprite("Common/ui_scroll_track.png");
+            scrollbarImage.type = Image.Type.Sliced;
+            scrollbarImage.color = Color.white;
+            Scrollbar scrollbar = scrollbarRoot.AddComponent<Scrollbar>();
+            GameObject slidingArea = Ui("SlidingArea", scrollbarRoot.transform);
+            Stretch(slidingArea.GetComponent<RectTransform>());
+            GameObject handle = Ui("Handle", slidingArea.transform);
+            Stretch(handle.GetComponent<RectTransform>());
+            Image handleImage = handle.AddComponent<Image>();
+            handleImage.sprite = Sprite("Common/ui_scroll_thumb.png");
+            handleImage.type = Image.Type.Sliced;
+            handleImage.color = Color.white;
+            scrollbar.targetGraphic = handleImage;
+            scrollbar.handleRect = handle.GetComponent<RectTransform>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+
+            TMP_Text emptyState = Tmp(
+                viewport.transform,
+                "EmptyState",
+                "카드 없음",
+                22,
+                font);
+            Stretch(emptyState.rectTransform);
+            emptyState.alignment = TextAlignmentOptions.Center;
+            emptyState.raycastTarget = false;
+
+            scrollRect.content = contentRect;
+            scrollRect.viewport = viewportRect;
+            scrollRect.verticalScrollbar = scrollbar;
+            scrollRect.verticalScrollbarVisibility =
+                ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport;
 
             CardPileModalEntryView template = BuildModalEntry(content.transform, font);
             CardPileModalPresenter presenter =
@@ -516,7 +585,9 @@ namespace Game.EditorTools
                 template,
                 close,
                 backdrop,
-                title);
+                title,
+                scrollRect,
+                emptyState.gameObject);
             return presenter;
         }
 

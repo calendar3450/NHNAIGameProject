@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2002116d81ccaa44f8355786703ef249, type: 3}
+  m_Name: card.incendiary_round
+  m_EditorClassIdentifier: Game::Game.Cards.CardData
+  Id: card.incendiary_round
+  DisplayName: "\uC18C\uC774\uD0C4"
+  Description: "\uD53C\uD574\uB97C 5 \uC8FC\uACE0, \uC0B4\uC544\uB0A8\uC740 \uC801\uC5D0\uAC8C
+    \uD654\uC0C1\uC744 2 \uBD80\uC5EC\uD569\uB2C8\uB2E4."
+  Cost: 2
+  CardType: 0
+  TargetType: 0
+  Effects:
+  - {fileID: 11400000, guid: 9323ace4638d9e74d8b8479842681dd4, type: 2}
+  - {fileID: 11400000, guid: d5cf0a2cc5a50e545a15fb912598619f, type: 2}
+  Rarity: 0
+  Tags:
+  - attack
+  - burn
+  Artwork: {fileID: 21300000, guid: 8c4bc094961dd0e4c994fae2df7dc3d2, type: 3}

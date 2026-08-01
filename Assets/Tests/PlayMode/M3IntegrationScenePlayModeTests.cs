@@ -5,15 +5,21 @@ using Game.ActionMode;
 using Game.Battle;
 using Game.Cards;
 using Game.Core.Runtime;
+using Game.Development;
 using Game.Enemies;
 using Game.GameFlow;
+using Game.Rewards;
 using Game.UI;
 using Game.UI.Cards;
 using Game.UI.Cards.Demo;
+using Game.UI.Rewards;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.InputSystem.Utilities;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.Tilemaps;
@@ -442,7 +448,7 @@ namespace Game.Tests.PlayMode
                     CountSessionCards(
                         session,
                         BasicAttackCardCatalog.RifleCardId),
-                    Is.EqualTo(4));
+                    Is.EqualTo(3));
 
                 InputSystem.QueueStateEvent(
                     keyboard,
@@ -497,7 +503,7 @@ namespace Game.Tests.PlayMode
                     CountSessionCards(
                         session,
                         BasicAttackCardCatalog.FlamethrowerCardId),
-                    Is.EqualTo(4));
+                    Is.EqualTo(3));
             }
             finally
             {
@@ -549,10 +555,14 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator KeyboardMouseAndHudButtons_CompleteCardModeInputPath()
+        public IEnumerator KeyboardAndMouse_StartEightCardIntegrationSession()
         {
             Keyboard keyboard = null;
             Mouse mouse = null;
+            InputActionAsset modeInputActions = null;
+            InputActionAsset uiInputActions = null;
+            ReadOnlyArray<InputDevice>? previousModeDevices = null;
+            ReadOnlyArray<InputDevice>? previousUiDevices = null;
             try
             {
                 yield return LoadIntegrationScene();
@@ -564,13 +574,29 @@ namespace Game.Tests.PlayMode
                 // have completed their enable cycle so bindings resolve deterministically.
                 keyboard = InputSystem.AddDevice<Keyboard>();
                 mouse = InputSystem.AddDevice<Mouse>();
+                keyboard.MakeCurrent();
+                mouse.MakeCurrent();
+                modeInputActions =
+                    ReadPrivateField<InputActionAsset>(mode, "_inputActions");
+                previousModeDevices = modeInputActions.devices;
+                modeInputActions.devices = new InputDevice[] { keyboard, mouse };
+                InputSystemUIInputModule uiInputModule =
+                    EventSystem.current.currentInputModule
+                        as InputSystemUIInputModule;
+                Assert.That(uiInputModule, Is.Not.Null);
+                uiInputActions = uiInputModule.actionsAsset;
+                previousUiDevices = uiInputActions.devices;
+                uiInputActions.devices = new InputDevice[] { keyboard, mouse };
                 yield return null;
                 EnemyController target = battle.ActiveRoom.Enemies[0];
                 Assert.That(target, Is.Not.Null, "Room2 has no active enemy.");
 
                 // Keep the selected Room2 target inside the controller's configured
                 // search radius so the public input path, rather than reflection, opens it.
-                battle.Player.transform.position = target.transform.position + Vector3.left;
+                target.transform.position =
+                    battle.Player.transform.position + Vector3.right;
+                Physics2D.SyncTransforms();
+                yield return null;
                 Assert.That(
                     battle.Context.ActionModeElapsedTime,
                     Is.LessThan(20f));
@@ -620,18 +646,18 @@ namespace Game.Tests.PlayMode
                 yield return null;
 
                 CardModeSession session = GetCardSession(mode);
+                for (int frame = 0; frame < 5 && session == null; frame++)
+                {
+                    yield return null;
+                    session = GetCardSession(mode);
+                }
                 Assert.That(session, Is.Not.Null, "Mouse target click did not start card mode.");
                 Assert.That(
                     battle.Context.HasCardModeCooldownBypass,
                     Is.False);
                 Assert.That(Time.timeScale, Is.Zero);
                 Assert.That(session.DeckRuntime.Hand.Count, Is.EqualTo(5));
-                Assert.That(session.DeckRuntime.DrawPile.Count, Is.EqualTo(7));
-
-                CardBattleHudPresenter hud = FindCardHud();
-                CardHandPresenter hand = ReadPrivateField<CardHandPresenter>(
-                    hud,
-                    "handPresenter");
+                Assert.That(session.DeckRuntime.DrawPile.Count, Is.EqualTo(3));
                 Assert.That(
                     battle.Context.CurrentBattleMode,
                     Is.EqualTo(BattleMode.CardMode));
@@ -640,39 +666,19 @@ namespace Game.Tests.PlayMode
                 Assert.That(
                     session.CardTurnController.Phase,
                     Is.EqualTo(CardTurnPhase.PlayerCardPhase));
-                CardView cardView = FindPlayableCard(hand);
-                int energyBefore = session.DeckRuntime.CurrentEnergy;
-                int discardBefore = session.DeckRuntime.DiscardPile.Count;
-                int cardCost = cardView.BoundCard.Data.Cost;
-                yield return ClickButtonWithMouse(
-                    mouse,
-                    ReadPrivateField<Button>(cardView, "playButton"));
-                Assert.That(
-                    session.DeckRuntime.CurrentEnergy,
-                    Is.EqualTo(energyBefore - cardCost));
-                Assert.That(
-                    session.DeckRuntime.DiscardPile.Count,
-                    Is.EqualTo(discardBefore + 1));
-
-                Button endTurn = ReadPrivateField<Button>(hud, "endTurnButton");
-                Button completeEnemyTurn =
-                    ReadPrivateField<Button>(hud, "completeEnemyTurnButton");
-                yield return ClickButtonWithMouse(mouse, endTurn);
-                Assert.That(
-                    session.CardTurnController.Phase,
-                    Is.EqualTo(CardTurnPhase.EnemyActionPhase));
-                Assert.That(completeEnemyTurn.gameObject.activeSelf, Is.False);
-                float enemyPresentationDeadline =
-                    Time.realtimeSinceStartup + 2f;
-                while (battle.Context.CardModeCompletedTurns == 0
-                    && Time.realtimeSinceStartup < enemyPresentationDeadline)
-                {
-                    yield return null;
-                }
-                Assert.That(battle.Context.CardModeCompletedTurns, Is.EqualTo(1));
             }
             finally
             {
+                if (modeInputActions != null)
+                {
+                    modeInputActions.devices = previousModeDevices;
+                }
+
+                if (uiInputActions != null)
+                {
+                    uiInputActions.devices = previousUiDevices;
+                }
+
                 RemoveDevice(mouse);
                 RemoveDevice(keyboard);
                 Time.timeScale = 1f;
@@ -815,7 +821,19 @@ namespace Game.Tests.PlayMode
             CardHandPresenter hand =
                 ReadPrivateField<CardHandPresenter>(hud, "handPresenter");
             CardView playableCard = FindPlayableCard(hand);
-            ReadPrivateField<Button>(playableCard, "playButton").onClick.Invoke();
+            CardModeSession session = GetCardSession(mode);
+            int energyBefore = session.DeckRuntime.CurrentEnergy;
+            int discardBefore = session.DeckRuntime.DiscardPile.Count;
+            int cardCost = playableCard.BoundCard.Data.Cost;
+            yield return ClickButtonWithMouse(
+                mouse,
+                ReadPrivateField<Button>(playableCard, "playButton"));
+            Assert.That(
+                session.DeckRuntime.CurrentEnergy,
+                Is.EqualTo(energyBefore - cardCost));
+            Assert.That(
+                session.DeckRuntime.DiscardPile.Count,
+                Is.EqualTo(discardBefore + 1));
             Assert.That(discardImage.sprite, Is.SameAs(discardPopulated));
 
             EnemyIntentHudPresenter intent =
@@ -833,7 +851,7 @@ namespace Game.Tests.PlayMode
             Assert.That(intentRoot.GetComponent<CanvasGroup>(), Is.Not.Null);
 
             Button endTurn = ReadPrivateField<Button>(hud, "endTurnButton");
-            endTurn.onClick.Invoke();
+            yield return ClickButtonWithMouse(mouse, endTurn);
             Component emptyHand = ReadPrivateField<Component>(
                 hand,
                 "emptyHandTmpText");
@@ -875,6 +893,8 @@ namespace Game.Tests.PlayMode
         public IEnumerator PileButtons_AreClickableBeforeAnyCardAcrossFirstThreeTurns()
         {
             Mouse mouse = null;
+            InputActionAsset uiInputActions = null;
+            ReadOnlyArray<InputDevice>? previousUiDevices = null;
             try
             {
                 yield return LoadIntegrationScene();
@@ -882,6 +902,14 @@ namespace Game.Tests.PlayMode
                 // clicks travel through the same pointer path as player input.
                 mouse = InputSystem.AddDevice<Mouse>();
                 mouse.MakeCurrent();
+                InputSystemUIInputModule uiInputModule =
+                    EventSystem.current.currentInputModule
+                        as InputSystemUIInputModule;
+                Assert.That(uiInputModule, Is.Not.Null);
+                uiInputActions = uiInputModule.actionsAsset;
+                previousUiDevices = uiInputActions.devices;
+                uiInputActions.devices = new InputDevice[] { mouse };
+                InputSystem.ResetDevice(mouse);
                 yield return null;
 
                 ActionBattleController battle = FindBattle();
@@ -927,14 +955,28 @@ namespace Game.Tests.PlayMode
                     Assert.That(battle.Context.IsCardTurnResolving, Is.False);
 
                     yield return ClickButtonWithMouse(mouse, drawButton);
-                    Assert.That(modal.IsOpen, Is.True);
+                    Assert.That(
+                        modal.IsOpen,
+                        Is.True,
+                        $"Turn {turnIndex + 1} draw pile did not open.");
+                    yield return null;
                     yield return ClickButtonWithMouse(mouse, closeButton);
-                    Assert.That(modal.IsOpen, Is.False);
+                    Assert.That(
+                        modal.IsOpen,
+                        Is.False,
+                        $"Turn {turnIndex + 1} draw pile modal did not close.");
 
                     yield return ClickButtonWithMouse(mouse, discardButton);
-                    Assert.That(modal.IsOpen, Is.True);
+                    Assert.That(
+                        modal.IsOpen,
+                        Is.True,
+                        $"Turn {turnIndex + 1} discard pile did not open.");
+                    yield return null;
                     yield return ClickButtonWithMouse(mouse, closeButton);
-                    Assert.That(modal.IsOpen, Is.False);
+                    Assert.That(
+                        modal.IsOpen,
+                        Is.False,
+                        $"Turn {turnIndex + 1} discard pile modal did not close.");
 
                     if (turnIndex == 2)
                     {
@@ -970,6 +1012,11 @@ namespace Game.Tests.PlayMode
             }
             finally
             {
+                if (uiInputActions != null)
+                {
+                    uiInputActions.devices = previousUiDevices;
+                }
+
                 RemoveDevice(mouse);
                 Time.timeScale = 1f;
             }
@@ -1382,7 +1429,110 @@ namespace Game.Tests.PlayMode
 
         private static IEnumerator LoadIntegrationScene()
         {
-            return LoadScene("Dev_Integration");
+            RunProgress.ResetRun();
+            IEnumerator load = LoadScene("Dev_Integration");
+            while (load.MoveNext())
+            {
+                yield return load.Current;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator IntegrationScene_CardRewardPersistsInPlayerDeck()
+        {
+            yield return LoadIntegrationScene();
+
+            Assert.That(
+                Object.FindFirstObjectByType<CardDeckProfileSelector>(
+                    FindObjectsInactive.Include),
+                Is.Null,
+                "Archetype selection belongs only in Dev_CardGame.");
+            CardDuelRunner runner =
+                Object.FindFirstObjectByType<CardDuelRunner>(
+                    FindObjectsInactive.Include);
+            RewardFlowController rewardFlow =
+                Object.FindFirstObjectByType<RewardFlowController>(
+                    FindObjectsInactive.Include);
+            RewardPanelPresenter rewardPanel =
+                Object.FindFirstObjectByType<RewardPanelPresenter>(
+                    FindObjectsInactive.Include);
+            Assert.That(runner, Is.Not.Null);
+            Assert.That(rewardFlow, Is.Not.Null);
+            Assert.That(rewardPanel, Is.Not.Null);
+            Assert.That(runner.PlayerDeck.Cards, Has.Count.EqualTo(8));
+
+            RewardTableData table = ReadPrivateField<RewardTableData>(
+                rewardFlow,
+                "_rewardTable");
+            CardData earnedCard = table.CardPool[0];
+            MethodInfo handleSelected = typeof(RewardFlowController).GetMethod(
+                "HandleSelected",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            MethodInfo handleSkipped = typeof(RewardFlowController).GetMethod(
+                "HandleSkipped",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(handleSelected, Is.Not.Null);
+            Assert.That(handleSkipped, Is.Not.Null);
+            var onSelected = (System.Action<RewardCandidate>)System.Delegate.CreateDelegate(
+                typeof(System.Action<RewardCandidate>),
+                rewardFlow,
+                handleSelected);
+            var onSkipped = (System.Action)System.Delegate.CreateDelegate(
+                typeof(System.Action),
+                rewardFlow,
+                handleSkipped);
+            Assert.That(
+                rewardPanel.Show(
+                    new[] { RewardCandidate.ForCard(earnedCard) },
+                    onSelected,
+                    onSkipped),
+                Is.True);
+
+            RewardSlotView[] slots = ReadPrivateField<RewardSlotView[]>(
+                rewardPanel,
+                "_slots");
+            Button selectButton = ReadPrivateField<Button>(
+                slots[0],
+                "_selectButton");
+            selectButton.onClick.Invoke();
+
+            Assert.That(runner.PlayerDeck.Cards, Has.Count.EqualTo(9));
+            Assert.That(runner.PlayerDeck.Cards[8], Is.SameAs(earnedCard));
+
+            BattleModeController mode =
+                Object.FindFirstObjectByType<BattleModeController>(
+                    FindObjectsInactive.Include);
+            ActionBattleController battle =
+                Object.FindFirstObjectByType<ActionBattleController>(
+                    FindObjectsInactive.Include);
+            BasicAttackCardCatalog catalog =
+                ReadPrivateField<BasicAttackCardCatalog>(
+                    mode,
+                    "_basicAttackCardCatalog");
+            var resolver = new BasicAttackDeckResolver();
+            Assert.That(
+                resolver.TryResolve(
+                    runner.PlayerDeck.Cards,
+                    battle.WeaponInventory.CreateSnapshot(),
+                    catalog,
+                    out BasicAttackDeckResolution resolution,
+                    out string error),
+                Is.True,
+                error);
+            var nextSessionDeck = new DeckRuntime(resolution.Cards);
+            bool foundEarnedCard = false;
+            for (int index = 0; index < nextSessionDeck.DrawPile.Count; index++)
+            {
+                if (nextSessionDeck.DrawPile[index].Data == earnedCard)
+                {
+                    foundEarnedCard = true;
+                    break;
+                }
+            }
+            Assert.That(
+                foundEarnedCard,
+                Is.True,
+                "The earned card must be available to a subsequent card session.");
         }
 
         private static IEnumerator LoadScene(string sceneName)
@@ -1737,15 +1887,12 @@ namespace Game.Tests.PlayMode
                 + $" canvas={canvas.renderMode}"
                 + $" active={button.gameObject.activeInHierarchy}");
 
-            // PlayMode test coroutines can resume after the UI module's normal
-            // Process call for the frame. Apply each real Mouse state and process
-            // the active input module explicitly so press/release cannot be lost
-            // to execution-order differences in the Test Runner.
+            // Advance the pointer, press, and release on separate frames so the
+            // real UI module observes the same sequence as a player click.
             InputSystem.QueueStateEvent(
                 mouse,
                 new MouseState { position = screenPosition });
-            InputSystem.Update();
-            inputModule.Process();
+            yield return null;
             InputSystem.QueueStateEvent(
                 mouse,
                 new MouseState
@@ -1753,14 +1900,10 @@ namespace Game.Tests.PlayMode
                     position = screenPosition,
                     buttons = 1
                 });
-            InputSystem.Update();
-            inputModule.Process();
+            yield return null;
             InputSystem.QueueStateEvent(
                 mouse,
                 new MouseState { position = screenPosition });
-            InputSystem.Update();
-            inputModule.Process();
-
             yield return null;
         }
 

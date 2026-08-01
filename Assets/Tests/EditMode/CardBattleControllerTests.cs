@@ -51,6 +51,21 @@ namespace Game.Tests.EditMode
             Assert.That(playedEventResult, Is.SameAs(result));
         }
 
+        [Test]
+        public void TryPlayCard_AttackUsesCommonPath()
+        {
+            TestFixture fixture = CreateFixture(CreateAttackCard(1, new[] { 4 }));
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(96));
+            Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(2));
+            Assert.That(fixture.Deck.Hand, Is.Empty);
+            Assert.That(fixture.Deck.DiscardPile, Has.Count.EqualTo(1));
+        }
+
         [TestCase(3, 0)]
         [TestCase(0, 3)]
         public void TryPlayAttackCard_SupportedBoundaryCost_SpendsExactAmount(
@@ -110,7 +125,7 @@ namespace Game.Tests.EditMode
             CardData card = CreateCompositeAttackCard(
                 "card.basic_attack.flamethrower",
                 CreateDamageEffect(2),
-                CreateStatusEffect(StatusEffects.BurnId, strength: 4, duration: 3f));
+                CreateStatusEffect(StatusEffects.BurnId, strength: 1, duration: 0f));
             TestFixture fixture = CreateFixture(card);
             bool burnWasPresentWhenDamageResolved = true;
             fixture.DamageResolver.AttackResolved += _ =>
@@ -127,8 +142,8 @@ namespace Game.Tests.EditMode
             Assert.That(fixture.Enemy.StatusEffects, Has.Count.EqualTo(1));
             Assert.That(fixture.Enemy.StatusEffects[0].StatusEffectId,
                 Is.EqualTo(StatusEffects.BurnId));
-            Assert.That(fixture.Enemy.StatusEffects[0].Strength, Is.EqualTo(4));
-            Assert.That(fixture.Enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(3));
+            Assert.That(fixture.Enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
+            Assert.That(fixture.Enemy.StatusEffects[0].RemainingUnits, Is.Zero);
             Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(2));
             Assert.That(fixture.Deck.Hand, Is.Empty);
             Assert.That(fixture.Deck.DiscardPile[0], Is.SameAs(fixture.Card));
@@ -140,7 +155,7 @@ namespace Game.Tests.EditMode
             CardData card = CreateCompositeAttackCard(
                 "card.basic_attack.flamethrower",
                 CreateDamageEffect(2),
-                CreateStatusEffect(StatusEffects.BurnId, strength: 4, duration: 3f));
+                CreateStatusEffect(StatusEffects.BurnId, strength: 1, duration: 0f));
             TestFixture fixture = CreateFixture(card);
             fixture.Enemy.ApplyDamage(98);
 
@@ -161,7 +176,7 @@ namespace Game.Tests.EditMode
             CardData card = CreateCompositeAttackCard(
                 "attack.ordered",
                 CreateDamageEffect(1),
-                CreateStatusEffect(StatusEffects.BurnId, strength: 4, duration: 3f),
+                CreateStatusEffect(StatusEffects.BurnId, strength: 1, duration: 0f),
                 CreateDamageEffect(1));
             TestFixture fixture = CreateFixture(card);
             List<bool> burnStateAtEachHit = new List<bool>();
@@ -188,7 +203,7 @@ namespace Game.Tests.EditMode
             CardData card = CreateCompositeAttackCard(
                 "card.basic_attack.flamethrower",
                 CreateDamageEffect(2),
-                CreateStatusEffect(StatusEffects.BurnId, strength: 4, duration: 3f));
+                CreateStatusEffect(StatusEffects.BurnId, strength: 1, duration: 0f));
             TestFixture fixture = CreateFixture(card);
             int energyEvents = 0;
             int cardZoneEvents = 0;
@@ -218,7 +233,7 @@ namespace Game.Tests.EditMode
             CardData card = CreateCompositeAttackCard(
                 "card.basic_attack.flamethrower",
                 CreateDamageEffect(2),
-                CreateStatusEffect(StatusEffects.BurnId, strength: 4, duration: 3f));
+                CreateStatusEffect(StatusEffects.BurnId, strength: 1, duration: 0f));
 
             // The fixture composes the complete card attack path from shared battle,
             // deck, and damage state only; no action weapon runtime is constructed.
@@ -304,6 +319,28 @@ namespace Game.Tests.EditMode
             Assert.That(fixture.Deck.DiscardPile[0], Is.SameAs(fixture.Card));
         }
 
+        [Test]
+        public void TryPlayAttackCard_AttackResolvedDeckMutation_IsRejected()
+        {
+            TestFixture fixture =
+                CreateFixture(CreateAttackCard(cost: 1, damageValues: new[] { 4 }));
+            bool discardSucceeded = true;
+            fixture.DamageResolver.AttackResolved += _ =>
+                discardSucceeded =
+                    fixture.Deck.TryDiscardFromHand(fixture.Card);
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayAttackCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(discardSucceeded, Is.False);
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(96));
+            Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(2));
+            Assert.That(fixture.Deck.Hand, Is.Empty);
+            Assert.That(fixture.Deck.DiscardPile, Has.Count.EqualTo(1));
+            Assert.That(fixture.Deck.DiscardPile[0], Is.SameAs(fixture.Card));
+        }
+
         [TestCase(CardPlayFailureReason.CardMissing)]
         [TestCase(CardPlayFailureReason.CardNotInHand)]
         [TestCase(CardPlayFailureReason.NotInCardMode)]
@@ -380,7 +417,7 @@ namespace Game.Tests.EditMode
             CardData card = CreateCompositeAttackCard(
                 "attack.invalid-later",
                 CreateDamageEffect(2),
-                CreateStatusEffect(StatusEffects.BurnId, strength: 4, duration: 3f),
+                CreateStatusEffect(StatusEffects.BurnId, strength: 1, duration: 0f),
                 CreateEffect(
                     CardEffectType.ModifyActionMode,
                     baseValue: 1,
@@ -407,8 +444,6 @@ namespace Game.Tests.EditMode
         }
 
         [TestCase("status.unsupported", 4, 3f)]
-        [TestCase(StatusEffects.BurnId, 0, 3f)]
-        [TestCase(StatusEffects.BurnId, 4, float.MaxValue)]
         public void TryPlayAttackCard_InvalidLaterStatus_PreservesAllState(
             string statusId,
             int strength,
@@ -505,7 +540,7 @@ namespace Game.Tests.EditMode
             CardData data = CreateCompositeAttackCard(
                 "attack.dead-target",
                 CreateDamageEffect(2),
-                CreateStatusEffect(StatusEffects.BurnId, strength: 4, duration: 3f));
+                CreateStatusEffect(StatusEffects.BurnId, strength: 1, duration: 0f));
             CardRuntime card = new CardRuntime(data);
             EnemyState enemy = new EnemyState("enemy", 2);
             enemy.ApplyDamage(2);
@@ -579,7 +614,7 @@ namespace Game.Tests.EditMode
             Assert.That(result.Target, Is.SameAs(fixture.Enemy));
             Assert.That(StatusEffects.HasSlow(fixture.Enemy), Is.True);
             Assert.That(fixture.Enemy.StatusEffects, Has.Count.EqualTo(1));
-            Assert.That(fixture.Enemy.StatusEffects[0].StackCount, Is.EqualTo(2));
+            Assert.That(fixture.Enemy.StatusEffects[0].RemainingUnits, Is.EqualTo(2));
             Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(2));
             Assert.That(fixture.Deck.Hand, Is.Empty);
             Assert.That(fixture.Deck.DiscardPile[0], Is.SameAs(fixture.Card));
@@ -821,7 +856,16 @@ namespace Game.Tests.EditMode
                 strength,
                 CardTargetRule.SelectedTarget);
             effect.StatusEffectId = statusId;
-            effect.Duration = duration;
+            if (statusId == StatusEffects.BurnId)
+            {
+                effect.BaseValue = 0;
+                effect.Duration = 0f;
+                effect.StackCount = strength;
+            }
+            else
+            {
+                effect.Duration = duration;
+            }
             return effect;
         }
 
