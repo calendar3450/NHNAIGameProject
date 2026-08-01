@@ -68,6 +68,8 @@ namespace Game.UI.Cards
             CardEnemyTurnPresentationState,
             CardTurnResult> OnEnemyTurnPresentationFailed;
 
+        public bool IsPileModalOpen => isPileModalOpen;
+
         /// <summary>
         /// Connects the optional action-return affordance to the controller-owned
         /// transition path. The HUD only presents policy state and requests action.
@@ -693,6 +695,7 @@ namespace Game.UI.Cards
                 && cardTurnController != null
                 && actionModePolicy != null;
             bool canReturn = hasState
+                && !isPileModalOpen
                 && battleContext.BattleResult == BattleResult.None
                 && battleContext.CurrentBattleMode == BattleMode.CardMode
                 && battleContext.IsCardDuelActive

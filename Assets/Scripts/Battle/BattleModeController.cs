@@ -354,6 +354,11 @@ namespace Game.Battle
                 return false;
             }
 
+            if (_cardBattleHud != null && _cardBattleHud.IsPileModalOpen)
+            {
+                return false;
+            }
+
             if (!_exitCommit.TryCommitManual(_isTransitioning))
             {
                 return false;
