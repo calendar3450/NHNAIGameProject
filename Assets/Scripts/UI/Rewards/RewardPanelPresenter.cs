@@ -18,6 +18,7 @@ namespace Game.UI.Rewards
         private Action<RewardCandidate> _onSelected;
         private Action _onSkipped;
         private bool _isSkipListenerRegistered;
+        private int _visibleSlotCount;
 
         public bool Initialize(RewardSlotView[] slots, Button skipButton)
         {
@@ -88,6 +89,8 @@ namespace Game.UI.Rewards
                 }
             }
 
+            _visibleSlotCount = candidates.Count;
+            ApplyResponsiveLayout();
             RegisterSkipListener();
             return true;
         }
@@ -97,6 +100,7 @@ namespace Game.UI.Rewards
             UnregisterSkipListener();
             _onSelected = null;
             _onSkipped = null;
+            _visibleSlotCount = 0;
 
             if (_slots != null)
             {
@@ -117,6 +121,33 @@ namespace Game.UI.Rewards
             UnregisterSkipListener();
             _onSelected = null;
             _onSkipped = null;
+        }
+
+        private void OnRectTransformDimensionsChange()
+        {
+            if (isActiveAndEnabled && _visibleSlotCount > 0)
+            {
+                ApplyResponsiveLayout();
+            }
+        }
+
+        private void ApplyResponsiveLayout()
+        {
+            RectTransform panel = transform as RectTransform;
+            if (panel == null || _slots == null)
+            {
+                return;
+            }
+
+            RewardPanelLayout layout = RewardPanelLayoutPolicy.Calculate(
+                panel.rect.width,
+                _visibleSlotCount);
+            for (int index = 0; index < layout.VisibleCount; index++)
+            {
+                _slots[index].ApplyResponsiveLayout(
+                    layout.CenterX(index),
+                    layout.SlotWidth);
+            }
         }
 
         private void HandleSlotClicked(RewardCandidate candidate)
