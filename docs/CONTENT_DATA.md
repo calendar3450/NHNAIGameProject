@@ -9,8 +9,8 @@
 | 항목     | 내용                                                          |
 | ------ | ----------------------------------------------------------- |
 | 문서 상태  | 초안 (갱신)                                                     |
-| 버전     | 0.7.0                                                       |
-| 최종 수정일 | 2026-08-01 KST                                             |
+| 버전     | 0.8.0                                                       |
+| 최종 수정일 | 2026-08-01 16:07 KST                                       |
 | 관련 문서  | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자    | 이서영                                                    |
 | 필수 공유 대상 | 민정기 (액션 무기·탄막 데이터 계약) |
@@ -135,23 +135,23 @@
 범위에서 추가 획득할 수 없다.
 
 기본 공격의 무기별 세션 정의를 하나의 논리 카드로 계산하면 MVP 카드는
-14종이다. 아래 카드는 확정 콘텐츠 ID로 구현되었으며 이번 범위에서는
-보상 풀에 편입하지 않는다. 비용과 핵심 콘텐츠 수치는 이 문서가 중앙
+14종이다. 아래 신규 카드 10종은 일반·보스 카드 보상 풀에 각각 정확히
+한 번 포함한다. 아키타입 제한·희귀도·개별 가중치는 적용하지 않는다. 비용과 핵심 콘텐츠 수치는 이 문서가 중앙
 기준이며, 효과 순서·사용 조건·경계값은
 `MVP_CARD_SPECIFICATION.md`를 따른다.
 
 | 명세 ID | 카드 | 비용 | 계열 | 핵심 콘텐츠 수치 | 콘텐츠 ID | 보상 풀 |
 |---|---|---:|---|---|---|---|
-| `CARD-SPEC-005` | 저격 | 2 | 공통/지원 | 공격 피해 11 | `card.snipe` | 제외 |
-| `CARD-SPEC-006` | 화염 방패 | 1 | 공통/지원 | Block 4, 반응 화상 2 | `card.flame_shield` | 제외 |
-| `CARD-SPEC-007` | 방패 밀치기 | 1 | 방어도 | 피해 `2 + floor(Block × 0.75)` | `card.shield_bash` | 제외 |
-| `CARD-SPEC-008` | 방패 던지기 | 2 | 방어도 | 피해 `floor(Block × 1.5)`, Block 전량 소비 | `card.shield_throw` | 제외 |
-| `CARD-SPEC-009` | 티타늄 방패 | 2 | 방어도 | Block 12 | `card.titanium_shield` | 제외 |
-| `CARD-SPEC-010` | 방탄판 강화 | 1 | 방어도 | Block 5, 수명 +1, 최대 2단위 | `card.ballistic_plate_upgrade` | 제외 |
-| `CARD-SPEC-011` | 소이탄 | 2 | 화상 | 공격 피해 5, 화상 2 | `card.incendiary_round` | 제외 |
-| `CARD-SPEC-012` | 연료 투입 | 1 | 화상 | 화상 1, 조건부 드로우 1 | `card.fuel_injection` | 제외 |
-| `CARD-SPEC-013` | 점화 | 1 | 화상 | 공격 피해 2, 조건부 화상 즉시 발동 1회 | `card.ignite` | 제외 |
-| `CARD-SPEC-014` | 소각 | 2 | 화상 | 소비 화상 스택당 공격 피해 5 | `card.incinerate` | 제외 |
+| `CARD-SPEC-005` | 저격 | 2 | 공통/지원 | 공격 피해 11 | `card.snipe` | 포함 |
+| `CARD-SPEC-006` | 화염 방패 | 1 | 공통/지원 | Block 4, 반응 화상 2 | `card.flame_shield` | 포함 |
+| `CARD-SPEC-007` | 방패 밀치기 | 1 | 방어도 | 피해 `2 + floor(Block × 0.75)` | `card.shield_bash` | 포함 |
+| `CARD-SPEC-008` | 방패 던지기 | 2 | 방어도 | 피해 `floor(Block × 1.5)`, Block 전량 소비 | `card.shield_throw` | 포함 |
+| `CARD-SPEC-009` | 티타늄 방패 | 2 | 방어도 | Block 12 | `card.titanium_shield` | 포함 |
+| `CARD-SPEC-010` | 방탄판 강화 | 1 | 방어도 | Block 5, 수명 +1, 최대 2단위 | `card.ballistic_plate_upgrade` | 포함 |
+| `CARD-SPEC-011` | 소이탄 | 2 | 화상 | 공격 피해 5, 화상 2 | `card.incendiary_round` | 포함 |
+| `CARD-SPEC-012` | 연료 투입 | 1 | 화상 | 화상 1, 조건부 드로우 1 | `card.fuel_injection` | 포함 |
+| `CARD-SPEC-013` | 점화 | 1 | 화상 | 공격 피해 2, 조건부 화상 즉시 발동 1회 | `card.ignite` | 포함 |
+| `CARD-SPEC-014` | 소각 | 2 | 화상 | 소비 화상 스택당 공격 피해 5 | `card.incinerate` | 포함 |
 
 최초 아키타입 시작 덱은 공통 골격 10장에 핵심 카드 4장을 더한다.
 
@@ -448,6 +448,11 @@
 `card.slot.basic_attack`, 레거시 `card.basic_attack`과 세 무기별 세션 전용
 기본 공격 카드는 일반·보스 카드 보상 풀에서 제외한다.
 
+일반·보스 카드 풀은 `card.basic_defense`, `card.extra_draw`, `card.slow`와
+3.2의 신규 카드 10종을 합친 고유 13장으로 동일하다. 카드 유형이 선택된
+뒤에는 이 13장 안에서 균등 선택하며 한 offer 안에서 같은 카드를 중복
+제시하지 않는다.
+
 
 > 확률 적용 단위는 `DEVELOPMENT_PLAN.md` 20절이 "슬롯별"로 정의 → `COMBAT_RULES.md` 14.4의 TODO를 이 값으로 맞출 것.
 
@@ -550,4 +555,5 @@
 | 0.5.2 | 2026-07-31 15:23 KST | 기본 방어의 Block 획득이 기존의 더 긴 수명을 단축하지 않는 콘텐츠 계약 반영 | 이서영 |
 | 0.6.1 | 2026-07-31 20:07 KST | 확정 완료된 신규 카드 ID·보상 풀 제외 항목을 미결정 목록에서 제거 | 이서영 |
 | 0.7.0 | 2026-08-01 KST | 방밀·화상 14장 시작 덱 프로필과 조정 가능한 기본 공격 슬롯 4장 계약 확정 | 이서영 |
+| 0.8.0 | 2026-08-01 16:07 KST | 신규 MVP 카드 10종을 일반·보스의 고유 13장 균등 카드 풀에 편입하고 기본 공격 제외 계약 유지 | 이서영 |
 

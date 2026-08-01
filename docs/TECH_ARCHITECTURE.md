@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 0.9.0 |
-| 최종 수정일 | 2026-08-01 KST |
+| 버전 | 0.9.1 |
+| 최종 수정일 | 2026-08-01 16:07 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 
@@ -966,8 +966,8 @@ CompleteEnemyActionPresentation
 - 보상 선택 검증
 - 선택 결과 적용
 - 중복 선택 차단
-- 일반 전투 슬롯별 카드 75%·총기 25% 후보 생성
-- 보스용 높은 등급 보상 풀 적용
+- 일반 전투 슬롯별 카드 95%·총기 5% 후보 생성
+- 보스 전투는 후보 5개 중 총기 후보 1개를 보장하고 나머지 4개에 카드 95%·총기 5% 적용
 - 다음 방 또는 게임 클리어 진행 요청
 
 ---
@@ -1413,7 +1413,8 @@ GameResultPresenter
 | 상태 효과 행 | `StatusEffectHudPresenter` | 버프 우선, `DisplayPriority` 내림차순, 체력바 폭 기준 줄바꿈 |
 | 카드 설명 | `CardEffectDescriptionGenerator` | `CardEffectData`에서 한글 문장 전체 자동 생성 |
 | 손패 | `CardHandPresenter`, `CardView` | 하단 중앙 완만한 부채꼴, 카드 수 증가 시 겹침 확대, hover 대상만 상승·1.15배·최상단 |
-| 더미 | `CardPilePresenter` | 읽기 전용 snapshot, 같은 `CardData` 묶음, 순서 비공개 |
+| 더미 | `CardPilePresenter`, `CardPileModalPresenter` | 읽기 전용 snapshot, 같은 `CardData` 묶음, 순서 비공개, 마스크된 세로 ScrollRect와 모달 재개방 시 최상단 초기화 |
+| 보상 | `RewardPanelPresenter`, `RewardSlotView` | 일반 3개·보스 5개 후보를 가용 폭 중앙에 배치하고 24px 외곽 여백·12px 간격·최소 폰트 크기를 보장 |
 | 피격 | `CombatHitFeedbackPresenter` | `DamageResult` 기반 shake·flash·방패 및 수치 표시 |
 | Debug HUD | `DebugHudTogglePresenter` | 기본 OFF, F8, 표시 상태만 소유 |
 | 공용 설명 | `TooltipPresenter` | hover 0.2초, 대상 위, 화면 경계 보정, 한 번에 하나 |
@@ -2311,10 +2312,13 @@ BlockRuntime
 공통 10장과 아키타입 카드 4장을 합친 14장 프로필을 연결한다.
 
 `Dev_ActionEnemy.unity`는 카드 작업 수정 범위가 아니다.
-`Dev_Integration.unity`는 협업자의 최신 `main` 변경을 병합한 뒤 Unity
-Editor의 카드 UI 생성기와 카드 전용 승격 메뉴를 순서대로 실행해 카드 HUD
-참조와 선택 가능한 방밀·화상 14장 시작 덱 프로필을 반영한다. 액션 전용 구성은 재생성하거나
-`Dev_ActionEnemy.unity`에서 복사하지 않는다.
+방밀·화상 프로필을 미리 선택하는 `CardDeckProfileSelector`는
+`Dev_CardGame.unity`에만 둔다. `Dev_Integration.unity`는 협업자의 최신
+`main` 변경을 대조·병합한 뒤 더미·보상 UI와 13종 카드 보상 풀을 반영하며,
+실제 보상 선택이 `PlayerDeck`에 카드를 추가해 다음 전투로 이어지는 흐름을
+검증한다. 액션 전용 구성은 재생성하거나 `Dev_ActionEnemy.unity`에서 복사하지
+않는다. 통합 반영 전에는 변경된 `main`과의 Scene·Builder·테스트 충돌을
+읽기 전용으로 감사하고 사용자 결정을 받는다.
 
 ---
 
@@ -2335,3 +2339,4 @@ Editor의 카드 UI 생성기와 카드 전용 승격 메뉴를 순서대로 실
 | 0.7.3 | 2026-07-31 20:58 KST | 적 턴 Presentation Coordinator의 운영 clock과 테스트 주입 오버로드 경계를 명시 | 이서영 |
 | 0.8.0 | 2026-07-31 22:56 KST | 최신 `main` 기반 `Dev_Integration` 카드 HUD·3슬롯 승격 완료와 `Dev_ActionEnemy` 단독 4슬롯 예외 경계 반영 | 이서영 |
 | 0.9.0 | 2026-08-01 KST | CardDeckProfileData 권위와 방밀·화상 14장 프로필·4슬롯 통합 경계 반영 | 이서영 |
+| 0.9.1 | 2026-08-01 16:07 KST | 더미·보상 UI 계약, 95%·5% 보상 생성, Dev_CardGame 전용 아키타입 선택과 실제 보상 중심 Dev_Integration 경계를 동기화 | 이서영 |
