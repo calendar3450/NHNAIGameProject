@@ -17,6 +17,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Development/Dev_Integration.unity
     guid: c807d25123530344ba047db96310d405
+  - enabled: 1
+    path: Assets/Scenes/MainMenu.unity
+    guid: a100a1d1220b84e549d5af75d765106c
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}

@@ -11,10 +11,16 @@ namespace Game.GameFlow
     /// ActionBattleController.OnDefeated를 구독해 짧은 사망 연출 대기 후 월드를
     /// 보존 정지하고 게임 오버 패널을 연다.
     /// '다시하기'는 런 상태(RunProgress)를 초기화하고 현재 씬을 재로드해 1층부터
-    /// 새 런을 시작한다. '메인 메뉴'는 아직 씬이 없어 로그만 남긴다 (후속 작업).
+    /// 새 런을 시작한다. '메인 메뉴'는 런을 초기화하고 메인 메뉴 씬으로 이동한다.
     /// </summary>
     public sealed class GameOverFlowController : MonoBehaviour
     {
+        [Tooltip("메인 메뉴 버튼이 이동할 씬 이름 (씬 셋업 메뉴 4가 생성)")]
+        [SerializeField] private string _mainMenuSceneName = "MainMenu";
+
+        [Tooltip("빌드 설정에 없을 때 에디터에서 대체 로드할 씬 경로")]
+        [SerializeField] private string _mainMenuScenePath = "Assets/Scenes/MainMenu.unity";
+
         [SerializeField] private ActionBattleController _battle;
         [SerializeField] private TimeScaleController _timeScale;
         [SerializeField] private GameOverPanelPresenter _panel;
@@ -83,8 +89,10 @@ namespace Game.GameFlow
 
         private void HandleMainMenu()
         {
-            // 메인 메뉴 씬은 아직 없다 — 버튼만 두고 동작은 후속 작업에서 붙인다.
-            Debug.Log("[GameOverFlowController] 메인 메뉴 — 미구현 (후속 작업에서 연결)");
+            Debug.Log("[GameOverFlowController] 메인 메뉴로 이동 — 런 종료");
+            RunProgress.ResetRun();
+            _timeScale.RequestNormalTime();
+            SceneReloader.LoadScene(_mainMenuSceneName, _mainMenuScenePath);
         }
     }
 }
