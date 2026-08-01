@@ -8,9 +8,11 @@ using Game.Core.Runtime;
 using Game.Development;
 using Game.Enemies;
 using Game.GameFlow;
+using Game.Rewards;
 using Game.UI;
 using Game.UI.Cards;
 using Game.UI.Cards.Demo;
+using Game.UI.Rewards;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -1435,6 +1437,104 @@ namespace Game.Tests.PlayMode
             }
         }
 
+        [UnityTest]
+        public IEnumerator IntegrationScene_CardRewardPersistsInPlayerDeck()
+        {
+            yield return LoadIntegrationScene();
+
+            Assert.That(
+                Object.FindFirstObjectByType<CardDeckProfileSelector>(
+                    FindObjectsInactive.Include),
+                Is.Null,
+                "Archetype selection belongs only in Dev_CardGame.");
+            CardDuelRunner runner =
+                Object.FindFirstObjectByType<CardDuelRunner>(
+                    FindObjectsInactive.Include);
+            RewardFlowController rewardFlow =
+                Object.FindFirstObjectByType<RewardFlowController>(
+                    FindObjectsInactive.Include);
+            RewardPanelPresenter rewardPanel =
+                Object.FindFirstObjectByType<RewardPanelPresenter>(
+                    FindObjectsInactive.Include);
+            Assert.That(runner, Is.Not.Null);
+            Assert.That(rewardFlow, Is.Not.Null);
+            Assert.That(rewardPanel, Is.Not.Null);
+            Assert.That(runner.PlayerDeck.Cards, Has.Count.EqualTo(8));
+
+            RewardTableData table = ReadPrivateField<RewardTableData>(
+                rewardFlow,
+                "_rewardTable");
+            CardData earnedCard = table.CardPool[0];
+            MethodInfo handleSelected = typeof(RewardFlowController).GetMethod(
+                "HandleSelected",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            MethodInfo handleSkipped = typeof(RewardFlowController).GetMethod(
+                "HandleSkipped",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(handleSelected, Is.Not.Null);
+            Assert.That(handleSkipped, Is.Not.Null);
+            var onSelected = (System.Action<RewardCandidate>)System.Delegate.CreateDelegate(
+                typeof(System.Action<RewardCandidate>),
+                rewardFlow,
+                handleSelected);
+            var onSkipped = (System.Action)System.Delegate.CreateDelegate(
+                typeof(System.Action),
+                rewardFlow,
+                handleSkipped);
+            Assert.That(
+                rewardPanel.Show(
+                    new[] { RewardCandidate.ForCard(earnedCard) },
+                    onSelected,
+                    onSkipped),
+                Is.True);
+
+            RewardSlotView[] slots = ReadPrivateField<RewardSlotView[]>(
+                rewardPanel,
+                "_slots");
+            Button selectButton = ReadPrivateField<Button>(
+                slots[0],
+                "_selectButton");
+            selectButton.onClick.Invoke();
+
+            Assert.That(runner.PlayerDeck.Cards, Has.Count.EqualTo(9));
+            Assert.That(runner.PlayerDeck.Cards[8], Is.SameAs(earnedCard));
+
+            BattleModeController mode =
+                Object.FindFirstObjectByType<BattleModeController>(
+                    FindObjectsInactive.Include);
+            ActionBattleController battle =
+                Object.FindFirstObjectByType<ActionBattleController>(
+                    FindObjectsInactive.Include);
+            BasicAttackCardCatalog catalog =
+                ReadPrivateField<BasicAttackCardCatalog>(
+                    mode,
+                    "_basicAttackCardCatalog");
+            var resolver = new BasicAttackDeckResolver();
+            Assert.That(
+                resolver.TryResolve(
+                    runner.PlayerDeck.Cards,
+                    battle.WeaponInventory.CreateSnapshot(),
+                    catalog,
+                    out BasicAttackDeckResolution resolution,
+                    out string error),
+                Is.True,
+                error);
+            var nextSessionDeck = new DeckRuntime(resolution.Cards);
+            bool foundEarnedCard = false;
+            for (int index = 0; index < nextSessionDeck.DrawPile.Count; index++)
+            {
+                if (nextSessionDeck.DrawPile[index].Data == earnedCard)
+                {
+                    foundEarnedCard = true;
+                    break;
+                }
+            }
+            Assert.That(
+                foundEarnedCard,
+                Is.True,
+                "The earned card must be available to a subsequent card session.");
+        }
+
         private static IEnumerator LoadScene(string sceneName)
         {
             AsyncOperation load = SceneManager.LoadSceneAsync(
@@ -1553,19 +1653,6 @@ namespace Game.Tests.PlayMode
             BattleModeController mode,
             EnemyController target)
         {
-            CardDuelRunner runner =
-                Object.FindFirstObjectByType<CardDuelRunner>(
-                    FindObjectsInactive.Include);
-            CardDeckProfileSelector selector =
-                Object.FindFirstObjectByType<CardDeckProfileSelector>(
-                    FindObjectsInactive.Include);
-            if (runner != null
-                && selector != null
-                && runner.CanChooseStarterDeckProfile)
-            {
-                selector.SelectBlockProfile();
-            }
-
             MethodInfo enter = typeof(BattleModeController).GetMethod(
                 "EnterCardMode",
                 BindingFlags.Instance | BindingFlags.NonPublic);
