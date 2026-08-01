@@ -17,6 +17,16 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 601e9909d81e4ed2865f889d12a6d012, type: 2}
   - {fileID: 11400000, guid: 601e9909d81e4ed2865f889d12a6d013, type: 2}
   - {fileID: 11400000, guid: 2f723e16bdaa44da9f26dbe817d38cf9, type: 2}
+  - {fileID: 11400000, guid: 54aea034c43191646a331e885a0d0779, type: 2}
+  - {fileID: 11400000, guid: a2f82b2fca9007f46b8dea5d6b46c1b5, type: 2}
+  - {fileID: 11400000, guid: bf7270a52b69d59429e6f5042fbf9301, type: 2}
+  - {fileID: 11400000, guid: 6a9e1ccae714df143b9abadba8c04576, type: 2}
+  - {fileID: 11400000, guid: 2b09392bf64ebeb48906b413fc1a88c7, type: 2}
+  - {fileID: 11400000, guid: 9a82e33fe36c8c94192b48fcd278e459, type: 2}
+  - {fileID: 11400000, guid: 8d009296bab8e204681bc52ba38bee56, type: 2}
+  - {fileID: 11400000, guid: a4b0eb2a259f74549b254687b2007b4c, type: 2}
+  - {fileID: 11400000, guid: fedeeb812cdc2574aa0de706399b165b, type: 2}
+  - {fileID: 11400000, guid: 20791935283ab064eb4b9f8b87b84dfb, type: 2}
   CardProbability: 0.95
   SlotCount: 3
   GunPool:

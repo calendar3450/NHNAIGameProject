@@ -246,7 +246,6 @@ namespace Game.EditorTools
                 }
 
                 card.Artwork = artwork;
-                card.DisplayName = mapping.Value.DisplayName;
                 EditorUtility.SetDirty(card);
             }
         }

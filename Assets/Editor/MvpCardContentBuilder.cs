@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Game.Cards;
 using Game.Core.Runtime;
+using Game.Rewards;
 using Game.UI.Cards.Demo;
 using UnityEditor;
 using UnityEngine;
@@ -18,6 +19,10 @@ namespace Game.EditorTools
         private const string EffectsFolder = "Assets/ScriptableObjects/CardEffects";
         private const string FallbackArtworkPath =
             "Assets/Art/UI/CardMode/Common/icon_missing_asset.png";
+        private const string NormalRewardTablePath =
+            "Assets/ScriptableObjects/Rewards/RewardTable_Normal.asset";
+        private const string BossRewardTablePath =
+            "Assets/ScriptableObjects/Rewards/RewardTable_Boss.asset";
 
         [MenuItem("Game/Setup/5. Build MVP Card Content")]
         public static void Build()
@@ -152,8 +157,45 @@ namespace Game.EditorTools
                 }
             }
 
+            EnsureRewardPools(cards);
             EnsureBurnPresentation();
             return cards;
+        }
+
+        private static void EnsureRewardPools(IReadOnlyList<CardData> cards)
+        {
+            RewardTableData normal =
+                AssetDatabase.LoadAssetAtPath<RewardTableData>(NormalRewardTablePath);
+            RewardTableData boss =
+                AssetDatabase.LoadAssetAtPath<RewardTableData>(BossRewardTablePath);
+            if (normal == null || boss == null)
+            {
+                throw new InvalidOperationException(
+                    "Normal and boss reward tables must exist before building MVP cards.");
+            }
+
+            CardData[] approvedPool = new CardData[cards.Count];
+            for (int index = 0; index < cards.Count; index++)
+            {
+                approvedPool[index] = cards[index];
+            }
+
+            CardData[] oldNormalPool = normal.CardPool;
+            CardData[] oldBossPool = boss.CardPool;
+            normal.CardPool = approvedPool;
+            boss.CardPool = (CardData[])approvedPool.Clone();
+            bool normalValid = normal.TryValidate(out string normalError);
+            bool bossValid = boss.TryValidate(out string bossError);
+            if (!normalValid || !bossValid)
+            {
+                normal.CardPool = oldNormalPool;
+                boss.CardPool = oldBossPool;
+                throw new InvalidOperationException(
+                    $"Generated reward pool is invalid. Normal: {normalError}; Boss: {bossError}");
+            }
+
+            EditorUtility.SetDirty(normal);
+            EditorUtility.SetDirty(boss);
         }
 
         internal static CardData LoadCard(string id)

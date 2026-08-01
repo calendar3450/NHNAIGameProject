@@ -85,10 +85,13 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void NewMvpCards_AreExcludedFromNormalAndBossRewardPools()
+        public void ApprovedCards_AreExactlyTheNormalAndBossRewardPools()
         {
-            string[] newCardIds =
+            string[] expectedCardIds =
             {
+                "card.basic_defense",
+                "card.extra_draw",
+                "card.slow",
                 "card.snipe",
                 "card.flame_shield",
                 "card.shield_bash",
@@ -116,16 +119,20 @@ namespace Game.Tests.EditMode
                     Is.Not.Null,
                     rewardTablePath + " has no CardPool.");
 
-                foreach (CardData rewardCard in rewardTable.CardPool)
+                Assert.That(
+                    rewardTable.CardPool,
+                    Has.Length.EqualTo(expectedCardIds.Length));
+                for (int index = 0; index < expectedCardIds.Length; index++)
                 {
+                    CardData rewardCard = rewardTable.CardPool[index];
                     Assert.That(
                         rewardCard,
                         Is.Not.Null,
                         rewardTablePath + " contains a null card.");
                     Assert.That(
-                        newCardIds,
-                        Does.Not.Contain(rewardCard.Id),
-                        rewardTablePath + " contains a specification-only MVP card.");
+                        rewardCard.Id,
+                        Is.EqualTo(expectedCardIds[index]),
+                        rewardTablePath + " has an unexpected CardPool order.");
                 }
             }
         }
