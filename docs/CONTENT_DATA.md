@@ -9,8 +9,8 @@
 | 항목     | 내용                                                          |
 | ------ | ----------------------------------------------------------- |
 | 문서 상태  | 초안 (갱신)                                                     |
-| 버전     | 0.8.0                                                       |
-| 최종 수정일 | 2026-08-01 16:07 KST                                       |
+| 버전     | 0.9.0                                                       |
+| 최종 수정일 | 2026-08-02 12:35 KST                                       |
 | 관련 문서  | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자    | 이서영                                                    |
 | 필수 공유 대상 | 민정기 (액션 무기·탄막 데이터 계약) |
@@ -57,7 +57,8 @@
 | `CardEffectData`    | 카드 효과 단위    | `ScriptableObjects/Cards/`          |
 | `WeaponData`        | 총기 3종       | `ScriptableObjects/Weapons/`        |
 | `EnemyData`         | 적 1종        | `ScriptableObjects/Enemies/`        |
-| `EnemyActionData`   | 적 행동(의도+탄막) | `ScriptableObjects/EnemyActions/`   |
+| `EnemyActionData`   | 액션 모드 적 행동·탄막 | `ScriptableObjects/EnemyActions/`   |
+| `EnemyCardPatternData` | 카드 모드 적 2~4단계 고정 순환 | `ScriptableObjects/EnemyCardPatterns/` |
 | `BulletPatternData` | 탄막 패턴       | `ScriptableObjects/BulletPatterns/` |
 | `StatusEffectData`  | 상태 이상 2종    | `ScriptableObjects/StatusEffects/`  |
 | `RewardTableData`   | 보상 확률 테이블   | `ScriptableObjects/Rewards/`        |
@@ -111,7 +112,7 @@
 
 
 
-### 3.2 MVP 논리 카드 14종과 아키타입 시작 덱 14장
+### 3.2 MVP 논리 카드 14종과 실제 10장·개발 비교 14장 덱
 
 
 영구 덱에는 공용 기본 공격 슬롯 4장을 저장하고 카드 모드 세션 생성 시
@@ -147,22 +148,31 @@
 | `CARD-SPEC-007` | 방패 밀치기 | 1 | 방어도 | 피해 `2 + floor(Block × 0.75)` | `card.shield_bash` | 포함 |
 | `CARD-SPEC-008` | 방패 던지기 | 2 | 방어도 | 피해 `floor(Block × 1.5)`, Block 전량 소비 | `card.shield_throw` | 포함 |
 | `CARD-SPEC-009` | 티타늄 방패 | 2 | 방어도 | Block 12 | `card.titanium_shield` | 포함 |
-| `CARD-SPEC-010` | 방탄판 강화 | 1 | 방어도 | Block 5, 수명 +1, 최대 2단위 | `card.ballistic_plate_upgrade` | 포함 |
+| `CARD-SPEC-010` | 방탄판 강화 | 1 | 방어도 | Block 5, 선언 수명 2단위, 획득 상한 12 | `card.ballistic_plate_upgrade` | 포함 |
 | `CARD-SPEC-011` | 소이탄 | 2 | 화상 | 공격 피해 5, 화상 2 | `card.incendiary_round` | 포함 |
 | `CARD-SPEC-012` | 연료 투입 | 1 | 화상 | 화상 1, 조건부 드로우 1 | `card.fuel_injection` | 포함 |
 | `CARD-SPEC-013` | 점화 | 1 | 화상 | 공격 피해 2, 조건부 화상 즉시 발동 1회 | `card.ignite` | 포함 |
 | `CARD-SPEC-014` | 소각 | 2 | 화상 | 소비 화상 스택당 공격 피해 5 | `card.incinerate` | 포함 |
 
-최초 아키타입 시작 덱은 공통 골격 10장에 핵심 카드 4장을 더한다.
+실제 새 런과 `Dev_Integration`은 다음 common 10장을 고정으로 사용한다.
+보상 선택으로 카드가 추가되면 11장 이상으로 성장한다.
+
+| 프로필 ID | 구성 | 용도 | 합계 |
+|---|---|---|---:|
+| `deck.starter.common` | 기본 공격 슬롯 4, 기본 방어 4, 추가 드로우 1, 할로포인트 탄 1 | 실제 런·`Dev_Integration` | 10 |
+
+방밀·화상 14장 프로필은 common 10장에 핵심 카드 4장을 더한
+`Dev_CardGame` 개발 비교 전용 데이터다.
 
 | 프로필 ID | 공통 골격 | 추가 카드 | 합계 | 기본 공격 슬롯 |
 |---|---|---|---:|---:|
 | `deck.starter.block` | 기본 공격 슬롯 4, 기본 방어 4, 추가 드로우 1, 할로포인트 탄 1 | 방패 밀치기, 방패 던지기, 티타늄 방패, 방탄판 강화 각 1 | 14 | 4 |
 | `deck.starter.burn` | 기본 공격 슬롯 4, 기본 방어 4, 추가 드로우 1, 할로포인트 탄 1 | 소이탄, 연료 투입, 점화, 소각 각 1 | 14 | 4 |
 
-프로필의 슬롯 수 선언과 실제 평탄화 덱의 슬롯 수가 다르면 런과 카드
-세션을 생성하지 않는다. 슬롯 수는 프로필 데이터로 조정하며 구체 기본
-공격 카드와 레거시 기본 공격 카드는 영구 덱에 저장하지 않는다.
+14장 프로필과 selector는 실제 런이나 `Dev_Integration`의 시작 덱을
+변경할 수 없다. 프로필의 슬롯 수 선언과 실제 평탄화 덱의 슬롯 수가
+다르면 개발 비교 세션을 생성하지 않는다. 구체 기본 공격 카드와 레거시
+기본 공격 카드는 영구 덱에 저장하지 않는다.
 
 
 > `방어도(Block)`와 `보호막`은 별도 효과가 아니다. 두 모드 모두
@@ -260,6 +270,7 @@
 | `DisplayName` | string | 표시 이름                |
 | `MaxHealth`   | `int`  | 최대 체력                |
 | `ActionList`  | 목록     | `EnemyActionData` 참조 |
+| `CardPattern` | 참조     | `EnemyCardPatternData` 참조 |
 | `RewardTier`  | enum   | 보상 등급                |
 | `ViewPrefab`  | 참조     | 표시 프리팹               |
 
@@ -268,18 +279,34 @@
 
 
 
-### 5.2 MVP 일반 적 (2종)
+### 5.2 MVP 일반 적 11종
+
+공격 표기는 `타격당 피해 × 타수`이며 순환 직접 피해는 상태 피해를 제외한
+원시 합계다. 아래 수치는 구현과 초기 플레이 테스트용 잠정값이다.
+
+| 구간 | 적 | HP | 카드 고정 순환 | 직접 피해 합계 |
+|---|---|---:|---|---:|
+| 초반 | 일반 적1 | 30 | `4×1 → 7×1` | 11 |
+| 초반 | 추적 적1 | 30 | `2×2 → 4×1 → 2×3` | 14 |
+| 초반 | 영역 적1 | 25 | `준비 → 2×2 → 3×2` | 10 |
+| 중반 | 수호 석상 | 40 | `Block 5(수명 1) → 4×2` | 8 |
+| 중반 | 성화 혼불 | 35 | `Burn 2 → 3×2 → 4×1 + Burn 1` | 10 |
+| 후반 | 청동 거상 | 120 | `준비 → 4×2 → 3×3 → 3×4` | 29 |
+| 후반 | 석조 현무 | 120 | `Block 7(수명 1) → 4×2 → Block 7(수명 1) → 4×3` | 20 |
+| 초반 | 저주받은 수행자 | 25 | `3×1 → 3×1 → 2×3` | 12 |
+| 후반 | 결계 승려 | 60 | `Block 5(수명 2, 상한 12) → Block 7(수명 2, 상한 12)` | 0 |
+| 중반 | 냉기 향로 | 40 | `Slow 1 → 4×1 → 4×1 + Slow 1` | 8 |
+| 중반 | 발리스타 석상 | 45 | `준비 → 14×1` | 14 |
+
+위 HP는 1층 기준 기본값이다. 같은 층에서는 방 깊이로 HP나 카드 패턴
+수치를 변경하지 않는다. 현행 층별 HP +25%와 액션 피해 +15% 배율은
+유지한다. 카드 패턴 피해의 층별 배율 적용 여부는 후속 질문이며 현재
+고정 피해 구현에는 적용하지 않는다.
 
 
-| Id  | 이름    | 최대 체력 | 행동 패턴 수 | 상태    |
-| --- | ----- | ----- | ------- | ----- |
-| 1   | 일반 적1 | 30    | 3       | 임시 확정 |
-| 2   | 일반 적2 | 50    | 3       | 임시 확정 |
 
 
-
-
-### 5.3 적 행동 (`EnemyActionData`)
+### 5.3 액션 적 행동 (`EnemyActionData`)
 
 필드는 `TECH_ARCHITECTURE.md` 9.4를 기준으로 한다.
 
@@ -295,25 +322,26 @@
 | `BulletPatternData` | 액션 모드 탄막 패턴 참조 |
 | `SelectionWeight`   | 행동 선택 가중치      |
 
-카드 모드 의도 표시에 필요한 데이터는 다음을 제공해야 한다.
+`EnemyActionData`는 액션 모드 행동과 탄막만 정의한다. 카드 패턴 수치와
+진행 위치를 이 데이터에서 읽지 않는다.
 
-- 공격: 칼 Sprite와 `DamagePerHit`, `HitCount`
-- 방어: 방패 Sprite와 `BlockAmount`
-- 상태 부여: 대응 상태 Sprite와 표시 가능한 지속 단위 또는 중첩 수
-- tooltip 범주: 공격, 방어, 해로운 효과, 이로운 효과
+### 5.4 카드 적 패턴 (`EnemyCardPatternData`)
 
-의도 Sprite를 `EnemyActionData`가 직접 참조할지 공용 Presentation Catalog가 `IntentType`을 매핑할지는 구현 전에 하나로 확정한다. 어느 방식을 선택하더라도 플레이어용 tooltip에는 정확한 행동명이나 추가 수치를 저장하지 않는다.
+| 필드 | 설명 |
+|---|---|
+| `Id` | 패턴 식별자 |
+| `Steps` | 2~4단계 결정적 고정 순환 |
+| `Step.Id` | 패턴 내 고유 행동 ID |
+| `Step.ActionType` | Attack / Block / Prepare / ApplyStatus / AttackThenStatus |
+| `Step.DamagePerHit`, `HitCount` | 균등 다단 직접 피해 |
+| `Step.BlockAmount`, `BlockLifetimeUnits`, `BlockCap` | Block 획득량·선언 수명·선택적 상한 |
+| `Step.StatusEffectId`, `StatusAmount` | Slow 또는 Burn 적용량 |
 
-
-> 필드명과 소유권은 `TECH_ARCHITECTURE.md` 9.4의 PascalCase 계약을 따른다. 의도 Sprite의 직접 소유 여부만 아래 Presentation 매핑 결정으로 남긴다.
-
-
-| Id  | 소속 적 | 행동 이름 | 피해 × 횟수 | 상태부여 | 탄막 패턴ID | 상태    |
-| --- | ---- | ----- | ------- | ---- | ------- | ----- |
-| 1   | 일반   | 일반 공격 | 3*1     |      | 1       | 임시 확정 |
-
-
-> 하나의 `EnemyActionData`가 **카드 의도**와 **액션 탄막**을 동시에 정의한다. (카드 표현: 이서영 / 탄막 구현: 민정기)
+일반 적 패턴은 가중치 랜덤과 조건부 분기를 사용하지 않는다. 준비는 다른
+효과를 갖지 않고 한 행동을 소비한다. 복합 행동은 모든 공격을 먼저
+해결하고 플레이어 생존 시 상태를 한 번 적용한다. Validator는 길이,
+비어 있거나 중복된 ID, 공격값, 준비 무효과, Block 수명·상한, 허용 상태와
+복합 순서를 검사한다.
 
 ---
 
@@ -479,6 +507,23 @@
 데이터: `RewardTable_Boss.asset` (`SlotCount 5`, `GuaranteedGunSlots 1`,
 `GunPool = [Weapon_Rifle, Weapon_Flamethrower]`).
 
+### 9.3 완료 보상 기회와 일반 적 출현 eligibility
+
+보상 선택, 명시적 건너뛰기 또는 열지 않은 상자 포기로 보상 기회가 정상
+종료되면 기회별 completion token을 정확히 한 번 완료하고 런 전체 완료
+보상 기회 수를 1 증가시킨다. 패널 표시·보상 적용의 기술적 실패는 완료가
+아니다. 중복 callback과 이전 기회의 지연 callback은 무시한다.
+
+| 완료 보상 기회 수 | 출현 가능 구간 |
+|---:|---|
+| 0~3 | 초반 |
+| 4~7 | 초반·중반 |
+| 8 이상 | 초반·중반·후반 |
+
+이 정책은 출현 가능 풀만 정의한다. 실제 조합, 약한 적의 배치 수 증가와
+절차적 방 생성은 후속 기능이 소유한다. 후반 방에도 낮은 구간 적이 출현할
+수 있다.
+
 
 ---
 
@@ -489,9 +534,9 @@
 
 | 콘텐츠   | MVP 목표     | 상태    |
 | ----- | ---------- | ----- |
-| 카드    | 논리 카드 14종, 아키타입 시작 덱 14장 2종, 기본 공격 세션 정의 3종 | 명세 확정·일부 ID 후속 |
+| 카드    | 논리 카드 14종, 실제 시작 덱 10장 1종, 개발 비교 14장 프로필 2종, 기본 공격 세션 정의 3종 | 명세 확정·일부 ID 후속 |
 | 총기    | 표준 ID 3종, 실제 WeaponData는 후속 | 확정/후속 |
-| 일반 적  | 2종         | 확정    |
+| 일반 적  | 11종, 카드 고정 순환 11개 | 잠정 수치 구현 기준 |
 | 보스    | 1종         | 확정    |
 | 탄막 패턴 | 2~3종       | 임시 확정 |
 | 보스 패턴 | 2~3종       | 임시 확정 |
@@ -523,16 +568,17 @@
 
 ## 12. 미결정 항목 (구현 전 확정 필요)
 
-- [ ] 의도 Sprite 소유 위치를 `EnemyActionData` 직접 참조 또는 공용 Presentation Catalog 중 하나로 확정
+- [ ] 카드 의도 Sprite를 공용 Presentation Catalog에서 매핑할 최종 asset 구성
 - [ ] 확정된 유한 예비 탄약·탄창·재장전 계약을 표현할 `WeaponData` 필드 배치
 - [ ] `EnemyData` `MoveSpeed`·`ActionSelection` 필드 추가 여부
 - [ ] 보스 페이즈 유무 및 페이즈 수
-- [ ] 일반 적 2종의 행동 패턴 수치
+- [ ] 일반 적 11종 잠정 수치의 플레이 테스트 기반 최종 조정
 - [ ] 탄막 패턴 2~3종의 탄환 수·속도·피해
 - [ ] 보스 체력·패턴 수치
 - [ ] 보스 보상 구성
 - [ ] 액션 모드 화염방사기의 화상 부여 스택
-- [ ] 카드 구현 이후 비교 플레이용 방어도·화상 덱 구성과 밸런스 기준
+- [ ] 카드 패턴 피해의 층별 배율 적용 여부
+- [ ] 카드·총기 성장 대표 조합과 최종 밸런스 통과 기준
 
 ---
 
@@ -556,4 +602,5 @@
 | 0.6.1 | 2026-07-31 20:07 KST | 확정 완료된 신규 카드 ID·보상 풀 제외 항목을 미결정 목록에서 제거 | 이서영 |
 | 0.7.0 | 2026-08-01 KST | 방밀·화상 14장 시작 덱 프로필과 조정 가능한 기본 공격 슬롯 4장 계약 확정 | 이서영 |
 | 0.8.0 | 2026-08-01 16:07 KST | 신규 MVP 카드 10종을 일반·보스의 고유 13장 균등 카드 풀에 편입하고 기본 공격 제외 계약 유지 | 이서영 |
+| 0.9.0 | 2026-08-02 12:35 KST | 일반 적 11종 카드 고정 순환·HP, 카드 전용 schema, 실제 10장/개발 14장 분리와 보상 기회별 출현 eligibility 확정 | 이서영 |
 

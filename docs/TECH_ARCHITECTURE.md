@@ -5,10 +5,11 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 0.9.1 |
-| 최종 수정일 | 2026-08-01 16:07 KST |
+| 버전 | 1.0.0 |
+| 최종 수정일 | 2026-08-02 12:35 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
+| 필수 공유 대상 | 민정기 (플레이어 Slow의 액션 투사체 피해 스냅샷) |
 
 ---
 
@@ -183,6 +184,7 @@ Static Data Layer
 - CardData
 - EnemyData
 - EnemyActionData
+- EnemyCardPatternData
 - WeaponData
 - StatusEffectData
 - RewardTableData
@@ -683,7 +685,8 @@ EnemyData
 - Id
 - DisplayName
 - MaxHealth
-- ActionList
+- ActionList                 // 액션 모드 전용
+- CardPattern                // EnemyCardPatternData
 - RewardTier
 - ViewPrefab
 ```
@@ -702,9 +705,28 @@ EnemyActionData
 - SelectionWeight
 ```
 
-카드 모드에서는 수치와 Intent로 표현한다.
+`EnemyActionData`는 액션 모드 행동과 탄막만 정의한다. 카드 모드 행동은
+`EnemyCardPatternData`가 별도로 소유하며 두 데이터의 수치와 진행 위치를
+자동 동기화하지 않는다.
 
-액션 모드에서는 `BulletPatternData`를 통해 실시간 패턴으로 표현한다.
+## 9.4.1 `EnemyCardPatternData`
+
+```text
+EnemyCardPatternData
+- Id
+- Steps[2..4]
+
+EnemyCardPatternStepData
+- Id
+- ActionType                 // Attack, Block, Prepare, ApplyStatus, AttackThenStatus
+- DamagePerHit
+- HitCount
+- BlockAmount
+- BlockLifetimeUnits
+- BlockCap
+- StatusEffectId
+- StatusAmount
+```
 
 ## 9.5 `WeaponData`
 
@@ -1218,22 +1240,13 @@ MVP 상태 이상은 단위 시간과 중첩 기반으로 처리한다.
 
 ## 16. 적 행동과 탄막 구조
 
-## 16.1 공통 행동 데이터
+## 16.1 모드별 행동 데이터
 
-`EnemyActionData`가 카드 의도와 액션 패턴을 함께 정의한다.
-
-```text
-EnemyActionData
-├── Card Intent
-│   ├── DamagePerHit
-│   ├── HitCount
-│   ├── BlockAmount
-│   └── StatusEffect
-└── Action Pattern
-    ├── BulletPatternData
-    ├── PatternDuration
-    └── Telegraph
-```
+`EnemyActionData`와 `EnemyState.CurrentActionId`는 액션 행동·탄막과 액션
+진행만 소유한다. `EnemyCardPatternData`는 카드 전용 2~4단계 고정 순환을
+소유하고 `EnemyState.CardPatternCursor`와 `CurrentCardActionId`는 적
+인스턴스별 카드 진행을 소유한다. 두 모드는 HP, Block, Slow와 Burn만
+공유하며 행동 데이터와 진행 위치는 공유하지 않는다.
 
 ## 16.2 `EnemyPatternController`
 
@@ -1409,7 +1422,7 @@ GameResultPresenter
 | 책임 | 소유자 | 계약 |
 |---|---|---|
 | 좌우 카드 전투원 View | `CardCombatantHudPresenter` | 기존 Sprite 재사용, 현재/최대 체력과 Block·상태 표시 |
-| 적 의도 | `EnemyIntentPresenter` | `EnemyActionData` 읽기 전용, 아이콘·수치·추상 tooltip·행동 전환 강조 |
+| 적 의도 | `EnemyIntentPresenter` | 현재 카드 패턴 단계와 `EnemyIntentForecast` 읽기 전용, 아이콘·수치·tooltip·행동 전환 강조 |
 | 상태 효과 행 | `StatusEffectHudPresenter` | 버프 우선, `DisplayPriority` 내림차순, 체력바 폭 기준 줄바꿈 |
 | 카드 설명 | `CardEffectDescriptionGenerator` | `CardEffectData`에서 한글 문장 전체 자동 생성 |
 | 손패 | `CardHandPresenter`, `CardView` | 하단 중앙 완만한 부채꼴, 카드 수 증가 시 겹침 확대, hover 대상만 상승·1.15배·최상단 |
@@ -2279,18 +2292,20 @@ BlockRuntime
 
 ### 34.5 Block 연산 소유권
 
-`BlockRuntime`은 일반 획득 시 부분 진행을 0으로 만들되 남은 수명은
-`max(현재, 1)`로 유지한다. `ExtendLifetime`과 `ConsumeAll`만 각각
-명시적 수명 연장과 카드 효과 전량 소비를 수행한다. Block 기반 피해는
-카드 해결 시작 시 `PlayerState.Block`을 스냅샷한다.
+`BlockRuntime.Grant`는 Block 추가량, 선택적 상한과 선언 수명을 함께 받아
+획득량과 공용 수명을 한 번에 결정한다. 수명은
+`max(현재, 선언 수명)`으로 갱신하고 선언 수명이 현재 이상일 때만 부분
+진행을 초기화한다. `ConsumeAll`은 카드 효과 전량 소비를 수행한다.
+Block 기반 피해는 카드 해결 시작 시 현재 Block을 스냅샷한다.
 
 ### 34.6 화상 반응과 적 행동 표시 순서
 
-`CardAttackReactionRuntime`은 카드 세션이 소유하고 전투의
-`DamageResolver`를 구독한다. 화염 방패는 다음 적 행동의 첫 유효
-`Attack` 해결 직후 화상 2를 적용하고 반응을 소비한다. 적 행동 종료 시
-미사용 반응을 만료하고 같은 행동에서 새로 부여된 화상을 일반 발동한
-후 전투 결과를 평가한다.
+`CardAttackReactionRuntime`은 카드 세션이 반응 예약을 소유하되 적 행동
+중 live `DamageResolver` observer로 상태를 직접 바꾸지 않는다. 화염 방패
+반응은 `EnemyCardTurnTransaction`의 gameplay 계산에 포함되어 다음 적
+행동의 첫 유효 `Attack` 뒤 화상 2 적용과 반응 소비를 함께 커밋한다.
+적 행동 종료 시 미사용 반응 만료와 적 대상 Burn 발동을 같은 transaction
+결과에 포함한 뒤 전투 결과를 평가한다.
 
 `EnemyActionResult.ResolutionSteps`는 `EnemyHit`, `AttackReaction`,
 `ActionEndStatus`를 실제 해결 순서대로 보존하는 불변 표시 투영이다.
@@ -2322,7 +2337,67 @@ BlockRuntime
 
 ---
 
-## 35. 변경 이력
+## 35. 일반 적 카드 패턴 구현 소유권
+
+### 35.1 카드 패턴 검증과 런타임
+
+`EnemyCardPatternValidator`는 카드 모드 상태를 변경하기 전에 패턴 전체의
+순환 길이, 단계 ID, 공격값, 준비 행동 무효과, Block 수명·상한,
+Slow/Burn 허용 상태와 복합 순서를 검증한다. `EnemyCardPatternRuntime`은
+`EnemyState.CardPatternCursor`를 읽고 현재 단계를 제공하되 커서를 직접
+전진시키지 않는다. 성공한 적 행동 transaction만 커서를 한 번 전진시킨다.
+
+### 35.2 Block 전투 수명 소유권
+
+`CombatantBlockRuntimeRegistry`는 전투 수명 동안 플레이어와 각 적마다
+정확히 하나의 `BlockRuntime`을 소유한다. 카드 세션은 비소유 참조만
+사용하고 세션 종료나 모드 전환에는 폐기하지 않으며 전투 종료에만
+폐기한다.
+
+Block grant는 획득량, 선택적 상한과 선언 수명을 한 원자 연산으로 처리한다.
+수명은 `max(현재 남은 수명, 선언 수명)`이며 같거나 긴 선언은 실제 획득량이
+0이어도 부분 진행을 초기화한다. 더 짧은 선언은 수명과 진행을 변경하지
+않는다. Block이 0이면 수명과 진행도 0으로 초기화한다. 플레이어 수명은
+정상 적 행동 창 뒤, 적 수명은 정상 플레이어 행동 창 뒤 감소한다.
+
+### 35.3 적 행동 transaction과 event 경계
+
+`EnemyCardTurnTransaction`은 적 행동과 화염 방패 같은 gameplay reaction을
+snapshot 복제본에서 하나의 결과로 계획한다. 검증이 끝난 결과만 transaction
+전용 mutation 경로로 live HP, Block, 상태, 반응, 카드 커서와 완료 수에
+일괄 커밋한다. gameplay reaction은 observer callback이 아니라 transaction
+계산 입력이다.
+
+커밋 전에는 live 상태 변경 event를 발행하지 않는다. 성공 뒤 UI와 전투
+결과 observer 알림만 event buffer에서 한 번 발행하고 observer 예외는
+기록하되 성공한 gameplay commit을 롤백하지 않는다. 계산·커밋 실패는 적
+행동이 바꾼 상태, 반응, 커서와 완료 수만 복원하며 이미 확정된 카드 사용과
+플레이어 행동 창 결과는 유지한다.
+
+### 35.4 의도 forecast와 HUD
+
+`EnemyIntentForecast`는 카드 행동 resolver와 같은 순수 계산 정책을
+사용한다. 공격은 공격자 상태 보정과 타격별 내림을 반영한 타격당 피해,
+타수와 총합을 제공하되 대상 Block, 예상 HP 피해와 예상 Block 소모는
+계산하지 않는다. Block·상태 행동은 상한 반영 실제 결과, 수명·지속과
+복합 해결 순서를 제공한다. Presenter는 forecast를 표시만 하고 전투 상태를
+변경하지 않는다.
+
+### 35.5 콘텐츠 Builder와 Scene 경계
+
+`NormalEnemyCardPatternContentBuilder`는
+`Assets/ScriptableObjects/EnemyCardPatterns/`의 11개 카드 패턴,
+`EnemyData.CardPattern` 참조와 승인된 세 HP 변경을 멱등 생성·갱신한다.
+기존 액션 `ActionList`, 탄막 asset과 액션 적 builder는 변경하지 않는다.
+Scene, ScriptableObject와 `.meta`는 Unity Editor 결과만 사용한다.
+
+실제 새 런과 `Dev_Integration`은 `deck.starter.common` 고정 10장을 사용한다.
+`deck.starter.block`과 `deck.starter.burn`의 14장 프로필 및
+`CardDeckProfileSelector`는 `Dev_CardGame` 개발 비교 흐름에서만 유지한다.
+
+---
+
+## 36. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
@@ -2340,3 +2415,4 @@ BlockRuntime
 | 0.8.0 | 2026-07-31 22:56 KST | 최신 `main` 기반 `Dev_Integration` 카드 HUD·3슬롯 승격 완료와 `Dev_ActionEnemy` 단독 4슬롯 예외 경계 반영 | 이서영 |
 | 0.9.0 | 2026-08-01 KST | CardDeckProfileData 권위와 방밀·화상 14장 프로필·4슬롯 통합 경계 반영 | 이서영 |
 | 0.9.1 | 2026-08-01 16:07 KST | 더미·보상 UI 계약, 95%·5% 보상 생성, Dev_CardGame 전용 아키타입 선택과 실제 보상 중심 Dev_Integration 경계를 동기화 | 이서영 |
+| 1.0.0 | 2026-08-02 12:35 KST | 카드 전용 패턴·커서, Block registry, 적 행동 transaction/event buffer, forecast와 11종 콘텐츠 Builder 소유권 확정 | 이서영 |
