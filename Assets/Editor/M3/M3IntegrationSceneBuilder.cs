@@ -112,6 +112,8 @@ namespace Game.EditorTools
         private static void EnsureCardAssets()
         {
             MvpCardContentBuilder.EnsureContent();
+            MvpDeckProfileContentBuilder.EnsureContent();
+            NormalEnemyCardPatternContentBuilder.EnsureContent();
             AssetDatabase.SaveAssets();
         }
 
@@ -195,17 +197,30 @@ namespace Game.EditorTools
             background.color = new Color(0.035f, 0.045f, 0.09f, 1f);
             Stretch(panel.GetComponent<RectTransform>());
 
-            Text title = CreateText(panel.transform, "Title", "CARD BATTLE", new Vector2(0f, 405f), new Vector2(700f, 44f), 30, TextAnchor.MiddleCenter);
-            title.color = new Color(0.55f, 0.82f, 1f, 1f);
             Text playerHealth = CreateText(panel.transform, "PlayerHealth", "Player HP: 0 / 0", new Vector2(-500f, 342f), new Vector2(380f, 32f), 21, TextAnchor.MiddleLeft);
             Slider playerHealthBar = CreateHealthSlider(panel.transform, "PlayerHealthBar", new Vector2(-500f, 310f), new Color(0.2f, 0.78f, 0.4f, 1f));
             Text block = CreateText(panel.transform, "Block", "Block: 0", new Vector2(-500f, 278f), new Vector2(380f, 32f), 21, TextAnchor.MiddleLeft);
             Text enemyHealth = CreateText(panel.transform, "EnemyHealth", "Enemy HP: 0 / 0", new Vector2(500f, 342f), new Vector2(380f, 32f), 21, TextAnchor.MiddleRight);
             Slider enemyHealthBar = CreateHealthSlider(panel.transform, "EnemyHealthBar", new Vector2(500f, 310f), new Color(0.88f, 0.24f, 0.24f, 1f));
-            Text energy = CreateText(panel.transform, "Energy", "Energy: 3 / 3", new Vector2(500f, 278f), new Vector2(380f, 32f), 21, TextAnchor.MiddleRight);
+            GameObject energyBadge = CreateUiObject("EnergyBadge", panel.transform);
+            RectTransform energyBadgeRect = energyBadge.GetComponent<RectTransform>();
+            energyBadgeRect.anchoredPosition = new Vector2(0f, 405f);
+            energyBadgeRect.sizeDelta = new Vector2(64f, 64f);
+            Image energyIcon = energyBadge.AddComponent<Image>();
+            energyIcon.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(
+                "Assets/Art/UI/CardMode/Icons/icon_energy.png");
+            energyIcon.preserveAspect = true;
+            Text energy = CreateText(
+                energyBadge.transform,
+                "Energy",
+                "3",
+                Vector2.zero,
+                new Vector2(64f, 64f),
+                21,
+                TextAnchor.MiddleCenter);
             Text piles = CreateText(panel.transform, "Piles", "Total 0 | Draw 0 | Hand 0 | Discard 0", new Vector2(0f, 242f), new Vector2(860f, 34f), 20, TextAnchor.MiddleCenter);
             Text phase = CreateText(panel.transform, "Phase", "Phase: NotStarted", new Vector2(-410f, 202f), new Vector2(440f, 34f), 20, TextAnchor.MiddleLeft);
-            Text turns = CreateText(panel.transform, "CompletedTurns", "Completed Turns: 0", new Vector2(410f, 202f), new Vector2(440f, 34f), 20, TextAnchor.MiddleRight);
+            Text turns = CreateText(panel.transform, "CurrentTurn", "현재 턴 1", new Vector2(-700f, 405f), new Vector2(300f, 44f), 23, TextAnchor.MiddleLeft);
             Text intent = CreateText(panel.transform, "Intent", "Intent: -", new Vector2(0f, 162f), new Vector2(760f, 38f), 22, TextAnchor.MiddleCenter);
             Text result = CreateText(panel.transform, "Result", "Result: -", new Vector2(0f, -315f), new Vector2(1000f, 40f), 20, TextAnchor.MiddleCenter);
             result.color = new Color(0.55f, 0.82f, 1f, 1f);
@@ -241,6 +256,14 @@ namespace Game.EditorTools
             serializedHand.ApplyModifiedPropertiesWithoutUndo();
 
             Button endTurn = CreateButton(panel.transform, "EndTurnButton", "End Turn", new Vector2(-145f, -245f));
+            Text endTurnStatus = CreateText(
+                panel.transform,
+                "EndTurnStatus",
+                string.Empty,
+                new Vector2(-145f, -292f),
+                new Vector2(430f, 34f),
+                16,
+                TextAnchor.MiddleCenter);
             Button completeEnemyTurn = CreateButton(panel.transform, "CompleteEnemyTurnButton", "Complete Enemy Turn", new Vector2(145f, -245f));
             completeEnemyTurn.GetComponent<RectTransform>().sizeDelta = new Vector2(250f, 52f);
             CardBattleHudPresenter hud = panel.AddComponent<CardBattleHudPresenter>();
@@ -259,6 +282,7 @@ namespace Game.EditorTools
             serializedHud.FindProperty("intentText").objectReferenceValue = intent;
             serializedHud.FindProperty("resultText").objectReferenceValue = result;
             serializedHud.FindProperty("endTurnButton").objectReferenceValue = endTurn;
+            serializedHud.FindProperty("endTurnStatusText").objectReferenceValue = endTurnStatus;
             serializedHud.FindProperty("completeEnemyTurnButton").objectReferenceValue = completeEnemyTurn;
             serializedHud.ApplyModifiedPropertiesWithoutUndo();
             return panel;

@@ -100,6 +100,27 @@ namespace Game.Tests.EditMode
             Assert.That(result.DamageResults[1].RemainingHealth, Is.EqualTo(88));
         }
 
+        [Test]
+        public void TryPlayAttackCard_SlowedPlayer_OneByFiveDealsZeroPerHit()
+        {
+            TestFixture fixture = CreateFixture(
+                CreateAttackCard(cost: 1, damageValues: new[] { 1, 1, 1, 1, 1 }));
+            StatusEffects.ApplySlow(
+                fixture.Context.PlayerState,
+                turns: 1,
+                sourceId: "enemy.slow");
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayAttackCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(result.DamageResults, Has.Count.EqualTo(5));
+            Assert.That(result.DamageResults, Has.All.Matches<DamageResult>(
+                damage => damage.FinalDamage == 0
+                    && damage.HealthDamage == 0));
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(100));
+        }
+
         [TestCase("card.basic_attack.pistol", 4)]
         [TestCase("card.basic_attack.rifle", 7)]
         public void TryPlayAttackCard_WeaponDamageCard_DealsConfiguredDamage(

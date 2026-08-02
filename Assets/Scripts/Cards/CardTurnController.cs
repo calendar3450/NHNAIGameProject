@@ -16,13 +16,21 @@ namespace Game.Cards
         private readonly BattleContext _battleContext;
         private readonly DeckRuntime _deckRuntime;
         private readonly EnemyActionData _enemyAction;
+        private readonly EnemyCardPatternRuntime _enemyCardPatternRuntime;
         private readonly EnemyCardActionResolver _enemyActionResolver;
         private readonly DamageResolver _damageResolver;
         private readonly BlockRuntime _playerBlockRuntime;
+        private readonly BlockRuntime _enemyBlockRuntime;
         private readonly CardAttackReactionRuntime _attackReactionRuntime;
+        private readonly EnemyCardTurnTransaction _enemyTurnTransaction;
         private readonly bool _ownsPlayerBlockRuntime;
+        private readonly bool _ownsEnemyBlockRuntime;
         private EnemyState _intentOwner;
+        private bool _ownsCurrentCardActionId;
         private CardTurnResult _resolvedEnemyTurn;
+        private bool _playerWindowStatusesAdvanced;
+        private bool _isResolvingEnemyAction;
+        private int _reportedObserverExceptionCount;
         private bool _isDisposed;
 
         public CardTurnController(
@@ -92,10 +100,19 @@ namespace Game.Cards
                 ?? throw new ArgumentNullException(nameof(enemyActionResolver));
             _damageResolver = damageResolver
                 ?? throw new ArgumentNullException(nameof(damageResolver));
+            _enemyTurnTransaction = new EnemyCardTurnTransaction();
             _playerBlockRuntime = new BlockRuntime(
                 _battleContext.PlayerState,
                 playerBlockDurationTurns);
             _ownsPlayerBlockRuntime = true;
+            EnemyState target = _battleContext.SelectedCardTarget
+                ?? throw new ArgumentException(
+                    "A selected enemy is required for Block timing.",
+                    nameof(battleContext));
+            _enemyBlockRuntime = new BlockRuntime(
+                target,
+                DefaultPlayerBlockDurationTurns);
+            _ownsEnemyBlockRuntime = true;
             Phase = CardTurnPhase.NotStarted;
         }
 
@@ -115,6 +132,7 @@ namespace Game.Cards
                 enemyAction,
                 enemyActionResolver,
                 playerBlockRuntime,
+                null,
                 new DamageResolver(),
                 attackReactionRuntime: null,
                 ownsPlayerBlockRuntime: false)
@@ -134,6 +152,7 @@ namespace Game.Cards
                 enemyAction,
                 enemyActionResolver,
                 playerBlockRuntime,
+                null,
                 damageResolver,
                 attackReactionRuntime: null,
                 ownsPlayerBlockRuntime: false)
@@ -154,6 +173,79 @@ namespace Game.Cards
                 enemyAction,
                 enemyActionResolver,
                 playerBlockRuntime,
+                null,
+                damageResolver,
+                attackReactionRuntime,
+                ownsPlayerBlockRuntime: false)
+        {
+        }
+
+        public CardTurnController(
+            BattleContext battleContext,
+            DeckRuntime deckRuntime,
+            EnemyActionData enemyAction,
+            EnemyCardPatternRuntime enemyCardPatternRuntime,
+            EnemyCardActionResolver enemyActionResolver,
+            BlockRuntime playerBlockRuntime,
+            BlockRuntime enemyBlockRuntime,
+            DamageResolver damageResolver,
+            CardAttackReactionRuntime attackReactionRuntime)
+            : this(
+                battleContext,
+                deckRuntime,
+                enemyAction,
+                enemyActionResolver,
+                playerBlockRuntime,
+                enemyBlockRuntime,
+                damageResolver,
+                attackReactionRuntime,
+                ownsPlayerBlockRuntime: false,
+                enemyCardPatternRuntime: enemyCardPatternRuntime)
+        {
+        }
+
+        public CardTurnController(
+            BattleContext battleContext,
+            DeckRuntime deckRuntime,
+            EnemyActionData enemyAction,
+            EnemyCardPatternRuntime enemyCardPatternRuntime,
+            EnemyCardActionResolver enemyActionResolver,
+            BlockRuntime playerBlockRuntime,
+            BlockRuntime enemyBlockRuntime,
+            DamageResolver damageResolver,
+            CardAttackReactionRuntime attackReactionRuntime,
+            EnemyCardTurnTransaction enemyTurnTransaction)
+            : this(
+                battleContext,
+                deckRuntime,
+                enemyAction,
+                enemyActionResolver,
+                playerBlockRuntime,
+                enemyBlockRuntime,
+                damageResolver,
+                attackReactionRuntime,
+                ownsPlayerBlockRuntime: false,
+                enemyCardPatternRuntime: enemyCardPatternRuntime,
+                enemyTurnTransaction: enemyTurnTransaction)
+        {
+        }
+
+        public CardTurnController(
+            BattleContext battleContext,
+            DeckRuntime deckRuntime,
+            EnemyActionData enemyAction,
+            EnemyCardActionResolver enemyActionResolver,
+            BlockRuntime playerBlockRuntime,
+            BlockRuntime enemyBlockRuntime,
+            DamageResolver damageResolver,
+            CardAttackReactionRuntime attackReactionRuntime)
+            : this(
+                battleContext,
+                deckRuntime,
+                enemyAction,
+                enemyActionResolver,
+                playerBlockRuntime,
+                enemyBlockRuntime,
                 damageResolver,
                 attackReactionRuntime,
                 ownsPlayerBlockRuntime: false)
@@ -166,9 +258,12 @@ namespace Game.Cards
             EnemyActionData enemyAction,
             EnemyCardActionResolver enemyActionResolver,
             BlockRuntime playerBlockRuntime,
+            BlockRuntime enemyBlockRuntime,
             DamageResolver damageResolver,
             CardAttackReactionRuntime attackReactionRuntime,
-            bool ownsPlayerBlockRuntime)
+            bool ownsPlayerBlockRuntime,
+            EnemyCardPatternRuntime enemyCardPatternRuntime = null,
+            EnemyCardTurnTransaction enemyTurnTransaction = null)
         {
             _battleContext = battleContext
                 ?? throw new ArgumentNullException(nameof(battleContext));
@@ -176,11 +271,14 @@ namespace Game.Cards
                 ?? throw new ArgumentNullException(nameof(deckRuntime));
             _enemyAction = enemyAction
                 ?? throw new ArgumentNullException(nameof(enemyAction));
+            _enemyCardPatternRuntime = enemyCardPatternRuntime;
             _enemyActionResolver = enemyActionResolver
                 ?? throw new ArgumentNullException(nameof(enemyActionResolver));
             _damageResolver = damageResolver
                 ?? throw new ArgumentNullException(nameof(damageResolver));
             _attackReactionRuntime = attackReactionRuntime;
+            _enemyTurnTransaction = enemyTurnTransaction
+                ?? new EnemyCardTurnTransaction();
             _playerBlockRuntime = playerBlockRuntime
                 ?? throw new ArgumentNullException(nameof(playerBlockRuntime));
             if (!ReferenceEquals(
@@ -192,18 +290,59 @@ namespace Game.Cards
                     nameof(playerBlockRuntime));
             }
 
+            EnemyState selectedTarget = _battleContext.SelectedCardTarget
+                ?? throw new ArgumentException(
+                    "A selected enemy is required for Block timing.",
+                    nameof(battleContext));
+            if (enemyBlockRuntime == null)
+            {
+                _enemyBlockRuntime = new BlockRuntime(
+                    selectedTarget,
+                    DefaultPlayerBlockDurationTurns);
+                _ownsEnemyBlockRuntime = true;
+            }
+            else
+            {
+                if (!ReferenceEquals(enemyBlockRuntime.Owner, selectedTarget))
+                {
+                    throw new ArgumentException(
+                        "The enemy Block runtime must belong to the selected enemy.",
+                        nameof(enemyBlockRuntime));
+                }
+
+                _enemyBlockRuntime = enemyBlockRuntime;
+                _ownsEnemyBlockRuntime = false;
+            }
+
             _ownsPlayerBlockRuntime = ownsPlayerBlockRuntime;
+            if (_enemyCardPatternRuntime != null
+                && !ReferenceEquals(
+                    _enemyCardPatternRuntime.Owner,
+                    selectedTarget))
+            {
+                throw new ArgumentException(
+                    "The card-pattern runtime must belong to the selected enemy.",
+                    nameof(enemyCardPatternRuntime));
+            }
             Phase = CardTurnPhase.NotStarted;
         }
 
         public CardTurnPhase Phase { get; private set; }
         public EnemyActionData CurrentIntent { get; private set; }
+        public EnemyCardPatternStepData CurrentCardAction =>
+            _enemyCardPatternRuntime?.CurrentStep;
+        public EnemyState SelectedEnemy => _battleContext.SelectedCardTarget;
+        public PlayerState PlayerState => _battleContext.PlayerState;
         public BlockRuntime PlayerBlockRuntime => _playerBlockRuntime;
+        public BlockRuntime EnemyBlockRuntime => _enemyBlockRuntime;
         public bool HasResolvedEnemyAction => _resolvedEnemyTurn != null;
+        public IReadOnlyList<Exception> LastObserverExceptions { get; private set; } =
+            Array.Empty<Exception>();
 
         public event Action<CardTurnPhase> OnPhaseChanged;
         public event Action<EnemyActionData> OnEnemyIntentChanged;
         public event Action<CardTurnResult> OnTurnCompleted;
+        public event Action<Exception> OnObserverException;
 
         public CardTurnResult StartTurn()
         {
@@ -252,6 +391,7 @@ namespace Game.Cards
             _battleContext.IsCardTurnResolving = true;
             SetPhase(CardTurnPhase.EnemyActionPhase);
             int discarded = _deckRuntime.DiscardHand();
+            _enemyBlockRuntime.AdvanceUnit();
             return Success(cardsDiscarded: discarded);
         }
 
@@ -265,15 +405,66 @@ namespace Game.Cards
             ThrowIfDisposed();
             if (Phase != CardTurnPhase.EnemyActionPhase
                 || !_battleContext.IsCardTurnResolving
-                || _resolvedEnemyTurn != null)
+                || _resolvedEnemyTurn != null
+                || _isResolvingEnemyAction)
             {
                 return Failure(CardTurnFailureReason.InvalidPhase);
             }
+
+            _isResolvingEnemyAction = true;
+            try
+            {
+                return ResolveEnemyActionCore();
+            }
+            finally
+            {
+                _isResolvingEnemyAction = false;
+            }
+        }
+
+        private CardTurnResult ResolveEnemyActionCore()
+        {
+            if (!_playerWindowStatusesAdvanced)
+            {
+                LastObserverExceptions = Array.Empty<Exception>();
+                _reportedObserverExceptionCount = 0;
+            }
+            var observerErrors = new List<Exception>(LastObserverExceptions);
 
             CardTurnFailureReason failure = ValidateBattleState();
             if (failure != CardTurnFailureReason.None)
             {
                 return AbortEnemyPhase(failure);
+            }
+
+            if (!_playerWindowStatusesAdvanced)
+            {
+                observerErrors.AddRange(
+                    _enemyTurnTransaction.AdvancePlayerWindowStatuses(
+                        _battleContext.PlayerState,
+                        _playerBlockRuntime,
+                        _damageResolver));
+                _playerWindowStatusesAdvanced = true;
+                LastObserverExceptions = observerErrors.AsReadOnly();
+                ReportUnreportedObserverExceptions();
+            }
+
+            if (_battleContext.PlayerState.IsDead)
+            {
+                EnemyActionResult skippedAction = new EnemyActionResult(
+                    action: _enemyCardPatternRuntime == null
+                        ? _enemyAction
+                        : null,
+                    cardAction: _enemyCardPatternRuntime?.CurrentStep);
+                BattleResult terminalResult =
+                    _battleContext.EvaluateBattleResult();
+                CardTurnResult terminal = Success(
+                    enemyActionResult: skippedAction,
+                    battleResult: terminalResult);
+                _resolvedEnemyTurn = terminal;
+                LastObserverExceptions = observerErrors.AsReadOnly();
+                PublishTurnCompleted(terminal);
+                return terminal;
             }
 
             failure = ValidateEnemyAction();
@@ -285,41 +476,59 @@ namespace Game.Cards
             }
 
             EnemyState actionOwner = _battleContext.SelectedCardTarget;
-            EnemyActionResult actionResult;
-            _attackReactionRuntime?.BeginEnemyAction(
-                _battleContext.PlayerState,
-                actionOwner);
-            try
-            {
-                actionResult = _enemyActionResolver.Resolve(
-                    _enemyAction,
+            EnemyCardTurnTransactionResult transactionResult =
+                _enemyTurnTransaction.Execute(
+                    _enemyCardPatternRuntime == null ? _enemyAction : null,
+                    _enemyCardPatternRuntime?.CurrentStep,
                     actionOwner,
-                    _battleContext.PlayerState);
-            }
-            finally
-            {
-                _attackReactionRuntime?.EndEnemyAction();
-            }
-            int burnStacksBeforeTick =
-                StatusEffects.GetBurnStacks(actionOwner);
-            DamageResult? actionEndStatusDamage =
-                StatusEffects.AdvanceCardTurn(
-                actionOwner,
-                _damageResolver);
+                    _battleContext.PlayerState,
+                    _enemyBlockRuntime,
+                    _playerBlockRuntime,
+                    _attackReactionRuntime,
+                    _damageResolver,
+                    deferObserverPublication: true);
+            EnemyActionResult actionResult = transactionResult.ActionResult;
             actionResult = WithResolutionSteps(
                 actionResult,
-                burnStacksBeforeTick,
-                actionEndStatusDamage);
+                transactionResult.BurnStacksBeforeTick,
+                transactionResult.ActionEndStatusDamage);
+            int completedTurnsBefore = _battleContext.CardModeCompletedTurns;
+            int cursorBefore = actionOwner.CardPatternCursor;
+            string cardActionIdBefore = actionOwner.CurrentCardActionId;
+            bool sealWasActive = _battleContext.IsModeSwitchSealed;
+            int sealTurnsBefore = _battleContext.ModeSealRemainingCardTurns;
+            try
+            {
+                _battleContext.CardModeCompletedTurns++;
+                _enemyCardPatternRuntime?.CommitAndAdvance();
+                _battleContext.TickModeSealCardTurn();
+            }
+            catch
+            {
+                _battleContext.CardModeCompletedTurns = completedTurnsBefore;
+                actionOwner.CardPatternCursor = cursorBefore;
+                actionOwner.CurrentCardActionId = cardActionIdBefore;
+                if (sealWasActive)
+                {
+                    _battleContext.ActivateModeSeal(sealTurnsBefore);
+                }
+                else
+                {
+                    _battleContext.ClearModeSeal();
+                }
+                transactionResult.Rollback();
+                throw;
+            }
+
             BattleResult battleResult = _battleContext.EvaluateBattleResult();
-            _battleContext.CardModeCompletedTurns++;
-            // 보스 모드 전환 봉인은 카드 턴 완료를 단위로 풀린다 (3초=1턴 규약 — StatusTimingConfig).
-            _battleContext.TickModeSealCardTurn();
 
             CardTurnResult completion = Success(
                 enemyActionResult: actionResult,
                 battleResult: battleResult);
             _resolvedEnemyTurn = completion;
-            OnTurnCompleted?.Invoke(completion);
+            observerErrors.AddRange(transactionResult.PublishObservers());
+            LastObserverExceptions = observerErrors.AsReadOnly();
+            PublishTurnCompleted(completion);
             return completion;
         }
 
@@ -370,7 +579,8 @@ namespace Game.Cards
                 actionResult.Action,
                 actionResult.DamageResults,
                 actionResult.BlockGained,
-                steps.AsReadOnly());
+                steps.AsReadOnly(),
+                actionResult.CardAction);
         }
 
         /// <summary>
@@ -397,7 +607,6 @@ namespace Game.Cards
                 return completion;
             }
 
-            _playerBlockRuntime.AdvanceUnit();
             _resolvedEnemyTurn = null;
             StartTurnCore();
             return completion;
@@ -437,6 +646,11 @@ namespace Game.Cards
                 _playerBlockRuntime.Dispose();
             }
 
+            if (_ownsEnemyBlockRuntime)
+            {
+                _enemyBlockRuntime.Dispose();
+            }
+
             ClearIntent();
             _resolvedEnemyTurn = null;
             _battleContext.IsCardTurnResolving = false;
@@ -446,6 +660,7 @@ namespace Game.Cards
         private CardTurnResult StartTurnCore()
         {
             _resolvedEnemyTurn = null;
+            _playerWindowStatusesAdvanced = false;
             _battleContext.IsCardTurnResolving = true;
             try
             {
@@ -512,9 +727,20 @@ namespace Game.Cards
         {
             try
             {
-                _enemyActionResolver.Validate(
-                    _enemyAction,
-                    _battleContext.SelectedCardTarget);
+                if (_enemyCardPatternRuntime == null)
+                {
+                    _enemyActionResolver.Validate(
+                        _enemyAction,
+                        _battleContext.SelectedCardTarget);
+                }
+                else
+                {
+                    _enemyActionResolver.Validate(
+                        _enemyCardPatternRuntime.CurrentStep,
+                        _battleContext.SelectedCardTarget,
+                        _battleContext.PlayerState,
+                        _enemyBlockRuntime);
+                }
                 return CardTurnFailureReason.None;
             }
             catch (ArgumentException)
@@ -554,25 +780,44 @@ namespace Game.Cards
 
         private void SetIntent(EnemyActionData intent, EnemyState owner)
         {
-            if (_intentOwner != null && !ReferenceEquals(_intentOwner, owner))
+            bool sameOwner = ReferenceEquals(_intentOwner, owner);
+            if (_intentOwner != null
+                && !sameOwner
+                && _ownsCurrentCardActionId)
             {
-                _intentOwner.CurrentActionId = null;
+                _intentOwner.CurrentCardActionId = null;
             }
 
             _intentOwner = owner;
             CurrentIntent = intent;
-            owner.CurrentActionId = intent.Id;
+            if (sameOwner && _ownsCurrentCardActionId)
+            {
+                owner.CurrentCardActionId = intent.Id;
+            }
+            else if (string.IsNullOrWhiteSpace(owner.CurrentCardActionId))
+            {
+                owner.CurrentCardActionId = intent.Id;
+                _ownsCurrentCardActionId = true;
+            }
+            else
+            {
+                // A card-pattern runtime owns this persistent ID. Legacy intent
+                // presentation must not replace or clear it.
+                _ownsCurrentCardActionId = false;
+            }
+
             OnEnemyIntentChanged?.Invoke(intent);
         }
 
         private void ClearIntent()
         {
-            if (_intentOwner != null)
+            if (_intentOwner != null && _ownsCurrentCardActionId)
             {
-                _intentOwner.CurrentActionId = null;
-                _intentOwner = null;
+                _intentOwner.CurrentCardActionId = null;
             }
 
+            _intentOwner = null;
+            _ownsCurrentCardActionId = false;
             CurrentIntent = null;
             OnEnemyIntentChanged?.Invoke(null);
         }
@@ -598,6 +843,59 @@ namespace Game.Cards
                 reason,
                 completedTurns: _battleContext.CardModeCompletedTurns,
                 battleResult: _battleContext.BattleResult);
+        }
+
+        private void PublishTurnCompleted(CardTurnResult result)
+        {
+            var errors = new List<Exception>(LastObserverExceptions);
+            if (OnTurnCompleted != null)
+            {
+                foreach (Action<CardTurnResult> observer in
+                         OnTurnCompleted.GetInvocationList())
+                {
+                    try
+                    {
+                        observer(result);
+                    }
+                    catch (Exception exception)
+                    {
+                        errors.Add(exception);
+                    }
+                }
+            }
+
+            LastObserverExceptions = errors.AsReadOnly();
+            ReportUnreportedObserverExceptions();
+        }
+
+        private void ReportUnreportedObserverExceptions()
+        {
+            if (OnObserverException == null)
+            {
+                return;
+            }
+
+            int reportStart = _reportedObserverExceptionCount;
+            int reportEnd = LastObserverExceptions.Count;
+            _reportedObserverExceptionCount = reportEnd;
+            for (int index = reportStart;
+                 index < reportEnd;
+                 index++)
+            {
+                foreach (Action<Exception> reporter in
+                         OnObserverException.GetInvocationList())
+                {
+                    try
+                    {
+                        reporter(LastObserverExceptions[index]);
+                    }
+                    catch
+                    {
+                        // Diagnostics must not change a committed combat result.
+                    }
+                }
+            }
+
         }
 
         private static bool ContainsReference<T>(

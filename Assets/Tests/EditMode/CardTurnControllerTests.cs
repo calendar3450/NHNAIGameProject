@@ -11,10 +11,17 @@ namespace Game.Tests.EditMode
     public sealed class CardTurnControllerTests
     {
         private readonly List<ScriptableObject> _assets = new List<ScriptableObject>();
+        private readonly List<BlockRuntime> _borrowedBlockRuntimes =
+            new List<BlockRuntime>();
 
         [TearDown]
         public void TearDown()
         {
+            foreach (BlockRuntime runtime in _borrowedBlockRuntimes)
+            {
+                runtime.Dispose();
+            }
+            _borrowedBlockRuntimes.Clear();
             foreach (ScriptableObject asset in _assets)
             {
                 Object.DestroyImmediate(asset);
@@ -35,7 +42,8 @@ namespace Game.Tests.EditMode
 
             Assert.That(start.CardsDrawn, Is.EqualTo(5));
             Assert.That(fixture.Controller.CurrentIntent, Is.Not.Null);
-            Assert.That(fixture.Enemy.CurrentActionId, Is.EqualTo("enemy-attack"));
+            Assert.That(fixture.Enemy.CurrentCardActionId, Is.EqualTo("enemy-attack"));
+            Assert.That(fixture.Enemy.CurrentActionId, Is.Null);
             Assert.That(end.CardsDiscarded, Is.EqualTo(5));
             Assert.That(fixture.Context.CardModeCompletedTurns, Is.Zero);
             Assert.That(fixture.Context.IsCardTurnResolving, Is.True);
@@ -269,7 +277,7 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void PlayerBlock_DefaultDuration_ExpiresBeforeNextPlayerPhase()
+        public void ResolveEnemyAction_ExpiresPlayerBlockBeforeCompletionEvent()
         {
             Fixture fixture = CreateFixture(
                 CreateAttackAction(3, 1),
@@ -292,7 +300,7 @@ namespace Game.Tests.EditMode
             fixture.Controller.RequestEndTurn();
             fixture.Controller.CompleteEnemyTurn();
 
-            Assert.That(blockAtCompletion, Is.EqualTo(2));
+            Assert.That(blockAtCompletion, Is.Zero);
             Assert.That(blockAtNextPlayerPhase, Is.Zero);
             Assert.That(fixture.Context.PlayerState.Block, Is.Zero);
             Assert.That(
@@ -327,14 +335,15 @@ namespace Game.Tests.EditMode
                 cardCount: 5,
                 blockDurationTurns: 2);
             fixture.Controller.StartTurn();
-            fixture.Context.PlayerState.GainBlock(5);
-            fixture.Controller.PlayerBlockRuntime.ExtendLifetime(
-                units: 1,
-                maximumUnits: 2);
+            fixture.Controller.PlayerBlockRuntime.Grant(
+                5,
+                declaredLifetimeUnits: 2);
             fixture.Controller.RequestEndTurn();
             fixture.Controller.CompleteEnemyTurn();
 
-            fixture.Context.PlayerState.GainBlock(2);
+            fixture.Controller.PlayerBlockRuntime.Grant(
+                2,
+                declaredLifetimeUnits: 1);
             Assert.That(fixture.Context.PlayerState.Block, Is.EqualTo(4));
             Assert.That(
                 fixture.Controller.PlayerBlockRuntime.RemainingUnits,
@@ -347,6 +356,227 @@ namespace Game.Tests.EditMode
             Assert.That(
                 fixture.Controller.PlayerBlockRuntime.RemainingUnits,
                 Is.Zero);
+        }
+
+        [Test]
+        public void RequestEndTurn_ExpiresEnemyBlockExactlyOnce()
+        {
+            Fixture fixture = CreateFixture(
+                CreateAttackAction(3, 1),
+                cardCount: 5);
+            fixture.Controller.StartTurn();
+            fixture.Controller.EnemyBlockRuntime.Grant(
+                5,
+                declaredLifetimeUnits: 1);
+
+            CardTurnResult first = fixture.Controller.RequestEndTurn();
+            CardTurnResult duplicate = fixture.Controller.RequestEndTurn();
+
+            Assert.That(first.Succeeded, Is.True);
+            Assert.That(duplicate.Succeeded, Is.False);
+            Assert.That(fixture.Context.SelectedCardTarget.Block, Is.Zero);
+            Assert.That(
+                fixture.Controller.EnemyBlockRuntime.RemainingUnits,
+                Is.Zero);
+        }
+
+        [Test]
+        public void CardPattern_SuccessAdvancesCursorAndCountExactlyOnce()
+        {
+            Fixture fixture = CreatePatternFixture(
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.prepare",
+                    ActionType = EnemyCardActionType.Prepare
+                },
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.attack",
+                    ActionType = EnemyCardActionType.Attack,
+                    DamagePerHit = 4,
+                    HitCount = 1
+                });
+            fixture.Controller.StartTurn();
+            fixture.Controller.RequestEndTurn();
+
+            CardTurnResult resolved = fixture.Controller.ResolveEnemyAction();
+            CardTurnResult duplicate = fixture.Controller.ResolveEnemyAction();
+
+            Assert.That(resolved.Succeeded, Is.True);
+            Assert.That(resolved.EnemyActionResult.CardAction.Id, Is.EqualTo("step.prepare"));
+            Assert.That(duplicate.Succeeded, Is.False);
+            Assert.That(fixture.Enemy.CardPatternCursor, Is.EqualTo(1));
+            Assert.That(fixture.Enemy.CurrentCardActionId, Is.EqualTo("step.attack"));
+            Assert.That(fixture.Context.CardModeCompletedTurns, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PlayerBurnLethal_PreventsEnemyActionAndCursorAdvance()
+        {
+            Fixture fixture = CreatePatternFixture(
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.attack",
+                    ActionType = EnemyCardActionType.Attack,
+                    DamagePerHit = 5,
+                    HitCount = 1
+                },
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.prepare",
+                    ActionType = EnemyCardActionType.Prepare
+                });
+            fixture.Context.PlayerState.ApplyDamage(99);
+            StatusEffects.ApplyBurn(
+                fixture.Context.PlayerState,
+                1,
+                "player.burn");
+            fixture.Controller.StartTurn();
+            fixture.Controller.RequestEndTurn();
+
+            CardTurnResult resolved = fixture.Controller.ResolveEnemyAction();
+
+            Assert.That(resolved.Succeeded, Is.True);
+            Assert.That(fixture.Context.PlayerState.IsDead, Is.True);
+            Assert.That(resolved.EnemyActionResult.DamageResults, Is.Empty);
+            Assert.That(fixture.Enemy.CardPatternCursor, Is.Zero);
+            Assert.That(fixture.Context.CardModeCompletedTurns, Is.Zero);
+        }
+
+        [Test]
+        public void PlayerBurnAppliedByEnemy_DoesNotTickDuringSameAction()
+        {
+            Fixture fixture = CreatePatternFixture(
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.burn",
+                    ActionType = EnemyCardActionType.ApplyStatus,
+                    StatusEffectId = StatusEffects.BurnId,
+                    StatusAmount = 2
+                },
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.prepare",
+                    ActionType = EnemyCardActionType.Prepare
+                });
+            fixture.Controller.StartTurn();
+            fixture.Controller.RequestEndTurn();
+
+            fixture.Controller.ResolveEnemyAction();
+
+            Assert.That(fixture.Context.PlayerState.CurrentHealth, Is.EqualTo(100));
+            Assert.That(
+                StatusEffects.GetBurnStacks(fixture.Context.PlayerState),
+                Is.EqualTo(2));
+            Assert.That(fixture.Enemy.CardPatternCursor, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ExpiringPlayerBurnThenEnemyReapply_PublishesRemovalBeforeNewSource()
+        {
+            Fixture fixture = CreatePatternFixture(
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.burn",
+                    ActionType = EnemyCardActionType.ApplyStatus,
+                    StatusEffectId = StatusEffects.BurnId,
+                    StatusAmount = 1
+                },
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.prepare",
+                    ActionType = EnemyCardActionType.Prepare
+                });
+            StatusEffects.ApplyBurn(
+                fixture.Context.PlayerState,
+                1,
+                "existing.burn");
+            var statusEvents = new List<string>();
+            fixture.Context.PlayerState.OnStatusEffectsChanged += args =>
+                statusEvents.Add($"{args.Kind}:{args.StatusEffectId}");
+            fixture.Controller.StartTurn();
+            fixture.Controller.RequestEndTurn();
+
+            CardTurnResult result = fixture.Controller.ResolveEnemyAction();
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(
+                statusEvents,
+                Is.EqualTo(new[]
+                {
+                    "Removed:status.burn",
+                    "Applied:status.burn"
+                }));
+            Assert.That(
+                StatusEffects.GetBurnStacks(fixture.Context.PlayerState),
+                Is.EqualTo(1));
+            Assert.That(
+                fixture.Context.PlayerState.StatusEffects[0].SourceId,
+                Is.EqualTo("step.burn"));
+        }
+
+        [Test]
+        public void InvalidEnemyStep_PreservesPlayerWindowStatusAdvanceButNotCursor()
+        {
+            EnemyCardPatternStepData first = new EnemyCardPatternStepData
+            {
+                Id = "step.attack",
+                ActionType = EnemyCardActionType.Attack,
+                DamagePerHit = 3,
+                HitCount = 1
+            };
+            Fixture fixture = CreatePatternFixture(
+                first,
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.prepare",
+                    ActionType = EnemyCardActionType.Prepare
+                });
+            StatusEffects.ApplySlow(
+                fixture.Context.PlayerState,
+                1,
+                "player.slow");
+            fixture.Controller.StartTurn();
+            fixture.Controller.RequestEndTurn();
+            first.DamagePerHit = 0;
+
+            CardTurnResult result = fixture.Controller.ResolveEnemyAction();
+
+            Assert.That(result.Succeeded, Is.False);
+            Assert.That(StatusEffects.HasSlow(fixture.Context.PlayerState), Is.False);
+            Assert.That(fixture.Enemy.CardPatternCursor, Is.Zero);
+            Assert.That(fixture.Context.CardModeCompletedTurns, Is.Zero);
+        }
+
+        [TestCase(4)]
+        [TestCase(0)]
+        public void BlockStepMutatedAfterEntry_InvalidCapDoesNotCommit(int invalidCap)
+        {
+            var block = new EnemyCardPatternStepData
+            {
+                Id = "step.block",
+                ActionType = EnemyCardActionType.Block,
+                BlockAmount = 5,
+                BlockLifetimeUnits = 2,
+                BlockCap = 12
+            };
+            Fixture fixture = CreatePatternFixture(
+                block,
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.prepare",
+                    ActionType = EnemyCardActionType.Prepare
+                });
+            fixture.Controller.StartTurn();
+            fixture.Controller.RequestEndTurn();
+            block.BlockCap = invalidCap;
+
+            CardTurnResult result = fixture.Controller.ResolveEnemyAction();
+
+            Assert.That(result.Succeeded, Is.False);
+            Assert.That(fixture.Enemy.Block, Is.Zero);
+            Assert.That(fixture.Enemy.CardPatternCursor, Is.Zero);
+            Assert.That(fixture.Context.CardModeCompletedTurns, Is.Zero);
         }
 
         [Test]
@@ -419,6 +649,7 @@ namespace Game.Tests.EditMode
             Assert.That(fixture.Context.IsCardTurnResolving, Is.False);
             Assert.That(fixture.Controller.Phase, Is.EqualTo(CardTurnPhase.BattleEnded));
             Assert.That(fixture.Controller.CurrentIntent, Is.Null);
+            Assert.That(fixture.Enemy.CurrentCardActionId, Is.Null);
             Assert.That(fixture.Enemy.CurrentActionId, Is.Null);
 
             Assert.That(fixture.Controller.CompleteEnemyTurn().FailureReason,
@@ -509,6 +740,7 @@ namespace Game.Tests.EditMode
             Assert.That(fixture.Context.CardModeCompletedTurns, Is.Zero);
             Assert.That(fixture.Controller.Phase, Is.EqualTo(CardTurnPhase.BattleEnded));
             Assert.That(fixture.Controller.CurrentIntent, Is.Null);
+            Assert.That(fixture.Enemy.CurrentCardActionId, Is.Null);
             Assert.That(fixture.Enemy.CurrentActionId, Is.Null);
         }
 
@@ -589,6 +821,48 @@ namespace Game.Tests.EditMode
                 new EnemyCardActionResolver(damageResolver),
                 blockDurationTurns,
                 damageResolver);
+            return new Fixture(deck, context, enemy, controller);
+        }
+
+        private Fixture CreatePatternFixture(
+            params EnemyCardPatternStepData[] steps)
+        {
+            List<CardData> cards = new List<CardData>();
+            for (int i = 0; i < CardTurnController.CardsPerTurn; i++)
+            {
+                cards.Add(CreateAttackCard($"pattern-card-{i}"));
+            }
+
+            var deck = new DeckRuntime(cards, new FixedRandom());
+            var player = new PlayerState();
+            var enemy = new EnemyState("enemy", 100);
+            var context = new BattleContext(player, new[] { enemy })
+            {
+                CurrentBattleMode = BattleMode.CardMode,
+                IsCardDuelActive = true,
+                SelectedCardTarget = enemy
+            };
+            EnemyCardPatternData pattern =
+                ScriptableObject.CreateInstance<EnemyCardPatternData>();
+            pattern.Id = "pattern.test";
+            pattern.Steps = steps;
+            _assets.Add(pattern);
+            var patternRuntime = new EnemyCardPatternRuntime(pattern, enemy);
+            var playerBlockRuntime = new BlockRuntime(player, 1);
+            var enemyBlockRuntime = new BlockRuntime(enemy, 1);
+            _borrowedBlockRuntimes.Add(playerBlockRuntime);
+            _borrowedBlockRuntimes.Add(enemyBlockRuntime);
+            var damageResolver = new DamageResolver();
+            var controller = new CardTurnController(
+                context,
+                deck,
+                CreateAttackAction(1, 1),
+                patternRuntime,
+                new EnemyCardActionResolver(damageResolver),
+                playerBlockRuntime,
+                enemyBlockRuntime,
+                damageResolver,
+                attackReactionRuntime: null);
             return new Fixture(deck, context, enemy, controller);
         }
 

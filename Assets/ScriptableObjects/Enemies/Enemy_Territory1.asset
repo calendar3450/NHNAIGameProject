@@ -20,3 +20,4 @@ MonoBehaviour:
   TerritoryRadius: 5
   ActionList:
   - {fileID: 11400000, guid: 800ef1aa58c1543bc959530dad2a3d6f, type: 2}
+  CardPattern: {fileID: 11400000, guid: 6965baab3ad8a954288fb0556190b1a1, type: 2}

@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: edf63637affdaed47ba57506f3795ad7, type: 3}
+  m_Name: EnemyCardPattern_BarrierMonk
+  m_EditorClassIdentifier: Game::Game.Enemies.EnemyCardPatternData
+  Id: card-pattern.enemy-monk
+  Steps:
+  - Id: monk.ward
+    ActionType: 1
+    DamagePerHit: 0
+    HitCount: 0
+    BlockAmount: 5
+    BlockLifetimeUnits: 2
+    BlockCap: 12
+    StatusEffectId: 
+    StatusAmount: 0
+  - Id: monk.greater-ward
+    ActionType: 1
+    DamagePerHit: 0
+    HitCount: 0
+    BlockAmount: 7
+    BlockLifetimeUnits: 2
+    BlockCap: 12
+    StatusEffectId: 
+    StatusAmount: 0

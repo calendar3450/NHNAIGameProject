@@ -37,7 +37,115 @@ namespace Game.Tests.EditMode
         public void NewRun_StartsAtFloorOne_WithNoCarriedDeck()
         {
             Assert.That(RunProgress.CurrentFloor, Is.EqualTo(1));
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.Zero);
             Assert.That(RunProgress.ConsumeCarriedDeck(), Is.Null);
+        }
+
+        [TestCase(RewardOpportunityCompletionKind.RewardSelected)]
+        [TestCase(RewardOpportunityCompletionKind.ExplicitSkip)]
+        [TestCase(RewardOpportunityCompletionKind.EmptyCandidateAutoComplete)]
+        [TestCase(RewardOpportunityCompletionKind.UnopenedChestAbandoned)]
+        public void NormalRewardCompletion_IncrementsExactlyOnce(
+            RewardOpportunityCompletionKind completionKind)
+        {
+            RewardOpportunityCompletionToken token = RunProgress.BeginRewardOpportunity();
+
+            Assert.That(RunProgress.TryCompleteRewardOpportunity(token, completionKind), Is.True);
+            Assert.That(RunProgress.TryCompleteRewardOpportunity(token, completionKind), Is.False);
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TechnicalFailure_DoesNotCompleteOrIncrementOpportunity()
+        {
+            RewardOpportunityCompletionToken token = RunProgress.BeginRewardOpportunity();
+
+            Assert.That(
+                RunProgress.TryCompleteRewardOpportunity(
+                    token,
+                    RewardOpportunityCompletionKind.TechnicalFailure),
+                Is.False);
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.Zero);
+
+            Assert.That(
+                RunProgress.TryCompleteRewardOpportunity(
+                    token,
+                    RewardOpportunityCompletionKind.RewardSelected),
+                Is.True);
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void CancelledTechnicalFailure_CannotBecomeLaterNormalCompletion()
+        {
+            RewardOpportunityCompletionToken token =
+                RunProgress.BeginRewardOpportunity();
+
+            Assert.That(RunProgress.TryCancelRewardOpportunity(token), Is.True);
+            Assert.That(RunProgress.TryCancelRewardOpportunity(token), Is.False);
+            Assert.That(
+                RunProgress.TryCompleteRewardOpportunity(
+                    token,
+                    RewardOpportunityCompletionKind.UnopenedChestAbandoned),
+                Is.False);
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.Zero);
+        }
+
+        [Test]
+        public void PreviousOpportunityDelayedCallback_CannotCompleteCurrentOpportunity()
+        {
+            RewardOpportunityCompletionToken previous = RunProgress.BeginRewardOpportunity();
+            RewardOpportunityCompletionToken current = RunProgress.BeginRewardOpportunity();
+
+            Assert.That(
+                RunProgress.TryCompleteRewardOpportunity(
+                    previous,
+                    RewardOpportunityCompletionKind.RewardSelected),
+                Is.False);
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.Zero);
+
+            Assert.That(
+                RunProgress.TryCompleteRewardOpportunity(
+                    current,
+                    RewardOpportunityCompletionKind.ExplicitSkip),
+                Is.True);
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ResetRun_InvalidatesOldTokenAndClearsCounter()
+        {
+            RewardOpportunityCompletionToken oldRunToken = RunProgress.BeginRewardOpportunity();
+            RewardOpportunityCompletionToken completed = RunProgress.BeginRewardOpportunity();
+            Assert.That(
+                RunProgress.TryCompleteRewardOpportunity(
+                    completed,
+                    RewardOpportunityCompletionKind.RewardSelected),
+                Is.True);
+
+            RunProgress.ResetRun();
+
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.Zero);
+            Assert.That(
+                RunProgress.TryCompleteRewardOpportunity(
+                    oldRunToken,
+                    RewardOpportunityCompletionKind.RewardSelected),
+                Is.False);
+        }
+
+        [Test]
+        public void AdvanceFloor_PreservesCompletedRewardOpportunityCount()
+        {
+            RewardOpportunityCompletionToken token = RunProgress.BeginRewardOpportunity();
+            Assert.That(
+                RunProgress.TryCompleteRewardOpportunity(
+                    token,
+                    RewardOpportunityCompletionKind.RewardSelected),
+                Is.True);
+
+            RunProgress.AdvanceFloor(null);
+
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(1));
         }
 
         [Test]

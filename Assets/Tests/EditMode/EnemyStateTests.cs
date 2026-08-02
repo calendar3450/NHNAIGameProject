@@ -21,6 +21,8 @@ namespace Game.Tests.EditMode
             Assert.That(enemy.Block, Is.EqualTo(0));
             Assert.That(enemy.IsDead, Is.False);
             Assert.That(enemy.CurrentActionId, Is.Null);
+            Assert.That(enemy.CardPatternCursor, Is.Zero);
+            Assert.That(enemy.CurrentCardActionId, Is.Null);
             Assert.That(enemy.RuntimeModifiers, Is.Empty);
         }
 

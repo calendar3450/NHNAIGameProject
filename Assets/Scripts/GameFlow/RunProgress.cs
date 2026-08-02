@@ -5,6 +5,61 @@ using UnityEngine;
 
 namespace Game.GameFlow
 {
+    public enum RewardOpportunityCompletionKind
+    {
+        TechnicalFailure = 0,
+        RewardSelected = 1,
+        ExplicitSkip = 2,
+        EmptyCandidateAutoComplete = 3,
+        UnopenedChestAbandoned = 4
+    }
+
+    public readonly struct RewardOpportunityCompletionToken : System.IEquatable<RewardOpportunityCompletionToken>
+    {
+        internal RewardOpportunityCompletionToken(long runGeneration, long opportunityId)
+        {
+            RunGeneration = runGeneration;
+            OpportunityId = opportunityId;
+        }
+
+        internal long RunGeneration { get; }
+        internal long OpportunityId { get; }
+
+        public bool IsValid => RunGeneration != 0 && OpportunityId != 0;
+
+        public bool Equals(RewardOpportunityCompletionToken other)
+        {
+            return RunGeneration == other.RunGeneration && OpportunityId == other.OpportunityId;
+        }
+
+        public override bool Equals(object obj)
+        {
+            return obj is RewardOpportunityCompletionToken other && Equals(other);
+        }
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                return (RunGeneration.GetHashCode() * 397) ^ OpportunityId.GetHashCode();
+            }
+        }
+
+        public static bool operator ==(
+            RewardOpportunityCompletionToken left,
+            RewardOpportunityCompletionToken right)
+        {
+            return left.Equals(right);
+        }
+
+        public static bool operator !=(
+            RewardOpportunityCompletionToken left,
+            RewardOpportunityCompletionToken right)
+        {
+            return !left.Equals(right);
+        }
+    }
+
     public sealed class CarriedDeckState
     {
         internal CarriedDeckState(
@@ -40,9 +95,15 @@ namespace Game.GameFlow
         private static string _carriedEquippedWeaponId;
         private static int? _carriedMagazineAmmo;
         private static int? _carriedReserveAmmo;
+        private static long _runGeneration = 1;
+        private static long _nextRewardOpportunityId = 1;
+        private static long _activeRewardOpportunityId;
 
         /// <summary>현재 층 (1부터 시작).</summary>
         public static int CurrentFloor { get; private set; } = 1;
+
+        /// <summary>Number of reward opportunities normally completed during the current run.</summary>
+        public static int CompletedRewardOpportunityCount { get; private set; }
 
         /// <summary>현재 층의 적 공격력 배율 (1층 = 1.0).</summary>
         public static float EnemyDamageMultiplier => 1f + DamageGrowthPerFloor * (CurrentFloor - 1);
@@ -52,6 +113,69 @@ namespace Game.GameFlow
         {
             float multiplier = 1f + HealthGrowthPerFloor * (CurrentFloor - 1);
             return Mathf.Max(1, Mathf.RoundToInt(baseMaxHealth * multiplier));
+        }
+
+        /// <summary>
+        /// Starts a reward opportunity and invalidates callbacks from any previously active opportunity.
+        /// </summary>
+        public static RewardOpportunityCompletionToken BeginRewardOpportunity()
+        {
+            long opportunityId = _nextRewardOpportunityId++;
+            if (opportunityId == 0)
+            {
+                opportunityId = _nextRewardOpportunityId++;
+            }
+
+            _activeRewardOpportunityId = opportunityId;
+            return new RewardOpportunityCompletionToken(_runGeneration, opportunityId);
+        }
+
+        /// <summary>
+        /// Completes the active opportunity exactly once for a normal terminal outcome.
+        /// Technical failures, stale tokens, duplicate callbacks and default tokens are rejected.
+        /// </summary>
+        public static bool TryCompleteRewardOpportunity(
+            RewardOpportunityCompletionToken token,
+            RewardOpportunityCompletionKind completionKind)
+        {
+            if (!IsNormalCompletion(completionKind)
+                || !token.IsValid
+                || token.RunGeneration != _runGeneration
+                || token.OpportunityId != _activeRewardOpportunityId)
+            {
+                return false;
+            }
+
+            _activeRewardOpportunityId = 0;
+            CompletedRewardOpportunityCount++;
+            return true;
+        }
+
+        /// <summary>
+        /// Cancels the active opportunity after a technical failure without
+        /// advancing encounter eligibility. A cancelled token cannot later be
+        /// misclassified as a normal selection, skip, or abandonment.
+        /// </summary>
+        public static bool TryCancelRewardOpportunity(
+            RewardOpportunityCompletionToken token)
+        {
+            if (!token.IsValid
+                || token.RunGeneration != _runGeneration
+                || token.OpportunityId != _activeRewardOpportunityId)
+            {
+                return false;
+            }
+
+            _activeRewardOpportunityId = 0;
+            return true;
+        }
+
+        private static bool IsNormalCompletion(RewardOpportunityCompletionKind completionKind)
+        {
+            return completionKind == RewardOpportunityCompletionKind.RewardSelected
+                || completionKind == RewardOpportunityCompletionKind.ExplicitSkip
+                || completionKind == RewardOpportunityCompletionKind.EmptyCandidateAutoComplete
+                || completionKind == RewardOpportunityCompletionKind.UnopenedChestAbandoned;
         }
 
         /// <summary>
@@ -139,6 +263,14 @@ namespace Game.GameFlow
         public static void ResetRun()
         {
             CurrentFloor = 1;
+            CompletedRewardOpportunityCount = 0;
+            _activeRewardOpportunityId = 0;
+            _nextRewardOpportunityId = 1;
+            _runGeneration++;
+            if (_runGeneration == 0)
+            {
+                _runGeneration = 1;
+            }
             _carriedDeckState = null;
             _carriedPlayerHealth = null;
             _carriedWeaponIds = null;

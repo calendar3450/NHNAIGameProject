@@ -19,6 +19,8 @@ namespace Game.Cards
             CardAttackReactionRuntime attackReactionRuntime,
             BlockRuntime playerBlockRuntime,
             bool ownsPlayerBlockRuntime,
+            BlockRuntime enemyBlockRuntime,
+            bool ownsEnemyBlockRuntime,
             WeaponInventory weaponInventory,
             WeaponInventorySnapshot weaponSnapshot,
             string effectiveWeaponId,
@@ -34,6 +36,9 @@ namespace Game.Cards
             PlayerBlockRuntime = playerBlockRuntime
                 ?? throw new ArgumentNullException(nameof(playerBlockRuntime));
             OwnsPlayerBlockRuntime = ownsPlayerBlockRuntime;
+            EnemyBlockRuntime = enemyBlockRuntime
+                ?? throw new ArgumentNullException(nameof(enemyBlockRuntime));
+            OwnsEnemyBlockRuntime = ownsEnemyBlockRuntime;
             WeaponInventory = weaponInventory
                 ?? throw new ArgumentNullException(nameof(weaponInventory));
             WeaponSnapshot = weaponSnapshot
@@ -57,6 +62,10 @@ namespace Game.Cards
         internal BlockRuntime PlayerBlockRuntime { get; }
 
         internal bool OwnsPlayerBlockRuntime { get; }
+
+        internal BlockRuntime EnemyBlockRuntime { get; }
+
+        internal bool OwnsEnemyBlockRuntime { get; }
 
         public WeaponInventory WeaponInventory { get; }
 
@@ -120,6 +129,11 @@ namespace Game.Cards
             if (OwnsPlayerBlockRuntime)
             {
                 PlayerBlockRuntime.Dispose();
+            }
+
+            if (OwnsEnemyBlockRuntime)
+            {
+                EnemyBlockRuntime.Dispose();
             }
 
             _isDisposed = true;

@@ -173,6 +173,174 @@ namespace Game.Tests.EditMode
             Assert.That(enemy.Block, Is.Zero);
         }
 
+        [Test]
+        public void ResolveCardStep_AttackThenStatus_AppliesStatusOnceAfterAllHits()
+        {
+            PlayerState player = new PlayerState(100);
+            EnemyState enemy = new EnemyState("enemy", 100);
+            using var blockRuntime = new BlockRuntime(enemy, 1);
+            EnemyCardPatternStepData step = CreateCardStep(
+                EnemyCardActionType.AttackThenStatus,
+                damage: 3,
+                hits: 3,
+                statusId: StatusEffects.SlowId,
+                statusAmount: 1);
+            var healthSnapshots = new List<int>();
+            player.OnStatusEffectsChanged += _ =>
+                healthSnapshots.Add(player.CurrentHealth);
+
+            EnemyActionResult result = new EnemyCardActionResolver(
+                new DamageResolver()).Resolve(
+                    step,
+                    enemy,
+                    player,
+                    blockRuntime);
+
+            Assert.That(result.CardAction, Is.SameAs(step));
+            Assert.That(result.DamageResults, Has.Count.EqualTo(3));
+            Assert.That(player.CurrentHealth, Is.EqualTo(91));
+            Assert.That(healthSnapshots, Is.EqualTo(new[] { 91 }));
+            Assert.That(StatusEffects.HasSlow(player), Is.True);
+            Assert.That(player.StatusEffects[0].RemainingUnits, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ResolveCardStep_LethalAttack_DoesNotApplyTrailingStatus()
+        {
+            PlayerState player = new PlayerState(5);
+            EnemyState enemy = new EnemyState("enemy", 100);
+            using var blockRuntime = new BlockRuntime(enemy, 1);
+            EnemyCardPatternStepData step = CreateCardStep(
+                EnemyCardActionType.AttackThenStatus,
+                damage: 5,
+                hits: 1,
+                statusId: StatusEffects.BurnId,
+                statusAmount: 2);
+
+            new EnemyCardActionResolver(new DamageResolver()).Resolve(
+                step,
+                enemy,
+                player,
+                blockRuntime);
+
+            Assert.That(player.IsDead, Is.True);
+            Assert.That(StatusEffects.HasBurn(player), Is.False);
+        }
+
+        [Test]
+        public void ResolveCardStep_Block_UsesAtomicCapAndDeclaredLifetime()
+        {
+            PlayerState player = new PlayerState();
+            EnemyState enemy = new EnemyState("enemy", 100);
+            using var blockRuntime = new BlockRuntime(enemy, 1);
+            blockRuntime.Grant(10, declaredLifetimeUnits: 1);
+            EnemyCardPatternStepData step = CreateCardStep(
+                EnemyCardActionType.Block,
+                block: 5,
+                blockLifetime: 2,
+                blockCap: 12);
+
+            EnemyActionResult result = new EnemyCardActionResolver(
+                new DamageResolver()).Resolve(
+                    step,
+                    enemy,
+                    player,
+                    blockRuntime);
+
+            Assert.That(result.BlockGained, Is.EqualTo(2));
+            Assert.That(enemy.Block, Is.EqualTo(12));
+            Assert.That(blockRuntime.RemainingUnits, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ResolveCardStep_AtCapLifetimeOnlyRefresh_RaisesGrantedOnce()
+        {
+            PlayerState player = new PlayerState();
+            EnemyState enemy = new EnemyState("enemy", 100);
+            using var blockRuntime = new BlockRuntime(enemy, 1);
+            blockRuntime.Grant(12, declaredLifetimeUnits: 1, cap: 12);
+            int grants = 0;
+            BlockGrantResult observed = default;
+            blockRuntime.OnGranted += result =>
+            {
+                grants++;
+                observed = result;
+            };
+            EnemyCardPatternStepData step = CreateCardStep(
+                EnemyCardActionType.Block,
+                block: 5,
+                blockLifetime: 2,
+                blockCap: 12);
+
+            EnemyActionResult result = new EnemyCardActionResolver(
+                new DamageResolver()).Resolve(
+                    step,
+                    enemy,
+                    player,
+                    blockRuntime);
+
+            Assert.That(result.BlockGained, Is.Zero);
+            Assert.That(enemy.Block, Is.EqualTo(12));
+            Assert.That(blockRuntime.RemainingUnits, Is.EqualTo(2));
+            Assert.That(grants, Is.EqualTo(1));
+            Assert.That(observed.AppliedAmount, Is.Zero);
+            Assert.That(observed.LifetimeRefreshed, Is.True);
+        }
+
+        [TestCase(EnemyCardActionType.Prepare)]
+        [TestCase(EnemyCardActionType.ApplyStatus)]
+        public void ResolveCardStep_NonAttackAction_ProducesNoDamage(
+            EnemyCardActionType actionType)
+        {
+            PlayerState player = new PlayerState();
+            EnemyState enemy = new EnemyState("enemy", 100);
+            using var blockRuntime = new BlockRuntime(enemy, 1);
+            EnemyCardPatternStepData step = actionType == EnemyCardActionType.Prepare
+                ? CreateCardStep(actionType)
+                : CreateCardStep(
+                    actionType,
+                    statusId: StatusEffects.BurnId,
+                    statusAmount: 2);
+
+            EnemyActionResult result = new EnemyCardActionResolver(
+                new DamageResolver()).Resolve(
+                    step,
+                    enemy,
+                    player,
+                    blockRuntime);
+
+            Assert.That(result.DamageResults, Is.Empty);
+            Assert.That(player.CurrentHealth, Is.EqualTo(player.MaxHealth));
+            Assert.That(
+                StatusEffects.GetBurnStacks(player),
+                Is.EqualTo(actionType == EnemyCardActionType.ApplyStatus ? 2 : 0));
+        }
+
+        [Test]
+        public void ResolveCardStep_InvalidStatus_FailsBeforeMutation()
+        {
+            PlayerState player = new PlayerState();
+            EnemyState enemy = new EnemyState("enemy", 100);
+            using var blockRuntime = new BlockRuntime(enemy, 1);
+            EnemyCardPatternStepData step = CreateCardStep(
+                EnemyCardActionType.AttackThenStatus,
+                damage: 3,
+                hits: 1,
+                statusId: "status.unsupported",
+                statusAmount: 1);
+
+            Assert.Throws<System.InvalidOperationException>(() =>
+                new EnemyCardActionResolver(new DamageResolver()).Resolve(
+                    step,
+                    enemy,
+                    player,
+                    blockRuntime));
+
+            Assert.That(player.CurrentHealth, Is.EqualTo(player.MaxHealth));
+            Assert.That(player.StatusEffects, Is.Empty);
+            Assert.That(enemy.Block, Is.Zero);
+        }
+
         private EnemyActionData CreateAction(
             IntentType intent, int damage = 0, int hits = 1, int block = 0)
         {
@@ -184,6 +352,30 @@ namespace Game.Tests.EditMode
             action.BlockAmount = block;
             _assets.Add(action);
             return action;
+        }
+
+        private static EnemyCardPatternStepData CreateCardStep(
+            EnemyCardActionType actionType,
+            int damage = 0,
+            int hits = 0,
+            int block = 0,
+            int blockLifetime = 0,
+            int blockCap = 0,
+            string statusId = null,
+            int statusAmount = 0)
+        {
+            return new EnemyCardPatternStepData
+            {
+                Id = "card.step",
+                ActionType = actionType,
+                DamagePerHit = damage,
+                HitCount = hits,
+                BlockAmount = block,
+                BlockLifetimeUnits = blockLifetime,
+                BlockCap = blockCap,
+                StatusEffectId = statusId,
+                StatusAmount = statusAmount
+            };
         }
     }
 }
