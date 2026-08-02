@@ -275,12 +275,15 @@ namespace Game.Core.Runtime
 
             int initialCount = target.StatusEffects.Count;
             bool changed = false;
+            string changedStatusEffectId = null;
+            bool changedMultipleStatuses = false;
             DamageResult? burnDamageResult = null;
             for (int index = target.StatusEffects.Count - 1; index >= 0; index--)
             {
                 StatusEffectRuntime effect = target.StatusEffects[index];
                 if (!IsActive(effect))
                 {
+                    TrackChangedStatus(effect.StatusEffectId);
                     target.RemoveStatusEffectAt(index);
                     changed = true;
                     continue;
@@ -288,6 +291,7 @@ namespace Game.Core.Runtime
 
                 if (effect.StatusEffectId == BurnId)
                 {
+                    TrackChangedStatus(effect.StatusEffectId);
                     burnDamageResult =
                         ResolveBurnTick(target, effect, damageResolver);
                     effect.StackCount--;
@@ -311,6 +315,7 @@ namespace Game.Core.Runtime
                 }
 
                 effect.RemainingUnits--;
+                TrackChangedStatus(effect.StatusEffectId);
                 changed = true;
                 if (effect.RemainingUnits <= 0)
                 {
@@ -323,10 +328,28 @@ namespace Game.Core.Runtime
                 target.NotifyStatusEffectsChanged(
                     target.StatusEffects.Count < initialCount
                         ? StatusEffectsChangeKind.Removed
-                        : StatusEffectsChangeKind.Advanced);
+                        : StatusEffectsChangeKind.Advanced,
+                    changedMultipleStatuses ? null : changedStatusEffectId);
             }
 
             return burnDamageResult;
+
+            void TrackChangedStatus(string statusEffectId)
+            {
+                if (changedStatusEffectId == null)
+                {
+                    changedStatusEffectId = statusEffectId;
+                    return;
+                }
+
+                if (!string.Equals(
+                    changedStatusEffectId,
+                    statusEffectId,
+                    StringComparison.Ordinal))
+                {
+                    changedMultipleStatuses = true;
+                }
+            }
         }
 
         private static void AdvanceBurnActionTime(

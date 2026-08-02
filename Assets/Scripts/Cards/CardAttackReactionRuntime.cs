@@ -3,6 +3,26 @@ using Game.Core.Runtime;
 
 namespace Game.Cards
 {
+    internal readonly struct CardAttackReactionSnapshot
+    {
+        public CardAttackReactionSnapshot(
+            int burnStacks,
+            bool triggered,
+            int triggeredHitIndex,
+            int appliedBurnStacks)
+        {
+            BurnStacks = burnStacks;
+            Triggered = triggered;
+            TriggeredHitIndex = triggeredHitIndex;
+            AppliedBurnStacks = appliedBurnStacks;
+        }
+
+        public int BurnStacks { get; }
+        public bool Triggered { get; }
+        public int TriggeredHitIndex { get; }
+        public int AppliedBurnStacks { get; }
+    }
+
     /// <summary>카드 세션이 소유하는 다음 적 행동 1회 공격 반응 상태다.</summary>
     public sealed class CardAttackReactionRuntime : IDisposable
     {
@@ -23,6 +43,37 @@ namespace Game.Cards
         public bool TriggeredInCurrentAction { get; private set; }
         public int TriggeredHitIndex { get; private set; } = -1;
         public int AppliedBurnStacks { get; private set; }
+
+        internal CardAttackReactionSnapshot CaptureSnapshot()
+        {
+            ThrowIfDisposed();
+            if (actionOpen)
+            {
+                throw new InvalidOperationException(
+                    "Cannot snapshot an open enemy action reaction.");
+            }
+
+            return new CardAttackReactionSnapshot(
+                burnStacks,
+                TriggeredInCurrentAction,
+                TriggeredHitIndex,
+                AppliedBurnStacks);
+        }
+
+        internal void ApplySnapshot(CardAttackReactionSnapshot snapshot)
+        {
+            ThrowIfDisposed();
+            if (actionOpen)
+            {
+                throw new InvalidOperationException(
+                    "Cannot restore an open enemy action reaction.");
+            }
+
+            burnStacks = snapshot.BurnStacks;
+            TriggeredInCurrentAction = snapshot.Triggered;
+            TriggeredHitIndex = snapshot.TriggeredHitIndex;
+            AppliedBurnStacks = snapshot.AppliedBurnStacks;
+        }
 
         public void ArmBurn(int stacks)
         {

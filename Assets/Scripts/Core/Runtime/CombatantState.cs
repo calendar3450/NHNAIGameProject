@@ -85,6 +85,207 @@ namespace Game.Core.Runtime
                 new StatusEffectsChangedEventArgs(kind, statusEffectId));
         }
 
+        internal CombatantStateSnapshot CaptureSnapshot()
+        {
+            var statuses = new StatusEffectRuntime[_statusEffects.Count];
+            for (int index = 0; index < _statusEffects.Count; index++)
+            {
+                StatusEffectRuntime status = _statusEffects[index];
+                statuses[index] = new StatusEffectRuntime(
+                    status.StatusEffectId,
+                    status.Strength,
+                    status.RemainingUnits,
+                    status.StackCount,
+                    status.SourceId)
+                {
+                    UnitProgressSeconds = status.UnitProgressSeconds
+                };
+            }
+
+            return new CombatantStateSnapshot(
+                CurrentHealth,
+                Block,
+                IsDead,
+                _isDeathPending,
+                IsInvincible,
+                statuses);
+        }
+
+        internal void ApplySnapshotSilently(CombatantStateSnapshot snapshot)
+        {
+            if (snapshot == null)
+            {
+                throw new ArgumentNullException(nameof(snapshot));
+            }
+
+            CurrentHealth = snapshot.CurrentHealth;
+            Block = snapshot.Block;
+            IsDead = snapshot.IsDead;
+            _isDeathPending = snapshot.IsDeathPending;
+            IsInvincible = snapshot.IsInvincible;
+            _statusEffects.Clear();
+            for (int index = 0; index < snapshot.StatusEffects.Length; index++)
+            {
+                StatusEffectRuntime status = snapshot.StatusEffects[index];
+                _statusEffects.Add(new StatusEffectRuntime(
+                    status.StatusEffectId,
+                    status.Strength,
+                    status.RemainingUnits,
+                    status.StackCount,
+                    status.SourceId)
+                {
+                    UnitProgressSeconds = status.UnitProgressSeconds
+                });
+            }
+        }
+
+        internal IReadOnlyList<Exception> PublishSnapshotDifference(
+            CombatantStateSnapshot previous)
+        {
+            if (previous == null)
+            {
+                throw new ArgumentNullException(nameof(previous));
+            }
+
+            var errors = new List<Exception>();
+            if (previous.CurrentHealth != CurrentHealth)
+            {
+                InvokeSafely(
+                    OnHealthChanged,
+                    new HealthChangedEventArgs(
+                        previous.CurrentHealth,
+                        CurrentHealth,
+                        MaxHealth),
+                    errors);
+            }
+
+            if (previous.Block != Block)
+            {
+                BlockChangeReason reason = Block > previous.Block
+                    ? BlockChangeReason.Gain
+                    : BlockChangeReason.DamageAbsorbed;
+                InvokeSafely(
+                    OnBlockChanged,
+                    new BlockChangedEventArgs(previous.Block, Block, reason),
+                    errors);
+            }
+
+            if (!StatusSnapshotsEqual(previous.StatusEffects, _statusEffects))
+            {
+                InvokeSafely(
+                    OnStatusEffectsChanged,
+                    new StatusEffectsChangedEventArgs(
+                        StatusEffectsChangeKind.Advanced,
+                        statusEffectId: null),
+                    errors);
+            }
+
+            if (!previous.IsDead && IsDead)
+            {
+                InvokeSafely(OnDied, errors);
+            }
+
+            return errors.AsReadOnly();
+        }
+
+        internal void PublishCommittedHealthChange(
+            HealthChangedEventArgs args,
+            List<Exception> errors)
+        {
+            InvokeSafely(OnHealthChanged, args, errors);
+        }
+
+        internal void PublishCommittedBlockChange(
+            BlockChangedEventArgs args,
+            List<Exception> errors)
+        {
+            InvokeSafely(OnBlockChanged, args, errors);
+        }
+
+        internal void PublishCommittedStatusChange(
+            StatusEffectsChangedEventArgs args,
+            List<Exception> errors)
+        {
+            InvokeSafely(OnStatusEffectsChanged, args, errors);
+        }
+
+        internal void PublishCommittedDeath(List<Exception> errors)
+        {
+            InvokeSafely(OnDied, errors);
+        }
+
+        private static bool StatusSnapshotsEqual(
+            IReadOnlyList<StatusEffectRuntime> left,
+            IReadOnlyList<StatusEffectRuntime> right)
+        {
+            if (left.Count != right.Count)
+            {
+                return false;
+            }
+
+            for (int index = 0; index < left.Count; index++)
+            {
+                StatusEffectRuntime a = left[index];
+                StatusEffectRuntime b = right[index];
+                if (a.StatusEffectId != b.StatusEffectId
+                    || a.Strength != b.Strength
+                    || a.RemainingUnits != b.RemainingUnits
+                    || a.StackCount != b.StackCount
+                    || a.UnitProgressSeconds != b.UnitProgressSeconds
+                    || a.SourceId != b.SourceId)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static void InvokeSafely<T>(
+            Action<T> handlers,
+            T args,
+            List<Exception> errors)
+        {
+            if (handlers == null)
+            {
+                return;
+            }
+
+            foreach (Action<T> handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    handler(args);
+                }
+                catch (Exception exception)
+                {
+                    errors.Add(exception);
+                }
+            }
+        }
+
+        private static void InvokeSafely(
+            Action handlers,
+            List<Exception> errors)
+        {
+            if (handlers == null)
+            {
+                return;
+            }
+
+            foreach (Action handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    handler();
+                }
+                catch (Exception exception)
+                {
+                    errors.Add(exception);
+                }
+            }
+        }
+
         /// <summary>
         /// 체력을 회복한다. 최대 체력을 초과하지 않으며, 사망한 대상은 회복되지 않는다
         /// (COMBAT_RULES 3: 처치된 대상은 모드 전환으로 부활하지 않음).
@@ -121,6 +322,14 @@ namespace Game.Core.Runtime
             if (amount == 0 || IsDead)
             {
                 return;
+            }
+
+            if ((long)Block + amount > int.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(amount),
+                    amount,
+                    "Block total cannot exceed Int32.MaxValue.");
             }
 
             int previous = Block;
@@ -227,5 +436,32 @@ namespace Game.Core.Runtime
 
             return (blocked, healthDamage, _isDeathPending);
         }
+    }
+
+    internal sealed class CombatantStateSnapshot
+    {
+        public CombatantStateSnapshot(
+            int currentHealth,
+            int block,
+            bool isDead,
+            bool isDeathPending,
+            bool isInvincible,
+            StatusEffectRuntime[] statusEffects)
+        {
+            CurrentHealth = currentHealth;
+            Block = block;
+            IsDead = isDead;
+            IsDeathPending = isDeathPending;
+            IsInvincible = isInvincible;
+            StatusEffects = statusEffects
+                ?? throw new ArgumentNullException(nameof(statusEffects));
+        }
+
+        public int CurrentHealth { get; }
+        public int Block { get; }
+        public bool IsDead { get; }
+        public bool IsDeathPending { get; }
+        public bool IsInvincible { get; }
+        public StatusEffectRuntime[] StatusEffects { get; }
     }
 }

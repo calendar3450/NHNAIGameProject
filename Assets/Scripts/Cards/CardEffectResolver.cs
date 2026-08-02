@@ -91,6 +91,7 @@ namespace Game.Cards
                 if (!TryValidateExecutionEffect(
                         effect,
                         target,
+                        player,
                         startingBlock,
                         startingBurnStacks,
                         ref projectedBlock,
@@ -148,9 +149,11 @@ namespace Game.Cards
                         break;
                     case CardEffectType.GainBlock:
                     {
-                        int previous = plan.Player.Block;
-                        plan.Player.GainBlock(effect.BaseValue);
-                        blockGained += plan.Player.Block - previous;
+                        BlockGrantResult grant = _blockRuntime.Grant(
+                            effect.BaseValue,
+                            effect.BlockLifetimeUnits,
+                            GetOptionalBlockCap(effect));
+                        blockGained += grant.AppliedAmount;
                         break;
                     }
                     case CardEffectType.Draw:
@@ -260,13 +263,12 @@ namespace Game.Cards
             for (int i = 0; i < data.Effects.Length; i++)
             {
                 CardEffectData effect = data.Effects[i];
-                DamageRequest request = new DamageRequest(
-                    data.Id,
-                    target.EnemyId,
+                results.Add(ResolveAttackDamage(
+                    data,
+                    target,
+                    source,
                     effect.BaseValue,
-                    hitIndex: i,
-                    tags: data.Tags);
-                results.Add(_damageResolver.Resolve(in request, target, source));
+                    i));
             }
 
             return new ReadOnlyCollection<DamageResult>(results);
@@ -300,14 +302,12 @@ namespace Game.Cards
                 {
                     case CardEffectType.Damage:
                     {
-                        DamageRequest request = new DamageRequest(
-                            data.Id,
-                            target.EnemyId,
+                        damageResults.Add(ResolveAttackDamage(
+                            data,
+                            target,
+                            source,
                             effect.BaseValue,
-                            hitIndex: hitIndex,
-                            tags: data.Tags);
-                        damageResults.Add(
-                            _damageResolver.Resolve(in request, target, source));
+                            hitIndex));
                         hitIndex++;
                         break;
                     }
@@ -416,10 +416,12 @@ namespace Game.Cards
             int blockGained = 0;
             for (int i = 0; i < data.Effects.Length; i++)
             {
-                int value = data.Effects[i].BaseValue;
-                int previousBlock = target.Block;
-                target.GainBlock(value);
-                blockGained += target.Block - previousBlock;
+                CardEffectData effect = data.Effects[i];
+                BlockGrantResult grant = _blockRuntime.Grant(
+                    effect.BaseValue,
+                    effect.BlockLifetimeUnits,
+                    GetOptionalBlockCap(effect));
+                blockGained += grant.AppliedAmount;
             }
 
             return blockGained;
@@ -511,6 +513,13 @@ namespace Game.Cards
 
             CardData data = card.Data;
 
+            if (_blockRuntime == null
+                || !ReferenceEquals(_blockRuntime.Owner, target))
+            {
+                throw new InvalidOperationException(
+                    "Block effects require a runtime owned by the target.");
+            }
+
             // Validate the complete effect list before applying block so direct callers
             // cannot observe a partially resolved card when a later effect is unsupported.
             long resultingBlock = target.Block;
@@ -519,13 +528,25 @@ namespace Game.Cards
                 CardEffectData effect = data.Effects[i];
                 if (effect.EffectType != CardEffectType.GainBlock
                     || effect.TargetRule != CardTargetRule.Self
-                    || effect.BaseValue <= 0)
+                    || effect.BaseValue <= 0
+                    || effect.BlockLifetimeUnits < 1
+                    || effect.BlockCap < 0)
                 {
                     throw new InvalidOperationException(
                         $"Card effect at index {i} is not a supported self-target block effect.");
                 }
 
-                resultingBlock += effect.BaseValue;
+                if (effect.BlockCap > 0)
+                {
+                    long available = Math.Max(
+                        0L,
+                        (long)effect.BlockCap - resultingBlock);
+                    resultingBlock += Math.Min(effect.BaseValue, available);
+                }
+                else
+                {
+                    resultingBlock += effect.BaseValue;
+                }
                 if (resultingBlock > int.MaxValue)
                 {
                     throw new InvalidOperationException(
@@ -619,6 +640,7 @@ namespace Game.Cards
         private bool TryValidateExecutionEffect(
             CardEffectData effect,
             EnemyState target,
+            PlayerState player,
             int startingBlock,
             int startingBurnStacks,
             ref long projectedBlock,
@@ -647,15 +669,31 @@ namespace Game.Cards
                     break;
                 case CardEffectType.GainBlock:
                     if (!RequiresSelf(effect, out error)
-                        || effect.BaseValue <= 0)
+                        || effect.BaseValue <= 0
+                        || effect.BlockLifetimeUnits < 1
+                        || effect.BlockCap < 0
+                        || _blockRuntime == null
+                        || !ReferenceEquals(_blockRuntime.Owner, player))
                     {
                         error = string.IsNullOrEmpty(error)
-                            ? "Block gain must be positive."
+                            ? "Block gain requires positive amount, valid lifetime/cap, and the player's Block runtime."
                             : error;
                         return false;
                     }
 
-                    projectedBlock += effect.BaseValue;
+                    if (effect.BlockCap > 0)
+                    {
+                        long available = Math.Max(
+                            0L,
+                            (long)effect.BlockCap - projectedBlock);
+                        projectedBlock += Math.Min(
+                            effect.BaseValue,
+                            available);
+                    }
+                    else
+                    {
+                        projectedBlock += effect.BaseValue;
+                    }
                     if (projectedBlock > int.MaxValue)
                     {
                         error = "Block gain would overflow.";
@@ -823,20 +861,24 @@ namespace Game.Cards
         private DamageResult ResolveAttackDamage(
             CardData card,
             EnemyState target,
-            PlayerState player,
+            CombatantState player,
             int damage,
             int hitIndex)
         {
+            float attackerDamageMultiplier = StatusEffects.HasSlow(player)
+                ? StatusEffects.SlowMultiplier
+                : 1f;
             DamageRequest request = new DamageRequest(
                 card.Id,
                 target.EnemyId,
                 damage,
                 hitIndex: hitIndex,
+                attackerDamageMultiplier: attackerDamageMultiplier,
                 tags: card.Tags);
             return _damageResolver.Resolve(in request, target, player);
         }
 
-        private static int CalculateFormulaDamage(
+        internal static int CalculateFormulaDamage(
             int baseValue,
             int sourceValue,
             float multiplier)
@@ -854,7 +896,7 @@ namespace Game.Cards
             return damage;
         }
 
-        private static bool TryCalculateFormulaDamage(
+        internal static bool TryCalculateFormulaDamage(
             int baseValue,
             int sourceValue,
             float multiplier,
@@ -908,6 +950,11 @@ namespace Game.Cards
 
             error = string.Empty;
             return true;
+        }
+
+        private static int? GetOptionalBlockCap(CardEffectData effect)
+        {
+            return effect.BlockCap > 0 ? effect.BlockCap : (int?)null;
         }
     }
 }

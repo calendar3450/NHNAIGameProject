@@ -14,6 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Cards.CardEffectData
   EffectType: 0
   BaseValue: 3
+  BlockLifetimeUnits: 1
+  BlockCap: 0
   Duration: 0
   StackCount: 1
   Multiplier: 0

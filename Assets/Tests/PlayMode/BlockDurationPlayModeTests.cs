@@ -197,11 +197,47 @@ namespace Game.Tests.PlayMode
                 Is.EqualTo(0.4f).Within(0.0001f));
         }
 
+        [Test]
+        public void Registry_PlayerAndEnemies_AreIndependentAndAdvanceTogether()
+        {
+            EnemyState firstEnemy = new EnemyState("first", 100);
+            EnemyState secondEnemy = new EnemyState("second", 100);
+            BattleContext context = CreateContext(firstEnemy, secondEnemy);
+            BlockRuntime player = EnsureRuntime(context);
+            BlockRuntime first = EnsureEnemyRuntime(context, firstEnemy);
+            BlockRuntime second = EnsureEnemyRuntime(context, secondEnemy);
+
+            Assert.That(EnsureRuntime(context), Is.SameAs(player));
+            Assert.That(
+                EnsureEnemyRuntime(context, firstEnemy),
+                Is.SameAs(first));
+            Assert.That(first, Is.Not.SameAs(second));
+
+            player.Grant(3, declaredLifetimeUnits: 2);
+            first.Grant(5, declaredLifetimeUnits: 2);
+            second.Grant(7, declaredLifetimeUnits: 2);
+            context.CurrentBattleMode = BattleMode.ActionMode;
+
+            Advance(0.4f, isGamePaused: false);
+
+            Assert.That(player.CurrentAmount, Is.EqualTo(3));
+            Assert.That(first.CurrentAmount, Is.EqualTo(5));
+            Assert.That(second.CurrentAmount, Is.EqualTo(7));
+            Assert.That(player.UnitProgressSeconds, Is.EqualTo(0.4f));
+            Assert.That(first.UnitProgressSeconds, Is.EqualTo(0.4f));
+            Assert.That(second.UnitProgressSeconds, Is.EqualTo(0.4f));
+        }
+
         private BattleContext CreateContext(EnemyState target)
+        {
+            return CreateContext(new[] { target });
+        }
+
+        private BattleContext CreateContext(params EnemyState[] enemies)
         {
             var context = new BattleContext(
                 new PlayerState(),
-                new[] { target });
+                enemies);
             typeof(ActionBattleController)
                 .GetProperty(
                     nameof(ActionBattleController.Context),
@@ -216,6 +252,17 @@ namespace Game.Tests.PlayMode
                 _modeController,
                 "EnsureSharedPlayerBlockRuntime",
                 context);
+        }
+
+        private BlockRuntime EnsureEnemyRuntime(
+            BattleContext context,
+            EnemyState enemy)
+        {
+            return (BlockRuntime)Invoke(
+                _modeController,
+                "EnsureSharedEnemyBlockRuntime",
+                context,
+                enemy);
         }
 
         private void Advance(float deltaSeconds, bool isGamePaused)

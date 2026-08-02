@@ -206,9 +206,13 @@ namespace Game.ActionMode
 
             Vector2 origin = _firePoint != null ? (Vector2)_firePoint.position : _rigidbody.position;
             Vector2 direction = AimMath.ApplySpreadDegrees(_aimDirection, _weapon.Stats.Spread, Random.value);
+            PlayerProjectileSnapshot snapshot = PlayerProjectileSnapshotPolicy.Create(
+                _weapon.Stats.Damage,
+                _weapon.Stats.ProjectileSpeed,
+                StatusEffects.HasSlow(_playerState));
             projectile.Launch(
                 new ProjectileLaunchData(
-                    origin, direction, _weapon.Stats.ProjectileSpeed, _weapon.Stats.Damage,
+                    origin, direction, snapshot.Speed, snapshot.Damage,
                     ProjectileTeam.Player, "player", _projectileLifetimeSeconds, hitIndex: 0),
                 _projectilePool, _hitSink);
             if (projectile.TryGetComponent(out ProjectileFlipbookVisual flipbook))

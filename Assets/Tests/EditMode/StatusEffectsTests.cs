@@ -402,11 +402,18 @@ namespace Game.Tests.EditMode
         {
             var enemy = new EnemyState("enemy", 20);
             StatusEffects.ApplyBurn(enemy, 1, "card.flamethrower");
+            var notifications = new List<StatusEffectsChangedEventArgs>();
+            enemy.OnStatusEffectsChanged += notifications.Add;
 
             StatusEffects.AdvanceCardTurn(enemy, new DamageResolver());
 
             Assert.That(enemy.CurrentHealth, Is.EqualTo(18));
             Assert.That(enemy.StatusEffects, Is.Empty);
+            Assert.That(notifications, Has.Count.EqualTo(1));
+            Assert.That(
+                notifications[0].Kind,
+                Is.EqualTo(StatusEffectsChangeKind.Removed));
+            Assert.That(notifications[0].StatusEffectId, Is.EqualTo(StatusEffects.BurnId));
         }
 
         [Test]

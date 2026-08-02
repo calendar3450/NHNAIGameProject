@@ -15,6 +15,14 @@ namespace Game.Cards
         [Min(0)]
         public int BaseValue;
 
+        [Tooltip("GainBlock 효과가 선언하는 공유 Block 수명 단위.")]
+        [Min(1)]
+        public int BlockLifetimeUnits = 1;
+
+        [Tooltip("GainBlock 상한. 0이면 상한을 적용하지 않습니다.")]
+        [Min(0)]
+        public int BlockCap;
+
         [Min(0f)]
         public float Duration;
 
@@ -48,6 +56,21 @@ namespace Game.Cards
             {
                 error = $"BaseValue는 0 이상이어야 합니다: {BaseValue}.";
                 return false;
+            }
+
+            if (EffectType == CardEffectType.GainBlock)
+            {
+                if (BlockLifetimeUnits < 1)
+                {
+                    error = $"BlockLifetimeUnits must be at least 1: {BlockLifetimeUnits}.";
+                    return false;
+                }
+
+                if (BlockCap < 0)
+                {
+                    error = $"BlockCap cannot be negative: {BlockCap}.";
+                    return false;
+                }
             }
 
             if (float.IsNaN(Duration)
