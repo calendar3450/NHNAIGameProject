@@ -137,7 +137,37 @@ namespace Game.EditorTools
                         "enemy-wisp-1",
                         LoadSpriteFrame(
                             "Assets/Art/Sprites/Enemies/flame_wisp_idle_sheet.png",
-                            "flame_wisp_idle_0"))
+                            "flame_wisp_idle_0")),
+                    new EnemyCardViewCatalog.Entry(
+                        "enemy.colossus",
+                        LoadSpriteFrame(
+                            "Assets/Art/Sprites/Enemies/bronze_colossus_idle_sheet.png",
+                            "bronze_colossus_idle_0")),
+                    new EnemyCardViewCatalog.Entry(
+                        "enemy.tortoise",
+                        LoadSpriteFrame(
+                            "Assets/Art/Sprites/Enemies/stone_tortoise_idle_sheet.png",
+                            "stone_tortoise_idle_0")),
+                    new EnemyCardViewCatalog.Entry(
+                        "enemy.acolyte",
+                        LoadSpriteFrame(
+                            "Assets/Art/Sprites/Enemies/cursed_acolyte_idle_sheet.png",
+                            "cursed_acolyte_idle_0")),
+                    new EnemyCardViewCatalog.Entry(
+                        "enemy.monk",
+                        LoadSpriteFrame(
+                            "Assets/Art/Sprites/Enemies/barrier_monk_idle_sheet.png",
+                            "barrier_monk_idle_0")),
+                    new EnemyCardViewCatalog.Entry(
+                        "enemy.censer",
+                        LoadSpriteFrame(
+                            "Assets/Art/Sprites/Enemies/chill_censer_idle_sheet.png",
+                            "chill_censer_idle_0")),
+                    new EnemyCardViewCatalog.Entry(
+                        "enemy.ballista",
+                        LoadSpriteFrame(
+                            "Assets/Art/Sprites/Enemies/ballista_statue_idle_sheet.png",
+                            "ballista_statue_idle_0"))
                 });
             EditorUtility.SetDirty(enemyCatalog);
 

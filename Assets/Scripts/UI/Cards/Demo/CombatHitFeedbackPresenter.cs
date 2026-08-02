@@ -123,7 +123,10 @@ namespace Game.UI.Cards.Demo
                     feedback = feedback.Combine(pending.Dequeue());
                 }
 
-                ShowPopup(blockPopup, feedback.BlockedDamage, new Color(0.35f, 0.75f, 1f));
+                if (blockPopup != null)
+                {
+                    blockPopup.gameObject.SetActive(false);
+                }
                 ShowPopup(healthPopup, feedback.HealthDamage, new Color(1f, 0.3f, 0.3f));
 
                 // Shake and tint are deliberately brief, while damage numbers
@@ -132,7 +135,9 @@ namespace Game.UI.Cards.Demo
                 float effectDuration = Mathf.Max(0.01f, ResolveHitEffectDuration());
                 float popupHold = Mathf.Max(0f, ResolvePopupHoldDuration());
                 float popupFade = Mathf.Max(0f, ResolvePopupFadeDuration());
-                float popupDuration = popupHold + popupFade;
+                float popupDuration = healthPopup != null && feedback.HealthDamage > 0
+                    ? popupHold + popupFade
+                    : 0f;
                 float duration = Mathf.Max(effectDuration, popupDuration);
                 float elapsed = 0f;
                 while (elapsed < duration)

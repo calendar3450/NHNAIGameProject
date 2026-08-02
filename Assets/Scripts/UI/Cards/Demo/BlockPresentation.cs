@@ -35,11 +35,6 @@ namespace Game.UI.Cards.Demo
         public int PopupAmount { get; }
         public bool IsVisible => Current > 0;
 
-        /// <summary>
-        /// Keeps the value before the change readable while the delta is being
-        /// presented. For example, absorbing three damage from five Block is
-        /// displayed as "5 - 3" before settling on "2".
-        /// </summary>
         public string TransitionText
         {
             get
@@ -54,9 +49,9 @@ namespace Game.UI.Cards.Demo
                     return $"+{PopupAmount}";
                 }
 
-                int magnitude = Math.Abs(PopupAmount);
-                string operation = PopupAmount > 0 ? "+" : "-";
-                return $"{Previous} {operation} {magnitude}";
+                return Type == BlockPresentationSignalType.Reinforced
+                    ? $"+{Math.Abs(PopupAmount)}"
+                    : Current.ToString();
             }
         }
     }

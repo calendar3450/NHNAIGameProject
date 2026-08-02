@@ -36,6 +36,7 @@ namespace Game.Tests.EditMode
             AssertAssigned(serializedCardView, "demoDescriptionText");
             AssertAssigned(serializedCardView, "statusCatalog");
             AssertAssigned(serializedCardView, "missingArtwork");
+            AssertAssigned(serializedCardView, "combatPreviewStatusIcon");
 
             Scene scene = EditorSceneManager.OpenPreviewScene(ScenePath);
 
@@ -61,7 +62,7 @@ namespace Game.Tests.EditMode
                 Assert.That(
                     AssetDatabase.GetAssetPath(prefabReference),
                     Is.EqualTo(PrefabPath));
-                AssertAssigned(serializedHand, "emptyHandText");
+                AssertAssigned(serializedHand, "emptyHandTmpText");
 
                 var serializedHud = new SerializedObject(hud);
                 Assert.That(
@@ -70,17 +71,69 @@ namespace Game.Tests.EditMode
                     Is.SameAs(hand));
                 AssertAssigned(serializedHud, "endTurnButton");
                 AssertAssigned(serializedHud, "completeEnemyTurnButton");
+                AssertAssigned(serializedHud, "endTurnStatusText");
+                AssertAssigned(serializedHud, "cardTooltip");
+                AssertAssigned(serializedHud, "playerCombatantHud");
+                AssertAssigned(serializedHud, "enemyCombatantHud");
+                AssertAssigned(serializedHud, "enemyIntentHud");
+                AssertAssigned(serializedHud, "playerStatusHud");
+                AssertAssigned(serializedHud, "enemyStatusHud");
+                Transform visualRoot = hud.transform.Find("CardModeDemoRoot");
+                Assert.That(visualRoot, Is.Not.Null);
+                Assert.That(visualRoot.Find("Title"), Is.Null);
+                Assert.That(visualRoot.Find("EnergyBadge"), Is.Not.Null);
+                Assert.That(visualRoot.Find("CurrentTurn"), Is.Not.Null);
+                Assert.That(
+                    serializedHud.FindProperty("energyText").objectReferenceValue,
+                    Is.SameAs(visualRoot.Find("EnergyBadge/Energy")
+                        .GetComponent<Text>()));
+                Assert.That(
+                    serializedHud.FindProperty("completedTurnsText").objectReferenceValue,
+                    Is.SameAs(visualRoot.Find("CurrentTurn").GetComponent<Text>()));
 
                 var serializedDemo = new SerializedObject(demo);
                 Assert.That(
                     serializedDemo.FindProperty("cardBattleHud")
                         .objectReferenceValue,
                     Is.SameAs(hud));
+                AssertAssigned(serializedDemo, "commonStarterDeckProfile");
+                AssertAssigned(serializedDemo, "basicAttackCardCatalog");
+                Assert.That(
+                    serializedDemo.FindProperty("enemyDefinitions").arraySize,
+                    Is.EqualTo(11));
+                for (int index = 0; index < 11; index++)
+                {
+                    Game.Enemies.EnemyData enemy = serializedDemo
+                        .FindProperty("enemyDefinitions")
+                        .GetArrayElementAtIndex(index)
+                        .objectReferenceValue as Game.Enemies.EnemyData;
+                    Assert.That(enemy, Is.Not.Null, $"enemyDefinitions[{index}]");
+                    Assert.That(enemy.CardPattern, Is.Not.Null, enemy.Id);
+                }
+
+                Assert.That(
+                    FindComponentInScene<Game.Battle.ActionBattleController>(scene),
+                    Is.Null);
+                Assert.That(
+                    FindComponentInScene<Game.Battle.BattleModeController>(scene),
+                    Is.Null);
+                Assert.That(
+                    FindComponentInScene<Game.Battle.CardDuelRunner>(scene),
+                    Is.Null);
+                Assert.That(
+                    FindComponentInScene<Game.Development.CardDeckProfileSelector>(scene),
+                    Is.Null);
 
                 AssertActiveButton(scene, "EndTurnButton");
-                AssertActiveButton(scene, "CompleteEnemyTurnButton");
+                GameObject completeEnemyTurn =
+                    FindGameObjectInScene(scene, "CompleteEnemyTurnButton");
+                Assert.That(completeEnemyTurn, Is.Not.Null);
+                Assert.That(completeEnemyTurn.GetComponent<Button>(), Is.Not.Null);
+                Assert.That(completeEnemyTurn.activeSelf, Is.False);
                 AssertActiveButton(scene, "Draw5Button");
                 AssertActiveButton(scene, "ResetButton");
+                AssertActiveButton(scene, "NextEnemyButton");
+                AssertActiveButton(scene, "Re-enterButton");
             }
             finally
             {
@@ -176,6 +229,18 @@ namespace Game.Tests.EditMode
                     panel.GetComponent<CardBattleHudPresenter>();
                 Assert.That(hud, Is.Not.Null);
                 var serialized = new SerializedObject(hud);
+                Transform visualRoot = hud.transform.Find("CardModeDemoRoot")
+                    ?? hud.transform;
+                Assert.That(visualRoot.Find("Title"), Is.Null);
+                Assert.That(visualRoot.Find("EnergyBadge"), Is.Not.Null);
+                Assert.That(visualRoot.Find("CurrentTurn"), Is.Not.Null);
+                Assert.That(
+                    serialized.FindProperty("energyText").objectReferenceValue,
+                    Is.SameAs(visualRoot.Find("EnergyBadge/Energy")
+                        .GetComponent<Text>()));
+                Assert.That(
+                    serialized.FindProperty("completedTurnsText").objectReferenceValue,
+                    Is.SameAs(visualRoot.Find("CurrentTurn").GetComponent<Text>()));
                 string[] demoReferences =
                 {
                     "playerPortrait",
@@ -232,6 +297,30 @@ namespace Game.Tests.EditMode
             "enemy-wisp-1",
             "Assets/Art/Sprites/Enemies/flame_wisp_idle_sheet.png",
             "flame_wisp_idle_0")]
+        [TestCase(
+            "enemy.colossus",
+            "Assets/Art/Sprites/Enemies/bronze_colossus_idle_sheet.png",
+            "bronze_colossus_idle_0")]
+        [TestCase(
+            "enemy.tortoise",
+            "Assets/Art/Sprites/Enemies/stone_tortoise_idle_sheet.png",
+            "stone_tortoise_idle_0")]
+        [TestCase(
+            "enemy.acolyte",
+            "Assets/Art/Sprites/Enemies/cursed_acolyte_idle_sheet.png",
+            "cursed_acolyte_idle_0")]
+        [TestCase(
+            "enemy.monk",
+            "Assets/Art/Sprites/Enemies/barrier_monk_idle_sheet.png",
+            "barrier_monk_idle_0")]
+        [TestCase(
+            "enemy.censer",
+            "Assets/Art/Sprites/Enemies/chill_censer_idle_sheet.png",
+            "chill_censer_idle_0")]
+        [TestCase(
+            "enemy.ballista",
+            "Assets/Art/Sprites/Enemies/ballista_statue_idle_sheet.png",
+            "ballista_statue_idle_0")]
         public void EnemyCardViewCatalog_UsesActionModeIdlePortrait(
             string definitionId,
             string idleSheetPath,
@@ -248,10 +337,15 @@ namespace Game.Tests.EditMode
                 catalog.TryResolve(definitionId, out Sprite actual),
                 Is.True,
                 definitionId);
+            Assert.That(actual, Is.Not.Null, definitionId);
             Assert.That(
-                actual,
-                Is.SameAs(expected),
-                $"{definitionId} must use the same first idle frame as its action-mode visual.");
+                AssetDatabase.GetAssetPath(actual),
+                Is.EqualTo(idleSheetPath),
+                $"{definitionId} must use the action-mode idle sheet.");
+            Assert.That(
+                actual.name,
+                Is.EqualTo(idleFrameName),
+                $"{definitionId} must use the first action-mode idle frame.");
         }
 
         [TestCase(

@@ -1,5 +1,9 @@
 using System;
+using System.Collections.Generic;
+using Game.Cards;
 using Game.Development;
+using Game.EditorTools;
+using Game.Enemies;
 using Game.UI;
 using Game.UI.Cards;
 using UnityEditor;
@@ -17,6 +21,10 @@ namespace Game.Editor.Core005
         private const string DevelopmentFolder = "Assets/Scenes/Development";
         private const string PrefabFolder = "Assets/Prefabs/UI";
         private const string CardViewPrefabPath = PrefabFolder + "/CardView.prefab";
+        private const string CommonStarterDeckProfilePath =
+            "Assets/ScriptableObjects/CardDeckProfiles/deck.starter.common.asset";
+        private const string BasicAttackCardCatalogPath =
+            "Assets/ScriptableObjects/Cards/BasicAttackCardCatalog.asset";
         private const string ScenePath = DevelopmentFolder + "/Dev_CoreCard.unity";
         private const string MenuPath =
             "Tools/NHNAI/CARD-008/Create Card UI Dev Scene";
@@ -24,22 +32,32 @@ namespace Game.Editor.Core005
         [MenuItem(MenuPath)]
         public static void CreateScene()
         {
+            CreateScene(promptForReplace: true);
+        }
+
+        public static void RebuildSceneForAutomation()
+        {
+            CreateScene(promptForReplace: false);
+        }
+
+        private static void CreateScene(bool promptForReplace)
+        {
             bool sceneExists =
                 AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null;
-            bool prefabExists =
-                AssetDatabase.LoadAssetAtPath<GameObject>(CardViewPrefabPath) != null;
-            if ((sceneExists || prefabExists)
+            if (sceneExists
+                && promptForReplace
                 && !EditorUtility.DisplayDialog(
-                    "Replace CARD-008 assets?",
-                    "The CardView prefab or Dev_CoreCard scene already exists. "
-                    + "Replace the generated CARD-008 assets?",
+                    "Replace Dev_CoreCard?",
+                    "The Dev_CoreCard scene already exists. Replace the generated scene? "
+                    + "The shared CardView prefab will not be replaced.",
                     "Replace",
                     "Cancel"))
             {
                 return;
             }
 
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            if (promptForReplace
+                && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
             {
                 return;
             }
@@ -52,219 +70,151 @@ namespace Game.Editor.Core005
 
             try
             {
-                GameObject cardViewPrefab = CreateCardViewPrefab();
+                CardModeDemoAssetBuilder.Build();
+                BasicAttackCardCatalog catalog =
+                    WeaponBasicAttackContentBuilder.EnsureContent();
+                MvpDeckProfileContentBuilder.EnsureContent();
+                IReadOnlyList<EnemyData> enemies =
+                    NormalEnemyCardPatternContentBuilder.EnsureContent();
+                var enemyAssetPaths = new string[enemies.Count];
+                for (int index = 0; index < enemies.Count; index++)
+                {
+                    enemyAssetPaths[index] = AssetDatabase.GetAssetPath(enemies[index]);
+                }
+                GameObject cardViewPrefab =
+                    CardModeDemoSceneBuilder.RequireSharedCardViewPrefab();
                 scene = EditorSceneManager.NewScene(
                     NewSceneSetup.EmptyScene,
                     NewSceneMode.Single);
 
+                // Reload persistent content after replacing the active scene so the
+                // generated scene never serializes transient builder references.
+                CardDeckProfileData commonStarterDeckProfile =
+                    AssetDatabase.LoadAssetAtPath<CardDeckProfileData>(
+                        CommonStarterDeckProfilePath);
+                catalog = AssetDatabase.LoadAssetAtPath<BasicAttackCardCatalog>(
+                    BasicAttackCardCatalogPath);
+                var reloadedEnemies = new EnemyData[enemyAssetPaths.Length];
+                for (int index = 0; index < enemyAssetPaths.Length; index++)
+                {
+                    reloadedEnemies[index] =
+                        AssetDatabase.LoadAssetAtPath<EnemyData>(
+                            enemyAssetPaths[index]);
+                    if (reloadedEnemies[index] == null)
+                    {
+                        throw new InvalidOperationException(
+                            "A normal enemy asset could not be reloaded: "
+                            + enemyAssetPaths[index]);
+                    }
+                }
+                enemies = reloadedEnemies;
+                if (commonStarterDeckProfile == null || catalog == null)
+                {
+                    throw new InvalidOperationException(
+                        "The common deck profile or basic attack catalog could not be reloaded.");
+                }
+
                 CreateCamera();
                 CreateEventSystem();
+                Canvas canvas = CreateCanvas();
+                GameObject panel = new GameObject(
+                    "CoreCardBattlePanel",
+                    typeof(RectTransform),
+                    typeof(Image));
+                panel.transform.SetParent(canvas.transform, false);
+                RectTransform panelRect = panel.GetComponent<RectTransform>();
+                panelRect.anchorMin = Vector2.zero;
+                panelRect.anchorMax = Vector2.one;
+                panelRect.offsetMin = Vector2.zero;
+                panelRect.offsetMax = Vector2.zero;
+                CardBattleHudPresenter battleHud =
+                    CardModeDemoSceneBuilder.BuildSharedDemoHierarchy(panel);
+                var serializedBattleHud = new SerializedObject(battleHud);
+                Button actionMode = ReadReference<Button>(
+                    serializedBattleHud,
+                    "actionModeButton");
+                actionMode?.gameObject.SetActive(false);
 
-            Canvas canvas = CreateCanvas();
-            HealthHudPresenter playerHud = CreateHealthHud(
-                canvas.transform,
-                "Player Health",
-                new Vector2(0f, 405f));
-            HealthHudPresenter enemyHud = CreateHealthHud(
-                canvas.transform,
-                "Enemy Health",
-                new Vector2(0f, 305f));
+                GameObject controls = new GameObject("CorePatternControls", typeof(RectTransform));
+                controls.transform.SetParent(canvas.transform, false);
+                SetRect(
+                    controls.GetComponent<RectTransform>(),
+                    new Vector2(0f, 400f),
+                    new Vector2(1100f, 70f));
+                Text selectedEnemy = CreateText(
+                    controls.transform,
+                    "Enemy 1/11",
+                    Vector2.zero,
+                    new Vector2(420f, 52f),
+                    TextAnchor.MiddleCenter);
+                Button nextEnemy = CreateButton(
+                    controls.transform, "Next Enemy", new Vector2(350f, 0f));
+                Button reenter = CreateButton(
+                    controls.transform, "Re-enter", new Vector2(-350f, 0f));
 
-            Text blockText = CreateText(
-                canvas.transform,
-                "Block: 0",
-                new Vector2(-600f, 225f),
-                new Vector2(300f, 40f),
-                TextAnchor.MiddleLeft);
-            Text energyText = CreateText(
-                canvas.transform,
-                "Energy: 3 / 3",
-                new Vector2(600f, 225f),
-                new Vector2(300f, 40f),
-                TextAnchor.MiddleRight);
-            Text pileText = CreateText(
-                canvas.transform,
-                "Total 12 | Draw 7 | Hand 5 | Discard 0 | Exhaust 0",
-                new Vector2(0f, 225f),
-                new Vector2(650f, 40f),
-                TextAnchor.MiddleCenter);
-            Text handText = CreateText(
-                canvas.transform,
-                "Hand: (empty)",
-                new Vector2(0f, -460f),
-                new Vector2(1450f, 48f),
-                TextAnchor.MiddleCenter);
-            handText.gameObject.SetActive(false);
-            Text resultText = CreateText(
-                canvas.transform,
-                "Result: Session reset.",
-                new Vector2(0f, -390f),
-                new Vector2(1450f, 48f),
-                TextAnchor.MiddleCenter);
+                GameObject legacy = new GameObject("LegacyDebugBindings");
+                legacy.transform.SetParent(canvas.transform, false);
+                CanvasGroup legacyCanvasGroup = legacy.AddComponent<CanvasGroup>();
+                legacyCanvasGroup.alpha = 0f;
+                legacyCanvasGroup.interactable = false;
+                legacyCanvasGroup.blocksRaycasts = false;
+                HealthHudPresenter playerHud = CreateHealthHud(
+                    legacy.transform, "Player Health", Vector2.zero);
+                HealthHudPresenter enemyHud = CreateHealthHud(
+                    legacy.transform, "Enemy Health", Vector2.zero);
+                Text blockText = CreateText(legacy.transform, "Block: 0", Vector2.zero, Vector2.one, TextAnchor.MiddleCenter);
+                Text handText = CreateText(legacy.transform, "Hand", Vector2.zero, Vector2.one, TextAnchor.MiddleCenter);
+                Text energyText = ReadReference<Text>(serializedBattleHud, "energyText");
+                Text pileText = ReadReference<Text>(serializedBattleHud, "pileText");
+                Text resultText = ReadReference<Text>(serializedBattleHud, "resultText");
+                Button reset = CreateButton(legacy.transform, "Reset", Vector2.zero);
+                Button shuffle = CreateButton(legacy.transform, "Shuffle", Vector2.zero);
+                Button draw = CreateButton(legacy.transform, "Draw 5", Vector2.zero);
+                Button discardHand = CreateButton(legacy.transform, "Discard Hand", Vector2.zero);
+                Button refreshEnergy = CreateButton(legacy.transform, "Refresh Energy", Vector2.zero);
+                Button playAttack = CreateButton(legacy.transform, "Play Attack", Vector2.zero);
+                Button playDefense = CreateButton(legacy.transform, "Play Defense", Vector2.zero);
+                Button damagePlayer = CreateButton(legacy.transform, "Enemy Damage 8", Vector2.zero);
+                Button damageEnemy = CreateButton(legacy.transform, "Projectile Damage 10", Vector2.zero);
 
-            blockText.fontSize = 25;
-            energyText.fontSize = 25;
-            pileText.fontSize = 23;
-            handText.fontSize = 21;
-            resultText.fontSize = 21;
-            resultText.color = new Color(0.42f, 0.85f, 1f, 1f);
-
-            Text phaseText = CreateText(
-                canvas.transform,
-                "Phase: NotStarted",
-                new Vector2(-430f, 175f),
-                new Vector2(360f, 40f),
-                TextAnchor.MiddleLeft);
-            Text turnsText = CreateText(
-                canvas.transform,
-                "Completed Turns: 0",
-                new Vector2(430f, 175f),
-                new Vector2(360f, 40f),
-                TextAnchor.MiddleRight);
-            Text intentText = CreateText(
-                canvas.transform,
-                "Intent: -",
-                new Vector2(0f, 135f),
-                new Vector2(700f, 40f),
-                TextAnchor.MiddleCenter);
-            phaseText.fontSize = 22;
-            turnsText.fontSize = 22;
-            intentText.fontSize = 24;
-            intentText.color = new Color(1f, 0.72f, 0.32f, 1f);
-
-            Text handLabel = CreateText(
-                canvas.transform,
-                "HAND",
-                new Vector2(0f, 112f),
-                new Vector2(240f, 32f),
-                TextAnchor.MiddleCenter);
-            handLabel.fontSize = 22;
-            handLabel.color = new Color(0.72f, 0.78f, 0.95f, 1f);
-            Text emptyHandText = CreateText(
-                canvas.transform,
-                "No cards in hand",
-                new Vector2(0f, -15f),
-                new Vector2(400f, 40f),
-                TextAnchor.MiddleCenter);
-            emptyHandText.fontSize = 20;
-            emptyHandText.color = new Color(0.58f, 0.62f, 0.72f, 1f);
-
-            CardHandPresenter handPresenter = CreateCardHand(
-                canvas.transform,
-                cardViewPrefab,
-                emptyHandText,
-                new Vector2(0f, -15f));
-            emptyHandText.transform.SetAsLastSibling();
-
-            Button endTurn = CreateButton(
-                canvas.transform,
-                "End Turn",
-                new Vector2(-130f, -150f));
-            Button completeEnemyTurn = CreateButton(
-                canvas.transform,
-                "Complete Enemy Turn",
-                new Vector2(130f, -150f));
-            SetRect(
-                completeEnemyTurn.GetComponent<RectTransform>(),
-                new Vector2(130f, -150f),
-                new Vector2(250f, 52f));
-
-            var battleHudObject = new GameObject("CardBattleHudPresenter");
-            battleHudObject.transform.SetParent(canvas.transform, false);
-            CardBattleHudPresenter battleHud =
-                battleHudObject.AddComponent<CardBattleHudPresenter>();
-            var serializedBattleHud = new SerializedObject(battleHud);
-            serializedBattleHud.FindProperty("handPresenter").objectReferenceValue =
-                handPresenter;
-            serializedBattleHud.FindProperty("energyText").objectReferenceValue =
-                energyText;
-            serializedBattleHud.FindProperty("pileText").objectReferenceValue =
-                pileText;
-            serializedBattleHud.FindProperty("phaseText").objectReferenceValue =
-                phaseText;
-            serializedBattleHud.FindProperty("completedTurnsText").objectReferenceValue =
-                turnsText;
-            serializedBattleHud.FindProperty("intentText").objectReferenceValue =
-                intentText;
-            serializedBattleHud.FindProperty("resultText").objectReferenceValue =
-                resultText;
-            serializedBattleHud.FindProperty("endTurnButton").objectReferenceValue =
-                endTurn;
-            serializedBattleHud.FindProperty("completeEnemyTurnButton").objectReferenceValue =
-                completeEnemyTurn;
-            serializedBattleHud.ApplyModifiedPropertiesWithoutUndo();
-
-            Button reset = CreateButton(canvas.transform, "Reset", new Vector2(-480f, -235f));
-            Button shuffle = CreateButton(canvas.transform, "Shuffle", new Vector2(-240f, -235f));
-            Button draw = CreateButton(canvas.transform, "Draw 5", new Vector2(0f, -235f));
-            Button discardHand = CreateButton(
-                canvas.transform,
-                "Discard Hand",
-                new Vector2(240f, -235f));
-            Button refreshEnergy = CreateButton(
-                canvas.transform,
-                "Refresh Energy",
-                new Vector2(480f, -235f));
-            Text debugLabel = CreateText(
-                canvas.transform,
-                "DEBUG CONTROLS",
-                new Vector2(0f, -198f),
-                new Vector2(300f, 28f),
-                TextAnchor.MiddleCenter);
-            debugLabel.fontSize = 17;
-            debugLabel.color = new Color(0.55f, 0.59f, 0.68f, 1f);
-
-            Button playAttack = CreateButton(
-                canvas.transform,
-                "Play Attack",
-                new Vector2(-360f, -305f));
-            Button playDefense = CreateButton(
-                canvas.transform,
-                "Play Defense",
-                new Vector2(-120f, -305f));
-            playAttack.gameObject.SetActive(false);
-            playDefense.gameObject.SetActive(false);
-            Button damagePlayer = CreateButton(
-                canvas.transform,
-                "Enemy Damage 8",
-                new Vector2(120f, -305f));
-            Button damageEnemy = CreateButton(
-                canvas.transform,
-                "Projectile Damage 10",
-                new Vector2(360f, -305f));
-
-            Text instructions = CreateText(
-                canvas.transform,
-                "Click cards -> End Turn -> Complete Enemy Turn -> verify refreshed energy, hand, and intent",
-                new Vector2(0f, -345f),
-                new Vector2(1500f, 60f),
-                TextAnchor.MiddleCenter);
-            instructions.fontSize = 20;
-            instructions.color = new Color(0.72f, 0.75f, 0.82f, 1f);
-
-            var controllerObject = new GameObject("CardRuntimeDemoController");
-            CardRuntimeDemoController controller =
-                controllerObject.AddComponent<CardRuntimeDemoController>();
-
-            var serializedController = new SerializedObject(controller);
-            serializedController.FindProperty("playerHealthHud").objectReferenceValue = playerHud;
-            serializedController.FindProperty("enemyHealthHud").objectReferenceValue = enemyHud;
-            serializedController.FindProperty("blockText").objectReferenceValue = blockText;
-            serializedController.FindProperty("energyText").objectReferenceValue = energyText;
-            serializedController.FindProperty("pileText").objectReferenceValue = pileText;
-            serializedController.FindProperty("handText").objectReferenceValue = handText;
-            serializedController.FindProperty("resultText").objectReferenceValue = resultText;
-            serializedController.FindProperty("resetButton").objectReferenceValue = reset;
-            serializedController.FindProperty("shuffleButton").objectReferenceValue = shuffle;
-            serializedController.FindProperty("drawButton").objectReferenceValue = draw;
-            serializedController.FindProperty("playAttackButton").objectReferenceValue = playAttack;
-            serializedController.FindProperty("playDefenseButton").objectReferenceValue = playDefense;
-            serializedController.FindProperty("discardHandButton").objectReferenceValue = discardHand;
-            serializedController.FindProperty("refreshEnergyButton").objectReferenceValue = refreshEnergy;
-            serializedController.FindProperty("damagePlayerButton").objectReferenceValue = damagePlayer;
-            serializedController.FindProperty("damageEnemyButton").objectReferenceValue = damageEnemy;
-            serializedController.FindProperty("cardBattleHud").objectReferenceValue = battleHud;
-            serializedController.ApplyModifiedPropertiesWithoutUndo();
+                var controllerObject = new GameObject("CardRuntimeDemoController");
+                CardRuntimeDemoController controller =
+                    controllerObject.AddComponent<CardRuntimeDemoController>();
+                var serializedController = new SerializedObject(controller);
+                SetReference(serializedController, "playerHealthHud", playerHud);
+                SetReference(serializedController, "enemyHealthHud", enemyHud);
+                SetReference(serializedController, "blockText", blockText);
+                SetReference(serializedController, "energyText", energyText);
+                SetReference(serializedController, "pileText", pileText);
+                SetReference(serializedController, "handText", handText);
+                SetReference(serializedController, "resultText", resultText);
+                SetReference(serializedController, "resetButton", reset);
+                SetReference(serializedController, "shuffleButton", shuffle);
+                SetReference(serializedController, "drawButton", draw);
+                SetReference(serializedController, "playAttackButton", playAttack);
+                SetReference(serializedController, "playDefenseButton", playDefense);
+                SetReference(serializedController, "discardHandButton", discardHand);
+                SetReference(serializedController, "refreshEnergyButton", refreshEnergy);
+                SetReference(serializedController, "damagePlayerButton", damagePlayer);
+                SetReference(serializedController, "damageEnemyButton", damageEnemy);
+                SetReference(serializedController, "cardBattleHud", battleHud);
+                SetReference(
+                    serializedController,
+                    "commonStarterDeckProfile",
+                    commonStarterDeckProfile);
+                SetReference(serializedController, "basicAttackCardCatalog", catalog);
+                SetReference(serializedController, "nextEnemyButton", nextEnemy);
+                SetReference(serializedController, "reenterCardModeButton", reenter);
+                SetReference(serializedController, "selectedEnemyText", selectedEnemy);
+                SerializedProperty definitions =
+                    serializedController.FindProperty("enemyDefinitions");
+                definitions.arraySize = enemies.Count;
+                for (int index = 0; index < enemies.Count; index++)
+                {
+                    definitions.GetArrayElementAtIndex(index).objectReferenceValue =
+                        enemies[index];
+                }
+                serializedController.ApplyModifiedPropertiesWithoutUndo();
 
                 EditorSceneManager.MarkSceneDirty(scene);
                 if (!EditorSceneManager.SaveScene(
@@ -282,16 +232,11 @@ namespace Game.Editor.Core005
                 scene = EditorSceneManager.OpenScene(
                     ScenePath,
                     OpenSceneMode.Single);
-                ValidateGeneratedScene(cardViewPrefab);
+                ValidateGeneratedScene();
                 Selection.activeGameObject =
                     GameObject.Find("CardRuntimeDemoController");
 
-                Debug.Log(
-                    "CARD-008 CardView prefab and card UI verification scene created at "
-                    + CardViewPrefabPath
-                    + " and "
-                    + ScenePath
-                    + ".");
+                Debug.Log("Dev_CoreCard common-deck enemy-pattern scene created at " + ScenePath + ".");
             }
             catch (Exception exception)
             {
@@ -311,11 +256,14 @@ namespace Game.Editor.Core005
                 }
 
                 Debug.LogException(exception);
-                EditorUtility.DisplayDialog(
-                    "CARD-008 scene generation failed",
-                    "The existing scene was preserved. Check the Console for the "
-                    + "generation error before trying again.",
-                    "OK");
+                if (promptForReplace)
+                {
+                    EditorUtility.DisplayDialog(
+                        "CARD-008 scene generation failed",
+                        "The existing scene was preserved. Check the Console for the "
+                        + "generation error before trying again.",
+                        "OK");
+                }
             }
         }
 
@@ -511,13 +459,14 @@ namespace Game.Editor.Core005
             return presenter;
         }
 
-        private static void ValidateGeneratedScene(GameObject cardViewPrefab)
+        private static void ValidateGeneratedScene()
         {
             GameObject handObject = GameObject.Find("CardHand");
-            GameObject hudObject = GameObject.Find("CardBattleHudPresenter");
             GameObject controllerObject =
                 GameObject.Find("CardRuntimeDemoController");
-            if (handObject == null || hudObject == null || controllerObject == null)
+            CardBattleHudPresenter hud =
+                UnityEngine.Object.FindFirstObjectByType<CardBattleHudPresenter>();
+            if (handObject == null || hud == null || controllerObject == null)
             {
                 throw new InvalidOperationException(
                     "The saved CARD-008 scene is missing a required presenter or controller.");
@@ -525,8 +474,6 @@ namespace Game.Editor.Core005
 
             CardHandPresenter hand =
                 handObject.GetComponent<CardHandPresenter>();
-            CardBattleHudPresenter hud =
-                hudObject.GetComponent<CardBattleHudPresenter>();
             CardRuntimeDemoController controller =
                 controllerObject.GetComponent<CardRuntimeDemoController>();
             var serializedHand = new SerializedObject(hand);
@@ -535,16 +482,37 @@ namespace Game.Editor.Core005
             if (serializedHand.FindProperty("cardContainer").objectReferenceValue
                     == null
                 || serializedHand.FindProperty("cardViewPrefab")
-                    .objectReferenceValue != cardViewPrefab
-                || serializedHand.FindProperty("emptyHandText")
+                    .objectReferenceValue == null
+                || AssetDatabase.GetAssetPath(
+                       serializedHand.FindProperty("cardViewPrefab")
+                           .objectReferenceValue) != CardViewPrefabPath
+                || serializedHand.FindProperty("emptyHandTmpText")
                     .objectReferenceValue == null
                 || serializedHud.FindProperty("handPresenter")
                     .objectReferenceValue != hand
                 || serializedController.FindProperty("cardBattleHud")
-                    .objectReferenceValue != hud)
+                    .objectReferenceValue != hud
+                || serializedController.FindProperty("commonStarterDeckProfile")
+                    .objectReferenceValue == null
+                || serializedController.FindProperty("basicAttackCardCatalog")
+                    .objectReferenceValue == null
+                || serializedController.FindProperty("enemyDefinitions")
+                    .arraySize != 11)
             {
                 throw new InvalidOperationException(
                     "The saved CARD-008 scene did not retain its required serialized references.");
+            }
+
+            SerializedProperty enemyDefinitions =
+                serializedController.FindProperty("enemyDefinitions");
+            for (int index = 0; index < enemyDefinitions.arraySize; index++)
+            {
+                if (enemyDefinitions.GetArrayElementAtIndex(index)
+                        .objectReferenceValue == null)
+                {
+                    throw new InvalidOperationException(
+                        $"The saved CARD-008 scene lost enemy definition {index}.");
+                }
             }
 
             string[] requiredButtons =
@@ -552,11 +520,14 @@ namespace Game.Editor.Core005
                 "EndTurnButton",
                 "CompleteEnemyTurnButton",
                 "Draw5Button",
-                "ResetButton"
+                "ResetButton",
+                "NextEnemyButton",
+                "Re-enterButton"
             };
             for (int index = 0; index < requiredButtons.Length; index++)
             {
-                GameObject buttonObject = GameObject.Find(requiredButtons[index]);
+                GameObject buttonObject = FindObjectInActiveScene(
+                    requiredButtons[index]);
                 if (buttonObject == null
                     || buttonObject.GetComponent<Button>() == null)
                 {
@@ -564,6 +535,52 @@ namespace Game.Editor.Core005
                         $"The saved CARD-008 scene is missing {requiredButtons[index]}.");
                 }
             }
+        }
+
+        private static GameObject FindObjectInActiveScene(string objectName)
+        {
+            Scene scene = EditorSceneManager.GetActiveScene();
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                Transform[] descendants =
+                    root.GetComponentsInChildren<Transform>(includeInactive: true);
+                for (int index = 0; index < descendants.Length; index++)
+                {
+                    if (descendants[index].name == objectName)
+                    {
+                        return descendants[index].gameObject;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private static T ReadReference<T>(
+            SerializedObject owner,
+            string propertyName)
+            where T : UnityEngine.Object
+        {
+            SerializedProperty property = owner.FindProperty(propertyName);
+            T value = property?.objectReferenceValue as T;
+            if (value == null)
+            {
+                throw new InvalidOperationException(
+                    $"{owner.targetObject.name}.{propertyName} is not assigned.");
+            }
+
+            return value;
+        }
+
+        private static void SetReference(
+            SerializedObject owner,
+            string propertyName,
+            UnityEngine.Object value)
+        {
+            SerializedProperty property = owner.FindProperty(propertyName)
+                ?? throw new InvalidOperationException(
+                    $"{owner.targetObject.name}.{propertyName} is missing.");
+            property.objectReferenceValue = value;
         }
 
         private static void CreateCamera()

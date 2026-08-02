@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Game.Cards;
 using Game.Core.Events;
 using Game.Core.Runtime;
 using Game.Enemies;
@@ -10,6 +11,57 @@ namespace Game.Tests.EditMode
 {
     public sealed class CardModeDemoPresentationTests
     {
+        [Test]
+        public void CombatForecast_SlowUsesFormulaDamageWithoutBlockReduction()
+        {
+            var player = new PlayerState();
+            var enemy = new EnemyState("enemy", 100);
+            player.GainBlock(8);
+            StatusEffects.ApplyBurn(enemy, stacks: 3, sourceId: "test.burn");
+            StatusEffects.ApplySlow(player, turns: 1, sourceId: "test.slow");
+            CardData card = ScriptableObject.CreateInstance<CardData>();
+            CardEffectData blockDamage =
+                ScriptableObject.CreateInstance<CardEffectData>();
+            blockDamage.EffectType = CardEffectType.DamageFromBlock;
+            blockDamage.BaseValue = 2;
+            blockDamage.Multiplier = 1f;
+            CardEffectData burnDamage =
+                ScriptableObject.CreateInstance<CardEffectData>();
+            burnDamage.EffectType = CardEffectType.ConsumeStatusForDamage;
+            burnDamage.Multiplier = 2f;
+            card.CardType = CardType.Attack;
+            card.Effects = new[] { blockDamage, burnDamage };
+
+            bool created = CardCombatForecast.TryCreateSlowAttackPreview(
+                card,
+                player,
+                enemy,
+                out CardCombatPreviewForecast forecast);
+
+            Assert.That(created, Is.True);
+            Assert.That(
+                forecast.AdjustedDirectDamageHits,
+                Is.EqualTo(new[] { 7, 4 }));
+
+            Object.DestroyImmediate(burnDamage);
+            Object.DestroyImmediate(blockDamage);
+            Object.DestroyImmediate(card);
+        }
+
+        [Test]
+        public void CombatForecast_BurnReportsRawLethalDamage()
+        {
+            var player = new PlayerState(maxHealth: 10);
+            player.ApplyDamage(4);
+            StatusEffects.ApplyBurn(player, stacks: 3, sourceId: "test.burn");
+
+            CardEndTurnStatusForecast forecast =
+                CardCombatForecast.CreateEndTurnStatus(player);
+
+            Assert.That(forecast.RawDamage, Is.EqualTo(6));
+            Assert.That(forecast.IsLethal, Is.True);
+        }
+
         [Test]
         public void IntentMapper_AttackAndDefense_ReturnPlayerFacingValues()
         {
@@ -46,15 +98,101 @@ namespace Game.Tests.EditMode
             Assert.That(attackItem.Value, Is.EqualTo("4 × 3"));
             Assert.That(
                 attackItem.Tooltip,
-                Is.EqualTo("적이 공격을 가하려 하고 있습니다."));
+                Is.EqualTo("적이 피해 수치 12으로 공격하려 합니다."));
             Assert.That(attackItem.IsContentComplete, Is.True);
             Assert.That(defenseItem.Value, Is.EqualTo("+7"));
             Assert.That(
                 defenseItem.Tooltip,
-                Is.EqualTo("적이 방어 태세를 취하려 하고 있습니다."));
+                Is.EqualTo("적이 방어를 준비 중입니다."));
 
             Object.DestroyImmediate(attack);
             Object.DestroyImmediate(defense);
+            Object.DestroyImmediate(catalog);
+            Object.DestroyImmediate(icon.texture);
+        }
+
+        [Test]
+        public void IntentMapper_UsesConciseTooltipsAndSingleLineVisibleValues()
+        {
+            Sprite icon = CreateSprite();
+            IntentPresentationCatalog catalog =
+                ScriptableObject.CreateInstance<IntentPresentationCatalog>();
+            catalog.Configure(
+                fallback: null,
+                new[]
+                {
+                    new IntentPresentationCatalog.Entry(
+                        IntentType.Attack,
+                        IntentPresentationCategory.Attack,
+                        icon),
+                    new IntentPresentationCatalog.Entry(
+                        IntentType.Defend,
+                        IntentPresentationCategory.Defense,
+                        icon),
+                    new IntentPresentationCatalog.Entry(
+                        IntentType.ApplyStatus,
+                        IntentPresentationCategory.HarmfulStatus,
+                        icon)
+                });
+
+            var attack = new EnemyCardPatternStepData
+            {
+                ActionType = EnemyCardActionType.Attack,
+                DamagePerHit = 3,
+                HitCount = 2
+            };
+            var attackForecast = new EnemyIntentForecast(
+                attack, 3, 2, 6, 0, 0, 0, 0, 0, false);
+            IntentPresentationItem attackItem =
+                IntentPresentationMapper.Map(attack, attackForecast, catalog);
+
+            var block = new EnemyCardPatternStepData
+            {
+                ActionType = EnemyCardActionType.Block,
+                BlockAmount = 7,
+                BlockCap = 12,
+                BlockLifetimeUnits = 2
+            };
+            var blockForecast = new EnemyIntentForecast(
+                block, 0, 0, 0, 5, 12, 2, 12, 0, false);
+            IntentPresentationItem blockItem =
+                IntentPresentationMapper.Map(block, blockForecast, catalog);
+
+            var prepare = new EnemyCardPatternStepData
+            {
+                ActionType = EnemyCardActionType.Prepare
+            };
+            var prepareForecast = new EnemyIntentForecast(
+                prepare, 0, 0, 0, 0, 0, 0, 0, 0, false);
+            IntentPresentationItem prepareItem =
+                IntentPresentationMapper.Map(prepare, prepareForecast, catalog);
+
+            var status = new EnemyCardPatternStepData
+            {
+                ActionType = EnemyCardActionType.ApplyStatus,
+                StatusEffectId = StatusEffects.SlowId,
+                StatusAmount = 2
+            };
+            var statusForecast = new EnemyIntentForecast(
+                status, 0, 0, 0, 0, 0, 0, 0, 0, false);
+            IntentPresentationItem statusItem =
+                IntentPresentationMapper.Map(status, statusForecast, catalog);
+
+            Assert.That(attackItem.Value, Is.EqualTo("3 × 2"));
+            Assert.That(
+                attackItem.Tooltip,
+                Is.EqualTo("적이 피해 수치 6으로 공격하려 합니다."));
+            Assert.That(blockItem.Value, Is.EqualTo("+5"));
+            Assert.That(blockItem.Tooltip, Is.EqualTo("적이 방어를 준비 중입니다."));
+            Assert.That(prepareItem.Value, Is.EqualTo("준비 중"));
+            Assert.That(
+                prepareItem.Tooltip,
+                Is.EqualTo("적이 다음 행동을 준비 중입니다."));
+            Assert.That(statusItem.Value, Is.EqualTo("둔화 · 2"));
+            Assert.That(
+                statusItem.Tooltip,
+                Is.EqualTo("적이 둔화를 적용하려 합니다."));
+
             Object.DestroyImmediate(catalog);
             Object.DestroyImmediate(icon.texture);
         }
@@ -80,6 +218,196 @@ namespace Game.Tests.EditMode
             Object.DestroyImmediate(action);
             Object.DestroyImmediate(catalog);
             Object.DestroyImmediate(fallback.texture);
+        }
+
+        [Test]
+        public void CardIntentMapper_ShowsAdjustedMultiHitAndExcludesPlayerBlock()
+        {
+            Sprite icon = CreateSprite();
+            IntentPresentationCatalog catalog =
+                ScriptableObject.CreateInstance<IntentPresentationCatalog>();
+            catalog.Configure(
+                fallback: null,
+                new[]
+                {
+                    new IntentPresentationCatalog.Entry(
+                        IntentType.Attack,
+                        IntentPresentationCategory.Attack,
+                        icon)
+                });
+            var action = new EnemyCardPatternStepData();
+            action.ActionType = EnemyCardActionType.Attack;
+            action.DamagePerHit = 1;
+            action.HitCount = 5;
+            var forecast = new EnemyIntentForecast(
+                action,
+                damagePerHit: 0,
+                hitCount: 5,
+                totalDamage: 0,
+                blockGained: 0,
+                finalBlock: 0,
+                blockLifetimeUnits: 0,
+                blockCap: 0,
+                playerBurnDamage: 0,
+                playerBurnIsLethal: false);
+
+            IntentPresentationItem item =
+                IntentPresentationMapper.Map(action, forecast, catalog);
+
+            Assert.That(item.Value, Is.EqualTo("0 × 5"));
+            Assert.That(
+                item.Tooltip,
+                Is.EqualTo("적이 피해 수치 0으로 공격하려 합니다."));
+
+            Object.DestroyImmediate(catalog);
+            Object.DestroyImmediate(icon.texture);
+        }
+
+        [Test]
+        public void CardIntentMapper_PrepareHidesFollowingValues()
+        {
+            var action = new EnemyCardPatternStepData();
+            action.ActionType = EnemyCardActionType.Prepare;
+            var forecast = new EnemyIntentForecast(
+                action,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                playerBurnDamage: 6,
+                playerBurnIsLethal: true);
+
+            IntentPresentationItem item =
+                IntentPresentationMapper.Map(action, forecast, catalog: null);
+
+            Assert.That(item.Value, Is.EqualTo("준비 중"));
+            Assert.That(item.Tooltip, Is.EqualTo("적이 다음 행동을 준비 중입니다."));
+            StringAssert.DoesNotContain("공격", item.Tooltip);
+
+        }
+
+        [Test]
+        public void CardIntentMapper_AttackThenStatus_ShowsOrderedAttackAndStatus()
+        {
+            Sprite attackIcon = CreateSprite();
+            Sprite statusIcon = CreateSprite();
+            IntentPresentationCatalog intentCatalog =
+                ScriptableObject.CreateInstance<IntentPresentationCatalog>();
+            intentCatalog.Configure(
+                fallback: null,
+                new List<IntentPresentationCatalog.Entry>
+                {
+                    new IntentPresentationCatalog.Entry(
+                        IntentType.Attack,
+                        IntentPresentationCategory.Attack,
+                        attackIcon),
+                    new IntentPresentationCatalog.Entry(
+                        IntentType.ApplyStatus,
+                        IntentPresentationCategory.HarmfulStatus,
+                        statusIcon)
+                });
+            var action = new EnemyCardPatternStepData
+            {
+                ActionType = EnemyCardActionType.AttackThenStatus,
+                StatusEffectId = StatusEffects.SlowId,
+                StatusAmount = 1
+            };
+            var forecast = new EnemyIntentForecast(
+                action,
+                damagePerHit: 3,
+                hitCount: 2,
+                totalDamage: 6,
+                blockGained: 0,
+                finalBlock: 0,
+                blockLifetimeUnits: 0,
+                blockCap: 0,
+                playerBurnDamage: 0,
+                playerBurnIsLethal: false);
+
+            IntentPresentationItem item =
+                IntentPresentationMapper.Map(action, forecast, intentCatalog);
+
+            Assert.That(item.Value, Is.EqualTo("3 × 2"));
+            Assert.That(item.SecondaryIcon, Is.SameAs(statusIcon));
+            Assert.That(item.SecondaryValue, Is.EqualTo("둔화 · 1"));
+            Assert.That(item.IsContentComplete, Is.True);
+            Assert.That(
+                item.Tooltip,
+                Is.EqualTo("적이 피해 수치 6으로 공격하고 둔화를 적용하려 합니다."));
+            Object.DestroyImmediate(intentCatalog);
+            Object.DestroyImmediate(statusIcon.texture);
+            Object.DestroyImmediate(statusIcon);
+            Object.DestroyImmediate(attackIcon.texture);
+            Object.DestroyImmediate(attackIcon);
+        }
+
+        [TestCase(12, 0, "+5")]
+        [TestCase(12, 12, "+2")]
+        public void CardIntentMapper_Block_ShowsOnlyGainedAmount(
+            int finalBlock,
+            int blockCap,
+            string expectedValue)
+        {
+            var action = new EnemyCardPatternStepData
+            {
+                ActionType = EnemyCardActionType.Block,
+                BlockLifetimeUnits = 2,
+                BlockCap = blockCap
+            };
+            int gained = blockCap > 0 ? 2 : 5;
+            var forecast = new EnemyIntentForecast(
+                action,
+                damagePerHit: 0,
+                hitCount: 0,
+                totalDamage: 0,
+                blockGained: gained,
+                finalBlock: finalBlock,
+                blockLifetimeUnits: 2,
+                blockCap: blockCap,
+                playerBurnDamage: 0,
+                playerBurnIsLethal: false);
+
+            IntentPresentationItem item =
+                IntentPresentationMapper.Map(action, forecast, catalog: null);
+
+            Assert.That(item.Value, Is.EqualTo(expectedValue));
+            Assert.That(item.Tooltip, Is.EqualTo("적이 방어를 준비 중입니다."));
+        }
+
+        [TestCase(StatusEffects.SlowId, "둔화 · 1", "적이 둔화를 적용하려 합니다.")]
+        [TestCase(StatusEffects.BurnId, "화상 · 2", "적이 화상을 적용하려 합니다.")]
+        public void CardIntentMapper_Status_ShowsSupportedStatusNameAndAmount(
+            string statusId,
+            string expectedValue,
+            string expectedTooltip)
+        {
+            int amount = statusId == StatusEffects.BurnId ? 2 : 1;
+            var action = new EnemyCardPatternStepData
+            {
+                ActionType = EnemyCardActionType.ApplyStatus,
+                StatusEffectId = statusId,
+                StatusAmount = amount
+            };
+            var forecast = new EnemyIntentForecast(
+                action,
+                damagePerHit: 0,
+                hitCount: 0,
+                totalDamage: 0,
+                blockGained: 0,
+                finalBlock: 0,
+                blockLifetimeUnits: 0,
+                blockCap: 0,
+                playerBurnDamage: 0,
+                playerBurnIsLethal: false);
+
+            IntentPresentationItem item =
+                IntentPresentationMapper.Map(action, forecast, catalog: null);
+
+            Assert.That(item.Value, Is.EqualTo(expectedValue));
+            Assert.That(item.Tooltip, Is.EqualTo(expectedTooltip));
         }
 
         [TestCase(

@@ -20,6 +20,7 @@ namespace Game.UI.Cards.Demo
         private CombatantState owner;
         private Coroutine presentationRoutine;
         private Vector3 baseScale = Vector3.one;
+        private bool isHoldingAbsorbedValue;
 
         public event Action<BlockPresentationSignal> OnPresentationRequested;
 
@@ -50,6 +51,7 @@ namespace Game.UI.Cards.Demo
 
         public void Unbind()
         {
+            StopPresentation();
             if (owner != null)
             {
                 owner.OnBlockChanged -= HandleBlockChanged;
@@ -61,7 +63,6 @@ namespace Game.UI.Cards.Demo
 
         private void OnDisable()
         {
-            StopPresentation();
             Unbind();
         }
 
@@ -76,7 +77,23 @@ namespace Game.UI.Cards.Demo
             if (signal.Type != BlockPresentationSignalType.None)
             {
                 OnPresentationRequested?.Invoke(signal);
+                if (signal.Type == BlockPresentationSignalType.Absorbed
+                    && signal.Current <= 0)
+                {
+                    StopPresentation();
+                    Refresh();
+                    return;
+                }
+
                 PlayPresentation(signal);
+                return;
+            }
+
+            if (args.Reason == BlockChangeReason.Expired
+                && args.Current == 0
+                && presentationRoutine != null
+                && isHoldingAbsorbedValue)
+            {
                 return;
             }
 
@@ -94,13 +111,16 @@ namespace Game.UI.Cards.Demo
                 return;
             }
 
+            isHoldingAbsorbedValue =
+                signal.Type == BlockPresentationSignalType.Absorbed
+                && signal.Current > 0;
             presentationRoutine = StartCoroutine(PresentSignal(signal));
         }
 
         private IEnumerator PresentSignal(BlockPresentationSignal signal)
         {
-            // Keep the previous value visible as part of the transition instead
-            // of replacing it with an ambiguous standalone delta such as "-3".
+            // Keep the final Block value visible for the pulse instead of showing
+            // an ambiguous standalone decrement such as "-3".
             shieldRoot.SetActive(true);
             valueText.text = signal.TransitionText;
             float duration = visualStyle == null
@@ -118,6 +138,7 @@ namespace Game.UI.Cards.Demo
             }
 
             presentationRoutine = null;
+            isHoldingAbsorbedValue = false;
             shieldRoot.transform.localScale = baseScale;
             Refresh();
         }
@@ -129,6 +150,8 @@ namespace Game.UI.Cards.Demo
                 StopCoroutine(presentationRoutine);
                 presentationRoutine = null;
             }
+
+            isHoldingAbsorbedValue = false;
 
             if (shieldRoot != null)
             {

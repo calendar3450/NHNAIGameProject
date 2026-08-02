@@ -1,13 +1,17 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
+using Game.Cards;
 using Game.Cards.Presentation;
 using Game.Core.Runtime;
+using Game.Enemies;
 using Game.UI.Cards.Demo;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
+using TMPro;
 
 namespace Game.Tests.PlayMode
 {
@@ -94,9 +98,49 @@ namespace Game.Tests.PlayMode
             Assert.That(ReadText(blockText), Is.EqualTo("5"));
 
             player.ApplyDamage(5);
-            Assert.That(shieldRoot.activeSelf, Is.True);
-            Assert.That(ReadText(blockText), Is.EqualTo("5 - 5"));
+            Assert.That(shieldRoot.activeSelf, Is.False);
+            Assert.That(ReadText(blockText), Is.EqualTo("0"));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator PartialAbsorb_ShowsFinalBlockWithoutArithmetic()
+        {
+            PlayerState player = new PlayerState();
+            using var runtime = new BlockRuntime(player, durationUnits: 2);
+            Assert.That(presenter.Bind(player, null), Is.True);
+            runtime.Grant(10, declaredLifetimeUnits: 2);
             yield return new WaitForSecondsRealtime(0.35f);
+
+            player.ApplyDamage(6);
+
+            Assert.That(player.Block, Is.EqualTo(4));
+            Assert.That(shieldRoot.activeSelf, Is.True);
+            Assert.That(ReadText(blockText), Is.EqualTo("4"));
+            yield return new WaitForSecondsRealtime(0.35f);
+            Assert.That(shieldRoot.activeSelf, Is.True);
+            Assert.That(ReadText(blockText), Is.EqualTo("4"));
+        }
+
+        [UnityTest]
+        public IEnumerator PartialAbsorbThenExpiry_HoldsFinalValueBeforeHide()
+        {
+            PlayerState player = new PlayerState();
+            using var runtime = new BlockRuntime(player, durationUnits: 1);
+            Assert.That(presenter.Bind(player, null), Is.True);
+            runtime.Grant(5, declaredLifetimeUnits: 1);
+            yield return new WaitForSecondsRealtime(0.35f);
+
+            player.ApplyDamage(4);
+            runtime.AdvanceUnit();
+
+            Assert.That(player.Block, Is.Zero);
+            Assert.That(shieldRoot.activeSelf, Is.True);
+            Assert.That(ReadText(blockText), Is.EqualTo("1"));
+            yield return new WaitForSecondsRealtime(0.1f);
+            Assert.That(shieldRoot.activeSelf, Is.True);
+            Assert.That(ReadText(blockText), Is.EqualTo("1"));
+            yield return new WaitForSecondsRealtime(0.25f);
             Assert.That(shieldRoot.activeSelf, Is.False);
             Assert.That(ReadText(blockText), Is.EqualTo("0"));
         }
@@ -152,6 +196,130 @@ namespace Game.Tests.PlayMode
             Assert.That(presenter.Owner, Is.Null);
             Assert.That(ReadText(healthText), Is.EqualTo("- / -"));
             yield return null;
+        }
+
+        [Test]
+        public void EnemyIntent_RefreshesImmediatelyForHealthBlockStatusAndPhaseEvents()
+        {
+            var player = new PlayerState(100);
+            var enemy = new EnemyState("intent-enemy", 100);
+            var context = new BattleContext(player, new[] { enemy })
+            {
+                CurrentBattleMode = BattleMode.CardMode,
+                IsCardDuelActive = true,
+                SelectedCardTarget = enemy
+            };
+            CardEffectData cardEffect = ScriptableObject.CreateInstance<CardEffectData>();
+            cardEffect.EffectType = CardEffectType.Damage;
+            cardEffect.TargetRule = CardTargetRule.SelectedTarget;
+            cardEffect.BaseValue = 1;
+            CardData card = ScriptableObject.CreateInstance<CardData>();
+            card.Id = "intent-card";
+            card.DisplayName = "intent-card";
+            card.CardType = CardType.Attack;
+            card.TargetType = CardTargetType.SingleEnemy;
+            card.Effects = new[] { cardEffect };
+            var deck = new DeckRuntime(new[] { card, card, card, card, card });
+            var step = new EnemyCardPatternStepData
+            {
+                Id = "intent-step",
+                ActionType = EnemyCardActionType.Attack,
+                DamagePerHit = 4,
+                HitCount = 2
+            };
+            var secondStep = new EnemyCardPatternStepData
+            {
+                Id = "intent-step-2",
+                ActionType = EnemyCardActionType.Attack,
+                DamagePerHit = 2,
+                HitCount = 1
+            };
+            EnemyCardPatternData pattern =
+                ScriptableObject.CreateInstance<EnemyCardPatternData>();
+            pattern.Id = "intent-pattern";
+            pattern.Steps = new[] { step, secondStep };
+            EnemyActionData legacyAction =
+                ScriptableObject.CreateInstance<EnemyActionData>();
+            legacyAction.Id = "legacy-action";
+            legacyAction.IntentType = IntentType.Attack;
+            legacyAction.DamagePerHit = 4;
+            legacyAction.HitCount = 2;
+            using var playerBlock = new BlockRuntime(player, 1);
+            using var enemyBlock = new BlockRuntime(enemy, 1);
+            var resolver = new DamageResolver();
+            using var controller = new CardTurnController(
+                context,
+                deck,
+                legacyAction,
+                new EnemyCardPatternRuntime(pattern, enemy),
+                new EnemyCardActionResolver(resolver),
+                playerBlock,
+                enemyBlock,
+                resolver,
+                attackReactionRuntime: null);
+
+            Sprite icon = Sprite.Create(
+                new Texture2D(2, 2),
+                new Rect(0, 0, 2, 2),
+                Vector2.zero);
+            IntentPresentationCatalog catalog =
+                ScriptableObject.CreateInstance<IntentPresentationCatalog>();
+            catalog.Configure(
+                fallback: icon,
+                new List<IntentPresentationCatalog.Entry>
+                {
+                    new IntentPresentationCatalog.Entry(
+                        IntentType.Attack,
+                        IntentPresentationCategory.Attack,
+                        icon)
+                });
+            GameObject intentObject = new GameObject(
+                "EnemyIntent",
+                typeof(RectTransform));
+            intentObject.transform.SetParent(root.transform, false);
+            Image intentImage = new GameObject(
+                "IntentIcon",
+                typeof(RectTransform),
+                typeof(Image)).GetComponent<Image>();
+            intentImage.transform.SetParent(intentObject.transform, false);
+            TextMeshProUGUI intentValue = new GameObject(
+                "IntentValue",
+                typeof(RectTransform),
+                typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+            intentValue.transform.SetParent(intentObject.transform, false);
+            EnemyIntentHudPresenter intent =
+                intentObject.AddComponent<EnemyIntentHudPresenter>();
+            intent.Initialize(
+                intentObject,
+                intentImage,
+                intentValue,
+                catalog);
+
+            Assert.That(intent.Bind(controller), Is.True);
+            Assert.That(intent.CurrentPresentation.Value, Is.EqualTo("4 × 2"));
+
+            StatusEffects.ApplySlow(enemy, 1, "test.slow");
+            Assert.That(intent.CurrentPresentation.Value, Is.EqualTo("3 × 2"));
+
+            StatusEffects.ApplyBurn(player, 3, "test.burn");
+            Assert.That(
+                intent.CurrentPresentation.Tooltip,
+                Is.EqualTo("적이 피해 수치 6으로 공격하려 합니다."));
+            player.ApplyDamage(95);
+            enemy.GainBlock(5);
+            Assert.That(intent.CurrentPresentation.Value, Is.EqualTo("3 × 2"));
+
+            Assert.That(controller.StartTurn().Succeeded, Is.True);
+            Assert.That(intent.CurrentPresentation.Value, Is.EqualTo("3 × 2"));
+            intent.Unbind();
+            Assert.DoesNotThrow(() => StatusEffects.ApplySlow(enemy, 1, "after.unbind"));
+
+            UnityEngine.Object.DestroyImmediate(cardEffect);
+            UnityEngine.Object.DestroyImmediate(card);
+            UnityEngine.Object.DestroyImmediate(pattern);
+            UnityEngine.Object.DestroyImmediate(legacyAction);
+            UnityEngine.Object.DestroyImmediate(catalog);
+            UnityEngine.Object.DestroyImmediate(icon.texture);
         }
 
         private static void InvokeInitialize(object target, params object[] arguments)

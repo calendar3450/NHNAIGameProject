@@ -50,9 +50,10 @@ namespace Game.Tests.EditMode
         }
 
         [TestCase(0, 5, "+5")]
-        [TestCase(5, 8, "5 + 3")]
-        [TestCase(5, 2, "5 - 3")]
-        public void BlockTransitionText_PreservesPreviousValue(
+        [TestCase(5, 8, "+3")]
+        [TestCase(10, 4, "4")]
+        [TestCase(5, 1, "1")]
+        public void BlockTransitionText_ShowsGainOrFinalValueOnly(
             int previous,
             int current,
             string expected)

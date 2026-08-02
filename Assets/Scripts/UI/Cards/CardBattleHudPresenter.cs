@@ -8,6 +8,7 @@ using Game.Core.Runtime;
 using Game.Enemies;
 using Game.UI.Cards.Demo;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Game.UI.Cards
@@ -33,7 +34,10 @@ namespace Game.UI.Cards
         [SerializeField] private Button endTurnButton;
         [SerializeField] private Button completeEnemyTurnButton;
         [SerializeField] private Button actionModeButton;
+        [SerializeField] private Selectable actionModeTooltipTarget;
         [SerializeField] private TMPro.TMP_Text actionModeRequirementText;
+        [SerializeField] private Text endTurnStatusText;
+        [SerializeField] private TooltipPresenter cardTooltip;
         [SerializeField] private bool requireCombatantHud;
         [SerializeField] private CardEnemyTurnPresentationCoordinator
             enemyTurnCoordinator;
@@ -63,12 +67,17 @@ namespace Game.UI.Cards
         private bool isCoordinatorListenerRegistered;
         private BattleModePolicy actionModePolicy;
         private Func<bool> actionModeReturnRequested;
+        private EventTrigger registeredActionModeTooltipTrigger;
+        private EventTrigger registeredEnergyTooltipTrigger;
+        private RectTransform energyTooltipTarget;
 
         public event Action<
             CardEnemyTurnPresentationState,
             CardTurnResult> OnEnemyTurnPresentationFailed;
 
         public bool IsPileModalOpen => isPileModalOpen;
+        public string EndTurnWarningText { get; private set; } = string.Empty;
+        public string ActionModeDisabledReason { get; private set; } = string.Empty;
 
         /// <summary>
         /// Connects the optional action-return affordance to the controller-owned
@@ -80,6 +89,7 @@ namespace Game.UI.Cards
         {
             actionModePolicy = policy;
             actionModeReturnRequested = onReturnRequested;
+            RegisterHudTooltipTriggers();
             RefreshActionModeReturn();
         }
 
@@ -183,6 +193,7 @@ namespace Game.UI.Cards
             }
 
             RegisterListeners();
+            RegisterHudTooltipTriggers();
             RefreshAll();
             return true;
         }
@@ -285,6 +296,7 @@ namespace Game.UI.Cards
 
             RegisterListeners();
             RegisterCoordinatorListener();
+            RegisterHudTooltipTriggers();
             RefreshAll();
         }
 
@@ -294,6 +306,7 @@ namespace Game.UI.Cards
             UnregisterCoordinatorListener();
             handPresenter?.Unbind();
             UnbindDemoPresenters();
+            cardTooltip?.Hide();
         }
 
         private void OnDestroy()
@@ -328,12 +341,17 @@ namespace Game.UI.Cards
             {
                 registeredPlayerState.OnHealthChanged += HandlePlayerHealthChanged;
                 registeredPlayerState.OnBlockChanged += HandlePlayerBlockChanged;
+                registeredPlayerState.OnStatusEffectsChanged +=
+                    HandlePlayerStatusEffectsChanged;
             }
 
             registeredEnemyState = battleContext?.SelectedCardTarget;
             if (registeredEnemyState != null)
             {
                 registeredEnemyState.OnHealthChanged += HandleEnemyHealthChanged;
+                registeredEnemyState.OnBlockChanged += HandleEnemyBlockChanged;
+                registeredEnemyState.OnStatusEffectsChanged +=
+                    HandleEnemyStatusEffectsChanged;
             }
 
             endTurnButton.onClick.AddListener(HandleEndTurnClicked);
@@ -373,12 +391,17 @@ namespace Game.UI.Cards
             {
                 registeredPlayerState.OnHealthChanged -= HandlePlayerHealthChanged;
                 registeredPlayerState.OnBlockChanged -= HandlePlayerBlockChanged;
+                registeredPlayerState.OnStatusEffectsChanged -=
+                    HandlePlayerStatusEffectsChanged;
                 registeredPlayerState = null;
             }
 
             if (registeredEnemyState != null)
             {
                 registeredEnemyState.OnHealthChanged -= HandleEnemyHealthChanged;
+                registeredEnemyState.OnBlockChanged -= HandleEnemyBlockChanged;
+                registeredEnemyState.OnStatusEffectsChanged -=
+                    HandleEnemyStatusEffectsChanged;
                 registeredEnemyState = null;
             }
 
@@ -509,17 +532,34 @@ namespace Game.UI.Cards
 
         private void HandlePlayerHealthChanged(HealthChangedEventArgs args)
         {
-            RefreshCombatantDisplays();
+            RefreshAll();
         }
 
         private void HandlePlayerBlockChanged(BlockChangedEventArgs args)
         {
-            RefreshCombatantDisplays();
+            RefreshAll();
+        }
+
+        private void HandlePlayerStatusEffectsChanged(
+            StatusEffectsChangedEventArgs args)
+        {
+            RefreshAll();
         }
 
         private void HandleEnemyHealthChanged(HealthChangedEventArgs args)
         {
-            RefreshCombatantDisplays();
+            RefreshAll();
+        }
+
+        private void HandleEnemyBlockChanged(BlockChangedEventArgs args)
+        {
+            RefreshAll();
+        }
+
+        private void HandleEnemyStatusEffectsChanged(
+            StatusEffectsChangedEventArgs args)
+        {
+            RefreshAll();
         }
 
         private bool CanPlayCard(CardRuntime card)
@@ -555,8 +595,7 @@ namespace Game.UI.Cards
 
             RefreshSelectedEnemyListener();
             RefreshCombatantDisplays();
-            energyText.text =
-                $"Energy: {deckRuntime.CurrentEnergy} / {deckRuntime.MaxEnergy}";
+            energyText.text = deckRuntime.CurrentEnergy.ToString();
             pileText.text =
                 $"Total {GetTotalCardCount()} | Draw {deckRuntime.DrawPile.Count} | "
                 + $"Hand {deckRuntime.Hand.Count} | "
@@ -564,14 +603,16 @@ namespace Game.UI.Cards
                 + $"Exhaust {deckRuntime.ExhaustPile.Count}";
             phaseText.text = $"Phase: {cardTurnController.Phase}";
             completedTurnsText.text =
-                $"Completed Turns: {battleContext.CardModeCompletedTurns}";
+                $"현재 턴 {battleContext.CardModeCompletedTurns + 1}";
             intentText.text = FormatIntent(
-                cardTurnController.CurrentIntent,
-                battleContext.SelectedCardTarget);
+                cardTurnController,
+                battleContext.SelectedCardTarget,
+                battleContext.PlayerState);
             handPresenter.SetEmptyHandMessageVisible(
                 cardTurnController.Phase == CardTurnPhase.PlayerCardPhase
                 && !battleContext.IsCardTurnResolving);
             handPresenter.Refresh();
+            RefreshCardCombatPreviews();
             RefreshPiles();
             RefreshButtons();
         }
@@ -592,12 +633,34 @@ namespace Game.UI.Cards
             if (registeredEnemyState != null)
             {
                 registeredEnemyState.OnHealthChanged -= HandleEnemyHealthChanged;
+                registeredEnemyState.OnBlockChanged -= HandleEnemyBlockChanged;
+                registeredEnemyState.OnStatusEffectsChanged -=
+                    HandleEnemyStatusEffectsChanged;
             }
 
             registeredEnemyState = selectedEnemy;
             if (registeredEnemyState != null)
             {
                 registeredEnemyState.OnHealthChanged += HandleEnemyHealthChanged;
+                registeredEnemyState.OnBlockChanged += HandleEnemyBlockChanged;
+                registeredEnemyState.OnStatusEffectsChanged +=
+                    HandleEnemyStatusEffectsChanged;
+            }
+        }
+
+        private void RefreshCardCombatPreviews()
+        {
+            if (handPresenter == null)
+            {
+                return;
+            }
+
+            PlayerState player = battleContext?.PlayerState;
+            EnemyState target = battleContext?.SelectedCardTarget;
+            for (int index = 0; index < handPresenter.VisibleCardCount; index++)
+            {
+                handPresenter.GetVisibleCardView(index)
+                    ?.SetCombatPreview(player, target, cardTooltip);
             }
         }
 
@@ -680,7 +743,26 @@ namespace Game.UI.Cards
                 && cardTurnController.Phase == CardTurnPhase.EnemyActionPhase;
             completeEnemyTurnButton.gameObject.SetActive(
                 enemyTurnCoordinator == null);
+            RefreshEndTurnWarning();
             RefreshActionModeReturn();
+        }
+
+        private void RefreshEndTurnWarning()
+        {
+            PlayerState player = battleContext?.PlayerState;
+            CardEndTurnStatusForecast forecast =
+                CardCombatForecast.CreateEndTurnStatus(player);
+            EndTurnWarningText = forecast.RawDamage <= 0
+                ? string.Empty
+                : $"화상 예정 피해 {forecast.RawDamage}"
+                    + (forecast.IsLethal ? " · 치명 가능" : string.Empty);
+            if (endTurnStatusText != null)
+            {
+                endTurnStatusText.text = EndTurnWarningText;
+                endTurnStatusText.color = forecast.IsLethal
+                    ? new Color(0.95f, 0.25f, 0.2f, 1f)
+                    : Color.white;
+            }
         }
 
         private void RefreshActionModeReturn()
@@ -704,8 +786,23 @@ namespace Game.UI.Cards
                     deckRuntime.CurrentEnergy,
                     cardTurnController.Phase,
                     battleContext.IsCardTurnResolving,
-                    isTransitioning: false);
+                    isTransitioning: false,
+                    isModeSwitchSealed: battleContext.IsModeSwitchSealed);
             actionModeButton.interactable = canReturn;
+            ActionModeDisabledReason = hasState && !canReturn
+                ? BuildActionModeDisabledReason()
+                : string.Empty;
+            if (canReturn || string.IsNullOrEmpty(ActionModeDisabledReason))
+            {
+                HideActionModeTooltip();
+            }
+            if (actionModeTooltipTarget != null)
+            {
+                actionModeTooltipTarget.gameObject.SetActive(
+                    hasState
+                    && !canReturn
+                    && !string.IsNullOrEmpty(ActionModeDisabledReason));
+            }
 
             if (actionModeRequirementText != null)
             {
@@ -713,11 +810,190 @@ namespace Game.UI.Cards
                     ? string.Empty
                     : canReturn
                         ? "액션 모드 전환 가능 (TAB)"
-                        : $"완료 턴 {battleContext.CardModeCompletedTurns}"
+                        : $"진행도 {battleContext.CardModeCompletedTurns}"
                             + $" / {actionModePolicy.CardTurnsBeforeActionMode}"
-                            + $"  ·  에너지 {deckRuntime.CurrentEnergy}"
+                            + $" · 에너지 {deckRuntime.CurrentEnergy}"
                             + $" / {actionModePolicy.ActionModeEnergyCost}";
             }
+        }
+
+        private string BuildActionModeDisabledReason()
+        {
+            if (battleContext.IsCardTurnResolving)
+            {
+                return "행동 해결 중입니다";
+            }
+
+            if (cardTurnController.Phase != CardTurnPhase.PlayerCardPhase)
+            {
+                return "지금은 전환할 수 없습니다";
+            }
+
+            if (isPileModalOpen
+                || battleContext.BattleResult != BattleResult.None
+                || battleContext.CurrentBattleMode != BattleMode.CardMode
+                || !battleContext.IsCardDuelActive
+                || battleContext.IsModeSwitchSealed)
+            {
+                return "전환이 잠겨 있습니다";
+            }
+
+            if (battleContext.CardModeCompletedTurns
+                < actionModePolicy.CardTurnsBeforeActionMode)
+            {
+                return "턴 수가 부족합니다";
+            }
+
+            if (deckRuntime.CurrentEnergy < actionModePolicy.ActionModeEnergyCost)
+            {
+                return "에너지가 부족합니다";
+            }
+
+            return "전환이 잠겨 있습니다";
+        }
+
+        private void RegisterHudTooltipTriggers()
+        {
+            if (cardTooltip == null)
+            {
+                return;
+            }
+
+            GameObject resolvedActionTarget = ResolveActionModeTooltipTarget();
+            if (resolvedActionTarget != null
+                && (registeredActionModeTooltipTrigger == null
+                    || registeredActionModeTooltipTrigger.gameObject
+                        != resolvedActionTarget))
+            {
+                registeredActionModeTooltipTrigger =
+                    GetOrAddEventTrigger(resolvedActionTarget);
+                AddTooltipEntry(
+                    registeredActionModeTooltipTrigger,
+                    EventTriggerType.PointerEnter,
+                    ShowActionModeDisabledTooltip);
+                AddTooltipEntry(
+                    registeredActionModeTooltipTrigger,
+                    EventTriggerType.Select,
+                    ShowActionModeDisabledTooltip);
+                AddTooltipEntry(
+                    registeredActionModeTooltipTrigger,
+                    EventTriggerType.PointerExit,
+                    HideActionModeTooltip);
+                AddTooltipEntry(
+                    registeredActionModeTooltipTrigger,
+                    EventTriggerType.Deselect,
+                    HideActionModeTooltip);
+            }
+
+            RectTransform resolvedEnergyTarget = ResolveEnergyTooltipTarget();
+            if (resolvedEnergyTarget != null
+                && (registeredEnergyTooltipTrigger == null
+                    || registeredEnergyTooltipTrigger.gameObject
+                        != resolvedEnergyTarget.gameObject))
+            {
+                energyTooltipTarget = resolvedEnergyTarget;
+                registeredEnergyTooltipTrigger =
+                    GetOrAddEventTrigger(energyTooltipTarget.gameObject);
+                AddTooltipEntry(
+                    registeredEnergyTooltipTrigger,
+                    EventTriggerType.PointerEnter,
+                    ShowEnergyTooltip);
+                AddTooltipEntry(
+                    registeredEnergyTooltipTrigger,
+                    EventTriggerType.Select,
+                    ShowEnergyTooltip);
+                AddTooltipEntry(
+                    registeredEnergyTooltipTrigger,
+                    EventTriggerType.PointerExit,
+                    HideEnergyTooltip);
+                AddTooltipEntry(
+                    registeredEnergyTooltipTrigger,
+                    EventTriggerType.Deselect,
+                    HideEnergyTooltip);
+            }
+        }
+
+        private void ShowActionModeDisabledTooltip(BaseEventData _)
+        {
+            if (actionModeButton == null
+                || actionModeButton.interactable
+                || string.IsNullOrEmpty(ActionModeDisabledReason))
+            {
+                HideActionModeTooltip();
+                return;
+            }
+
+            cardTooltip?.Schedule(
+                ActionModeDisabledReason,
+                ResolveActionModeTooltipTarget()?.transform as RectTransform);
+        }
+
+        private void ShowEnergyTooltip(BaseEventData _)
+        {
+            if (deckRuntime == null || energyText == null)
+            {
+                HideEnergyTooltip();
+                return;
+            }
+
+            cardTooltip?.Schedule(
+                $"에너지 {deckRuntime.CurrentEnergy} / {deckRuntime.MaxEnergy}",
+                energyTooltipTarget ?? energyText.rectTransform);
+        }
+
+        private void HideActionModeTooltip(BaseEventData _ = null)
+        {
+            cardTooltip?.Hide(actionModeButton?.transform as RectTransform);
+            if (actionModeTooltipTarget != null)
+            {
+                cardTooltip?.Hide(
+                    actionModeTooltipTarget.transform as RectTransform);
+            }
+        }
+
+        private void HideEnergyTooltip(BaseEventData _ = null)
+        {
+            cardTooltip?.Hide(energyTooltipTarget ?? energyText?.rectTransform);
+        }
+
+        private RectTransform ResolveEnergyTooltipTarget()
+        {
+            if (energyText == null)
+            {
+                return null;
+            }
+
+            RectTransform parent = energyText.transform.parent as RectTransform;
+            Graphic parentGraphic = parent == null
+                ? null
+                : parent.GetComponent<Graphic>();
+            return parentGraphic != null && parentGraphic.raycastTarget
+                ? parent
+                : energyText.rectTransform;
+        }
+
+        private GameObject ResolveActionModeTooltipTarget()
+        {
+            return actionModeTooltipTarget != null
+                ? actionModeTooltipTarget.gameObject
+                : actionModeButton?.gameObject;
+        }
+
+        private static EventTrigger GetOrAddEventTrigger(GameObject target)
+        {
+            EventTrigger trigger = target.GetComponent<EventTrigger>();
+            return trigger == null ? target.AddComponent<EventTrigger>() : trigger;
+        }
+
+        private static void AddTooltipEntry(
+            EventTrigger trigger,
+            EventTriggerType eventType,
+            Action<BaseEventData> callback)
+        {
+            trigger.triggers ??= new System.Collections.Generic.List<EventTrigger.Entry>();
+            var entry = new EventTrigger.Entry { eventID = eventType };
+            entry.callback.AddListener(data => callback(data));
+            trigger.triggers.Add(entry);
         }
 
         private void BindDemoPresenters()
@@ -866,8 +1142,39 @@ namespace Game.UI.Cards
                 && !isPileModalOpen;
         }
 
-        private static string FormatIntent(EnemyActionData intent, EnemyState owner)
+        private static string FormatIntent(
+            CardTurnController controller,
+            EnemyState owner,
+            PlayerState player)
         {
+            EnemyCardPatternStepData cardAction = controller?.CurrentCardAction;
+            if (cardAction != null)
+            {
+                EnemyIntentForecast forecast = EnemyIntentForecast.Create(
+                    cardAction,
+                    owner,
+                    player,
+                    controller.EnemyBlockRuntime);
+                switch (cardAction.ActionType)
+                {
+                    case EnemyCardActionType.Attack:
+                        return $"Intent: Attack {forecast.DamagePerHit} x {forecast.HitCount}";
+                    case EnemyCardActionType.AttackThenStatus:
+                        return $"Intent: Attack {forecast.DamagePerHit} x {forecast.HitCount}"
+                            + $" then {cardAction.StatusEffectId} {cardAction.StatusAmount}";
+                    case EnemyCardActionType.Block:
+                        return $"Intent: Block +{forecast.BlockGained}"
+                            + (cardAction.BlockCap > 0
+                                ? $" ({forecast.FinalBlock}/{cardAction.BlockCap})"
+                                : string.Empty);
+                    case EnemyCardActionType.Prepare:
+                        return "Intent: Prepare";
+                    case EnemyCardActionType.ApplyStatus:
+                        return $"Intent: {cardAction.StatusEffectId} {cardAction.StatusAmount}";
+                }
+            }
+
+            EnemyActionData intent = controller?.CurrentIntent;
             if (intent == null)
             {
                 return "Intent: -";
@@ -902,7 +1209,7 @@ namespace Game.UI.Cards
                 StatusEffectRuntime effect = enemy.StatusEffects[index];
                 if (effect.StatusEffectId == StatusEffects.SlowId)
                 {
-                    return $" | Slow: {effect.RemainingUnits} turn(s), -25% damage / projectile speed";
+                    return $" | Slow: {effect.RemainingUnits} turn(s), -25% direct damage";
                 }
             }
 
@@ -946,7 +1253,7 @@ namespace Game.UI.Cards
 
             if (energyText != null)
             {
-                energyText.text = "Energy: 0 / 0";
+                energyText.text = "0";
             }
 
             if (pileText != null)
@@ -962,7 +1269,7 @@ namespace Game.UI.Cards
 
             if (completedTurnsText != null)
             {
-                completedTurnsText.text = "Completed Turns: 0";
+                completedTurnsText.text = "현재 턴 1";
             }
 
             if (intentText != null)
@@ -986,6 +1293,12 @@ namespace Game.UI.Cards
             if (actionModeRequirementText != null)
             {
                 actionModeRequirementText.text = string.Empty;
+            }
+            EndTurnWarningText = string.Empty;
+            ActionModeDisabledReason = string.Empty;
+            if (endTurnStatusText != null)
+            {
+                endTurnStatusText.text = string.Empty;
             }
 
             if (completeEnemyTurnButton != null)

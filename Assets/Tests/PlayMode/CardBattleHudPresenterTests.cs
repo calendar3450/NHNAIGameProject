@@ -1,13 +1,17 @@
 using System.Collections.Generic;
 using System.Reflection;
+using Game.Battle;
 using Game.Cards;
 using Game.Cards.Presentation;
 using Game.Core.Runtime;
 using Game.Enemies;
 using Game.UI.Cards;
+using Game.UI.Cards.Demo;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using TMPro;
 
 namespace Game.Tests.PlayMode
 {
@@ -37,6 +41,7 @@ namespace Game.Tests.PlayMode
         private DeckRuntime deck;
         private CardBattleController battleController;
         private CardTurnController turnController;
+        private BlockRuntime playerBlockRuntime;
 
         [Test]
         public void EnemyTurnPresentationFailure_WithNoResult_StillRequestsRecovery()
@@ -104,6 +109,8 @@ namespace Game.Tests.PlayMode
         [TearDown]
         public void TearDown()
         {
+            turnController?.Dispose();
+            playerBlockRuntime?.Dispose();
             for (int index = createdObjects.Count - 1; index >= 0; index--)
             {
                 Object item = createdObjects[index];
@@ -126,7 +133,7 @@ namespace Game.Tests.PlayMode
 
             Assert.That(start.Succeeded, Is.True);
             Assert.That(hand.VisibleCardCount, Is.EqualTo(5));
-            Assert.That(energyText.text, Is.EqualTo("Energy: 3 / 3"));
+            Assert.That(energyText.text, Is.EqualTo("3"));
             Assert.That(
                 pileText.text,
                 Is.EqualTo(
@@ -180,7 +187,7 @@ namespace Game.Tests.PlayMode
                 Is.EqualTo(CardTurnPhase.PlayerCardPhase));
             Assert.That(deck.CurrentEnergy, Is.EqualTo(3));
             Assert.That(hand.VisibleCardCount, Is.EqualTo(5));
-            Assert.That(turnsText.text, Is.EqualTo("Completed Turns: 1"));
+            Assert.That(turnsText.text, Is.EqualTo("현재 턴 2"));
             Assert.That(endTurnButton.interactable, Is.True);
             Assert.That(completeEnemyTurnButton.interactable, Is.False);
         }
@@ -230,7 +237,7 @@ namespace Game.Tests.PlayMode
             Assert.That(deck.Hand.Count, Is.EqualTo(4));
             Assert.That(deck.DiscardPile.Count, Is.EqualTo(1));
             StringAssert.Contains(
-                "Slow: 2 turn(s), -25% damage / projectile speed",
+                "Slow: 2 turn(s), -25% direct damage",
                 enemyHealthText.text);
             StringAssert.Contains("Attack 3 x 1", intentText.text);
             StringAssert.Contains("Slow 2 x 1", intentText.text);
@@ -238,6 +245,178 @@ namespace Game.Tests.PlayMode
             endTurnButton.onClick.Invoke();
             completeEnemyTurnButton.onClick.Invoke();
             Assert.That(player.CurrentHealth, Is.EqualTo(98));
+        }
+
+        [Test]
+        public void PlayerSlow_AddsFixedLabelAndPostModifierMultiHitTooltip()
+        {
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+            turnController.StartTurn();
+            CardView attackView = FindVisibleView(CardType.Attack);
+            var effects = new CardEffectData[5];
+            for (int index = 0; index < effects.Length; index++)
+            {
+                effects[index] = CreateEffect(
+                    CardEffectType.Damage,
+                    CardTargetRule.SelectedTarget,
+                    value: 1);
+            }
+            attackView.BoundCard.Data.Effects = effects;
+
+            StatusEffects.ApplySlow(player, turns: 1, sourceId: "test.slow");
+
+            Assert.That(attackView.CombatPreviewLabel, Is.EqualTo("둔화 적용"));
+            StringAssert.Contains("0 × 5", attackView.CombatPreviewTooltip);
+            StringAssert.Contains("Block 계산은 제외", attackView.CombatPreviewTooltip);
+        }
+
+        [Test]
+        public void PlayerBurn_ShowsRawEndTurnDamageAndLethalWarning()
+        {
+            Text burnWarning = CreateText("EndTurnBurnWarning");
+            SetPrivateField(hud, "endTurnStatusText", burnWarning);
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+            turnController.StartTurn();
+            player.ApplyDamage(94);
+
+            StatusEffects.ApplyBurn(player, stacks: 3, sourceId: "test.burn");
+
+            Assert.That(hud.EndTurnWarningText, Is.EqualTo("화상 예정 피해 6 · 치명 가능"));
+            Assert.That(burnWarning.text, Is.EqualTo(hud.EndTurnWarningText));
+        }
+
+        [Test]
+        public void ActionReturn_ShowsProgressAndSpecificDisabledReasons()
+        {
+            Button actionButton = CreateButton("ActionModeReturn");
+            TMP_Text requirement = CreateChild<TextMeshProUGUI>(
+                root.transform,
+                "ActionModeRequirement");
+            SetPrivateField(hud, "actionModeButton", actionButton);
+            SetPrivateField(hud, "actionModeRequirementText", requirement);
+            hud.ConfigureActionModeReturn(
+                new BattleModePolicy(
+                    actionSecondsBeforeCardMode: 20f,
+                    cardTurnsBeforeActionMode: 3,
+                    actionModeEnergyCost: 3),
+                () => true);
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+            turnController.StartTurn();
+
+            StringAssert.Contains("진행도 0 / 3", requirement.text);
+            Assert.That(hud.ActionModeDisabledReason, Is.EqualTo("턴 수가 부족합니다"));
+
+            context.CardModeCompletedTurns = 3;
+            Assert.That(deck.TrySpendEnergy(1), Is.True);
+            Assert.That(hud.ActionModeDisabledReason, Is.EqualTo("에너지가 부족합니다"));
+
+            deck.RefreshEnergy();
+            context.ActivateModeSeal(cardTurnDuration: 0);
+            hud.ConfigureActionModeReturn(
+                new BattleModePolicy(20f, 3, 3),
+                () => true);
+            Assert.That(hud.ActionModeDisabledReason, Is.EqualTo("전환이 잠겨 있습니다"));
+
+            context.ClearModeSeal();
+            endTurnButton.onClick.Invoke();
+            Assert.That(hud.ActionModeDisabledReason, Is.EqualTo("행동 해결 중입니다"));
+        }
+
+        [Test]
+        public void HudTooltips_ShowDisabledReturnReasonAndEnergyDetail()
+        {
+            Button actionButton = CreateButton("ActionModeReturn");
+            GameObject actionTooltipFocus = new GameObject(
+                "TooltipFocusTarget",
+                typeof(RectTransform),
+                typeof(Image),
+                typeof(Button));
+            actionTooltipFocus.transform.SetParent(actionButton.transform, false);
+            createdObjects.Add(actionTooltipFocus);
+            Button actionTooltipSelectable =
+                actionTooltipFocus.GetComponent<Button>();
+            actionTooltipSelectable.targetGraphic =
+                actionTooltipFocus.GetComponent<Image>();
+            GameObject energyBadge = new GameObject(
+                "EnergyBadge",
+                typeof(RectTransform),
+                typeof(Image),
+                typeof(Button));
+            energyBadge.transform.SetParent(root.transform, false);
+            createdObjects.Add(energyBadge);
+            energyText.transform.SetParent(energyBadge.transform, false);
+            TMP_Text requirement = CreateChild<TextMeshProUGUI>(
+                root.transform,
+                "ActionModeRequirement");
+            GameObject tooltipHost = new GameObject(
+                "TooltipHost",
+                typeof(RectTransform));
+            tooltipHost.transform.SetParent(root.transform, false);
+            GameObject tooltipRoot = new GameObject(
+                "TooltipRoot",
+                typeof(RectTransform));
+            tooltipRoot.transform.SetParent(tooltipHost.transform, false);
+            TMP_Text tooltipText = CreateChild<TextMeshProUGUI>(
+                tooltipRoot.transform,
+                "TooltipText");
+            TooltipPresenter tooltip = tooltipHost.AddComponent<TooltipPresenter>();
+            tooltip.Initialize(
+                tooltipRoot.GetComponent<RectTransform>(),
+                tooltipText,
+                showDelay: 0f);
+            SetPrivateField(hud, "actionModeButton", actionButton);
+            SetPrivateField(
+                hud,
+                "actionModeTooltipTarget",
+                actionTooltipSelectable);
+            SetPrivateField(hud, "actionModeRequirementText", requirement);
+            SetPrivateField(hud, "cardTooltip", tooltip);
+            hud.ConfigureActionModeReturn(
+                new BattleModePolicy(20f, 3, 3),
+                () => true);
+            Assert.That(hud.Bind(
+                context, deck, battleController, turnController), Is.True);
+            turnController.StartTurn();
+
+            InvokeTrigger(actionTooltipFocus, EventTriggerType.PointerEnter);
+
+            Assert.That(tooltipRoot.activeSelf, Is.True);
+            Assert.That(tooltipText.text, Is.EqualTo("턴 수가 부족합니다"));
+
+            InvokeTrigger(actionTooltipFocus, EventTriggerType.PointerExit);
+            Assert.That(tooltipRoot.activeSelf, Is.False);
+
+            EventSystem eventSystem = new GameObject(
+                "EventSystem",
+                typeof(EventSystem)).GetComponent<EventSystem>();
+            createdObjects.Add(eventSystem.gameObject);
+            eventSystem.SetSelectedGameObject(actionTooltipFocus);
+            Assert.That(tooltipRoot.activeSelf, Is.True);
+            eventSystem.SetSelectedGameObject(null);
+            Assert.That(tooltipRoot.activeSelf, Is.False);
+
+            Assert.That(energyText.GetComponent<EventTrigger>(), Is.Null);
+            InvokeTrigger(energyBadge, EventTriggerType.PointerEnter);
+            Assert.That(tooltipRoot.activeSelf, Is.True);
+            Assert.That(tooltipText.text, Is.EqualTo("에너지 3 / 3"));
+
+            context.CardModeCompletedTurns = 3;
+            InvokePrivate(hud, "RefreshActionModeReturn");
+            Assert.That(
+                tooltipRoot.activeSelf,
+                Is.True,
+                "Enabling action return must not hide another HUD element's tooltip.");
+
+            InvokeTrigger(energyBadge, EventTriggerType.PointerExit);
+            Assert.That(tooltipRoot.activeSelf, Is.False);
+
+            eventSystem.SetSelectedGameObject(energyBadge);
+            Assert.That(tooltipRoot.activeSelf, Is.True);
+            eventSystem.SetSelectedGameObject(null);
+            Assert.That(tooltipRoot.activeSelf, Is.False);
         }
 
         [Test]
@@ -399,6 +578,8 @@ namespace Game.Tests.PlayMode
 
         private void CreateRuntime(int enemyDamage, bool includeSlow = false)
         {
+            turnController?.Dispose();
+            playerBlockRuntime?.Dispose();
             player = new PlayerState(100);
             enemy = new EnemyState("ui-enemy", 100);
             context = new BattleContext(player, new[] { enemy })
@@ -447,10 +628,13 @@ namespace Game.Tests.PlayMode
                     lastCard
                 });
             var damageResolver = new DamageResolver();
+            playerBlockRuntime = new BlockRuntime(
+                player,
+                CardTurnController.DefaultPlayerBlockDurationTurns);
             battleController = new CardBattleController(
                 context,
                 deck,
-                new CardEffectResolver(damageResolver));
+                new CardEffectResolver(damageResolver, playerBlockRuntime));
 
             EnemyActionData action =
                 ScriptableObject.CreateInstance<EnemyActionData>();
@@ -465,7 +649,9 @@ namespace Game.Tests.PlayMode
                 context,
                 deck,
                 action,
-                new EnemyCardActionResolver(damageResolver));
+                new EnemyCardActionResolver(damageResolver),
+                playerBlockRuntime,
+                damageResolver);
         }
 
         private CardData CreateSlowCard()
@@ -508,14 +694,7 @@ namespace Game.Tests.PlayMode
             CardTargetRule targetRule,
             int value)
         {
-            CardEffectData effect =
-                ScriptableObject.CreateInstance<CardEffectData>();
-            createdObjects.Add(effect);
-            effect.EffectType = effectType;
-            effect.BaseValue = value;
-            effect.Duration = 0f;
-            effect.StackCount = 1;
-            effect.TargetRule = targetRule;
+            CardEffectData effect = CreateEffect(effectType, targetRule, value);
 
             CardData data = ScriptableObject.CreateInstance<CardData>();
             createdObjects.Add(data);
@@ -529,6 +708,55 @@ namespace Game.Tests.PlayMode
             data.Rarity = CardRarity.Common;
             data.Tags = System.Array.Empty<string>();
             return data;
+        }
+
+        private CardEffectData CreateEffect(
+            CardEffectType effectType,
+            CardTargetRule targetRule,
+            int value)
+        {
+            CardEffectData effect =
+                ScriptableObject.CreateInstance<CardEffectData>();
+            createdObjects.Add(effect);
+            effect.EffectType = effectType;
+            effect.BaseValue = value;
+            effect.Duration = 0f;
+            effect.StackCount = 1;
+            effect.TargetRule = targetRule;
+            return effect;
+        }
+
+        private static void SetPrivateField(
+            object owner,
+            string fieldName,
+            object value)
+        {
+            FieldInfo field = owner.GetType().GetField(
+                fieldName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null);
+            field.SetValue(owner, value);
+        }
+
+        private static void InvokeTrigger(
+            GameObject target,
+            EventTriggerType eventType)
+        {
+            EventTrigger trigger = target.GetComponent<EventTrigger>();
+            Assert.That(trigger, Is.Not.Null);
+            EventTrigger.Entry entry = trigger.triggers.Find(
+                candidate => candidate.eventID == eventType);
+            Assert.That(entry, Is.Not.Null);
+            entry.callback.Invoke(null);
+        }
+
+        private static void InvokePrivate(object owner, string methodName)
+        {
+            MethodInfo method = owner.GetType().GetMethod(
+                methodName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+            method.Invoke(owner, null);
         }
 
         private CardView FindVisibleView(CardType type)
