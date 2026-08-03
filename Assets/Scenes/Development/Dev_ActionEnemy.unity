@@ -63187,10 +63187,10 @@ MonoBehaviour:
   - {fileID: 1979698702, guid: 160281c37ad9a4b4da26b8afc4b445e5, type: 3}
   - {fileID: -1512469670, guid: 160281c37ad9a4b4da26b8afc4b445e5, type: 3}
   _weapons:
-  - Name: "\uAD8C\uCD1D"
-    Sprite: {fileID: 21300000, guid: 624ab068d5aea4f40965d099fe60bd4a, type: 3}
-    GripOffset: {x: 0.425, y: -0.05}
-    MuzzleOffset: {x: 0.325, y: 0.025}
+  - Name: "\uC800\uACA9\uCD1D"
+    Sprite: {fileID: 21300000, guid: cf426addf53f4993b23130754a7e70f3, type: 3}
+    GripOffset: {x: 0.1, y: 0.025}
+    MuzzleOffset: {x: 0.675, y: 0.1}
   - Name: AK-47
     Sprite: {fileID: 21300000, guid: b0c9ae2d47a8ebc4caeeaf09ac7f91c3, type: 3}
     GripOffset: {x: 0.15, y: 0.025}
