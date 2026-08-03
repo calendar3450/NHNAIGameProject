@@ -82,9 +82,46 @@ namespace Game.Battle
 
         private void Start()
         {
-            if (_player == null || _rooms == null || _rooms.Length == 0 || _weaponData == null)
+            // 에셋 외부 편집 등으로 _weaponData 참조만 끊긴 경우, 카탈로그의 첫 무기로 복구한다
+            if (_weaponData == null && _weaponCatalog != null)
             {
-                Debug.LogError("[ActionBattleController] 필수 참조 미설정 (Player/Rooms/WeaponData)", this);
+                for (int i = 0; i < _weaponCatalog.Length; i++)
+                {
+                    if (_weaponCatalog[i] != null)
+                    {
+                        _weaponData = _weaponCatalog[i];
+                        Debug.LogWarning(
+                            $"[ActionBattleController] _weaponData 미설정 — 카탈로그의 "
+                            + $"'{_weaponData.DisplayName}'({_weaponData.Id})로 대체합니다",
+                            this);
+                        break;
+                    }
+                }
+            }
+
+            // 어떤 참조가 비었는지 정확히 알려줘야 인스펙터에서 바로 고칠 수 있다
+            var missingReferences = new List<string>();
+            if (_player == null)
+            {
+                missingReferences.Add("Player (_player)");
+            }
+
+            if (_rooms == null || _rooms.Length == 0)
+            {
+                missingReferences.Add("Rooms (_rooms)");
+            }
+
+            if (_weaponData == null)
+            {
+                missingReferences.Add("WeaponData (_weaponData)");
+            }
+
+            if (missingReferences.Count > 0)
+            {
+                Debug.LogError(
+                    $"[ActionBattleController] 필수 참조 미설정: {string.Join(", ", missingReferences)}"
+                    + $" — '{gameObject.name}' 인스펙터에서 연결해 주세요",
+                    this);
                 enabled = false;
                 return;
             }
