@@ -9,15 +9,15 @@ import zlib, struct, os, sys
 
 PALETTE = {
     '.': None,
-    'O': (26, 28, 44),       # outline
-    'E': (100, 125, 64),     # uniform olive
-    'h': (128, 155, 86),     # helmet highlight
-    'e': (66, 86, 47),       # dark olive
-    'S': (255, 205, 117),    # skin
-    'w': (26, 28, 44),       # eye (blinks)
-    'V': (129, 108, 74),     # vest tan
-    'B': (60, 42, 33),       # boots brown
-    'L': (137, 176, 196),    # dash speed line
+    'O': (16, 18, 28),       # outline (dark navy)
+    'E': (86, 98, 124),      # armor gunmetal
+    'h': (132, 146, 174),    # helmet/armor highlight
+    'e': (54, 62, 82),       # armor shadow
+    'S': (68, 78, 100),      # faceplate / gloves
+    'w': (120, 214, 255),    # visor glow (blinks off)
+    'V': (33, 38, 52),       # tactical vest (near-black)
+    'B': (24, 28, 38),       # boots
+    'L': (110, 200, 235),    # dash speed line (cyan)
 }
 
 LEGS = [
@@ -36,7 +36,7 @@ FRONT = [
     "....OhEEEEEEEO......",
     "....OeeeeeeeeO......",
     ".....OSSSSSSO.......",
-    ".....OSwSSwSO.......",
+    ".....OSwwwwSO.......",
     ".....OSSSSSSO.......",
     "......OOOOOO........",
     ".....OEEEEEEO.......",
@@ -70,7 +70,7 @@ SIDE = [
     "....OhEEEEEEEO......",
     "....OeeeeeeeeeO.....",
     ".....OSSSSSSO.......",
-    ".....OSSSSwSO.......",
+    ".....OSSSwwwO.......",
     ".....OSSSSSSO.......",
     "......OOOOOO........",
     ".....OEEEEEEO.......",
@@ -87,7 +87,7 @@ FRONT_DIAG = [
     "....OhEEEEEEEO......",
     "....OeeeeeeeeO......",
     ".....OSSSSSSO.......",
-    ".....OSSwSSwO.......",
+    ".....OSSwwwwO.......",
     ".....OSSSSSSO.......",
     "......OOOOOO........",
     ".....OEEEEEEO.......",
