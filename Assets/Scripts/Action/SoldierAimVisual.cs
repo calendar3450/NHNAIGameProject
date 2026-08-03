@@ -228,10 +228,10 @@ namespace Game.ActionMode
             {
                 spin = _reloadSpinTurnsByProgress.Evaluate(reloadProgress) * 360f;
 
-                // 플립이 진행되는 앞 70% 동안 총을 몸 쪽으로 당겼다가 되돌린다
+                // 플립이 진행되는 앞 45% 동안 총을 몸 쪽으로 당겼다가 되돌린다
                 pull = new Vector2(
                     -_reloadPullDistance
-                    * Mathf.Sin(Mathf.PI * Mathf.Clamp01(reloadProgress / 0.7f)),
+                    * Mathf.Sin(Mathf.PI * Mathf.Clamp01(reloadProgress / 0.45f)),
                     0f);
             }
 
@@ -268,15 +268,15 @@ namespace Game.ActionMode
         }
 
         /// <summary>
-        /// 기본 곡선: 0.12까지 살짝 뒤로 젖힘(예비 동작) → 0.65까지 한 바퀴 휙 →
+        /// 기본 곡선: 0.08까지 살짝 뒤로 젖힘(예비 동작) → 0.38까지 한 바퀴 빠르게 휙 →
         /// 0.85까지 정지(장전 완료감) → 살짝 오버슛 후 1.0에서 정확히 1바퀴(=조준각 복귀).
         /// </summary>
         private static AnimationCurve DefaultReloadSpinCurve()
         {
             return new AnimationCurve(
                 new Keyframe(0f, 0f),
-                new Keyframe(0.12f, -0.08f),
-                new Keyframe(0.65f, 1f),
+                new Keyframe(0.08f, -0.08f),
+                new Keyframe(0.38f, 1f),
                 new Keyframe(0.85f, 1f),
                 new Keyframe(0.93f, 1.03f),
                 new Keyframe(1f, 1f));
