@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: card.basic_attack.pistol
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.basic_attack.pistol
-  DisplayName: "\uAD8C\uCD1D \uC0AC\uACA9"
+  DisplayName: "\uC800\uACA9 \uC0AC\uACA9"
   Description: "\uC801\uC5D0\uAC8C \uD53C\uD574 4\uB97C \uC90D\uB2C8\uB2E4."
   Cost: 1
   CardType: 0

@@ -38,7 +38,7 @@ namespace Game.Tests.EditMode
             AssertBaseCard(
                 pistol,
                 "card.basic_attack.pistol",
-                "권총 사격",
+                "저격 사격",
                 expectedEffectCount: 1);
             AssertBaseCard(
                 rifle,

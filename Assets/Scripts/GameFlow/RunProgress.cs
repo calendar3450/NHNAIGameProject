@@ -181,7 +181,7 @@ namespace Game.GameFlow
         /// <summary>
         /// 다음 층으로 진행하며 보유 덱, 플레이어 체력, 무기 인벤토리와 장착 무기의 탄약을 실어 보낸다.
         /// 덱이 null이면 다음 층은 시작 덱으로, 체력이 null이면 최대 체력으로,
-        /// 무기가 null이면 기본 무기(권총)로, 탄약이 null이면 가득 찬 탄창으로 시작한다.
+        /// 무기가 null이면 기본 무기(저격총)로, 탄약이 null이면 가득 찬 탄창으로 시작한다.
         /// </summary>
         public static void AdvanceFloor(
             IEnumerable<CardData> deckCards,
