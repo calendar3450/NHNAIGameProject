@@ -51,11 +51,44 @@ namespace Game.ActionMode
         [Min(0.01f)]
         [SerializeField] private float _muzzleFlashFrameSeconds = 0.04f;
 
+        [Header("장전 모션")]
+        [Tooltip("장전 진행률(0~1) → 총 회전(바퀴 수). 기본 곡선: 살짝 젖힘 → 한 바퀴 휙 → 정지(장전감) → 오버슛 후 조준각 복귀. 진행률 기반이라 끝나는 순간 스냅 없이 원래 각도로 돌아온다")]
+        [SerializeField] private AnimationCurve _reloadSpinTurnsByProgress = DefaultReloadSpinCurve();
+
+        [Tooltip("장전 중 총이 몸 쪽으로 당겨지는 최대 거리 (유닛)")]
+        [Min(0f)]
+        [SerializeField] private float _reloadPullDistance = 0.08f;
+
+        [Tooltip("빈 탄창 조각이 배출되는 장전 진행률 시점")]
+        [Range(0f, 1f)]
+        [SerializeField] private float _magazineEjectProgress = 0.15f;
+
+        [Tooltip("장전 진행 바의 머리 위 로컬 오프셋")]
+        [SerializeField] private Vector2 _reloadBarOffset = new Vector2(0f, 0.95f);
+
+        [Tooltip("장전 진행 바 크기 (유닛) — 테두리 0.02씩 포함")]
+        [SerializeField] private Vector2 _reloadBarSize = new Vector2(0.7f, 0.1f);
+
+        private const float MagazineDebrisLifetime = 0.7f;
+        private const float MagazineDebrisGravity = 9f;
+
+        private const float ReloadBarBorder = 0.04f;   // 배경 대비 채움 바의 상하좌우 여백 합
+
+        private static Sprite _magazineDebrisSprite;   // 2x3px 런타임 생성 스프라이트 — 전 인스턴스 공유
+        private static Sprite _whitePixelSprite;       // 진행 바용 1x1 흰색 스프라이트 — 전 인스턴스 공유
+
         private Camera _camera;
         private PlayerActionController _player;
         private int _weaponIndex;
         private int _gunSortingOrder;
         private float _flashElapsed = float.MaxValue;   // MaxValue = 비활성
+        private Vector2 _gripOffset;                    // 현재 무기의 기본 그립 위치 (당김 모션의 기준)
+        private bool _magazineEjectedThisReload;
+        private SpriteRenderer _magazineDebris;
+        private Vector2 _magazineDebrisVelocity;
+        private float _magazineDebrisElapsed = float.MaxValue;
+        private Transform _reloadBarRoot;
+        private SpriteRenderer _reloadBarFill;
 
         private void Awake()
         {
@@ -86,6 +119,14 @@ namespace Game.ActionMode
             }
         }
 
+        private void OnDestroy()
+        {
+            if (_magazineDebris != null)
+            {
+                Destroy(_magazineDebris.gameObject);
+            }
+        }
+
         private void Update()
         {
             float angle = ReadAimAngleDegrees();
@@ -94,7 +135,10 @@ namespace Game.ActionMode
                 UpdateBody(angle);
             }
 
-            UpdateGun(angle);
+            float reloadProgress = ReadReloadProgress();
+            UpdateGun(angle, reloadProgress);
+            UpdateMagazineDebris(reloadProgress);
+            UpdateReloadBar(reloadProgress);
             UpdateMuzzleFlash();
         }
 
@@ -188,9 +232,28 @@ namespace Game.ActionMode
             return up ? backDiag : frontDiag;
         }
 
-        private void UpdateGun(float angle)
+        private void UpdateGun(float angle, float reloadProgress)
         {
-            _gunPivot.localRotation = Quaternion.Euler(0f, 0f, angle);
+            float spin = 0f;
+            Vector2 pull = Vector2.zero;
+            if (reloadProgress >= 0f)
+            {
+                spin = _reloadSpinTurnsByProgress.Evaluate(reloadProgress) * 360f;
+
+                // 플립이 진행되는 앞 45% 동안 총을 몸 쪽으로 당겼다가 되돌린다
+                pull = new Vector2(
+                    -_reloadPullDistance
+                    * Mathf.Sin(Mathf.PI * Mathf.Clamp01(reloadProgress / 0.45f)),
+                    0f);
+            }
+
+            // 무기 배열이 없는 데모 리그에서는 수동 배치된 렌더러 위치를 건드리지 않는다
+            if (_weapons != null && _weapons.Length > 0)
+            {
+                _gunRenderer.transform.localPosition = _gripOffset + pull;
+            }
+
+            _gunPivot.localRotation = Quaternion.Euler(0f, 0f, angle - spin);
 
             // 왼쪽 조준 시 총이 뒤집히지 않게 총열 축 기준으로 미러링.
             // 렌더러 flipY 대신 피벗 스케일을 뒤집어 그립 오프셋까지 함께 미러링한다.
@@ -201,6 +264,182 @@ namespace Game.ActionMode
             bool gunBehindBody = angle > 30f && angle < 150f;
             _gunSortingOrder = _bodySortingOrder + (gunBehindBody ? -2 : 1);
             _gunRenderer.sortingOrder = _gunSortingOrder;
+        }
+
+        /// <summary>재장전 중이면 진행률(0~1), 아니면 -1. 새 재장전 시작 시 탄창 배출 상태를 초기화한다.</summary>
+        private float ReadReloadProgress()
+        {
+            WeaponRuntime weapon = _player != null ? _player.Weapon : null;
+            if (weapon == null || !weapon.IsReloading || weapon.Stats.ReloadTime <= 0f)
+            {
+                _magazineEjectedThisReload = false;
+                return -1f;
+            }
+
+            return Mathf.Clamp01(weapon.ReloadElapsedTime / weapon.Stats.ReloadTime);
+        }
+
+        /// <summary>
+        /// 기본 곡선: 0.08까지 살짝 뒤로 젖힘(예비 동작) → 0.38까지 빠르게 휙 돌리되
+        /// 조준각보다 14° 모자란 '기울인 대기 자세'(0.96턴)에 멈춘다 — 총이 제자리가
+        /// 아니므로 아직 장전 중임이 읽힌다. 0.85부터 스냅 복귀(오버슛 포함)해
+        /// 1.0에서 정확히 1바퀴(=조준각)로 끝난다: 복귀 순간 = 발사 가능 순간.
+        /// </summary>
+        private static AnimationCurve DefaultReloadSpinCurve()
+        {
+            return new AnimationCurve(
+                new Keyframe(0f, 0f),
+                new Keyframe(0.08f, -0.08f),
+                new Keyframe(0.38f, 0.96f),
+                new Keyframe(0.85f, 0.96f),
+                new Keyframe(0.93f, 1.04f),
+                new Keyframe(1f, 1f));
+        }
+
+        /// <summary>배출 시점을 지나면 빈 탄창 조각을 총 위치에서 떨어뜨린다 (표현 전용, 에셋 불필요).</summary>
+        private void UpdateMagazineDebris(float reloadProgress)
+        {
+            if (reloadProgress >= _magazineEjectProgress && !_magazineEjectedThisReload)
+            {
+                _magazineEjectedThisReload = true;
+                EjectMagazineDebris();
+            }
+
+            if (_magazineDebris == null || _magazineDebrisElapsed >= MagazineDebrisLifetime)
+            {
+                return;
+            }
+
+            _magazineDebrisElapsed += Time.deltaTime;
+            if (_magazineDebrisElapsed >= MagazineDebrisLifetime)
+            {
+                _magazineDebris.enabled = false;
+                return;
+            }
+
+            _magazineDebrisVelocity += Vector2.down * (MagazineDebrisGravity * Time.deltaTime);
+            _magazineDebris.transform.position += (Vector3)(_magazineDebrisVelocity * Time.deltaTime);
+            _magazineDebris.transform.Rotate(0f, 0f, 540f * Time.deltaTime);
+
+            // 마지막 30% 구간에서 알파 페이드
+            float life = _magazineDebrisElapsed / MagazineDebrisLifetime;
+            Color color = _magazineDebris.color;
+            color.a = life > 0.7f ? 1f - (life - 0.7f) / 0.3f : 1f;
+            _magazineDebris.color = color;
+        }
+
+        private void EjectMagazineDebris()
+        {
+            if (_magazineDebris == null)
+            {
+                var debrisObject = new GameObject("ReloadMagazineDebris");
+                debrisObject.transform.SetParent(null);
+                _magazineDebris = debrisObject.AddComponent<SpriteRenderer>();
+                _magazineDebris.sprite = GetMagazineDebrisSprite();
+            }
+
+            _magazineDebris.transform.position = _gunRenderer.transform.position;
+            _magazineDebris.transform.rotation = Quaternion.identity;
+            _magazineDebris.sortingOrder = _gunSortingOrder;
+            _magazineDebris.color = Color.white;
+            _magazineDebris.enabled = true;
+            _magazineDebrisElapsed = 0f;
+
+            // 아래로 떨어뜨리되 조준 반대쪽으로 살짝 튕겨서 배출감을 준다
+            float aimZ = _gunPivot.eulerAngles.z;
+            bool aimingLeft = aimZ > 90f && aimZ < 270f;
+            _magazineDebrisVelocity = new Vector2(aimingLeft ? 0.6f : -0.6f, 1.6f);
+        }
+
+        /// <summary>재장전 중에만 머리 위에 진행 바를 표시한다 (건전식). 완료·중단 시 즉시 숨긴다.</summary>
+        private void UpdateReloadBar(float reloadProgress)
+        {
+            if (reloadProgress < 0f)
+            {
+                if (_reloadBarRoot != null && _reloadBarRoot.gameObject.activeSelf)
+                {
+                    _reloadBarRoot.gameObject.SetActive(false);
+                }
+
+                return;
+            }
+
+            if (_reloadBarRoot == null)
+            {
+                CreateReloadBar();
+            }
+
+            _reloadBarRoot.gameObject.SetActive(true);
+            _reloadBarRoot.localPosition = _reloadBarOffset;
+            _reloadBarRoot.localScale = new Vector3(_reloadBarSize.x, _reloadBarSize.y, 1f);
+
+            // 채움 바는 왼쪽 고정 기준으로 진행률만큼 늘어난다 (테두리 유지)
+            float fillMaxWidth = Mathf.Max(0f, _reloadBarSize.x - ReloadBarBorder);
+            float fillWidth = fillMaxWidth * reloadProgress;
+            _reloadBarFill.transform.localPosition = new Vector3(
+                (-fillMaxWidth + fillWidth) * 0.5f / _reloadBarSize.x, 0f, 0f);
+            _reloadBarFill.transform.localScale = new Vector3(
+                fillWidth / _reloadBarSize.x,
+                Mathf.Max(0f, _reloadBarSize.y - ReloadBarBorder) / _reloadBarSize.y,
+                1f);
+        }
+
+        private void CreateReloadBar()
+        {
+            var rootObject = new GameObject("ReloadProgressBar");
+            _reloadBarRoot = rootObject.transform;
+            _reloadBarRoot.SetParent(transform, worldPositionStays: false);
+
+            var background = rootObject.AddComponent<SpriteRenderer>();
+            background.sprite = GetWhitePixelSprite();
+            background.color = new Color32(26, 28, 44, 220);
+            background.sortingOrder = _bodySortingOrder + 3;
+
+            var fillObject = new GameObject("Fill");
+            fillObject.transform.SetParent(_reloadBarRoot, worldPositionStays: false);
+            _reloadBarFill = fillObject.AddComponent<SpriteRenderer>();
+            _reloadBarFill.sprite = GetWhitePixelSprite();
+            _reloadBarFill.color = Color.white;
+            _reloadBarFill.sortingOrder = _bodySortingOrder + 4;
+        }
+
+        private static Sprite GetWhitePixelSprite()
+        {
+            if (_whitePixelSprite != null)
+            {
+                return _whitePixelSprite;
+            }
+
+            var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point
+            };
+            texture.SetPixels32(new[] { new Color32(255, 255, 255, 255) });
+            texture.Apply();
+
+            // PPU 1 → 스프라이트 기본 크기 1x1 유닛, 부모 스케일로 바 크기를 만든다
+            _whitePixelSprite = Sprite.Create(
+                texture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 1f);
+            return _whitePixelSprite;
+        }
+
+        private static Sprite GetMagazineDebrisSprite()
+        {
+            if (_magazineDebrisSprite != null)
+            {
+                return _magazineDebrisSprite;
+            }
+
+            var texture = new Texture2D(2, 3, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point
+            };
+            var gunmetal = new Color32(52, 58, 68, 255);
+            texture.SetPixels32(new[] { gunmetal, gunmetal, gunmetal, gunmetal, gunmetal, gunmetal });
+            texture.Apply();
+            _magazineDebrisSprite = Sprite.Create(
+                texture, new Rect(0f, 0f, 2f, 3f), new Vector2(0.5f, 0.5f), 20f);
+            return _magazineDebrisSprite;
         }
 
         private void UpdateMuzzleFlash()
@@ -279,6 +518,7 @@ namespace Game.ActionMode
             _weaponIndex = index;
             WeaponVisual weapon = _weapons[_weaponIndex];
             _gunRenderer.sprite = weapon.Sprite;
+            _gripOffset = weapon.GripOffset;
             _gunRenderer.transform.localPosition = weapon.GripOffset;
             if (_muzzleFlashRenderer != null)
             {
