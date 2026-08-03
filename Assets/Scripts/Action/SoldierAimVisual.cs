@@ -494,6 +494,17 @@ namespace Game.ActionMode
             {
                 index = 2;
             }
+            else if (string.Equals(weaponId, StandardWeaponIds.Shotgun, StringComparison.Ordinal))
+            {
+                index = 3;
+            }
+            else if (string.Equals(
+                         weaponId,
+                         StandardWeaponIds.GrenadeLauncher,
+                         StringComparison.Ordinal))
+            {
+                index = 4;
+            }
             else
             {
                 return false;

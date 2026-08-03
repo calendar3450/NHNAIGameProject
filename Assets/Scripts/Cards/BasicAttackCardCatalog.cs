@@ -18,6 +18,8 @@ namespace Game.Cards
         public const string PistolCardId = "card.basic_attack.pistol";
         public const string RifleCardId = "card.basic_attack.rifle";
         public const string FlamethrowerCardId = "card.basic_attack.flamethrower";
+        public const string ShotgunCardId = "card.basic_attack.shotgun";
+        public const string GrenadeLauncherCardId = "card.basic_attack.grenade_launcher";
         public const string LegacyBasicAttackCardId = "card.basic_attack";
         public const string LegacyHyphenBasicAttackCardId = "card-basicattack";
 
@@ -25,7 +27,9 @@ namespace Game.Cards
         {
             StandardWeaponIds.Pistol,
             StandardWeaponIds.Rifle,
-            StandardWeaponIds.Flamethrower
+            StandardWeaponIds.Flamethrower,
+            StandardWeaponIds.Shotgun,
+            StandardWeaponIds.GrenadeLauncher
         };
 
         [Serializable]
@@ -206,6 +210,11 @@ namespace Game.Cards
                    || string.Equals(
                        cardId,
                        FlamethrowerCardId,
+                       StringComparison.Ordinal)
+                   || string.Equals(cardId, ShotgunCardId, StringComparison.Ordinal)
+                   || string.Equals(
+                       cardId,
+                       GrenadeLauncherCardId,
                        StringComparison.Ordinal);
         }
 
@@ -243,6 +252,19 @@ namespace Game.Cards
                     StringComparison.Ordinal))
             {
                 return FlamethrowerCardId;
+            }
+
+            if (string.Equals(weaponId, StandardWeaponIds.Shotgun, StringComparison.Ordinal))
+            {
+                return ShotgunCardId;
+            }
+
+            if (string.Equals(
+                    weaponId,
+                    StandardWeaponIds.GrenadeLauncher,
+                    StringComparison.Ordinal))
+            {
+                return GrenadeLauncherCardId;
             }
 
             return string.Empty;

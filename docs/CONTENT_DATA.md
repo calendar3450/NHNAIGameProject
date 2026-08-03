@@ -130,6 +130,8 @@
 | `weapon.pistol` | `card.basic_attack.pistol` | 저격 사격 | 1 | 단일 피해 4 | 포함하지 않음 |
 | `weapon.rifle` | `card.basic_attack.rifle` | 소총 사격 | 1 | 단일 피해 7 | 포함하지 않음 |
 | `weapon.flamethrower` | `card.basic_attack.flamethrower` | 화염 방사 | 1 | 즉시 피해 2 후 생존 대상에게 화상 1 적용 | 포함하지 않음 |
+| `weapon.shotgun` | `card.basic_attack.shotgun` | 샷건 사격 | 1 | 단일 피해 6 | 포함하지 않음 |
+| `weapon.grenade_launcher` | `card.basic_attack.grenade_launcher` | 유탄 사격 | 1 | 단일 피해 5 (전체 대상은 다중 적 카드 전투 도입 시 확장) | 포함하지 않음 |
 
 레거시 `card.basic_attack`은 활성 시작 덱, 보상과 Scene 생성 경로에서
 사용하지 않는다. 최초 아키타입 시작 덱의 기본 공격 슬롯은 4장으로 제한하며 이번
@@ -245,9 +247,11 @@
 | `weapon.pistol` | 저격총 (구 권총 — 표시명·수치만 교체, ID 유지) | 직접 피해 15 | `Weapon_Basic.asset` (연사 0.8, 탄창 5, 재장전 2.5초) |
 | `weapon.rifle` | 소총 | 직접 피해 8 | `Weapon_Rifle.asset` (연사 6, 탄창 30, 재장전 1.8초 — 피해 외 임시 확정) |
 | `weapon.flamethrower` | 화염방사기 | 즉시 피해 3, 화상 부여 스택은 후속 결정 | `Weapon_Flamethrower.asset` (연사 10, 탄창 60, 재장전 2초 — 피해 외 임시 확정, 화상 부여는 후속) |
+| `weapon.shotgun` | 샷건 | 직접 피해 10 | `Weapon_Shotgun.asset` (연사 1.2, 확산 10, 탄창 2, 재장전 1.5초 — 임시 확정) |
+| `weapon.grenade_launcher` | 유탄발사기 | 직접 피해 12 | `Weapon_GrenadeLauncher.asset` (연사 1, 탄속 7, 탄창 6, 재장전 2초 — 임시 확정) |
 
-런 초기 장착 ID는 `weapon.pistol`이며, 소총·화염방사기는 보상(9.1/9.2)으로
-획득한다. 획득 시 즉시 장착되고 탄창은 가득 찬 상태로 시작한다. 액션 공격
+런 초기 장착 ID는 `weapon.pistol`이며, 소총·화염방사기·샷건·유탄발사기는
+보상(9.1/9.2)으로 획득한다. 획득 시 즉시 장착되고 탄창은 가득 찬 상태로 시작한다. 액션 공격
 수치 15/8/3과 카드 세션 공격 수치 4/7/2는 별도 콘텐츠 값이며 서로 자동
 동기화하지 않는다. 화염방사기 분사는 투사체 플립북 연출(불꽃 프레임 4장,
 표현 전용)로 구현되었고, 명중 시 화상 부여는 후속 작업이다.
@@ -257,15 +261,15 @@
 ### 4.3 계획 총기 (미구현)
 
 
-아래 총기 중 샷건(`weapon.shotgun`, `Weapon_Shotgun.asset`)과
-유탄발사기(`weapon.grenade_launcher`, `Weapon_GrenadeLauncher.asset`)는
-WeaponData·픽셀 아트(shotgun.png, grenade_launcher.png)까지만 생성된
-상태로, 치환 카드가 없어 보상 풀·전투 조립에는 편입하지 않았다.
+샷건과 유탄발사기는 표준 총기로 승격되었다 (4.2 표, 치환 카드·보상
+풀 9.1/9.2 편입 완료). 다만 표의 고유 메커니즘 중 유탄발사기의 "전체
+대상 피해"는 카드 해석기가 아직 `AllEnemies` 규칙을 지원하지 않아
+단일 피해로 대체된 상태다 (다중 적 카드 전투 도입 시 확장).
 저격총 픽셀 아트(sniper.png)는 기본 무기(4.2) 비주얼로 사용 중이다.
-나머지 총기와 등급(일반/레어/유니크) 개념, 관통·Block 무시·전체 대상
-액션 피해·에너지 획득·무작위 상태 이상 메커니즘은 모두 미구현이다.
-구현 시 4.2의 표준 식별자 규칙(`weapon.*`)과 6절의 카드 모드 치환
-카드 계약을 따른다.
+나머지 총기(관통 저격총·에너지 충전기·룰렛 리볼버)와 등급(일반/레어/
+유니크) 개념, 관통·Block 무시·에너지 획득·무작위 상태 이상 메커니즘은
+모두 미구현이다. 구현 시 4.2의 표준 식별자 규칙(`weapon.*`)과 6절의
+카드 모드 치환 카드 계약을 따른다.
 
 | 등급 | 총 | 카드 모드 치환 카드 |
 |---|---|---|
@@ -521,7 +525,7 @@ WeaponData·픽셀 아트(shotgun.png, grenade_launcher.png)까지만 생성된
 | 후보 개수       | 5                          | 확정    |
 | 총기 확정 슬롯    | 1 (위치는 5칸 중 무작위)           | 확정    |
 | 나머지 4칸      | 슬롯별 카드 95% / 총기 5% (9.1 동일) | 확정    |
-| 총기 풀        | 기본총(저격총) · 소총 · 화염방사기 (구현된 3종 전부 — 시작 무기는 보유 상태라 실전 제외) | 임시 확정 |
+| 총기 풀        | 기본총(저격총) · 소총 · 화염방사기 · 샷건 · 유탄발사기 (구현된 5종 전부 — 시작 무기는 보유 상태라 실전 제외) | 임시 확정 |
 | 총기 세트 내 중복  | 불가능 (카드와 동일 규칙)            | 확정    |
 | 소지 총기 재획득   | 불가능 — 이미 획득한 총기는 풀에서 제외 (전부 보유 시 확정 슬롯도 해제·빈칸 강등) | 확정 |
 | 건너뛰기 허용     | 가능                         | 확정    |
@@ -532,7 +536,8 @@ WeaponData·픽셀 아트(shotgun.png, grenade_launcher.png)까지만 생성된
 사격 클릭이 보상 오선택으로 이어지는 것을 방지).
 총기 풀이 세트 안에서 소진되면 남는 총기 슬롯은 빈칸(???)으로 유지된다.
 데이터: `RewardTable_Boss.asset` (`SlotCount 5`, `GuaranteedGunSlots 1`,
-`GunPool = [Weapon_Basic, Weapon_Rifle, Weapon_Flamethrower]`).
+`GunPool = [Weapon_Basic, Weapon_Rifle, Weapon_Flamethrower, Weapon_Shotgun,
+Weapon_GrenadeLauncher]`).
 
 ### 9.3 완료 보상 기회와 일반 적 출현 eligibility
 
@@ -631,4 +636,5 @@ WeaponData·픽셀 아트(shotgun.png, grenade_launcher.png)까지만 생성된
 | 0.8.0 | 2026-08-01 16:07 KST | 신규 MVP 카드 10종을 일반·보스의 고유 13장 균등 카드 풀에 편입하고 기본 공격 제외 계약 유지 | 이서영 |
 | 0.9.0 | 2026-08-02 12:35 KST | 일반 적 11종 카드 고정 순환·HP, 카드 전용 schema, 실제 10장/개발 14장 분리와 보상 기회별 출현 eligibility 확정 | 이서영 |
 | 0.10.0 | 2026-08-03 KST | 기본 무기 저격총 교체(표시명·수치, ID 유지), 총기 풀 3종 확장, 계획 총기 5종(등급·치환 카드) 표 추가 | 민정기 |
+| 0.11.0 | 2026-08-03 KST | 샷건·유탄발사기 표준 총기 승격 — WeaponData·치환 카드(6/5) 생성, 카탈로그 5종 확장, 총기 풀 5종 편입 | 민정기 |
 
