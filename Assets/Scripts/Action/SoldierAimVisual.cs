@@ -63,10 +63,19 @@ namespace Game.ActionMode
         [Range(0f, 1f)]
         [SerializeField] private float _magazineEjectProgress = 0.15f;
 
+        [Tooltip("장전 진행 바의 머리 위 로컬 오프셋")]
+        [SerializeField] private Vector2 _reloadBarOffset = new Vector2(0f, 0.95f);
+
+        [Tooltip("장전 진행 바 크기 (유닛) — 테두리 0.02씩 포함")]
+        [SerializeField] private Vector2 _reloadBarSize = new Vector2(0.7f, 0.1f);
+
         private const float MagazineDebrisLifetime = 0.7f;
         private const float MagazineDebrisGravity = 9f;
 
+        private const float ReloadBarBorder = 0.04f;   // 배경 대비 채움 바의 상하좌우 여백 합
+
         private static Sprite _magazineDebrisSprite;   // 2x3px 런타임 생성 스프라이트 — 전 인스턴스 공유
+        private static Sprite _whitePixelSprite;       // 진행 바용 1x1 흰색 스프라이트 — 전 인스턴스 공유
 
         private Camera _camera;
         private PlayerActionController _player;
@@ -78,6 +87,8 @@ namespace Game.ActionMode
         private SpriteRenderer _magazineDebris;
         private Vector2 _magazineDebrisVelocity;
         private float _magazineDebrisElapsed = float.MaxValue;
+        private Transform _reloadBarRoot;
+        private SpriteRenderer _reloadBarFill;
 
         private void Awake()
         {
@@ -127,6 +138,7 @@ namespace Game.ActionMode
             float reloadProgress = ReadReloadProgress();
             UpdateGun(angle, reloadProgress);
             UpdateMagazineDebris(reloadProgress);
+            UpdateReloadBar(reloadProgress);
             UpdateMuzzleFlash();
         }
 
@@ -337,6 +349,78 @@ namespace Game.ActionMode
             float aimZ = _gunPivot.eulerAngles.z;
             bool aimingLeft = aimZ > 90f && aimZ < 270f;
             _magazineDebrisVelocity = new Vector2(aimingLeft ? 0.6f : -0.6f, 1.6f);
+        }
+
+        /// <summary>재장전 중에만 머리 위에 진행 바를 표시한다 (건전식). 완료·중단 시 즉시 숨긴다.</summary>
+        private void UpdateReloadBar(float reloadProgress)
+        {
+            if (reloadProgress < 0f)
+            {
+                if (_reloadBarRoot != null && _reloadBarRoot.gameObject.activeSelf)
+                {
+                    _reloadBarRoot.gameObject.SetActive(false);
+                }
+
+                return;
+            }
+
+            if (_reloadBarRoot == null)
+            {
+                CreateReloadBar();
+            }
+
+            _reloadBarRoot.gameObject.SetActive(true);
+            _reloadBarRoot.localPosition = _reloadBarOffset;
+            _reloadBarRoot.localScale = new Vector3(_reloadBarSize.x, _reloadBarSize.y, 1f);
+
+            // 채움 바는 왼쪽 고정 기준으로 진행률만큼 늘어난다 (테두리 유지)
+            float fillMaxWidth = Mathf.Max(0f, _reloadBarSize.x - ReloadBarBorder);
+            float fillWidth = fillMaxWidth * reloadProgress;
+            _reloadBarFill.transform.localPosition = new Vector3(
+                (-fillMaxWidth + fillWidth) * 0.5f / _reloadBarSize.x, 0f, 0f);
+            _reloadBarFill.transform.localScale = new Vector3(
+                fillWidth / _reloadBarSize.x,
+                Mathf.Max(0f, _reloadBarSize.y - ReloadBarBorder) / _reloadBarSize.y,
+                1f);
+        }
+
+        private void CreateReloadBar()
+        {
+            var rootObject = new GameObject("ReloadProgressBar");
+            _reloadBarRoot = rootObject.transform;
+            _reloadBarRoot.SetParent(transform, worldPositionStays: false);
+
+            var background = rootObject.AddComponent<SpriteRenderer>();
+            background.sprite = GetWhitePixelSprite();
+            background.color = new Color32(26, 28, 44, 220);
+            background.sortingOrder = _bodySortingOrder + 3;
+
+            var fillObject = new GameObject("Fill");
+            fillObject.transform.SetParent(_reloadBarRoot, worldPositionStays: false);
+            _reloadBarFill = fillObject.AddComponent<SpriteRenderer>();
+            _reloadBarFill.sprite = GetWhitePixelSprite();
+            _reloadBarFill.color = Color.white;
+            _reloadBarFill.sortingOrder = _bodySortingOrder + 4;
+        }
+
+        private static Sprite GetWhitePixelSprite()
+        {
+            if (_whitePixelSprite != null)
+            {
+                return _whitePixelSprite;
+            }
+
+            var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point
+            };
+            texture.SetPixels32(new[] { new Color32(255, 255, 255, 255) });
+            texture.Apply();
+
+            // PPU 1 → 스프라이트 기본 크기 1x1 유닛, 부모 스케일로 바 크기를 만든다
+            _whitePixelSprite = Sprite.Create(
+                texture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 1f);
+            return _whitePixelSprite;
         }
 
         private static Sprite GetMagazineDebrisSprite()
