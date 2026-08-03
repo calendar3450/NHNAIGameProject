@@ -45,6 +45,7 @@ namespace Game.Development
         [SerializeField] private Button refreshEnergyButton;
         [SerializeField] private Button damagePlayerButton;
         [SerializeField] private Button damageEnemyButton;
+        [SerializeField] private Button shieldBreakPreviewButton;
         [SerializeField] private CardBattleHudPresenter cardBattleHud;
         [SerializeField, Min(1)] private int playerBlockDurationTurns = 1;
         [Header("Integrated content")]
@@ -80,6 +81,11 @@ namespace Game.Development
         public IReadOnlyList<EnemyState> EnemyStates => enemyStates;
         public EnemyData SelectedEnemyDefinition =>
             HasConfiguredContent() ? enemyDefinitions[selectedEnemyIndex] : null;
+        public BlockRuntime PlayerBlockRuntime =>
+            blockRuntimeRegistry != null && PlayerState != null
+                && blockRuntimeRegistry.TryGet(PlayerState, out BlockRuntime runtime)
+                    ? runtime
+                    : null;
         public BlockRuntime EnemyBlockRuntime =>
             blockRuntimeRegistry != null && EnemyState != null
                 && blockRuntimeRegistry.TryGet(EnemyState, out BlockRuntime runtime)
@@ -313,7 +319,8 @@ namespace Game.Development
                         BattleContext,
                         DeckRuntime,
                         CardBattleController,
-                        CardTurnController);
+                        CardTurnController,
+                        damageResolver);
                 if (!hudBound)
                 {
                     Debug.LogError(
@@ -456,7 +463,8 @@ namespace Game.Development
                     BattleContext,
                     DeckRuntime,
                     CardBattleController,
-                    CardTurnController))
+                    CardTurnController,
+                    damageResolver))
             {
                 throw new InvalidOperationException(
                     "The Dev_CoreCard modern card HUD could not bind the pattern session.");
@@ -581,6 +589,21 @@ namespace Game.Development
                 EnemyState,
                 PlayerState);
             SetResult($"Projectile damage: {result.HealthDamage} health.");
+        }
+
+        /// <summary>
+        /// Development-only visual fixture for verifying the direct-hit Block
+        /// break presentation without relying on the current hand contents.
+        /// </summary>
+        public void PreviewShieldBreak()
+        {
+            if (PlayerState == null || PlayerBlockRuntime == null)
+            {
+                return;
+            }
+
+            PlayerBlockRuntime.Grant(BlockAmount, playerBlockDurationTurns);
+            DamagePlayer();
         }
 
         private void Awake()
@@ -736,6 +759,7 @@ namespace Game.Development
             refreshEnergyButton.onClick.AddListener(RefreshEnergy);
             damagePlayerButton.onClick.AddListener(DamagePlayer);
             damageEnemyButton.onClick.AddListener(DamageEnemy);
+            shieldBreakPreviewButton?.onClick.AddListener(PreviewShieldBreak);
             nextEnemyButton?.onClick.AddListener(SelectNextEnemy);
             reenterCardModeButton?.onClick.AddListener(ReenterSelectedEnemy);
             areButtonListenersRegistered = true;
@@ -757,6 +781,7 @@ namespace Game.Development
             refreshEnergyButton?.onClick.RemoveListener(RefreshEnergy);
             damagePlayerButton?.onClick.RemoveListener(DamagePlayer);
             damageEnemyButton?.onClick.RemoveListener(DamageEnemy);
+            shieldBreakPreviewButton?.onClick.RemoveListener(PreviewShieldBreak);
             nextEnemyButton?.onClick.RemoveListener(SelectNextEnemy);
             reenterCardModeButton?.onClick.RemoveListener(ReenterSelectedEnemy);
             areButtonListenersRegistered = false;

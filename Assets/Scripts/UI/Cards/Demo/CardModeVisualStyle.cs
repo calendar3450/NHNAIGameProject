@@ -26,6 +26,11 @@ namespace Game.UI.Cards.Demo
         [SerializeField, Min(0f)] private float hitEffectSeconds = 0.18f;
         [SerializeField, Min(0.65f)] private float hitPopupHoldSeconds = 0.65f;
         [SerializeField, Min(0f)] private float hitPopupFadeSeconds = 0.1f;
+        [SerializeField, Min(0f)] private float blockBreakSeconds = 0.18f;
+
+        [Header("Block Feedback")]
+        [SerializeField] private Sprite blockShieldSprite;
+        [SerializeField] private Sprite brokenBlockShieldSprite;
 
         public Color Outline => outline;
         public Color PanelBase => panelBase;
@@ -40,5 +45,19 @@ namespace Game.UI.Cards.Demo
         public float HitEffectSeconds => hitEffectSeconds;
         public float HitPopupHoldSeconds => hitPopupHoldSeconds;
         public float HitPopupFadeSeconds => hitPopupFadeSeconds;
+        public float BlockBreakSeconds => blockBreakSeconds;
+        public Sprite BlockShieldSprite => blockShieldSprite;
+        public Sprite BrokenBlockShieldSprite => brokenBlockShieldSprite;
+
+        /// <summary>Editor builder hook for deterministic generated asset references.</summary>
+        public void ConfigureBlockFeedback(
+            Sprite normalShield,
+            Sprite brokenShield,
+            float breakSeconds)
+        {
+            blockShieldSprite = normalShield;
+            brokenBlockShieldSprite = brokenShield;
+            blockBreakSeconds = Mathf.Max(0f, breakSeconds);
+        }
     }
 }

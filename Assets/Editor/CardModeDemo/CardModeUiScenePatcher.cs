@@ -26,6 +26,10 @@ namespace Game.EditorTools
         private const string AssetRoot = "Assets/Art/UI/CardMode/Common/";
         private const string EnergyIconPath =
             "Assets/Art/UI/CardMode/Icons/icon_energy.png";
+        private const string BlockShieldIconPath =
+            "Assets/Art/UI/CardMode/Icons/icon_block_shield.png";
+        private const string CardModeVisualStylePath =
+            "Assets/ScriptableObjects/UI/CardMode/CardModeVisualStyle.asset";
 
         [MenuItem("Game/Setup/9. Patch Card UI into Integration Scene")]
         public static void PatchIntegrationScene()
@@ -42,6 +46,7 @@ namespace Game.EditorTools
             PatchPileModal(scene);
             PatchCombatFeedback(scene);
             PatchTopHud(scene);
+            PatchCombatantBlockHuds(scene);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene, IntegrationScenePath, false))
             {
@@ -66,6 +71,13 @@ namespace Game.EditorTools
             LoadSprite("ui_scroll_track.png");
             LoadSprite("ui_scroll_thumb.png");
             LoadSpriteAtPath(EnergyIconPath);
+            LoadSpriteAtPath(BlockShieldIconPath);
+            if (AssetDatabase.LoadAssetAtPath<CardModeVisualStyle>(
+                    CardModeVisualStylePath) == null)
+            {
+                throw new InvalidOperationException(
+                    "CardModeVisualStyle is missing; rebuild card-mode assets first.");
+            }
 
             BattleModeController mode = FindSingle<BattleModeController>(scene);
             CardDuelRunner runner = FindSingle<CardDuelRunner>(scene);
@@ -376,6 +388,82 @@ namespace Game.EditorTools
                     .objectReferenceValue = focusButton;
             }
             serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        internal static void PatchCombatantBlockHuds(Scene scene)
+        {
+            CardDuelRunner runner = FindSingle<CardDuelRunner>(scene);
+            CardBattleHudPresenter hud = ReadReference<CardBattleHudPresenter>(
+                new SerializedObject(runner),
+                "_hud");
+            CardModeVisualStyle visualStyle =
+                AssetDatabase.LoadAssetAtPath<CardModeVisualStyle>(
+                    CardModeVisualStylePath);
+            if (hud == null || visualStyle == null)
+            {
+                throw new InvalidOperationException(
+                    "Card HUD or visual style is missing for Block HUD patching.");
+            }
+
+            BlockHudPresenter[] presenters =
+                hud.GetComponentsInChildren<BlockHudPresenter>(true);
+            if (presenters.Length != 2)
+            {
+                throw new InvalidOperationException(
+                    "Expected exactly two Block HUD presenters in Dev_Integration.");
+            }
+
+            for (int index = 0; index < presenters.Length; index++)
+            {
+                BlockHudPresenter presenter = presenters[index];
+                var serialized = new SerializedObject(presenter);
+                GameObject shieldRoot = ReadReference<GameObject>(
+                    serialized,
+                    "shieldRoot");
+                TMP_Text valueText = ReadReference<TMP_Text>(
+                    serialized,
+                    "valueText");
+                if (shieldRoot == null || valueText == null)
+                {
+                    throw new InvalidOperationException(
+                        "Block HUD references are incomplete in Dev_Integration.");
+                }
+
+                bool playerSide = presenter.transform.name.StartsWith("Player");
+                ConfigureRect(
+                    shieldRoot.GetComponent<RectTransform>(),
+                    new Vector2(0.5f, 0.5f),
+                    new Vector2(0.5f, 0.5f),
+                    new Vector2(playerSide ? 174f : -174f, -122f),
+                    new Vector2(58f, 58f));
+                Image shieldImage = GetOrAdd<Image>(shieldRoot);
+                shieldImage.sprite = visualStyle.BlockShieldSprite;
+                shieldImage.preserveAspect = true;
+                shieldImage.raycastTarget = false;
+                ConfigureRect(
+                    valueText.rectTransform,
+                    new Vector2(0.5f, 0.5f),
+                    new Vector2(0.5f, 0.5f),
+                    new Vector2(0f, -43f),
+                    new Vector2(70f, 24f));
+                valueText.alignment = TextAlignmentOptions.Center;
+                Transform statusRoot = presenter.transform.Find("Statuses");
+                if (statusRoot != null)
+                {
+                    ConfigureRect(
+                        statusRoot.GetComponent<RectTransform>(),
+                        new Vector2(0.5f, 0.5f),
+                        new Vector2(0.5f, 0.5f),
+                        new Vector2(0f, -204f),
+                        new Vector2(320f, 52f));
+                }
+                serialized.FindProperty("shieldImage").objectReferenceValue =
+                    shieldImage;
+                serialized.FindProperty("visualStyle").objectReferenceValue =
+                    visualStyle;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(presenter);
+            }
         }
 
         private static Scrollbar EnsureScrollbar(

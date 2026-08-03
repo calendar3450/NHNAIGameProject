@@ -284,6 +284,7 @@ namespace Game.UI.Cards.Demo
 
         private void Refresh(EnemyActionData action)
         {
+            tooltip?.Hide();
             CurrentPresentation = IntentPresentationMapper.Map(action, catalog);
             bool visible = action != null;
             SetVisualVisible(visible);
@@ -307,6 +308,7 @@ namespace Game.UI.Cards.Demo
 
         private void RefreshCurrentIntent()
         {
+            tooltip?.Hide();
             if (turnController == null || turnController.CurrentCardAction == null)
             {
                 Refresh(turnController?.CurrentIntent);

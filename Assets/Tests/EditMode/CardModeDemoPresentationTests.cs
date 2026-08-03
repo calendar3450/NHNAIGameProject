@@ -132,6 +132,10 @@ namespace Game.Tests.EditMode
                     new IntentPresentationCatalog.Entry(
                         IntentType.ApplyStatus,
                         IntentPresentationCategory.HarmfulStatus,
+                        icon),
+                    new IntentPresentationCatalog.Entry(
+                        IntentPresentationKey.Prepare,
+                        IntentPresentationCategory.Prepare,
                         icon)
                 });
 
@@ -218,6 +222,97 @@ namespace Game.Tests.EditMode
             Object.DestroyImmediate(action);
             Object.DestroyImmediate(catalog);
             Object.DestroyImmediate(fallback.texture);
+        }
+
+        [Test]
+        public void CardIntentMapper_MissingSemanticMapping_ClearsVisibleValuesForFallback()
+        {
+            Sprite fallback = CreateSprite();
+            IntentPresentationCatalog catalog =
+                ScriptableObject.CreateInstance<IntentPresentationCatalog>();
+            catalog.Configure(fallback, new List<IntentPresentationCatalog.Entry>());
+            var action = new EnemyCardPatternStepData
+            {
+                ActionType = EnemyCardActionType.Attack,
+                DamagePerHit = 3,
+                HitCount = 2
+            };
+            var forecast = new EnemyIntentForecast(
+                action, 3, 2, 6, 0, 0, 0, 0, 0, false);
+
+            IntentPresentationItem item =
+                IntentPresentationMapper.Map(action, forecast, catalog);
+
+            Assert.That(item.Icon, Is.SameAs(fallback));
+            Assert.That(item.IsContentComplete, Is.False);
+            Assert.That(item.Value, Is.Empty);
+            Assert.That(item.SecondaryIcon, Is.Null);
+            Assert.That(item.SecondaryValue, Is.Empty);
+            Assert.That(
+                item.Tooltip,
+                Is.EqualTo("적의 다음 행동을 확인할 수 없습니다."));
+
+            Object.DestroyImmediate(catalog);
+            Object.DestroyImmediate(fallback.texture);
+        }
+
+        [Test]
+        public void IntentCatalog_ResolvesPrepareSlowAndBurnAsDistinctSemanticCategories()
+        {
+            Sprite prepareIcon = CreateSprite();
+            Sprite slowIcon = CreateSprite();
+            Sprite burnIcon = CreateSprite();
+            IntentPresentationCatalog catalog =
+                ScriptableObject.CreateInstance<IntentPresentationCatalog>();
+            catalog.Configure(
+                fallback: null,
+                new[]
+                {
+                    new IntentPresentationCatalog.Entry(
+                        IntentPresentationKey.Prepare,
+                        IntentPresentationCategory.Prepare,
+                        prepareIcon),
+                    new IntentPresentationCatalog.Entry(
+                        IntentPresentationKey.Slow,
+                        IntentPresentationCategory.Slow,
+                        slowIcon),
+                    new IntentPresentationCatalog.Entry(
+                        IntentPresentationKey.Burn,
+                        IntentPresentationCategory.Burn,
+                        burnIcon)
+                });
+
+            Assert.That(
+                catalog.TryResolve(
+                    IntentPresentationKey.Prepare,
+                    out IntentPresentationCategory prepareCategory,
+                    out Sprite resolvedPrepare),
+                Is.True);
+            Assert.That(prepareCategory, Is.EqualTo(IntentPresentationCategory.Prepare));
+            Assert.That(resolvedPrepare, Is.SameAs(prepareIcon));
+
+            Assert.That(
+                catalog.TryResolve(
+                    IntentPresentationKey.Slow,
+                    out IntentPresentationCategory slowCategory,
+                    out Sprite resolvedSlow),
+                Is.True);
+            Assert.That(slowCategory, Is.EqualTo(IntentPresentationCategory.Slow));
+            Assert.That(resolvedSlow, Is.SameAs(slowIcon));
+
+            Assert.That(
+                catalog.TryResolve(
+                    IntentPresentationKey.Burn,
+                    out IntentPresentationCategory burnCategory,
+                    out Sprite resolvedBurn),
+                Is.True);
+            Assert.That(burnCategory, Is.EqualTo(IntentPresentationCategory.Burn));
+            Assert.That(resolvedBurn, Is.SameAs(burnIcon));
+
+            Object.DestroyImmediate(catalog);
+            Object.DestroyImmediate(prepareIcon.texture);
+            Object.DestroyImmediate(slowIcon.texture);
+            Object.DestroyImmediate(burnIcon.texture);
         }
 
         [Test]

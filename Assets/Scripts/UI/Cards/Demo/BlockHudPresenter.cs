@@ -4,6 +4,7 @@ using Game.Core.Events;
 using Game.Core.Runtime;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Game.UI.Cards.Demo
 {
@@ -15,19 +16,32 @@ namespace Game.UI.Cards.Demo
     {
         [SerializeField] private GameObject shieldRoot;
         [SerializeField] private TMP_Text valueText;
+        [SerializeField] private Image shieldImage;
         [SerializeField] private CardModeVisualStyle visualStyle;
 
         private CombatantState owner;
+        private DamageResolver damageResolver;
         private Coroutine presentationRoutine;
+        private readonly BlockBrokenShieldPresentationState brokenShieldState =
+            new BlockBrokenShieldPresentationState();
         private Vector3 baseScale = Vector3.one;
         private bool isHoldingAbsorbedValue;
 
         public event Action<BlockPresentationSignal> OnPresentationRequested;
 
-        public void Initialize(GameObject root, TMP_Text value)
+        public void Initialize(
+            GameObject root,
+            TMP_Text value,
+            Image image = null,
+            CardModeVisualStyle style = null)
         {
             shieldRoot = root;
             valueText = value;
+            shieldImage = image;
+            if (style != null)
+            {
+                visualStyle = style;
+            }
             if (shieldRoot != null)
             {
                 baseScale = shieldRoot.transform.localScale;
@@ -35,7 +49,9 @@ namespace Game.UI.Cards.Demo
             Refresh();
         }
 
-        public bool Bind(CombatantState combatant)
+        public bool Bind(
+            CombatantState combatant,
+            DamageResolver sharedDamageResolver = null)
         {
             if (combatant == null || shieldRoot == null || valueText == null)
             {
@@ -45,6 +61,11 @@ namespace Game.UI.Cards.Demo
             Unbind();
             owner = combatant;
             owner.OnBlockChanged += HandleBlockChanged;
+            damageResolver = sharedDamageResolver;
+            if (damageResolver != null)
+            {
+                damageResolver.AttackResolved += HandleAttackResolved;
+            }
             Refresh();
             return true;
         }
@@ -52,6 +73,11 @@ namespace Game.UI.Cards.Demo
         public void Unbind()
         {
             StopPresentation();
+            if (damageResolver != null)
+            {
+                damageResolver.AttackResolved -= HandleAttackResolved;
+                damageResolver = null;
+            }
             if (owner != null)
             {
                 owner.OnBlockChanged -= HandleBlockChanged;
@@ -81,7 +107,10 @@ namespace Game.UI.Cards.Demo
                     && signal.Current <= 0)
                 {
                     StopPresentation();
-                    Refresh();
+                    // AttackResolved is published after the shared Block state
+                    // changes. Defer the zero refresh one frame so only a direct
+                    // overflow hit can replace this shield with its broken state.
+                    presentationRoutine = StartCoroutine(DeferZeroRefresh());
                     return;
                 }
 
@@ -103,6 +132,31 @@ namespace Game.UI.Cards.Demo
             Refresh();
         }
 
+        private void HandleAttackResolved(AttackResolvedEventArgs args)
+        {
+            if (!isActiveAndEnabled
+                || !BlockPresentationMapper.ShouldShowBrokenShield(args, owner))
+            {
+                return;
+            }
+
+            StopPresentation();
+            if (shieldRoot == null)
+            {
+                return;
+            }
+
+            shieldRoot.SetActive(true);
+            if (valueText != null)
+            {
+                valueText.text = "0";
+            }
+
+            SetShieldSprite(broken: true);
+            brokenShieldState.Begin(ResolveBrokenShieldDuration());
+            presentationRoutine = StartCoroutine(PresentBrokenShield());
+        }
+
         private void PlayPresentation(BlockPresentationSignal signal)
         {
             StopPresentation();
@@ -122,6 +176,7 @@ namespace Game.UI.Cards.Demo
             // Keep the final Block value visible for the pulse instead of showing
             // an ambiguous standalone decrement such as "-3".
             shieldRoot.SetActive(true);
+            SetShieldSprite(broken: false);
             valueText.text = signal.TransitionText;
             float duration = visualStyle == null
                 ? 0.25f
@@ -143,6 +198,25 @@ namespace Game.UI.Cards.Demo
             Refresh();
         }
 
+        private IEnumerator DeferZeroRefresh()
+        {
+            yield return null;
+            presentationRoutine = null;
+            Refresh();
+        }
+
+        private IEnumerator PresentBrokenShield()
+        {
+            while (brokenShieldState.Advance(Time.unscaledDeltaTime))
+            {
+                yield return null;
+            }
+
+            presentationRoutine = null;
+            SetShieldSprite(broken: false);
+            Refresh();
+        }
+
         private void StopPresentation()
         {
             if (presentationRoutine != null)
@@ -152,11 +226,14 @@ namespace Game.UI.Cards.Demo
             }
 
             isHoldingAbsorbedValue = false;
+            brokenShieldState.Cancel();
 
             if (shieldRoot != null)
             {
                 shieldRoot.transform.localScale = baseScale;
             }
+
+            SetShieldSprite(broken: false);
         }
 
         private void Refresh()
@@ -171,6 +248,29 @@ namespace Game.UI.Cards.Demo
             {
                 shieldRoot.SetActive(block > 0);
             }
+        }
+
+        private void SetShieldSprite(bool broken)
+        {
+            if (shieldImage == null || visualStyle == null)
+            {
+                return;
+            }
+
+            Sprite sprite = broken
+                ? visualStyle.BrokenBlockShieldSprite
+                : visualStyle.BlockShieldSprite;
+            if (sprite != null)
+            {
+                shieldImage.sprite = sprite;
+            }
+        }
+
+        private float ResolveBrokenShieldDuration()
+        {
+            return visualStyle == null
+                ? 0.18f
+                : visualStyle.BlockBreakSeconds;
         }
     }
 }

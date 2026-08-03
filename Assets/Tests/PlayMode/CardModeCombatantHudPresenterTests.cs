@@ -92,15 +92,39 @@ namespace Game.Tests.PlayMode
 
             player.GainBlock(5);
             Assert.That(shieldRoot.activeSelf, Is.True);
-            Assert.That(ReadText(blockText), Is.EqualTo("+5"));
+            Assert.That(ReadText(blockText), Is.EqualTo("5"));
             Assert.That(shieldRoot.transform.localScale.x, Is.GreaterThan(1f));
             yield return new WaitForSecondsRealtime(0.35f);
             Assert.That(ReadText(blockText), Is.EqualTo("5"));
 
             player.ApplyDamage(5);
+            yield return null;
             Assert.That(shieldRoot.activeSelf, Is.False);
             Assert.That(ReadText(blockText), Is.EqualTo("0"));
             yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator DirectAttackOverflow_ShowsBrokenShieldBeforeHiding()
+        {
+            PlayerState player = new PlayerState(10);
+            var resolver = new DamageResolver();
+            Assert.That(presenter.Bind(player, null, resolver), Is.True);
+            player.GainBlock(3);
+            yield return new WaitForSecondsRealtime(0.35f);
+
+            resolver.Resolve(
+                new DamageRequest("enemy", "player", 4),
+                player);
+
+            Assert.That(player.Block, Is.Zero);
+            Assert.That(player.CurrentHealth, Is.EqualTo(9));
+            Assert.That(
+                shieldRoot.activeSelf,
+                Is.True,
+                "A direct overflow hit keeps the broken shield visible briefly.");
+            yield return new WaitForSecondsRealtime(0.25f);
+            Assert.That(shieldRoot.activeSelf, Is.False);
         }
 
         [UnityTest]

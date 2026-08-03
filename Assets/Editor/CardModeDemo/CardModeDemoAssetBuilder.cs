@@ -26,6 +26,8 @@ namespace Game.EditorTools
         private const string InlineAtlasPath = Root + "/Icons/CardModeInlineStatus.png";
         private const string InlineSpriteAssetPath =
             "Assets/Art/UI/CardMode/Icons/CardModeInlineStatus.asset";
+        private const string GeneratedHudSpriteSheetPath =
+            Root + "/Source/card_mode_combat_hud_sprite_sheet.png";
 
         private static readonly Color32 Transparent = new Color32(0, 0, 0, 0);
         private static readonly Color32 Outline = Hex("151A24");
@@ -44,6 +46,7 @@ namespace Game.EditorTools
         {
             EnsureFolder(Root + "/Hud");
             EnsureFolder(Root + "/Icons");
+            EnsureFolder(Root + "/Source");
             EnsureFolder(Root + "/Cards");
             EnsureFolder(Root + "/Common");
             EnsureFolder(UiAssetRoot);
@@ -70,10 +73,13 @@ namespace Game.EditorTools
             CreateFrame("Hud/ui_cardmode_status_buff_frame.png", 72, 72, 5, Buff);
             CreateFrame("Hud/ui_cardmode_status_debuff_frame.png", 72, 72, 5, Debuff);
 
-            CreateIcon("Icons/icon_intent_attack.png", Danger, IconKind.Sword);
-            CreateIcon("Icons/icon_intent_defense.png", Block, IconKind.Shield);
-            CreateIcon("Icons/icon_intent_harmful.png", Debuff, IconKind.Down);
-            CreateIcon("Icons/icon_intent_beneficial.png", Buff, IconKind.Up);
+            CreateGeneratedHudIcon("Icons/icon_intent_attack.png", HudSpriteSheetQuadrant.TopLeft);
+            CreateGeneratedHudIcon("Icons/icon_intent_defense.png", HudSpriteSheetQuadrant.TopRight);
+            CreateIcon("Icons/icon_intent_prepare.png", Gold, IconKind.Hourglass);
+            CreateIcon("Icons/icon_intent_slow.png", Debuff, IconKind.Clock);
+            CreateIcon("Icons/icon_intent_burn.png", Danger, IconKind.Flame);
+            CreateGeneratedHudIcon("Icons/icon_block_shield.png", HudSpriteSheetQuadrant.BottomLeft);
+            CreateGeneratedHudIcon("Icons/icon_block_shield_broken.png", HudSpriteSheetQuadrant.BottomRight);
             CreateIcon("Icons/icon_status_slow.png", Debuff, IconKind.Clock);
             CreateIcon("Icons/icon_status_burn.png", Danger, IconKind.Flame);
             CreateIcon("Icons/icon_energy.png", Gold, IconKind.Bolt);
@@ -99,6 +105,10 @@ namespace Game.EditorTools
             Sprite missing = LoadSprite(Root + "/Common/icon_missing_asset.png");
             var visualStyle = LoadOrCreate<CardModeVisualStyle>(
                 UiAssetRoot + "/CardModeVisualStyle.asset");
+            visualStyle.ConfigureBlockFeedback(
+                LoadSprite(Root + "/Icons/icon_block_shield.png"),
+                LoadSprite(Root + "/Icons/icon_block_shield_broken.png"),
+                0.18f);
             EditorUtility.SetDirty(visualStyle);
 
             var enemyCatalog = LoadOrCreate<EnemyCardViewCatalog>(
@@ -177,9 +187,11 @@ namespace Game.EditorTools
                 missing,
                 new[]
                 {
-                    new IntentPresentationCatalog.Entry(IntentType.Attack, IntentPresentationCategory.Attack, LoadSprite(Root + "/Icons/icon_intent_attack.png")),
-                    new IntentPresentationCatalog.Entry(IntentType.Defend, IntentPresentationCategory.Defense, LoadSprite(Root + "/Icons/icon_intent_defense.png")),
-                    new IntentPresentationCatalog.Entry(IntentType.ApplyStatus, IntentPresentationCategory.HarmfulStatus, LoadSprite(Root + "/Icons/icon_intent_harmful.png"))
+                    new IntentPresentationCatalog.Entry(IntentPresentationKey.Attack, IntentPresentationCategory.Attack, LoadSprite(Root + "/Icons/icon_intent_attack.png")),
+                    new IntentPresentationCatalog.Entry(IntentPresentationKey.Defense, IntentPresentationCategory.Defense, LoadSprite(Root + "/Icons/icon_intent_defense.png")),
+                    new IntentPresentationCatalog.Entry(IntentPresentationKey.Prepare, IntentPresentationCategory.Prepare, LoadSprite(Root + "/Icons/icon_intent_prepare.png")),
+                    new IntentPresentationCatalog.Entry(IntentPresentationKey.Slow, IntentPresentationCategory.Slow, LoadSprite(Root + "/Icons/icon_intent_slow.png")),
+                    new IntentPresentationCatalog.Entry(IntentPresentationKey.Burn, IntentPresentationCategory.Burn, LoadSprite(Root + "/Icons/icon_intent_burn.png"))
                 });
             EditorUtility.SetDirty(intentCatalog);
 
@@ -449,14 +461,22 @@ namespace Game.EditorTools
                 int s = size;
                 switch (kind)
                 {
-                    case IconKind.Sword:
-                        DrawLine(pixels, s, s / 4, s * 3 / 4, s * 3 / 4, s / 4, 6, color);
-                        DrawLine(pixels, s, s / 3, s * 3 / 4, s / 4, s * 2 / 3, 5, Outline);
+                    case IconKind.IntentSword:
+                        DrawPixelSword(pixels, s, color);
                         break;
-                    case IconKind.Shield:
-                        FillRect(pixels, s, s / 4, s / 5, s * 3 / 4, s * 3 / 4, color);
-                        CutBottomShield(pixels, s);
-                        DrawRectOutline(pixels, s, s / 4, s / 5, s * 3 / 4, s * 3 / 4, 4, Outline);
+                    case IconKind.IntentShield:
+                        DrawIntentShield(pixels, s, color);
+                        break;
+                    case IconKind.BlockShield:
+                        DrawBlockShield(pixels, s, color, broken: false);
+                        break;
+                    case IconKind.BrokenBlockShield:
+                        DrawBlockShield(pixels, s, color, broken: true);
+                        break;
+                    case IconKind.Hourglass:
+                        DrawRectOutline(pixels, s, s / 4, s / 5, s / 2, s * 3 / 5, 5, color);
+                        FillTriangle(pixels, s, s / 3, s * 2 / 3, s * 2 / 3, s * 2 / 3, s / 2, s / 2, color);
+                        FillTriangle(pixels, s, s / 3, s / 3, s * 2 / 3, s / 3, s / 2, s / 2, color);
                         break;
                     case IconKind.Clock:
                         DrawCircle(pixels, s, s / 2, s / 2, s / 3, 6, color);
@@ -494,6 +514,55 @@ namespace Game.EditorTools
                         break;
                 }
             });
+        }
+
+        private static void CreateGeneratedHudIcon(
+            string relativePath,
+            HudSpriteSheetQuadrant quadrant)
+        {
+            string sourcePath = Path.GetFullPath(GeneratedHudSpriteSheetPath);
+            if (!File.Exists(sourcePath))
+            {
+                throw new InvalidOperationException(
+                    "The generated card-mode HUD sprite sheet is missing: "
+                    + GeneratedHudSpriteSheetPath);
+            }
+
+            var source = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!ImageConversion.LoadImage(source, File.ReadAllBytes(sourcePath), false))
+            {
+                UnityEngine.Object.DestroyImmediate(source);
+                throw new InvalidOperationException(
+                    "The generated card-mode HUD sprite sheet could not be read: "
+                    + GeneratedHudSpriteSheetPath);
+            }
+
+            int halfWidth = source.width / 2;
+            int halfHeight = source.height / 2;
+            int originX = quadrant == HudSpriteSheetQuadrant.TopRight
+                || quadrant == HudSpriteSheetQuadrant.BottomRight
+                ? halfWidth
+                : 0;
+            int originY = quadrant == HudSpriteSheetQuadrant.TopLeft
+                || quadrant == HudSpriteSheetQuadrant.TopRight
+                ? halfHeight
+                : 0;
+
+            WriteSprite(relativePath, 64, 64, Vector4.zero, pixels =>
+            {
+                for (int y = 0; y < 64; y++)
+                for (int x = 0; x < 64; x++)
+                {
+                    int sourceX = originX + Mathf.Min(
+                        halfWidth - 1,
+                        Mathf.FloorToInt((x + 0.5f) * halfWidth / 64f));
+                    int sourceY = originY + Mathf.Min(
+                        halfHeight - 1,
+                        Mathf.FloorToInt((y + 0.5f) * halfHeight / 64f));
+                    pixels[y * 64 + x] = source.GetPixel(sourceX, sourceY);
+                }
+            });
+            UnityEngine.Object.DestroyImmediate(source);
         }
 
         private static void WriteSprite(string relativePath, int width, int height, Vector4 border, Action<Color32[]> draw)
@@ -572,6 +641,64 @@ namespace Game.EditorTools
                     pixels[y * size + size * 3 / 4 - 1 - x] = Transparent;
                 }
             }
+        }
+
+        private static void DrawPixelSword(
+            Color32[] pixels,
+            int size,
+            Color32 bladeColor)
+        {
+            // A broad, outlined short sword keeps its silhouette readable at HUD size.
+            DrawLine(pixels, size, 19, 17, 47, 45, 10, Outline);
+            DrawLine(pixels, size, 20, 18, 47, 45, 6, bladeColor);
+            DrawLine(pixels, size, 23, 21, 44, 42, 2, Gold);
+            DrawLine(pixels, size, 15, 39, 31, 23, 7, Outline);
+            DrawLine(pixels, size, 15, 39, 31, 23, 3, Gold);
+            DrawLine(pixels, size, 12, 48, 20, 40, 8, Outline);
+            DrawLine(pixels, size, 12, 48, 20, 40, 4, PanelLight);
+            FillRect(pixels, size, 42, 40, 9, 9, bladeColor);
+        }
+
+        private static void DrawIntentShield(
+            Color32[] pixels,
+            int size,
+            Color32 shieldColor)
+        {
+            FillRect(pixels, size, 15, 15, 34, 34, Outline);
+            CutBottomShield(pixels, size);
+            FillRect(pixels, size, 19, 18, 26, 27, shieldColor);
+            CutBottomShield(pixels, size);
+            FillRect(pixels, size, 23, 21, 18, 20, PanelLight);
+            FillRect(pixels, size, 28, 23, 8, 16, shieldColor);
+            DrawLine(pixels, size, 19, 18, 45, 18, 3, Gold);
+            DrawCircle(pixels, size, 32, 31, 5, 3, Gold);
+        }
+
+        private static void DrawBlockShield(
+            Color32[] pixels,
+            int size,
+            Color32 shieldColor,
+            bool broken)
+        {
+            FillRect(pixels, size, 12, 12, 40, 40, Outline);
+            CutBottomShield(pixels, size);
+            FillRect(pixels, size, 16, 16, 32, 32, shieldColor);
+            CutBottomShield(pixels, size);
+            FillRect(pixels, size, 20, 19, 24, 24, PanelLight);
+            CutBottomShield(pixels, size);
+            DrawLine(pixels, size, 21, 19, 43, 19, 3, Gold);
+            DrawLine(pixels, size, 25, 23, 39, 23, 2, Color.white);
+            if (!broken)
+            {
+                DrawCircle(pixels, size, 32, 32, 6, 3, Gold);
+                return;
+            }
+
+            DrawLine(pixels, size, 25, 42, 33, 34, 3, Danger);
+            DrawLine(pixels, size, 33, 34, 28, 29, 3, Danger);
+            DrawLine(pixels, size, 33, 34, 42, 26, 3, Danger);
+            FillRect(pixels, size, 38, 13, 12, 12, Transparent);
+            FillRect(pixels, size, 42, 25, 8, 10, Transparent);
         }
 
         private static void DrawLine(Color32[] pixels, int size, int x0, int y0, int x1, int y1, int thickness, Color32 color)
@@ -678,8 +805,11 @@ namespace Game.EditorTools
 
         private enum IconKind
         {
-            Sword,
-            Shield,
+            IntentSword,
+            IntentShield,
+            BlockShield,
+            BrokenBlockShield,
+            Hourglass,
             Down,
             Up,
             Clock,
@@ -688,6 +818,14 @@ namespace Game.EditorTools
             Coin,
             Close,
             Missing
+        }
+
+        private enum HudSpriteSheetQuadrant
+        {
+            TopLeft,
+            TopRight,
+            BottomLeft,
+            BottomRight
         }
 
         private readonly struct CardArtworkMapping

@@ -15,11 +15,27 @@ MonoBehaviour:
   missingIcon: {fileID: 21300000, guid: a20510806c0ac664690fca261c323a52, type: 3}
   entries:
   - intentType: 0
+    usesSemanticKey: 1
+    presentationKey: 0
     category: 1
     icon: {fileID: 21300000, guid: bcd242b40158af843b2fd2b35b0cfa43, type: 3}
-  - intentType: 1
+  - intentType: 0
+    usesSemanticKey: 1
+    presentationKey: 1
     category: 2
     icon: {fileID: 21300000, guid: 272a450cf92a5d24eb0caa8132218ada, type: 3}
-  - intentType: 2
+  - intentType: 0
+    usesSemanticKey: 1
+    presentationKey: 2
     category: 3
-    icon: {fileID: 21300000, guid: ae3dc486775bf0e429dec8aa8ae80359, type: 3}
+    icon: {fileID: 21300000, guid: 895f08bb341a72442ab6a551136c3b8f, type: 3}
+  - intentType: 0
+    usesSemanticKey: 1
+    presentationKey: 3
+    category: 4
+    icon: {fileID: 21300000, guid: 8059dc7a86475d9419c11bde00164795, type: 3}
+  - intentType: 0
+    usesSemanticKey: 1
+    presentationKey: 4
+    category: 5
+    icon: {fileID: 21300000, guid: b7418068e9b9bb847859c2c8c3a07fea, type: 3}

@@ -1008,8 +1008,8 @@ namespace Game.UI.Cards
             Sprite enemyPortrait = null;
             enemyViewCatalog?.TryResolve(enemy?.DefinitionId, out enemyPortrait);
 
-            playerCombatantHud?.Bind(player, playerPortrait);
-            enemyCombatantHud?.Bind(enemy, enemyPortrait);
+            playerCombatantHud?.Bind(player, playerPortrait, damageResolver);
+            enemyCombatantHud?.Bind(enemy, enemyPortrait, damageResolver);
             playerStatusHud?.Bind(player);
             enemyStatusHud?.Bind(enemy);
             enemyIntentHud?.Bind(cardTurnController);

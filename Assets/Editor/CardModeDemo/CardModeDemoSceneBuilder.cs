@@ -364,35 +364,27 @@ namespace Game.EditorTools
             GameObject blockRoot = Ui("Block", root.transform);
             Place(
                 blockRoot.GetComponent<RectTransform>(),
-                new Vector2(0f, -122f),
-                new Vector2(330f, 58f));
+                new Vector2(prefix == "Player" ? 174f : -174f, -122f),
+                new Vector2(58f, 58f));
             Image blockImage = blockRoot.AddComponent<Image>();
-            blockImage.sprite = Sprite("Hud/ui_cardmode_block_frame.png");
-            blockImage.type = Image.Type.Sliced;
+            blockImage.sprite = visualStyle.BlockShieldSprite;
+            blockImage.preserveAspect = true;
             blockImage.raycastTarget = false;
             TMP_Text blockText = Tmp(blockRoot.transform, "Value", "0", 21, font);
-            float blockValueX = prefix == "Player" ? 176f : -176f;
-            Place(
-                blockText.rectTransform,
-                new Vector2(blockValueX, 0f),
-                new Vector2(54f, 42f));
+            Place(blockText.rectTransform, new Vector2(0f, -43f), new Vector2(70f, 24f));
+            blockText.alignment = TextAlignmentOptions.Center;
             BlockHudPresenter block = root.AddComponent<BlockHudPresenter>();
-            block.Initialize(blockRoot, blockText);
-            var blockSerialized = new SerializedObject(block);
-            Set(blockSerialized, "visualStyle", visualStyle);
-            blockSerialized.ApplyModifiedPropertiesWithoutUndo();
+            block.Initialize(blockRoot, blockText, blockImage, visualStyle);
 
-            // The shield frame is behind the health fill/text while still wrapping it.
-            blockRoot.transform.SetSiblingIndex(
-                portraitRoot.transform.GetSiblingIndex() + 1);
             Slider health = Slider(root.transform, new Vector2(0f, -122f));
             TMP_Text healthText = Tmp(root.transform, "HealthText", "- / -", 22, font);
             Place(healthText.rectTransform, new Vector2(0f, -122f), new Vector2(280f, 38f));
+            blockRoot.transform.SetAsLastSibling();
 
             GameObject statusRootObject = Ui("Statuses", root.transform);
             Place(
                 statusRootObject.GetComponent<RectTransform>(),
-                new Vector2(0f, -178f),
+                new Vector2(0f, -204f),
                 new Vector2(320f, 52f));
             HorizontalLayoutGroup statusLayout =
                 statusRootObject.AddComponent<HorizontalLayoutGroup>();

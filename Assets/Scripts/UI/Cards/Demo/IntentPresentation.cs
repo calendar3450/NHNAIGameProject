@@ -11,8 +11,24 @@ namespace Game.UI.Cards.Demo
         Unknown,
         Attack,
         Defense,
-        HarmfulStatus,
-        BeneficialStatus
+        Prepare,
+        Slow,
+        Burn,
+
+        // Kept as aliases while regenerated catalog assets migrate to the
+        // explicit Slow/Burn semantic keys.
+        HarmfulStatus = Slow,
+        BeneficialStatus = Burn
+    }
+
+    /// <summary>Semantic keys shared by legacy actions and card-pattern steps.</summary>
+    public enum IntentPresentationKey
+    {
+        Attack,
+        Defense,
+        Prepare,
+        Slow,
+        Burn
     }
 
     /// <summary>One icon/value item displayed for an enemy intent.</summary>
@@ -48,6 +64,9 @@ namespace Game.UI.Cards.Demo
     /// <summary>Pure conversion from enemy action data to player-facing intent UI.</summary>
     public static class IntentPresentationMapper
     {
+        private const string MissingIntentTooltip =
+            "적의 다음 행동을 확인할 수 없습니다.";
+
         public static IntentPresentationItem Map(
             EnemyActionData action,
             IntentPresentationCatalog catalog)
@@ -57,15 +76,24 @@ namespace Game.UI.Cards.Demo
                 return default;
             }
 
-            IntentPresentationCategory category =
-                IntentPresentationCategory.Unknown;
-            Sprite icon = null;
-            bool isComplete = catalog != null
-                && catalog.TryResolve(action.IntentType, out category, out icon);
-            if (!isComplete && catalog == null)
+            IntentPresentationKey key = LegacyKey(action);
+            if (catalog == null)
             {
-                category = IntentPresentationCategory.Unknown;
-                icon = null;
+                return new IntentPresentationItem(
+                    CategoryFor(key),
+                    null,
+                    FormatValue(action),
+                    FormatTooltip(action, CategoryFor(key)),
+                    isContentComplete: false);
+            }
+
+            if (!TryResolve(
+                    catalog,
+                    key,
+                    out IntentPresentationCategory category,
+                    out Sprite icon))
+            {
+                return CreateFallback(catalog);
             }
 
             return new IntentPresentationItem(
@@ -73,7 +101,7 @@ namespace Game.UI.Cards.Demo
                 icon,
                 FormatValue(action),
                 FormatTooltip(action, category),
-                isComplete);
+                isContentComplete: true);
         }
 
         public static IntentPresentationItem Map(
@@ -86,23 +114,44 @@ namespace Game.UI.Cards.Demo
                 return default;
             }
 
-            IntentType catalogIntent = CatalogIntent(action.ActionType);
-            IntentPresentationCategory category =
-                IntentPresentationCategory.Unknown;
-            Sprite icon = null;
-            bool isComplete = action.ActionType == EnemyCardActionType.Prepare
-                || (catalog != null
-                    && catalog.TryResolve(catalogIntent, out category, out icon));
+            if (!TryCardActionKey(action, out IntentPresentationKey key))
+            {
+                return CreateFallback(catalog);
+            }
+
+            if (catalog == null)
+            {
+                return new IntentPresentationItem(
+                    CategoryFor(key),
+                    null,
+                    FormatValue(action, forecast),
+                    FormatTooltip(action, forecast),
+                    isContentComplete: false);
+            }
+
+            if (!TryResolve(
+                    catalog,
+                    key,
+                    out IntentPresentationCategory category,
+                    out Sprite icon))
+            {
+                return CreateFallback(catalog);
+            }
+
             Sprite secondaryIcon = null;
             string secondaryValue = string.Empty;
             if (action.ActionType == EnemyCardActionType.AttackThenStatus)
             {
-                bool hasStatusIcon = catalog != null
-                    && catalog.TryResolve(
-                        IntentType.ApplyStatus,
+                if (!TryStatusKey(action.StatusEffectId, out IntentPresentationKey statusKey)
+                    || !TryResolve(
+                        catalog,
+                        statusKey,
                         out _,
-                        out secondaryIcon);
-                isComplete &= hasStatusIcon;
+                        out secondaryIcon))
+                {
+                    return CreateFallback(catalog);
+                }
+
                 secondaryValue = $"{StatusName(action.StatusEffectId)} · {action.StatusAmount}";
             }
 
@@ -111,25 +160,117 @@ namespace Game.UI.Cards.Demo
                 icon,
                 FormatValue(action, forecast),
                 FormatTooltip(action, forecast),
-                isComplete,
+                isContentComplete: true,
                 secondaryIcon,
                 secondaryValue);
         }
 
-        private static IntentType CatalogIntent(EnemyCardActionType actionType)
+        private static bool TryResolve(
+            IntentPresentationCatalog catalog,
+            IntentPresentationKey key,
+            out IntentPresentationCategory category,
+            out Sprite icon)
         {
-            switch (actionType)
+            if (catalog != null && catalog.TryResolve(key, out category, out icon))
+            {
+                return true;
+            }
+
+            category = IntentPresentationCategory.Unknown;
+            icon = catalog == null ? null : catalog.FallbackIcon;
+            return false;
+        }
+
+        private static IntentPresentationItem CreateFallback(
+            IntentPresentationCatalog catalog)
+        {
+            return new IntentPresentationItem(
+                IntentPresentationCategory.Unknown,
+                catalog == null ? null : catalog.FallbackIcon,
+                string.Empty,
+                MissingIntentTooltip,
+                isContentComplete: false);
+        }
+
+        private static IntentPresentationCategory CategoryFor(
+            IntentPresentationKey key)
+        {
+            switch (key)
+            {
+                case IntentPresentationKey.Attack:
+                    return IntentPresentationCategory.Attack;
+                case IntentPresentationKey.Defense:
+                    return IntentPresentationCategory.Defense;
+                case IntentPresentationKey.Prepare:
+                    return IntentPresentationCategory.Prepare;
+                case IntentPresentationKey.Slow:
+                    return IntentPresentationCategory.Slow;
+                case IntentPresentationKey.Burn:
+                    return IntentPresentationCategory.Burn;
+                default:
+                    return IntentPresentationCategory.Unknown;
+            }
+        }
+
+        private static IntentPresentationKey LegacyKey(EnemyActionData action)
+        {
+            switch (action.IntentType)
+            {
+                case IntentType.Attack:
+                    return IntentPresentationKey.Attack;
+                case IntentType.Defend:
+                    return IntentPresentationKey.Defense;
+                case IntentType.ApplyStatus:
+                    // Legacy actions only expose SlowTurnsOnHit, so their status
+                    // intent remains the Slow family until that data is retired.
+                    return IntentPresentationKey.Slow;
+                default:
+                    return IntentPresentationKey.Attack;
+            }
+        }
+
+        private static bool TryCardActionKey(
+            EnemyCardPatternStepData action,
+            out IntentPresentationKey key)
+        {
+            switch (action.ActionType)
             {
                 case EnemyCardActionType.Attack:
                 case EnemyCardActionType.AttackThenStatus:
-                    return IntentType.Attack;
+                    key = IntentPresentationKey.Attack;
+                    return true;
                 case EnemyCardActionType.Block:
-                    return IntentType.Defend;
+                    key = IntentPresentationKey.Defense;
+                    return true;
+                case EnemyCardActionType.Prepare:
+                    key = IntentPresentationKey.Prepare;
+                    return true;
                 case EnemyCardActionType.ApplyStatus:
-                    return IntentType.ApplyStatus;
+                    return TryStatusKey(action.StatusEffectId, out key);
                 default:
-                    return IntentType.Attack;
+                    key = IntentPresentationKey.Attack;
+                    return false;
             }
+        }
+
+        private static bool TryStatusKey(
+            string statusEffectId,
+            out IntentPresentationKey key)
+        {
+            if (statusEffectId == StatusEffects.SlowId)
+            {
+                key = IntentPresentationKey.Slow;
+                return true;
+            }
+
+            if (statusEffectId == StatusEffects.BurnId)
+            {
+                key = IntentPresentationKey.Burn;
+                return true;
+            }
+
+            key = IntentPresentationKey.Attack;
+            return false;
         }
 
         private static string FormatValue(
@@ -209,8 +350,6 @@ namespace Game.UI.Cards.Demo
                         : action.DamagePerHit.ToString();
                 case IntentType.Defend:
                     return $"+{action.BlockAmount}";
-                case IntentType.ApplyStatus:
-                    return string.Empty;
                 default:
                     return string.Empty;
             }
@@ -228,10 +367,10 @@ namespace Game.UI.Cards.Demo
                     return $"적이 피해 수치 {total}으로 공격하려 합니다.";
                 case IntentPresentationCategory.Defense:
                     return "적이 방어를 준비 중입니다.";
-                case IntentPresentationCategory.HarmfulStatus:
-                    return "적이 해로운 효과를 적용하려 합니다.";
-                case IntentPresentationCategory.BeneficialStatus:
-                    return "적이 이로운 효과를 적용하려 합니다.";
+                case IntentPresentationCategory.Slow:
+                    return "적이 둔화를 적용하려 합니다.";
+                case IntentPresentationCategory.Burn:
+                    return "적이 화상을 적용하려 합니다.";
                 default:
                     return string.Empty;
             }

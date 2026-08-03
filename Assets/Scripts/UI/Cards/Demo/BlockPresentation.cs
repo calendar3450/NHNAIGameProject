@@ -39,19 +39,7 @@ namespace Game.UI.Cards.Demo
         {
             get
             {
-                if (Type == BlockPresentationSignalType.None)
-                {
-                    return Current.ToString();
-                }
-
-                if (Type == BlockPresentationSignalType.Created)
-                {
-                    return $"+{PopupAmount}";
-                }
-
-                return Type == BlockPresentationSignalType.Reinforced
-                    ? $"+{Math.Abs(PopupAmount)}"
-                    : Current.ToString();
+                return Current.ToString();
             }
         }
     }
@@ -59,6 +47,18 @@ namespace Game.UI.Cards.Demo
     /// <summary>Converts shared Block event data into deterministic visual signals.</summary>
     public static class BlockPresentationMapper
     {
+        public static bool ShouldShowBrokenShield(
+            AttackResolvedEventArgs args,
+            CombatantState owner)
+        {
+            return args != null
+                && owner != null
+                && ReferenceEquals(args.Target, owner)
+                && args.Request.Cause == DamageCause.Attack
+                && args.Result.BlockedDamage > 0
+                && args.Result.HealthDamage > 0;
+        }
+
         public static BlockPresentationSignal Map(BlockChangedEventArgs args)
         {
             if (args.Reason == BlockChangeReason.Gain
@@ -90,6 +90,46 @@ namespace Game.UI.Cards.Demo
                 args.Previous,
                 args.Current,
                 0);
+        }
+    }
+
+    /// <summary>
+    /// Pure unscaled-time state for the short broken-shield presentation. The
+    /// MonoBehaviour supplies Unity's clock; transition boundaries stay
+    /// deterministic for EditMode coverage.
+    /// </summary>
+    public sealed class BlockBrokenShieldPresentationState
+    {
+        private const float CompletionEpsilon = 0.00001f;
+        private float remainingSeconds;
+
+        public bool IsVisible => remainingSeconds > 0f;
+
+        public void Begin(float durationSeconds)
+        {
+            remainingSeconds = Math.Max(0.01f, durationSeconds);
+        }
+
+        public bool Advance(float unscaledDeltaSeconds)
+        {
+            if (!IsVisible)
+            {
+                return false;
+            }
+
+            remainingSeconds = Math.Max(
+                0f,
+                remainingSeconds - Math.Max(0f, unscaledDeltaSeconds));
+            if (remainingSeconds <= CompletionEpsilon)
+            {
+                remainingSeconds = 0f;
+            }
+            return IsVisible;
+        }
+
+        public void Cancel()
+        {
+            remainingSeconds = 0f;
         }
     }
 

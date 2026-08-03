@@ -151,6 +151,10 @@ namespace Game.Editor.Core005
                     controls.transform, "Next Enemy", new Vector2(350f, 0f));
                 Button reenter = CreateButton(
                     controls.transform, "Re-enter", new Vector2(-350f, 0f));
+                Button shieldBreakPreview = CreateButton(
+                    controls.transform,
+                    "Shield Break Preview",
+                    new Vector2(0f, -64f));
 
                 GameObject legacy = new GameObject("LegacyDebugBindings");
                 legacy.transform.SetParent(canvas.transform, false);
@@ -197,6 +201,10 @@ namespace Game.Editor.Core005
                 SetReference(serializedController, "refreshEnergyButton", refreshEnergy);
                 SetReference(serializedController, "damagePlayerButton", damagePlayer);
                 SetReference(serializedController, "damageEnemyButton", damageEnemy);
+                SetReference(
+                    serializedController,
+                    "shieldBreakPreviewButton",
+                    shieldBreakPreview);
                 SetReference(serializedController, "cardBattleHud", battleHud);
                 SetReference(
                     serializedController,
