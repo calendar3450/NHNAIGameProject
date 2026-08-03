@@ -268,17 +268,19 @@ namespace Game.ActionMode
         }
 
         /// <summary>
-        /// 기본 곡선: 0.08까지 살짝 뒤로 젖힘(예비 동작) → 0.38까지 한 바퀴 빠르게 휙 →
-        /// 0.85까지 정지(장전 완료감) → 살짝 오버슛 후 1.0에서 정확히 1바퀴(=조준각 복귀).
+        /// 기본 곡선: 0.08까지 살짝 뒤로 젖힘(예비 동작) → 0.38까지 빠르게 휙 돌리되
+        /// 조준각보다 14° 모자란 '기울인 대기 자세'(0.96턴)에 멈춘다 — 총이 제자리가
+        /// 아니므로 아직 장전 중임이 읽힌다. 0.85부터 스냅 복귀(오버슛 포함)해
+        /// 1.0에서 정확히 1바퀴(=조준각)로 끝난다: 복귀 순간 = 발사 가능 순간.
         /// </summary>
         private static AnimationCurve DefaultReloadSpinCurve()
         {
             return new AnimationCurve(
                 new Keyframe(0f, 0f),
                 new Keyframe(0.08f, -0.08f),
-                new Keyframe(0.38f, 1f),
-                new Keyframe(0.85f, 1f),
-                new Keyframe(0.93f, 1.03f),
+                new Keyframe(0.38f, 0.96f),
+                new Keyframe(0.85f, 0.96f),
+                new Keyframe(0.93f, 1.04f),
                 new Keyframe(1f, 1f));
         }
 
