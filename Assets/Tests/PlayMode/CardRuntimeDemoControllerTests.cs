@@ -100,7 +100,7 @@ namespace Game.Tests.PlayMode
             Assert.That(playerHealthText.text, Is.EqualTo("100 / 100"));
             Assert.That(enemyHealthText.text, Is.EqualTo("100 / 100"));
             Assert.That(blockText.text, Is.EqualTo("Block: 0"));
-            Assert.That(energyText.text, Is.EqualTo("Energy: 3 / 3"));
+            Assert.That(energyText.text, Is.EqualTo("3"));
             Assert.That(
                 pileText.text,
                 Is.EqualTo(
@@ -134,7 +134,7 @@ namespace Game.Tests.PlayMode
             Assert.That(controller.DeckRuntime.Hand.Count, Is.EqualTo(3));
             Assert.That(controller.DeckRuntime.DiscardPile.Count, Is.EqualTo(2));
             Assert.That(blockText.text, Is.EqualTo("Block: 5"));
-            Assert.That(energyText.text, Is.EqualTo("Energy: 1 / 3"));
+            Assert.That(energyText.text, Is.EqualTo("1"));
         }
 
         [Test]

@@ -48,8 +48,9 @@ namespace Game.Tests.EditMode
                 Assert.That(session.DeckRuntime.DrawPile, Is.Empty);
                 Assert.That(session.CardTurnController.Phase,
                     Is.EqualTo(CardTurnPhase.PlayerCardPhase));
-                Assert.That(fixture.Target.CurrentActionId,
+                Assert.That(fixture.Target.CurrentCardActionId,
                     Is.EqualTo(fixture.EnemyAction.Id));
+                Assert.That(fixture.Target.CurrentActionId, Is.Null);
             }
         }
 
@@ -93,6 +94,7 @@ namespace Game.Tests.EditMode
             fixture.Context.PlayerState.GainBlock(5);
 
             Assert.That(session.IsDisposed, Is.True);
+            Assert.That(fixture.Target.CurrentCardActionId, Is.Null);
             Assert.That(fixture.Target.CurrentActionId, Is.Null);
             Assert.That(fixture.Context.IsCardTurnResolving, Is.False);
             Assert.That(fixture.Context.CurrentBattleMode, Is.EqualTo(BattleMode.CardMode));
@@ -143,8 +145,9 @@ namespace Game.Tests.EditMode
                 Assert.That(second.DeckRuntime.DiscardPile, Is.Empty);
                 Assert.That(second.CardTurnController.CurrentIntent,
                     Is.SameAs(fixture.EnemyAction));
-                Assert.That(fixture.Target.CurrentActionId,
+                Assert.That(fixture.Target.CurrentCardActionId,
                     Is.EqualTo(fixture.EnemyAction.Id));
+                Assert.That(fixture.Target.CurrentActionId, Is.Null);
             }
             finally
             {
@@ -169,7 +172,60 @@ namespace Game.Tests.EditMode
 
             Assert.That(fixture.Context.CardModeCompletedTurns, Is.EqualTo(2));
             Assert.That(fixture.Context.IsCardTurnResolving, Is.False);
+            Assert.That(fixture.Target.CurrentCardActionId, Is.Null);
             Assert.That(fixture.Target.CurrentActionId, Is.Null);
+        }
+
+        [Test]
+        public void Create_InvalidWholePattern_FailsBeforeSessionOrBattleMutation()
+        {
+            Fixture fixture = CreateFixture();
+            fixture.Context.CardModeCompletedTurns = 2;
+            fixture.Target.CurrentActionId = "action.keep";
+            EnemyCardPatternData pattern = CreateEnemyCardPattern();
+            pattern.Steps[1].Id = pattern.Steps[0].Id;
+
+            Assert.Throws<InvalidOperationException>(() => fixture.Initializer.Create(
+                fixture.Context,
+                fixture.StarterDeck,
+                fixture.Inventory,
+                fixture.Target,
+                fixture.EnemyAction,
+                pattern,
+                new FixedRandom()));
+
+            Assert.That(fixture.Context.CardModeCompletedTurns, Is.EqualTo(2));
+            Assert.That(fixture.Context.IsCardTurnResolving, Is.False);
+            Assert.That(fixture.Target.CurrentActionId, Is.EqualTo("action.keep"));
+            Assert.That(fixture.Target.CardPatternCursor, Is.Zero);
+            Assert.That(fixture.Target.CurrentCardActionId, Is.Null);
+        }
+
+        [Test]
+        public void Create_ValidPattern_PreservesStoredCardCursorAndActionId()
+        {
+            Fixture fixture = CreateFixture();
+            EnemyCardPatternData pattern = CreateEnemyCardPattern();
+            var runtime = new EnemyCardPatternRuntime(pattern, fixture.Target);
+            runtime.CommitAndAdvance();
+            fixture.Target.CurrentActionId = "action.keep";
+
+            using (CardModeSession session = fixture.Initializer.Create(
+                       fixture.Context,
+                       fixture.StarterDeck,
+                       fixture.Inventory,
+                       fixture.Target,
+                       fixture.EnemyAction,
+                       pattern,
+                       new FixedRandom()))
+            {
+                Assert.That(session, Is.Not.Null);
+                Assert.That(fixture.Target.CardPatternCursor, Is.EqualTo(1));
+                Assert.That(
+                    fixture.Target.CurrentCardActionId,
+                    Is.EqualTo(pattern.Steps[1].Id));
+                Assert.That(fixture.Target.CurrentActionId, Is.EqualTo("action.keep"));
+            }
         }
 
         [Test]
@@ -241,6 +297,7 @@ namespace Game.Tests.EditMode
             Assert.That(fixture.Inventory.EquippedWeaponId, Is.Null);
             Assert.That(fixture.Context.CardModeCompletedTurns, Is.EqualTo(2));
             Assert.That(fixture.Context.IsCardTurnResolving, Is.False);
+            Assert.That(fixture.Target.CurrentCardActionId, Is.Null);
             Assert.That(fixture.Target.CurrentActionId, Is.Null);
         }
 
@@ -325,9 +382,13 @@ namespace Game.Tests.EditMode
         public void Create_BlankEquipmentAndFailedStart_RollsBackWithoutPistolRecovery()
         {
             Fixture fixture = CreateFixture();
+            EnemyCardPatternData pattern = CreateEnemyCardPattern();
             SetEquippedWeaponId(fixture.Inventory, null);
             fixture.Context.CardModeCompletedTurns = 2;
-            fixture.EnemyAction.DamagePerHit = 0;
+            pattern.Steps[0].DamagePerHit = 0;
+            typeof(EnemyState)
+                .GetProperty(nameof(EnemyState.CurrentCardActionId))
+                .SetValue(fixture.Target, "intent.keep");
 
             Assert.Throws<InvalidOperationException>(() =>
                 fixture.Initializer.Create(
@@ -336,11 +397,13 @@ namespace Game.Tests.EditMode
                     fixture.Inventory,
                     fixture.Target,
                     fixture.EnemyAction,
+                    pattern,
                     new FixedRandom()));
 
             Assert.That(fixture.Inventory.EquippedWeaponId, Is.Null);
             Assert.That(fixture.Context.CardModeCompletedTurns, Is.EqualTo(2));
             Assert.That(fixture.Context.IsCardTurnResolving, Is.False);
+            Assert.That(fixture.Target.CurrentCardActionId, Is.EqualTo("intent.keep"));
             Assert.That(fixture.Target.CurrentActionId, Is.Null);
         }
 
@@ -503,6 +566,32 @@ namespace Game.Tests.EditMode
             action.HitCount = 1;
             _assets.Add(action);
             return action;
+        }
+
+        private EnemyCardPatternData CreateEnemyCardPattern()
+        {
+            EnemyCardPatternData pattern =
+                ScriptableObject.CreateInstance<EnemyCardPatternData>();
+            pattern.Id = "pattern.session";
+            pattern.Steps = new[]
+            {
+                new EnemyCardPatternStepData
+                {
+                    Id = "pattern.session.1",
+                    ActionType = EnemyCardActionType.Attack,
+                    DamagePerHit = 3,
+                    HitCount = 1
+                },
+                new EnemyCardPatternStepData
+                {
+                    Id = "pattern.session.2",
+                    ActionType = EnemyCardActionType.Attack,
+                    DamagePerHit = 4,
+                    HitCount = 1
+                }
+            };
+            _assets.Add(pattern);
+            return pattern;
         }
 
         private sealed class FixedRandom : IRandomProvider

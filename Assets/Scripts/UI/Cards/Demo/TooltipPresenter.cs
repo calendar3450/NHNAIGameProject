@@ -14,6 +14,7 @@ namespace Game.UI.Cards.Demo
         [SerializeField] private Vector2 offset = new Vector2(0f, 18f);
 
         private Coroutine pending;
+        private RectTransform currentTarget;
 
         public void Initialize(RectTransform root, TMP_Text text, float showDelay = 0.2f)
         {
@@ -32,7 +33,16 @@ namespace Game.UI.Cards.Demo
                 return;
             }
 
+            currentTarget = target;
             pending = StartCoroutine(ShowAfterDelay(content, target));
+        }
+
+        public void Hide(RectTransform target)
+        {
+            if (currentTarget == target)
+            {
+                Hide();
+            }
         }
 
         public void Hide()
@@ -42,6 +52,8 @@ namespace Game.UI.Cards.Demo
                 StopCoroutine(pending);
                 pending = null;
             }
+
+            currentTarget = null;
 
             if (tooltipRoot != null)
             {
@@ -70,6 +82,7 @@ namespace Game.UI.Cards.Demo
             if (target == null || tooltipRoot == null || tooltipText == null)
             {
                 pending = null;
+                currentTarget = null;
                 yield break;
             }
 

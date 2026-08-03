@@ -86,7 +86,8 @@ namespace Game.Battle
         private string _currentHint;
         private CardModeSession _cardSession;
         private CardModeTransitionCommit _exitCommit;
-        private BlockRuntime _sharedPlayerBlockRuntime;
+        private CombatantBlockRuntimeRegistry _blockRuntimeRegistry;
+        private BattleContext _blockRuntimeContext;
         private EnemyState _subscribedTarget;
         private Action _targetDiedHandler;
         private int _nextSessionGeneration;
@@ -405,6 +406,29 @@ namespace Game.Battle
                 return;
             }
 
+            EnemyCardPatternData enemyCardPattern = target.Data.CardPattern;
+            if (enemyCardPattern == null)
+            {
+                Debug.LogError(
+                    "[BattleModeController] Card pattern preflight failed for '"
+                    + target.Data.Id + "': no card pattern is assigned.",
+                    target);
+                CancelTargetSelection();
+                return;
+            }
+
+            EnemyCardPatternValidationResult validation =
+                EnemyCardPatternValidator.Validate(enemyCardPattern);
+            if (!validation.IsValid)
+            {
+                Debug.LogError(
+                    "[BattleModeController] Card pattern preflight failed for '"
+                    + target.Data.Id + "': " + validation.Error,
+                    target);
+                CancelTargetSelection();
+                return;
+            }
+
             _isTransitioning = true;
             BattleContext context = _battle.Context;
             int previousCompletedTurns = context.CardModeCompletedTurns;
@@ -423,6 +447,8 @@ namespace Game.Battle
                     : target.Data.ActionList[0];
                 BlockRuntime playerBlockRuntime =
                     EnsureSharedPlayerBlockRuntime(context);
+                BlockRuntime enemyBlockRuntime =
+                    EnsureSharedEnemyBlockRuntime(context, target.State);
                 CardModeSession session;
                 if (_cardDuel != null)
                 {
@@ -430,11 +456,13 @@ namespace Game.Battle
                             context,
                             target.State,
                             enemyAction,
+                            enemyCardPattern,
                             _battle.WeaponInventory,
                             _battle.DamageResolver,
                             _basicAttackCardCatalog,
                             _basicAttackDeckResolver,
-                            playerBlockRuntime))
+                            playerBlockRuntime,
+                            enemyBlockRuntime))
                     {
                         throw new InvalidOperationException(
                             "Card duel runner could not start the new session.");
@@ -455,8 +483,10 @@ namespace Game.Battle
                         _battle.WeaponInventory,
                         target.State,
                         enemyAction,
+                        enemyCardPattern,
                         new SessionRandomProvider(),
-                        playerBlockRuntime);
+                        playerBlockRuntime,
+                        enemyBlockRuntime);
 
                     if (!_cardBattleHud.Bind(
                             context,
@@ -744,7 +774,7 @@ namespace Game.Battle
                 return;
             }
 
-            EnsureSharedPlayerBlockRuntime(context).AdvanceActionTime(
+            EnsureBlockRuntimeRegistry(context).AdvanceActionTime(
                 deltaSeconds,
                 timingConfig);
         }
@@ -778,30 +808,43 @@ namespace Game.Battle
         private BlockRuntime EnsureSharedPlayerBlockRuntime(
             BattleContext context)
         {
+            return EnsureBlockRuntimeRegistry(context).GetOrCreate(
+                context.PlayerState);
+        }
+
+        private BlockRuntime EnsureSharedEnemyBlockRuntime(
+            BattleContext context,
+            EnemyState enemy)
+        {
+            return EnsureBlockRuntimeRegistry(context).GetOrCreate(enemy);
+        }
+
+        private CombatantBlockRuntimeRegistry EnsureBlockRuntimeRegistry(
+            BattleContext context)
+        {
             if (context == null)
             {
                 throw new ArgumentNullException(nameof(context));
             }
 
-            if (_sharedPlayerBlockRuntime != null
-                && ReferenceEquals(
-                    _sharedPlayerBlockRuntime.Owner,
-                    context.PlayerState))
+            if (_blockRuntimeRegistry != null
+                && ReferenceEquals(_blockRuntimeContext, context))
             {
-                return _sharedPlayerBlockRuntime;
+                return _blockRuntimeRegistry;
             }
 
             ReleaseSharedPlayerBlockRuntime();
-            _sharedPlayerBlockRuntime = new BlockRuntime(
-                context.PlayerState,
-                CardTurnController.DefaultPlayerBlockDurationTurns);
-            return _sharedPlayerBlockRuntime;
+            _blockRuntimeContext = context;
+            _blockRuntimeRegistry =
+                new CombatantBlockRuntimeRegistry(context);
+            return _blockRuntimeRegistry;
         }
 
         private void ReleaseSharedPlayerBlockRuntime()
         {
-            _sharedPlayerBlockRuntime?.Dispose();
-            _sharedPlayerBlockRuntime = null;
+            _blockRuntimeRegistry?.Dispose();
+            _blockRuntimeRegistry = null;
+            _blockRuntimeContext = null;
         }
 
         private void UnsubscribeFromTargetDeath()

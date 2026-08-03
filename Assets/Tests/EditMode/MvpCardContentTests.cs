@@ -25,7 +25,7 @@ namespace Game.Tests.EditMode
             AssertCard("card.titanium_shield", 2, CardType.Defense, CardTargetType.Self,
                 CardEffectType.GainBlock);
             AssertCard("card.ballistic_plate_upgrade", 1, CardType.Defense, CardTargetType.Self,
-                CardEffectType.GainBlock, CardEffectType.ExtendBlockLifetime);
+                CardEffectType.GainBlock);
             AssertCard("card.incendiary_round", 2, CardType.Attack, CardTargetType.SingleEnemy,
                 CardEffectType.Damage, CardEffectType.ApplyStatus);
             AssertCard("card.fuel_injection", 1, CardType.Debuff, CardTargetType.SingleEnemy,
@@ -51,8 +51,8 @@ namespace Game.Tests.EditMode
 
             CardData plate = Load("card.ballistic_plate_upgrade");
             Assert.That(plate.Effects[0].BaseValue, Is.EqualTo(5));
-            Assert.That(plate.Effects[1].BaseValue, Is.EqualTo(1));
-            Assert.That(plate.Effects[1].Limit, Is.EqualTo(2));
+            Assert.That(plate.Effects[0].BlockLifetimeUnits, Is.EqualTo(2));
+            Assert.That(plate.Effects[0].BlockCap, Is.EqualTo(12));
 
             CardData fuel = Load("card.fuel_injection");
             Assert.That(fuel.Effects[0].StackCount, Is.EqualTo(1));
@@ -63,7 +63,7 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void SharedStarterCards_MatchApprovedEightCardContracts()
+        public void SharedStarterCards_MatchApprovedTenCardContracts()
         {
             AssertCard("card.basic_defense", 1, CardType.Defense, CardTargetType.Self,
                 CardEffectType.GainBlock);

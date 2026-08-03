@@ -53,6 +53,15 @@ namespace Game.Core.Runtime
         /// </summary>
         public string CurrentActionId { get; set; }
 
+        /// <summary>
+        /// 카드 전용 고정 순환의 0-based 진행 위치. 액션 행동 진행과 독립적이며
+        /// 같은 적 인스턴스의 카드 모드 재진입과 모드 전환을 지나 보존된다.
+        /// </summary>
+        public int CardPatternCursor { get; internal set; }
+
+        /// <summary>현재 카드 패턴 단계 ID. 액션 CurrentActionId와 공유하지 않는다.</summary>
+        public string CurrentCardActionId { get; internal set; }
+
         /// <summary>일시 능력치 보정 목록. M1에서는 보관만 한다.</summary>
         public List<RuntimeModifier> RuntimeModifiers { get; }
     }

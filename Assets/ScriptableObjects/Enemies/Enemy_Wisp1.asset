@@ -14,10 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Enemies.EnemyData
   Id: enemy-wisp-1
   DisplayName: "\uC131\uD654 \uD63C\uBD88"
-  MaxHealth: 20
+  MaxHealth: 35
   MoveSpeed: 2.8
   MovePattern: 3
   TerritoryRadius: 5
   ActionList:
   - {fileID: 11400000, guid: 767ff288ffe33458cba6fb5fd2b7f500, type: 2}
   - {fileID: 11400000, guid: 6df8b5fde86921540adaeebe0ecc1456, type: 2}
+  CardPattern: {fileID: 11400000, guid: 85cbd6f131264834592791abbcefaba6, type: 2}

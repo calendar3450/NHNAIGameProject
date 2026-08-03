@@ -30,6 +30,8 @@ namespace Game.Tests.PlayMode
     public sealed class M3IntegrationScenePlayModeTests
     {
         private InputSettings.BackgroundBehavior previousBackgroundBehavior;
+        private InputSettings.EditorInputBehaviorInPlayMode
+            previousEditorInputBehavior;
         private bool hasBackgroundBehaviorSnapshot;
 
         [UnitySetUp]
@@ -40,9 +42,14 @@ namespace Game.Tests.PlayMode
             // then restore the project-wide setting in UnityTearDown.
             previousBackgroundBehavior =
                 InputSystem.settings.backgroundBehavior;
+            previousEditorInputBehavior =
+                InputSystem.settings.editorInputBehaviorInPlayMode;
             hasBackgroundBehaviorSnapshot = true;
             InputSystem.settings.backgroundBehavior =
                 InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode =
+                InputSettings.EditorInputBehaviorInPlayMode
+                    .AllDeviceInputAlwaysGoesToGameView;
             yield return null;
         }
 
@@ -56,6 +63,8 @@ namespace Game.Tests.PlayMode
             {
                 InputSystem.settings.backgroundBehavior =
                     previousBackgroundBehavior;
+                InputSystem.settings.editorInputBehaviorInPlayMode =
+                    previousEditorInputBehavior;
                 hasBackgroundBehaviorSnapshot = false;
             }
 
@@ -448,7 +457,7 @@ namespace Game.Tests.PlayMode
                     CountSessionCards(
                         session,
                         BasicAttackCardCatalog.RifleCardId),
-                    Is.EqualTo(3));
+                    Is.EqualTo(4));
 
                 InputSystem.QueueStateEvent(
                     keyboard,
@@ -503,7 +512,7 @@ namespace Game.Tests.PlayMode
                     CountSessionCards(
                         session,
                         BasicAttackCardCatalog.FlamethrowerCardId),
-                    Is.EqualTo(3));
+                    Is.EqualTo(4));
             }
             finally
             {
@@ -555,7 +564,7 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator KeyboardAndMouse_StartEightCardIntegrationSession()
+        public IEnumerator KeyboardAndMouse_StartTenCardIntegrationSession()
         {
             Keyboard keyboard = null;
             Mouse mouse = null;
@@ -657,7 +666,7 @@ namespace Game.Tests.PlayMode
                     Is.False);
                 Assert.That(Time.timeScale, Is.Zero);
                 Assert.That(session.DeckRuntime.Hand.Count, Is.EqualTo(5));
-                Assert.That(session.DeckRuntime.DrawPile.Count, Is.EqualTo(3));
+                Assert.That(session.DeckRuntime.DrawPile.Count, Is.EqualTo(5));
                 Assert.That(
                     battle.Context.CurrentBattleMode,
                     Is.EqualTo(BattleMode.CardMode));
@@ -754,6 +763,42 @@ namespace Game.Tests.PlayMode
                 battle.Context.CurrentBattleMode,
                 Is.EqualTo(BattleMode.ActionMode));
             Assert.That(battle.Context.HasCardModeCooldownBypass, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator MissingCardPattern_PreflightReturnsToActionWithoutCost()
+        {
+            yield return LoadIntegrationScene();
+            ActionBattleController battle = FindBattle();
+            BattleModeController mode = FindMode();
+            yield return WaitForBattleContext(battle);
+            EnemyController target = battle.ActiveRoom.Enemies[0];
+            EnemyCardPatternData originalPattern = target.Data.CardPattern;
+
+            try
+            {
+                target.Data.CardPattern = null;
+                LogAssert.Expect(
+                    LogType.Error,
+                    new System.Text.RegularExpressions.Regex(
+                        "Card pattern preflight failed.*no card pattern is assigned"));
+
+                EnterCardMode(mode, target);
+
+                Assert.That(
+                    battle.Context.CurrentBattleMode,
+                    Is.EqualTo(BattleMode.ActionMode));
+                Assert.That(battle.Context.SelectedCardTarget, Is.Null);
+                Assert.That(battle.Context.IsCardDuelActive, Is.False);
+                Assert.That(battle.Context.HasCardModeCooldownBypass, Is.True);
+                Assert.That(mode.HasActiveCardSession, Is.False);
+                Assert.That(mode.SuppressionLeaseCount, Is.Zero);
+                Assert.That(battle.Player.SuppressCombatInput, Is.False);
+            }
+            finally
+            {
+                target.Data.CardPattern = originalPattern;
+            }
         }
 
         [UnityTest]
@@ -1171,6 +1216,7 @@ namespace Game.Tests.PlayMode
                     2,
                     "intent-tooltip-test");
                 yield return null;
+                intentContent = intent.CurrentPresentation.Tooltip;
                 System.Collections.IList statusPool =
                     ReadPrivateField<System.Collections.IList>(
                         enemyStatus,
@@ -1459,34 +1505,41 @@ namespace Game.Tests.PlayMode
             Assert.That(runner, Is.Not.Null);
             Assert.That(rewardFlow, Is.Not.Null);
             Assert.That(rewardPanel, Is.Not.Null);
-            Assert.That(runner.PlayerDeck.Cards, Has.Count.EqualTo(8));
+            Assert.That(runner.PlayerDeck.Cards, Has.Count.EqualTo(10));
 
             RewardTableData table = ReadPrivateField<RewardTableData>(
                 rewardFlow,
                 "_rewardTable");
             CardData earnedCard = table.CardPool[0];
-            MethodInfo handleSelected = typeof(RewardFlowController).GetMethod(
-                "HandleSelected",
+            RewardTableData deterministicTable =
+                ScriptableObject.CreateInstance<RewardTableData>();
+            deterministicTable.Id = "test.reward.card-only";
+            deterministicTable.CardPool = new[] { earnedCard };
+            deterministicTable.CardProbability = 1f;
+            deterministicTable.SlotCount = 1;
+            deterministicTable.GunPool = System.Array.Empty<Game.Weapons.WeaponData>();
+            deterministicTable.GuaranteedGunSlots = 0;
+            SetPrivateField(rewardFlow, "_rewardTable", deterministicTable);
+            BattleContext abandonedContext = CreateRewardContext("reward-abandoned");
+            BattleContext rewardContext = CreateRewardContext("reward-selected");
+            MethodInfo spawnChest = typeof(RewardFlowController).GetMethod(
+                "SpawnChest",
                 BindingFlags.Instance | BindingFlags.NonPublic);
-            MethodInfo handleSkipped = typeof(RewardFlowController).GetMethod(
-                "HandleSkipped",
+            MethodInfo handleChestOpened = typeof(RewardFlowController).GetMethod(
+                "HandleChestOpened",
                 BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.That(handleSelected, Is.Not.Null);
-            Assert.That(handleSkipped, Is.Not.Null);
-            var onSelected = (System.Action<RewardCandidate>)System.Delegate.CreateDelegate(
-                typeof(System.Action<RewardCandidate>),
-                rewardFlow,
-                handleSelected);
-            var onSkipped = (System.Action)System.Delegate.CreateDelegate(
-                typeof(System.Action),
-                rewardFlow,
-                handleSkipped);
+            Assert.That(spawnChest, Is.Not.Null);
+            Assert.That(handleChestOpened, Is.Not.Null);
+            spawnChest.Invoke(rewardFlow, new object[] { abandonedContext });
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.Zero);
+            spawnChest.Invoke(rewardFlow, new object[] { rewardContext });
             Assert.That(
-                rewardPanel.Show(
-                    new[] { RewardCandidate.ForCard(earnedCard) },
-                    onSelected,
-                    onSkipped),
-                Is.True);
+                RunProgress.CompletedRewardOpportunityCount,
+                Is.EqualTo(1),
+                "Replacing an unopened chest must count exactly one abandoned opportunity.");
+            handleChestOpened.Invoke(rewardFlow, null);
+
+            Assert.That(rewardPanel.gameObject.activeInHierarchy, Is.True);
 
             RewardSlotView[] slots = ReadPrivateField<RewardSlotView[]>(
                 rewardPanel,
@@ -1496,8 +1549,11 @@ namespace Game.Tests.PlayMode
                 "_selectButton");
             selectButton.onClick.Invoke();
 
-            Assert.That(runner.PlayerDeck.Cards, Has.Count.EqualTo(9));
-            Assert.That(runner.PlayerDeck.Cards[8], Is.SameAs(earnedCard));
+            Assert.That(runner.PlayerDeck.Cards, Has.Count.EqualTo(11));
+            Assert.That(runner.PlayerDeck.Cards[10], Is.SameAs(earnedCard));
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(2));
+            SetPrivateField(rewardFlow, "_rewardTable", table);
+            Object.DestroyImmediate(deterministicTable);
 
             BattleModeController mode =
                 Object.FindFirstObjectByType<BattleModeController>(
@@ -1535,6 +1591,126 @@ namespace Game.Tests.PlayMode
                 "The earned card must be available to a subsequent card session.");
         }
 
+        [UnityTest]
+        public IEnumerator IntegrationScene_RewardTerminalOutcomesCountExactlyOnce()
+        {
+            yield return LoadIntegrationScene();
+
+            RewardFlowController rewardFlow =
+                Object.FindFirstObjectByType<RewardFlowController>(
+                    FindObjectsInactive.Include);
+            RewardPanelPresenter rewardPanel =
+                Object.FindFirstObjectByType<RewardPanelPresenter>(
+                    FindObjectsInactive.Include);
+            Assert.That(rewardFlow, Is.Not.Null);
+            Assert.That(rewardPanel, Is.Not.Null);
+
+            RewardTableData originalTable = ReadPrivateField<RewardTableData>(
+                rewardFlow,
+                "_rewardTable");
+            RewardTableData testTable = ScriptableObject.CreateInstance<RewardTableData>();
+            testTable.Id = "test.reward.outcomes";
+            testTable.CardPool = new[] { originalTable.CardPool[0] };
+            testTable.CardProbability = 1f;
+            testTable.SlotCount = 1;
+            testTable.GunPool = System.Array.Empty<Game.Weapons.WeaponData>();
+            testTable.GuaranteedGunSlots = 0;
+            SetPrivateField(rewardFlow, "_rewardTable", testTable);
+
+            MethodInfo spawnChest = typeof(RewardFlowController).GetMethod(
+                "SpawnChest",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            MethodInfo handleChestOpened = typeof(RewardFlowController).GetMethod(
+                "HandleChestOpened",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            MethodInfo handleSelected = typeof(RewardFlowController).GetMethod(
+                "HandleSelected",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(spawnChest, Is.Not.Null);
+            Assert.That(handleChestOpened, Is.Not.Null);
+            Assert.That(handleSelected, Is.Not.Null);
+
+            spawnChest.Invoke(
+                rewardFlow,
+                new object[] { CreateRewardContext("reward-skipped") });
+            handleChestOpened.Invoke(rewardFlow, null);
+            Button skipButton = ReadPrivateField<Button>(rewardPanel, "_skipButton");
+            skipButton.onClick.Invoke();
+            skipButton.onClick.Invoke();
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(1));
+
+            testTable.CardProbability = 0f;
+            spawnChest.Invoke(
+                rewardFlow,
+                new object[] { CreateRewardContext("reward-empty") });
+            handleChestOpened.Invoke(rewardFlow, null);
+            Assert.That(
+                RunProgress.CompletedRewardOpportunityCount,
+                Is.EqualTo(2),
+                "An all-empty roll must auto-complete exactly once.");
+
+            testTable.CardProbability = 1f;
+            spawnChest.Invoke(
+                rewardFlow,
+                new object[] { CreateRewardContext("reward-technical-failure") });
+            handleChestOpened.Invoke(rewardFlow, null);
+            handleSelected.Invoke(rewardFlow, new object[] { default(RewardCandidate) });
+            handleSelected.Invoke(rewardFlow, new object[] { default(RewardCandidate) });
+            Assert.That(
+                RunProgress.CompletedRewardOpportunityCount,
+                Is.EqualTo(2),
+                "A technical application failure and duplicate callback must not count.");
+
+            SetPrivateField(rewardFlow, "_rewardTable", originalTable);
+            Object.DestroyImmediate(testTable);
+        }
+
+        [UnityTest]
+        public IEnumerator IntegrationScene_DestroyingArmedRewardFlowCountsAbandonmentExactlyOnce()
+        {
+            yield return LoadIntegrationScene();
+
+            RewardFlowController rewardFlow =
+                Object.FindFirstObjectByType<RewardFlowController>(
+                    FindObjectsInactive.Include);
+            Assert.That(rewardFlow, Is.Not.Null);
+
+            RewardChest chest = ReadPrivateField<RewardChest>(
+                rewardFlow,
+                "_chest");
+            MethodInfo spawnChest = typeof(RewardFlowController).GetMethod(
+                "SpawnChest",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(chest, Is.Not.Null);
+            Assert.That(spawnChest, Is.Not.Null);
+
+            spawnChest.Invoke(
+                rewardFlow,
+                new object[]
+                {
+                    CreateRewardContext("reward-destroy-abandoned")
+                });
+
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.Zero);
+            Assert.That(chest.GetComponent<SpriteRenderer>().enabled, Is.True);
+            Assert.That(chest.GetComponent<CircleCollider2D>().enabled, Is.True);
+
+            Object.Destroy(rewardFlow);
+            yield return null;
+
+            Assert.That(rewardFlow == null, Is.True);
+            Assert.That(
+                RunProgress.CompletedRewardOpportunityCount,
+                Is.EqualTo(1));
+            Assert.That(chest.GetComponent<SpriteRenderer>().enabled, Is.False);
+            Assert.That(chest.GetComponent<CircleCollider2D>().enabled, Is.False);
+
+            yield return null;
+            Assert.That(
+                RunProgress.CompletedRewardOpportunityCount,
+                Is.EqualTo(1));
+        }
+
         private static IEnumerator LoadScene(string sceneName)
         {
             AsyncOperation load = SceneManager.LoadSceneAsync(
@@ -1551,6 +1727,13 @@ namespace Game.Tests.PlayMode
                 SceneManager.GetActiveScene().name,
                 Is.EqualTo(sceneName),
                 sceneName + " did not become active.");
+        }
+
+        private static BattleContext CreateRewardContext(string enemyId)
+        {
+            return new BattleContext(
+                new PlayerState(),
+                new[] { new EnemyState(enemyId, 1) });
         }
 
         private static IEnumerator WaitForBattleContext(

@@ -226,13 +226,13 @@ namespace Game.Tests.EditMode
                 BattleModeController mode = FindComponent<BattleModeController>(scene);
                 CardData[] starterDeck =
                     ReadPrivateField<CardData[]>(mode, "_starterDeck");
-                Assert.That(starterDeck, Has.Length.EqualTo(8));
+                Assert.That(starterDeck, Has.Length.EqualTo(10));
                 Assert.That(
                     CountCards(starterDeck, BasicAttackCardCatalog.SlotCardId),
-                    Is.EqualTo(3));
+                    Is.EqualTo(4));
                 Assert.That(
                     CountCards(starterDeck, "card.basic_defense"),
-                    Is.EqualTo(3));
+                    Is.EqualTo(4));
                 Assert.That(
                     CountCards(starterDeck, "card.extra_draw"),
                     Is.EqualTo(1));

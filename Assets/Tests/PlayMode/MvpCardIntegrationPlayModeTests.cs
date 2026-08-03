@@ -31,6 +31,8 @@ namespace Game.Tests.PlayMode
             "Assets/Scenes/Development/Dev_CardGame.unity";
 
         private InputSettings.BackgroundBehavior previousBackgroundBehavior;
+        private InputSettings.EditorInputBehaviorInPlayMode
+            previousEditorInputBehavior;
 
         [UnitySetUp]
         public IEnumerator SetUp()
@@ -38,8 +40,13 @@ namespace Game.Tests.PlayMode
             RunProgress.ResetRun();
             Time.timeScale = 1f;
             previousBackgroundBehavior = InputSystem.settings.backgroundBehavior;
+            previousEditorInputBehavior =
+                InputSystem.settings.editorInputBehaviorInPlayMode;
             InputSystem.settings.backgroundBehavior =
                 InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode =
+                InputSettings.EditorInputBehaviorInPlayMode
+                    .AllDeviceInputAlwaysGoesToGameView;
             yield return null;
         }
 
@@ -48,6 +55,8 @@ namespace Game.Tests.PlayMode
         {
             Time.timeScale = 1f;
             InputSystem.settings.backgroundBehavior = previousBackgroundBehavior;
+            InputSystem.settings.editorInputBehaviorInPlayMode =
+                previousEditorInputBehavior;
             RunProgress.ResetRun();
             yield return null;
         }

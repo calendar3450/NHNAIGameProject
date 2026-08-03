@@ -49,10 +49,11 @@ namespace Game.Tests.EditMode
             Assert.That(CombatHitFeedbackMapper.Map(args).HasVisual, Is.False);
         }
 
-        [TestCase(0, 5, "+5")]
-        [TestCase(5, 8, "5 + 3")]
-        [TestCase(5, 2, "5 - 3")]
-        public void BlockTransitionText_PreservesPreviousValue(
+        [TestCase(0, 5, "5")]
+        [TestCase(5, 8, "8")]
+        [TestCase(10, 4, "4")]
+        [TestCase(5, 1, "1")]
+        public void BlockTransitionText_ShowsGainOrFinalValueOnly(
             int previous,
             int current,
             string expected)
@@ -64,6 +65,58 @@ namespace Game.Tests.EditMode
                 new BlockChangedEventArgs(previous, current, reason));
 
             Assert.That(signal.TransitionText, Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void BrokenShield_RequiresDirectAttackThatSpillsPastBlock()
+        {
+            var target = new EnemyState("enemy", 10);
+            AttackResolvedEventArgs directOverflow = CreateArgs(
+                blocked: 3,
+                health: 1,
+                finalDamage: 4,
+                target: target,
+                cause: DamageCause.Attack);
+            AttackResolvedEventArgs fullBlock = CreateArgs(
+                blocked: 4,
+                health: 0,
+                finalDamage: 4,
+                target: target,
+                cause: DamageCause.Attack);
+            AttackResolvedEventArgs statusOverflow = CreateArgs(
+                blocked: 3,
+                health: 1,
+                finalDamage: 4,
+                target: target,
+                cause: DamageCause.Status);
+
+            Assert.That(
+                BlockPresentationMapper.ShouldShowBrokenShield(
+                    directOverflow,
+                    target),
+                Is.True);
+            Assert.That(
+                BlockPresentationMapper.ShouldShowBrokenShield(fullBlock, target),
+                Is.False);
+            Assert.That(
+                BlockPresentationMapper.ShouldShowBrokenShield(
+                    statusOverflow,
+                    target),
+                Is.False);
+        }
+
+        [Test]
+        public void BrokenShieldClock_EndsExactlyAtConfiguredDuration()
+        {
+            var state = new BlockBrokenShieldPresentationState();
+
+            state.Begin(0.18f);
+
+            Assert.That(state.IsVisible, Is.True);
+            Assert.That(state.Advance(0.179f), Is.True);
+            Assert.That(state.IsVisible, Is.True);
+            Assert.That(state.Advance(0.001f), Is.False);
+            Assert.That(state.IsVisible, Is.False);
         }
 
         [Test]
@@ -121,10 +174,16 @@ namespace Game.Tests.EditMode
         private static AttackResolvedEventArgs CreateArgs(
             int blocked,
             int health,
-            int finalDamage)
+            int finalDamage,
+            EnemyState target = null,
+            DamageCause cause = DamageCause.Attack)
         {
-            var target = new EnemyState("enemy", 10);
-            var request = new DamageRequest("source", "enemy", 4);
+            target ??= new EnemyState("enemy", 10);
+            var request = new DamageRequest(
+                "source",
+                "enemy",
+                4,
+                cause: cause);
             var result = new DamageResult(
                 4,
                 finalDamage,

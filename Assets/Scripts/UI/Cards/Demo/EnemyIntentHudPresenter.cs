@@ -1,5 +1,7 @@
 using System.Collections;
 using Game.Cards;
+using Game.Core.Events;
+using Game.Core.Runtime;
 using Game.Enemies;
 using TMPro;
 using UnityEngine;
@@ -20,6 +22,8 @@ namespace Game.UI.Cards.Demo
         [SerializeField] private GameObject intentRoot;
         [SerializeField] private Image iconImage;
         [SerializeField] private TMP_Text valueText;
+        [SerializeField] private Image secondaryIconImage;
+        [SerializeField] private TMP_Text secondaryValueText;
         [SerializeField] private IntentPresentationCatalog catalog;
         [SerializeField] private TooltipPresenter tooltip;
         [SerializeField] private CardModeVisualStyle visualStyle;
@@ -31,6 +35,8 @@ namespace Game.UI.Cards.Demo
         private CanvasGroup selfHostedVisualGroup;
         private float visibleAlpha = 1f;
         private bool isVisualVisible;
+        private PlayerState observedPlayer;
+        private EnemyState observedEnemy;
 
         public IntentPresentationItem CurrentPresentation { get; private set; }
 
@@ -40,11 +46,15 @@ namespace Game.UI.Cards.Demo
             TMP_Text value,
             IntentPresentationCatalog presentationCatalog,
             TooltipPresenter tooltipPresenter = null,
-            CardModeVisualStyle style = null)
+            CardModeVisualStyle style = null,
+            Image secondaryIcon = null,
+            TMP_Text secondaryValue = null)
         {
             intentRoot = root;
             iconImage = icon;
             valueText = value;
+            secondaryIconImage = secondaryIcon;
+            secondaryValueText = secondaryValue;
             catalog = presentationCatalog;
             tooltip = tooltipPresenter;
             visualStyle = style;
@@ -87,7 +97,10 @@ namespace Game.UI.Cards.Demo
             Unbind();
             turnController = controller;
             turnController.OnEnemyIntentChanged += HandleIntentChanged;
-            Refresh(turnController.CurrentIntent);
+            turnController.OnTurnCompleted += HandleTurnCompleted;
+            turnController.OnPhaseChanged += HandlePhaseChanged;
+            SubscribeCombatants();
+            RefreshCurrentIntent();
             return true;
         }
 
@@ -108,6 +121,9 @@ namespace Game.UI.Cards.Demo
             if (turnController != null)
             {
                 turnController.OnEnemyIntentChanged -= HandleIntentChanged;
+                turnController.OnTurnCompleted -= HandleTurnCompleted;
+                turnController.OnPhaseChanged -= HandlePhaseChanged;
+                UnsubscribeCombatants();
                 turnController = null;
             }
 
@@ -129,8 +145,73 @@ namespace Game.UI.Cards.Demo
 
         private void HandleIntentChanged(EnemyActionData action)
         {
-            Refresh(action);
+            RefreshCurrentIntent();
             PlayEmphasis();
+        }
+
+        private void HandleTurnCompleted(CardTurnResult result)
+        {
+            RefreshCurrentIntent();
+        }
+
+        private void HandlePhaseChanged(CardTurnPhase phase)
+        {
+            RefreshCurrentIntent();
+        }
+
+        private void HandleCombatantHealthChanged(HealthChangedEventArgs args)
+        {
+            RefreshCurrentIntent();
+        }
+
+        private void HandleCombatantBlockChanged(BlockChangedEventArgs args)
+        {
+            RefreshCurrentIntent();
+        }
+
+        private void HandleCombatantStatusChanged(StatusEffectsChangedEventArgs args)
+        {
+            RefreshCurrentIntent();
+        }
+
+        private void SubscribeCombatants()
+        {
+            observedPlayer = turnController?.PlayerState;
+            observedEnemy = turnController?.SelectedEnemy;
+            SubscribeCombatant(observedPlayer);
+            SubscribeCombatant(observedEnemy);
+        }
+
+        private void UnsubscribeCombatants()
+        {
+            UnsubscribeCombatant(observedPlayer);
+            UnsubscribeCombatant(observedEnemy);
+            observedPlayer = null;
+            observedEnemy = null;
+        }
+
+        private void SubscribeCombatant(CombatantState combatant)
+        {
+            if (combatant == null)
+            {
+                return;
+            }
+
+            combatant.OnHealthChanged += HandleCombatantHealthChanged;
+            combatant.OnBlockChanged += HandleCombatantBlockChanged;
+            combatant.OnStatusEffectsChanged += HandleCombatantStatusChanged;
+        }
+
+        private void UnsubscribeCombatant(CombatantState combatant)
+        {
+            if (combatant == null)
+            {
+                return;
+            }
+
+            combatant.OnHealthChanged -= HandleCombatantHealthChanged;
+            combatant.OnBlockChanged -= HandleCombatantBlockChanged;
+            combatant.OnStatusEffectsChanged -= HandleCombatantStatusChanged;
         }
 
         private void HandleWindupStarted()
@@ -203,6 +284,7 @@ namespace Game.UI.Cards.Demo
 
         private void Refresh(EnemyActionData action)
         {
+            tooltip?.Hide();
             CurrentPresentation = IntentPresentationMapper.Map(action, catalog);
             bool visible = action != null;
             SetVisualVisible(visible);
@@ -219,6 +301,58 @@ namespace Game.UI.Cards.Demo
                 valueText.text = visible
                     ? CurrentPresentation.Value
                     : string.Empty;
+            }
+
+            RefreshSecondaryIntent(visible);
+        }
+
+        private void RefreshCurrentIntent()
+        {
+            tooltip?.Hide();
+            if (turnController == null || turnController.CurrentCardAction == null)
+            {
+                Refresh(turnController?.CurrentIntent);
+                return;
+            }
+
+            EnemyIntentForecast forecast = EnemyIntentForecast.Create(
+                turnController.CurrentCardAction,
+                turnController.SelectedEnemy,
+                turnController.PlayerState,
+                turnController.EnemyBlockRuntime);
+            CurrentPresentation = IntentPresentationMapper.Map(
+                turnController.CurrentCardAction,
+                forecast,
+                catalog);
+            SetVisualVisible(true);
+            if (iconImage != null)
+            {
+                iconImage.sprite = CurrentPresentation.Icon;
+                iconImage.enabled = CurrentPresentation.Icon != null;
+            }
+            if (valueText != null)
+            {
+                valueText.text = CurrentPresentation.Value;
+            }
+            RefreshSecondaryIntent(true);
+        }
+
+        private void RefreshSecondaryIntent(bool visible)
+        {
+            bool secondaryVisible = visible
+                && CurrentPresentation.SecondaryIcon != null;
+            if (secondaryIconImage != null)
+            {
+                secondaryIconImage.sprite = CurrentPresentation.SecondaryIcon;
+                secondaryIconImage.enabled = secondaryVisible;
+            }
+
+            if (secondaryValueText != null)
+            {
+                secondaryValueText.text = secondaryVisible
+                    ? CurrentPresentation.SecondaryValue
+                    : string.Empty;
+                secondaryValueText.gameObject.SetActive(secondaryVisible);
             }
         }
 

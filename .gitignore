@@ -8,6 +8,12 @@
 /AGENTS.md
 /.omc/
 
+# Local AI agent configuration and working state
+.agent-work/
+.codex/
+.agents/
+.compound-engineering/
+
 .utmp/
 /[Ll]ibrary/
 /[Tt]emp/

@@ -92,6 +92,77 @@ namespace Game.EditorTools
             Debug.Log("[CardModeDemoSceneBuilder] Dev_CardGame card-mode demo UI is ready.");
         }
 
+        /// <summary>
+        /// Builds the shared modern card HUD under an arbitrary development panel.
+        /// The caller owns scene saving and any scene-specific controllers.
+        /// </summary>
+        public static CardBattleHudPresenter BuildSharedDemoHierarchy(
+            GameObject panel)
+        {
+            if (panel == null)
+            {
+                throw new ArgumentNullException(nameof(panel));
+            }
+
+            CardBattleHudPresenter hud =
+                panel.GetComponent<CardBattleHudPresenter>()
+                ?? panel.AddComponent<CardBattleHudPresenter>();
+            for (int index = panel.transform.childCount - 1; index >= 0; index--)
+            {
+                UnityEngine.Object.DestroyImmediate(
+                    panel.transform.GetChild(index).gameObject);
+            }
+
+            Image panelBackground = panel.GetComponent<Image>()
+                ?? panel.AddComponent<Image>();
+            panelBackground.color = new Color32(15, 20, 31, 238);
+
+            GameObject demoRoot = Ui("CardModeDemoRoot", panel.transform);
+            Stretch(demoRoot.GetComponent<RectTransform>());
+            BuildDemoHierarchy(panel, demoRoot, hud);
+            return hud;
+        }
+
+        /// <summary>
+        /// Returns the shared modern card prefab without replacing an existing asset.
+        /// The full card demo builder remains the authority that creates or upgrades it.
+        /// </summary>
+        public static GameObject RequireSharedCardViewPrefab()
+        {
+            GameObject prefab =
+                AssetDatabase.LoadAssetAtPath<GameObject>(CardViewPrefabPath);
+            CardView view = prefab == null ? null : prefab.GetComponent<CardView>();
+            if (view == null)
+            {
+                throw new InvalidOperationException(
+                    "Build the shared card-mode demo assets before Dev_CoreCard. "
+                    + "Core005 never replaces CardView.prefab.");
+            }
+
+            var serialized = new SerializedObject(view);
+            string[] required =
+            {
+                "playButton",
+                "artworkImage",
+                "demoCostText",
+                "demoNameText",
+                "demoDescriptionText",
+                "statusCatalog"
+            };
+            for (int index = 0; index < required.Length; index++)
+            {
+                SerializedProperty property = serialized.FindProperty(required[index]);
+                if (property == null || property.objectReferenceValue == null)
+                {
+                    throw new InvalidOperationException(
+                        "CardView.prefab is not the shared modern card prefab. "
+                        + "Rebuild the card-mode demo assets first.");
+                }
+            }
+
+            return prefab;
+        }
+
         private static void BuildDemoHierarchy(
             GameObject legacyPanel,
             GameObject root,
@@ -114,14 +185,6 @@ namespace Game.EditorTools
             Image vignette = root.AddComponent<Image>();
             vignette.color = new Color32(10, 14, 23, 118);
             vignette.raycastTarget = false;
-
-            TMP_Text title = Tmp(root.transform, "Title", "CARD MODE", 30, font);
-            title.rectTransform.anchorMin = new Vector2(0.5f, 1f);
-            title.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-            title.rectTransform.pivot = new Vector2(0.5f, 1f);
-            title.rectTransform.anchoredPosition = new Vector2(0f, -18f);
-            title.rectTransform.sizeDelta = new Vector2(520f, 52f);
-            title.color = new Color32(230, 184, 74, 255);
 
             TooltipPresenter tooltip = BuildTooltip(root.transform, font);
             CombatantBundle player = BuildCombatant(
@@ -156,15 +219,57 @@ namespace Game.EditorTools
             BuildActionPopup(root.transform, font, coordinator);
 
             CardHandPresenter hand = BuildHand(root.transform, font);
-            Text energy = LegacyText(root.transform, "Energy", "Energy: 0 / 0", 23);
-            Place(energy.rectTransform, new Vector2(-650f, 454f), new Vector2(360f, 38f));
-            energy.color = new Color32(230, 184, 74, 255);
+            Text currentTurn = LegacyText(
+                root.transform,
+                "CurrentTurn",
+                "현재 턴 1",
+                23);
+            currentTurn.rectTransform.anchorMin = new Vector2(0f, 1f);
+            currentTurn.rectTransform.anchorMax = new Vector2(0f, 1f);
+            currentTurn.rectTransform.pivot = new Vector2(0f, 1f);
+            currentTurn.rectTransform.anchoredPosition = new Vector2(28f, -24f);
+            currentTurn.rectTransform.sizeDelta = new Vector2(260f, 42f);
+            currentTurn.alignment = TextAnchor.MiddleLeft;
+            currentTurn.color = new Color32(230, 184, 74, 255);
+
+            GameObject energyBadge = Ui("EnergyBadge", root.transform);
+            RectTransform energyBadgeRect = energyBadge.GetComponent<RectTransform>();
+            energyBadgeRect.anchorMin = new Vector2(0.5f, 1f);
+            energyBadgeRect.anchorMax = new Vector2(0.5f, 1f);
+            energyBadgeRect.pivot = new Vector2(0.5f, 1f);
+            energyBadgeRect.anchoredPosition = new Vector2(0f, -18f);
+            energyBadgeRect.sizeDelta = new Vector2(64f, 64f);
+            Image energyIcon = energyBadge.AddComponent<Image>();
+            energyIcon.sprite = Sprite("Icons/icon_energy.png");
+            energyIcon.preserveAspect = true;
+            Button energyFocusTarget = energyBadge.AddComponent<Button>();
+            energyFocusTarget.targetGraphic = energyIcon;
+            energyFocusTarget.transition = Selectable.Transition.None;
+            Text energy = LegacyText(energyBadge.transform, "Energy", "0", 23);
+            Stretch(energy.rectTransform);
+            energy.alignment = TextAnchor.MiddleCenter;
+            energy.color = Color.white;
+            Outline energyOutline = energy.gameObject.AddComponent<Outline>();
+            energyOutline.effectColor = new Color32(20, 24, 34, 230);
+            energyOutline.effectDistance = new Vector2(1f, -1f);
             Button endTurn = BuildButton(
                 root.transform, "EndTurnButton", "턴 종료",
                 new Vector2(650f, -420f), new Vector2(190f, 76f), font);
+            Text endTurnStatus = LegacyText(
+                root.transform,
+                "EndTurnStatus",
+                string.Empty,
+                16);
+            Place(
+                endTurnStatus.rectTransform,
+                new Vector2(650f, -480f),
+                new Vector2(360f, 42f));
+            endTurnStatus.alignment = TextAnchor.MiddleCenter;
+            endTurnStatus.color = new Color32(255, 196, 92, 255);
             Button actionMode = BuildButton(
                 root.transform, "ActionModeButton", "액션 모드",
                 new Vector2(650f, -330f), new Vector2(190f, 66f), font);
+            Selectable actionModeTooltipTarget = BuildTooltipFocusTarget(actionMode);
             TMP_Text actionModeRequirement = Tmp(
                 root.transform,
                 "ActionModeRequirement",
@@ -199,12 +304,15 @@ namespace Game.EditorTools
             Set(serialized, "energyText", energy);
             Set(serialized, "pileText", debug.Piles);
             Set(serialized, "phaseText", debug.Phase);
-            Set(serialized, "completedTurnsText", debug.Turns);
+            Set(serialized, "completedTurnsText", currentTurn);
             Set(serialized, "intentText", debug.Intent);
             Set(serialized, "resultText", debug.Result);
             Set(serialized, "endTurnButton", endTurn);
+            Set(serialized, "endTurnStatusText", endTurnStatus);
+            Set(serialized, "cardTooltip", tooltip);
             Set(serialized, "completeEnemyTurnButton", complete);
             Set(serialized, "actionModeButton", actionMode);
+            Set(serialized, "actionModeTooltipTarget", actionModeTooltipTarget);
             Set(serialized, "actionModeRequirementText", actionModeRequirement);
             Set(serialized, "playerHealthText", debug.PlayerHealth);
             Set(serialized, "playerHealthBar", debug.PlayerHealthBar);
@@ -256,35 +364,27 @@ namespace Game.EditorTools
             GameObject blockRoot = Ui("Block", root.transform);
             Place(
                 blockRoot.GetComponent<RectTransform>(),
-                new Vector2(0f, -122f),
-                new Vector2(330f, 58f));
+                new Vector2(prefix == "Player" ? 174f : -174f, -122f),
+                new Vector2(58f, 58f));
             Image blockImage = blockRoot.AddComponent<Image>();
-            blockImage.sprite = Sprite("Hud/ui_cardmode_block_frame.png");
-            blockImage.type = Image.Type.Sliced;
+            blockImage.sprite = visualStyle.BlockShieldSprite;
+            blockImage.preserveAspect = true;
             blockImage.raycastTarget = false;
             TMP_Text blockText = Tmp(blockRoot.transform, "Value", "0", 21, font);
-            float blockValueX = prefix == "Player" ? 176f : -176f;
-            Place(
-                blockText.rectTransform,
-                new Vector2(blockValueX, 0f),
-                new Vector2(54f, 42f));
+            Place(blockText.rectTransform, new Vector2(0f, -43f), new Vector2(70f, 24f));
+            blockText.alignment = TextAlignmentOptions.Center;
             BlockHudPresenter block = root.AddComponent<BlockHudPresenter>();
-            block.Initialize(blockRoot, blockText);
-            var blockSerialized = new SerializedObject(block);
-            Set(blockSerialized, "visualStyle", visualStyle);
-            blockSerialized.ApplyModifiedPropertiesWithoutUndo();
+            block.Initialize(blockRoot, blockText, blockImage, visualStyle);
 
-            // The shield frame is behind the health fill/text while still wrapping it.
-            blockRoot.transform.SetSiblingIndex(
-                portraitRoot.transform.GetSiblingIndex() + 1);
             Slider health = Slider(root.transform, new Vector2(0f, -122f));
             TMP_Text healthText = Tmp(root.transform, "HealthText", "- / -", 22, font);
             Place(healthText.rectTransform, new Vector2(0f, -122f), new Vector2(280f, 38f));
+            blockRoot.transform.SetAsLastSibling();
 
             GameObject statusRootObject = Ui("Statuses", root.transform);
             Place(
                 statusRootObject.GetComponent<RectTransform>(),
-                new Vector2(0f, -178f),
+                new Vector2(0f, -204f),
                 new Vector2(320f, 52f));
             HorizontalLayoutGroup statusLayout =
                 statusRootObject.AddComponent<HorizontalLayoutGroup>();
@@ -350,15 +450,39 @@ namespace Game.EditorTools
             CardModeVisualStyle visualStyle)
         {
             GameObject intentRoot = Ui("EnemyIntent", parent);
-            Place(intentRoot.GetComponent<RectTransform>(), new Vector2(570f, 445f), new Vector2(180f, 82f));
+            Place(intentRoot.GetComponent<RectTransform>(), new Vector2(535f, 445f), new Vector2(250f, 82f));
             Image panel = intentRoot.AddComponent<Image>();
             panel.sprite = Sprite("Common/ui_action_popup_panel.png");
             panel.type = Image.Type.Sliced;
             Image icon = Ui("Icon", intentRoot.transform).AddComponent<Image>();
-            Place(icon.rectTransform, new Vector2(-42f, 0f), new Vector2(58f, 58f));
+            Place(icon.rectTransform, new Vector2(-92f, 0f), new Vector2(52f, 52f));
             icon.preserveAspect = true;
             TMP_Text value = Tmp(intentRoot.transform, "Value", string.Empty, 23, font);
-            Place(value.rectTransform, new Vector2(35f, 0f), new Vector2(92f, 58f));
+            Place(value.rectTransform, new Vector2(-28f, 0f), new Vector2(76f, 58f));
+            value.textWrappingMode = TextWrappingModes.NoWrap;
+            value.overflowMode = TextOverflowModes.Ellipsis;
+            value.enableAutoSizing = true;
+            value.fontSizeMin = 16f;
+            value.fontSizeMax = 23f;
+            Image secondaryIcon = Ui("SecondaryIcon", intentRoot.transform)
+                .AddComponent<Image>();
+            Place(secondaryIcon.rectTransform, new Vector2(42f, 0f), new Vector2(42f, 42f));
+            secondaryIcon.preserveAspect = true;
+            TMP_Text secondaryValue = Tmp(
+                intentRoot.transform,
+                "SecondaryValue",
+                string.Empty,
+                18,
+                font);
+            Place(
+                secondaryValue.rectTransform,
+                new Vector2(89f, 0f),
+                new Vector2(54f, 58f));
+            secondaryValue.textWrappingMode = TextWrappingModes.NoWrap;
+            secondaryValue.overflowMode = TextOverflowModes.Ellipsis;
+            secondaryValue.enableAutoSizing = true;
+            secondaryValue.fontSizeMin = 12f;
+            secondaryValue.fontSizeMax = 18f;
             // Host pointer handlers on the intent rectangle itself. A CanvasGroup
             // hides the self-hosted visuals after impact without disabling the
             // Presenter and dropping its next-turn subscriptions.
@@ -370,8 +494,22 @@ namespace Game.EditorTools
                 value,
                 catalog,
                 tooltip,
-                visualStyle);
+                visualStyle,
+                secondaryIcon,
+                secondaryValue);
             return presenter;
+        }
+
+        private static Selectable BuildTooltipFocusTarget(Button owner)
+        {
+            GameObject target = Ui("TooltipFocusTarget", owner.transform);
+            Stretch(target.GetComponent<RectTransform>());
+            Image image = target.AddComponent<Image>();
+            image.color = Color.clear;
+            Button button = target.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.transition = Selectable.Transition.None;
+            return button;
         }
 
         private static EnemyActionPopupPresenter BuildActionPopup(
@@ -758,12 +896,22 @@ namespace Game.EditorTools
             Stretch(unavailable.rectTransform);
             unavailable.color = new Color(0f, 0f, 0f, 0.56f);
             unavailable.raycastTarget = false;
+            Image combatPreviewStatusIcon =
+                Ui("CombatPreviewStatusIcon", root.transform).AddComponent<Image>();
+            Place(
+                combatPreviewStatusIcon.rectTransform,
+                new Vector2(86f, 112f),
+                new Vector2(34f, 34f));
+            combatPreviewStatusIcon.preserveAspect = true;
+            combatPreviewStatusIcon.raycastTarget = false;
+            combatPreviewStatusIcon.gameObject.SetActive(false);
 
             CardView view = root.AddComponent<CardView>();
             view.InitializeDemo(button, artwork, cost, name, description, catalog);
             var serialized = new SerializedObject(view);
             Set(serialized, "unavailableOverlay", unavailable);
             Set(serialized, "missingArtwork", Sprite("Cards/Artwork/art_card_missing.png"));
+            Set(serialized, "combatPreviewStatusIcon", combatPreviewStatusIcon);
             serialized.ApplyModifiedPropertiesWithoutUndo();
             PrefabUtility.SaveAsPrefabAsset(root, CardViewPrefabPath);
             UnityEngine.Object.DestroyImmediate(root);

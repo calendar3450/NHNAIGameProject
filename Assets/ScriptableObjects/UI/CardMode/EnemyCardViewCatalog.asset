@@ -26,3 +26,15 @@ MonoBehaviour:
     portrait: {fileID: -92778123, guid: b507dd7ce4b244283a96329b964a819c, type: 3}
   - enemyId: enemy-wisp-1
     portrait: {fileID: 191998034, guid: bba3060c23aa1470ba17c223c68b1e87, type: 3}
+  - enemyId: enemy.colossus
+    portrait: {fileID: 466278546, guid: 452dba9914d12d741a9cf3cedc90dfa9, type: 3}
+  - enemyId: enemy.tortoise
+    portrait: {fileID: -618330038, guid: dfdb80d2287f8d346be394c961df7713, type: 3}
+  - enemyId: enemy.acolyte
+    portrait: {fileID: 173292557, guid: 41cca01db7959e648ae43f1befab9e57, type: 3}
+  - enemyId: enemy.monk
+    portrait: {fileID: -650530217, guid: 85fe1e46793454c4b81a04849ce4e352, type: 3}
+  - enemyId: enemy.censer
+    portrait: {fileID: -693751888, guid: 70a564577fa51e0459573077f64ecb69, type: 3}
+  - enemyId: enemy.ballista
+    portrait: {fileID: -935824972, guid: 6f709e043117a504b98bbb5278a8513d, type: 3}

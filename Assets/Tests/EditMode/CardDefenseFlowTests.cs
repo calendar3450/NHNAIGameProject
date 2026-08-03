@@ -11,10 +11,18 @@ namespace Game.Tests.EditMode
     {
         private readonly List<ScriptableObject> _createdAssets =
             new List<ScriptableObject>();
+        private readonly List<BlockRuntime> _createdBlockRuntimes =
+            new List<BlockRuntime>();
 
         [TearDown]
         public void TearDown()
         {
+            for (int i = 0; i < _createdBlockRuntimes.Count; i++)
+            {
+                _createdBlockRuntimes[i].Dispose();
+            }
+
+            _createdBlockRuntimes.Clear();
             for (int i = 0; i < _createdAssets.Count; i++)
             {
                 UnityEngine.Object.DestroyImmediate(_createdAssets[i]);
@@ -77,6 +85,55 @@ namespace Game.Tests.EditMode
             Assert.That(result.BlockGained, Is.EqualTo(5));
             Assert.That(fixture.Player.Block, Is.EqualTo(9));
             Assert.That(changes, Is.EqualTo(new[] { (4, 6), (6, 9) }));
+        }
+
+        [Test]
+        public void TryPlayDefenseCard_LongerLifetime_ExtendsWholeExistingPool()
+        {
+            TestFixture fixture = CreateFixture(
+                CreateDefenseCardWithEffects(
+                    1,
+                    CreateBlockEffect(5, lifetimeUnits: 2, cap: 12)));
+            fixture.BlockRuntime.Grant(4, declaredLifetimeUnits: 1);
+            fixture.BlockRuntime.AdvanceActionTime(
+                1f,
+                new StatusTimingConfig());
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayDefenseCard(fixture.Card);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(result.BlockGained, Is.EqualTo(5));
+            Assert.That(fixture.Player.Block, Is.EqualTo(9));
+            Assert.That(fixture.BlockRuntime.RemainingUnits, Is.EqualTo(2));
+            Assert.That(fixture.BlockRuntime.UnitProgressSeconds, Is.Zero);
+        }
+
+        [Test]
+        public void TryPlayDefenseCard_AtCap_RefreshesWithoutGainingBlock()
+        {
+            TestFixture fixture = CreateFixture(
+                CreateDefenseCardWithEffects(
+                    1,
+                    CreateBlockEffect(5, lifetimeUnits: 2, cap: 12)));
+            fixture.BlockRuntime.Grant(
+                12,
+                declaredLifetimeUnits: 1,
+                cap: 12);
+            fixture.BlockRuntime.AdvanceActionTime(
+                1f,
+                new StatusTimingConfig());
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayDefenseCard(fixture.Card);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(result.BlockGained, Is.Zero);
+            Assert.That(fixture.Player.Block, Is.EqualTo(12));
+            Assert.That(fixture.BlockRuntime.RemainingUnits, Is.EqualTo(2));
+            Assert.That(fixture.BlockRuntime.UnitProgressSeconds, Is.Zero);
+            Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(2));
+            Assert.That(fixture.Deck.Hand, Is.Empty);
         }
 
         [Test]
@@ -185,7 +242,10 @@ namespace Game.Tests.EditMode
             data.Effects[1].EffectType = CardEffectType.Damage;
             CardRuntime card = new CardRuntime(data);
             PlayerState player = new PlayerState();
-            CardEffectResolver resolver = new CardEffectResolver(new DamageResolver());
+            using var blockRuntime = new BlockRuntime(player, 1);
+            CardEffectResolver resolver = new CardEffectResolver(
+                new DamageResolver(),
+                blockRuntime);
             int blockEvents = 0;
             player.OnBlockChanged += _ => blockEvents++;
 
@@ -204,7 +264,10 @@ namespace Game.Tests.EditMode
             CardRuntime card = new CardRuntime(data);
             PlayerState player = new PlayerState();
             player.GainBlock(int.MaxValue - 1);
-            CardEffectResolver resolver = new CardEffectResolver(new DamageResolver());
+            using var blockRuntime = new BlockRuntime(player, 1);
+            CardEffectResolver resolver = new CardEffectResolver(
+                new DamageResolver(),
+                blockRuntime);
             int blockEvents = 0;
             player.OnBlockChanged += _ => blockEvents++;
 
@@ -311,10 +374,12 @@ namespace Game.Tests.EditMode
                 IsCardDuelActive = true
             };
             DamageResolver damageResolver = new DamageResolver();
+            BlockRuntime blockRuntime = new BlockRuntime(player, 1);
+            _createdBlockRuntimes.Add(blockRuntime);
             CardBattleController controller = new CardBattleController(
                 context,
                 deck,
-                new CardEffectResolver(damageResolver));
+                new CardEffectResolver(damageResolver, blockRuntime));
 
             return new TestFixture(
                 context,
@@ -323,6 +388,7 @@ namespace Game.Tests.EditMode
                 deck,
                 deck.Hand[0],
                 damageResolver,
+                blockRuntime,
                 controller);
         }
 
@@ -347,11 +413,46 @@ namespace Game.Tests.EditMode
                 effect.BaseValue = blockValues[i];
                 effect.Duration = 0f;
                 effect.StackCount = 1;
+                effect.BlockLifetimeUnits = 1;
                 effect.TargetRule = CardTargetRule.Self;
                 card.Effects[i] = effect;
             }
 
             return card;
+        }
+
+        private CardData CreateDefenseCardWithEffects(
+            int cost,
+            params CardEffectData[] effects)
+        {
+            CardData card = ScriptableObject.CreateInstance<CardData>();
+            _createdAssets.Add(card);
+            card.Id = $"defense-{_createdAssets.Count}";
+            card.DisplayName = "Defense";
+            card.Cost = cost;
+            card.CardType = CardType.Defense;
+            card.TargetType = CardTargetType.Self;
+            card.Rarity = CardRarity.Common;
+            card.Tags = new[] { "card", "defense" };
+            card.Effects = effects;
+            return card;
+        }
+
+        private CardEffectData CreateBlockEffect(
+            int amount,
+            int lifetimeUnits,
+            int cap = 0)
+        {
+            CardEffectData effect =
+                ScriptableObject.CreateInstance<CardEffectData>();
+            _createdAssets.Add(effect);
+            effect.EffectType = CardEffectType.GainBlock;
+            effect.BaseValue = amount;
+            effect.BlockLifetimeUnits = lifetimeUnits;
+            effect.BlockCap = cap;
+            effect.StackCount = 1;
+            effect.TargetRule = CardTargetRule.Self;
+            return effect;
         }
 
         private CardData CreateAttackCard()
@@ -400,6 +501,7 @@ namespace Game.Tests.EditMode
                 DeckRuntime deck,
                 CardRuntime card,
                 DamageResolver damageResolver,
+                BlockRuntime blockRuntime,
                 CardBattleController controller)
             {
                 Context = context;
@@ -408,6 +510,7 @@ namespace Game.Tests.EditMode
                 Deck = deck;
                 Card = card;
                 DamageResolver = damageResolver;
+                BlockRuntime = blockRuntime;
                 Controller = controller;
             }
 
@@ -417,6 +520,7 @@ namespace Game.Tests.EditMode
             public DeckRuntime Deck { get; }
             public CardRuntime Card { get; }
             public DamageResolver DamageResolver { get; }
+            public BlockRuntime BlockRuntime { get; }
             public CardBattleController Controller { get; }
         }
     }

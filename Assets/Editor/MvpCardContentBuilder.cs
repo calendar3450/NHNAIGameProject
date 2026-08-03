@@ -100,9 +100,7 @@ namespace Game.EditorTools
                     new[]
                     {
                         Effect("card.ballistic_plate_upgrade.block", CardEffectType.GainBlock,
-                            CardTargetRule.Self, 5),
-                        Effect("card.ballistic_plate_upgrade.extend", CardEffectType.ExtendBlockLifetime,
-                            CardTargetRule.Self, 1, limit: 2)
+                            CardTargetRule.Self, 5, blockLifetimeUnits: 2, blockCap: 12)
                     },
                     "defense", "block", "sustain"),
                 Card("card.incendiary_round", "소이탄",
@@ -241,7 +239,9 @@ namespace Game.EditorTools
             int stackCount = 1,
             float multiplier = 0f,
             int limit = 0,
-            string statusId = null)
+            string statusId = null,
+            int blockLifetimeUnits = 1,
+            int blockCap = 0)
         {
             CardEffectData effect =
                 LoadOrCreate<CardEffectData>(EffectsFolder + "/" + assetId + ".asset");
@@ -249,6 +249,8 @@ namespace Game.EditorTools
             effect.EffectType = effectType;
             effect.TargetRule = targetRule;
             effect.BaseValue = baseValue;
+            effect.BlockLifetimeUnits = blockLifetimeUnits;
+            effect.BlockCap = blockCap;
             effect.Duration = duration;
             effect.StackCount = stackCount;
             effect.Multiplier = multiplier;

@@ -161,17 +161,20 @@ namespace Game.Battle
             BattleContext context,
             EnemyState target,
             EnemyActionData enemyAction,
+            EnemyCardPatternData enemyCardPattern,
             WeaponInventory weaponInventory,
             DamageResolver damageResolver,
             BasicAttackCardCatalog basicAttackCardCatalog,
             BasicAttackDeckResolver basicAttackDeckResolver,
-            BlockRuntime playerBlockRuntime)
+            BlockRuntime playerBlockRuntime,
+            BlockRuntime enemyBlockRuntime)
         {
             if (weaponInventory == null
                 || damageResolver == null
                 || basicAttackCardCatalog == null
                 || basicAttackDeckResolver == null
-                || playerBlockRuntime == null)
+                || playerBlockRuntime == null
+                || enemyBlockRuntime == null)
             {
                 Debug.LogError(
                     "[CardDuelRunner] Weapon, damage, catalog, deck resolver, "
@@ -184,22 +187,26 @@ namespace Game.Battle
                 context,
                 target,
                 enemyAction,
+                enemyCardPattern,
                 weaponInventory,
                 damageResolver,
                 basicAttackCardCatalog,
                 basicAttackDeckResolver,
-                playerBlockRuntime);
+                playerBlockRuntime,
+                enemyBlockRuntime);
         }
 
         private bool StartDuelCore(
             BattleContext context,
             EnemyState target,
             EnemyActionData enemyAction,
+            EnemyCardPatternData enemyCardPattern,
             WeaponInventory weaponInventory,
             DamageResolver damageResolver,
             BasicAttackCardCatalog basicAttackCardCatalog,
             BasicAttackDeckResolver basicAttackDeckResolver,
-            BlockRuntime playerBlockRuntime)
+            BlockRuntime playerBlockRuntime,
+            BlockRuntime enemyBlockRuntime)
         {
             if (context == null || target == null || enemyAction == null)
             {
@@ -231,23 +238,48 @@ namespace Game.Battle
                     ? new SessionRandomProvider(_fixedSessionSeed)
                     : new SessionRandomProvider();
                 session = RequiredBasicAttackSlotCount > 0
-                    ? initializer.Create(
-                        context,
-                        _playerDeck.Cards,
-                        RequiredBasicAttackSlotCount,
-                        weaponInventory,
-                        target,
-                        enemyAction,
-                        randomProvider,
-                        playerBlockRuntime)
-                    : initializer.Create(
-                        context,
-                        _playerDeck.Cards,
-                        weaponInventory,
-                        target,
-                        enemyAction,
-                        randomProvider,
-                        playerBlockRuntime);
+                    ? enemyCardPattern != null
+                        ? initializer.Create(
+                            context,
+                            _playerDeck.Cards,
+                            RequiredBasicAttackSlotCount,
+                            weaponInventory,
+                            target,
+                            enemyAction,
+                            enemyCardPattern,
+                            randomProvider,
+                            playerBlockRuntime,
+                            enemyBlockRuntime)
+                        : initializer.Create(
+                            context,
+                            _playerDeck.Cards,
+                            RequiredBasicAttackSlotCount,
+                            weaponInventory,
+                            target,
+                            enemyAction,
+                            randomProvider,
+                            playerBlockRuntime,
+                            enemyBlockRuntime)
+                    : enemyCardPattern != null
+                        ? initializer.Create(
+                            context,
+                            _playerDeck.Cards,
+                            weaponInventory,
+                            target,
+                            enemyAction,
+                            enemyCardPattern,
+                            randomProvider,
+                            playerBlockRuntime,
+                            enemyBlockRuntime)
+                        : initializer.Create(
+                            context,
+                            _playerDeck.Cards,
+                            weaponInventory,
+                            target,
+                            enemyAction,
+                            randomProvider,
+                            playerBlockRuntime,
+                            enemyBlockRuntime);
 
                 if (!_hud.Bind(
                         context,
@@ -260,6 +292,8 @@ namespace Game.Battle
                         "Card battle HUD could not bind to the new session.");
                 }
 
+                session.CardTurnController.OnObserverException +=
+                    HandleObserverException;
                 Session = session;
                 return true;
             }
@@ -280,8 +314,18 @@ namespace Game.Battle
         public void EndDuel()
         {
             _hud?.Unbind();
+            if (Session != null)
+            {
+                Session.CardTurnController.OnObserverException -=
+                    HandleObserverException;
+            }
             Session?.Dispose();
             Session = null;
+        }
+
+        private void HandleObserverException(Exception exception)
+        {
+            Debug.LogException(exception, this);
         }
 
         private void OnDisable()

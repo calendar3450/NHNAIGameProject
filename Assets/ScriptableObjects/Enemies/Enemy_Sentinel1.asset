@@ -21,3 +21,4 @@ MonoBehaviour:
   ActionList:
   - {fileID: 11400000, guid: 082d832d0a68d4f52ac9ef320cd38700, type: 2}
   - {fileID: 11400000, guid: 800ef1aa58c1543bc959530dad2a3d6f, type: 2}
+  CardPattern: {fileID: 11400000, guid: 8367f0ef59aa78945971a3e98a9246dc, type: 2}

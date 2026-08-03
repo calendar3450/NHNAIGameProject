@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Game.Battle;
 using Game.Cards;
 using Game.Core.Events;
 using Game.Core.Runtime;
@@ -20,7 +21,7 @@ namespace Game.Development
     /// </summary>
     public sealed class CardRuntimeDemoController : MonoBehaviour
     {
-        public const int VerificationDeckCardCount = 12;
+        public const int VerificationDeckCardCount = 10;
 
         private const int InitialHealth = 100;
         private const int AttackDamage = 5;
@@ -44,8 +45,16 @@ namespace Game.Development
         [SerializeField] private Button refreshEnergyButton;
         [SerializeField] private Button damagePlayerButton;
         [SerializeField] private Button damageEnemyButton;
+        [SerializeField] private Button shieldBreakPreviewButton;
         [SerializeField] private CardBattleHudPresenter cardBattleHud;
         [SerializeField, Min(1)] private int playerBlockDurationTurns = 1;
+        [Header("Integrated content")]
+        [SerializeField] private CardDeckProfileData commonStarterDeckProfile;
+        [SerializeField] private BasicAttackCardCatalog basicAttackCardCatalog;
+        [SerializeField] private EnemyData[] enemyDefinitions = Array.Empty<EnemyData>();
+        [SerializeField] private Button nextEnemyButton;
+        [SerializeField] private Button reenterCardModeButton;
+        [SerializeField] private Text selectedEnemyText;
 
         private readonly DamageResolver damageResolver = new DamageResolver();
         private readonly List<ScriptableObject> runtimeDefinitions =
@@ -53,6 +62,10 @@ namespace Game.Development
         private IRandomProvider enemyIntentRandomProvider =
             new UnityRandomProvider();
         private EnemyActionData enemyAttackAction;
+        private CombatantBlockRuntimeRegistry blockRuntimeRegistry;
+        private WeaponInventory weaponInventory;
+        private readonly List<EnemyState> enemyStates = new List<EnemyState>();
+        private int selectedEnemyIndex;
         private bool isInitialized;
         private bool areButtonListenersRegistered;
         private bool areStateListenersRegistered;
@@ -65,6 +78,19 @@ namespace Game.Development
         public CardBattleController CardBattleController { get; private set; }
         public CardTurnController CardTurnController { get; private set; }
         public string LastResult { get; private set; } = string.Empty;
+        public IReadOnlyList<EnemyState> EnemyStates => enemyStates;
+        public EnemyData SelectedEnemyDefinition =>
+            HasConfiguredContent() ? enemyDefinitions[selectedEnemyIndex] : null;
+        public BlockRuntime PlayerBlockRuntime =>
+            blockRuntimeRegistry != null && PlayerState != null
+                && blockRuntimeRegistry.TryGet(PlayerState, out BlockRuntime runtime)
+                    ? runtime
+                    : null;
+        public BlockRuntime EnemyBlockRuntime =>
+            blockRuntimeRegistry != null && EnemyState != null
+                && blockRuntimeRegistry.TryGet(EnemyState, out BlockRuntime runtime)
+                    ? runtime
+                    : null;
 
         public bool Initialize(
             HealthHudPresenter playerHud,
@@ -158,7 +184,16 @@ namespace Game.Development
             cardBattleHud?.Unbind();
             CardModeSession?.Dispose();
             CardModeSession = null;
+            blockRuntimeRegistry?.Dispose();
+            blockRuntimeRegistry = null;
+            enemyStates.Clear();
             DestroyRuntimeDefinitions();
+
+            if (HasConfiguredContent())
+            {
+                ResetConfiguredSession();
+                return;
+            }
 
             PlayerState = new PlayerState(InitialHealth);
             EnemyState = new EnemyState("card-dev-enemy", InitialHealth);
@@ -284,7 +319,8 @@ namespace Game.Development
                         BattleContext,
                         DeckRuntime,
                         CardBattleController,
-                        CardTurnController);
+                        CardTurnController,
+                        damageResolver);
                 if (!hudBound)
                 {
                     Debug.LogError(
@@ -295,6 +331,143 @@ namespace Game.Development
                         "Card HUD binding failed. Check Console and Inspector references.");
                 }
 
+            }
+        }
+
+        /// <summary>
+        /// Recreates only the transient card runtime. Battle-owned combatants,
+        /// card-pattern cursor, statuses, and Block runtimes remain unchanged.
+        /// </summary>
+        public void ReenterSelectedEnemy()
+        {
+            if (!HasConfiguredContent() || BattleContext == null)
+            {
+                return;
+            }
+
+            StartConfiguredSession();
+            SetResult($"Re-entered {SelectedEnemyDefinition.DisplayName}.");
+        }
+
+        public void SelectNextEnemy()
+        {
+            if (!HasConfiguredContent() || enemyStates.Count == 0)
+            {
+                return;
+            }
+
+            selectedEnemyIndex = (selectedEnemyIndex + 1) % enemyStates.Count;
+            StartConfiguredSession();
+            SetResult($"Selected {SelectedEnemyDefinition.DisplayName}.");
+        }
+
+        private void ResetConfiguredSession()
+        {
+            if (!CardDeckProfileSnapshotFactory.TryCreate(
+                    commonStarterDeckProfile,
+                    out _,
+                    out string profileError))
+            {
+                throw new InvalidOperationException(
+                    "The Dev_CoreCard common deck profile is invalid: " + profileError);
+            }
+
+            PlayerState = new PlayerState(InitialHealth);
+            for (int index = 0; index < enemyDefinitions.Length; index++)
+            {
+                EnemyData definition = enemyDefinitions[index];
+                EnemyCardPatternValidator.EnsureValid(definition.CardPattern);
+                enemyStates.Add(
+                    new EnemyState(
+                        $"core-card-{index}",
+                        definition.Id,
+                        definition.MaxHealth));
+            }
+
+            selectedEnemyIndex = 0;
+            EnemyState = enemyStates[selectedEnemyIndex];
+            BattleContext = new BattleContext(PlayerState, enemyStates)
+            {
+                CurrentBattleMode = BattleMode.CardMode,
+                IsCardDuelActive = true,
+                SelectedCardTarget = EnemyState
+            };
+            blockRuntimeRegistry = new CombatantBlockRuntimeRegistry(BattleContext);
+            weaponInventory = new WeaponInventory();
+            weaponInventory.TryRegister(StandardWeaponIds.Pistol);
+
+            playerHealthHud.Bind(PlayerState);
+            StartConfiguredSession();
+            RegisterStateListeners();
+            SetResult("Common 10-card pattern session reset.");
+            RefreshAllDisplays();
+        }
+
+        private void StartConfiguredSession()
+        {
+            CardModeSession?.Dispose();
+            CardModeSession = null;
+            cardBattleHud?.Unbind();
+            UnregisterStateListeners();
+
+            EnemyState = enemyStates[selectedEnemyIndex];
+            EnemyData definition = enemyDefinitions[selectedEnemyIndex];
+            EnemyActionData action = definition.ActionList != null
+                && definition.ActionList.Length > 0
+                ? definition.ActionList[0]
+                : null;
+            if (action == null)
+            {
+                throw new InvalidOperationException(
+                    $"{definition.name} requires at least one action-mode action "
+                    + "for the shared card-session entry contract.");
+            }
+
+            if (!CardDeckProfileSnapshotFactory.TryCreate(
+                    commonStarterDeckProfile,
+                    out CardDeckProfileSnapshot deck,
+                    out string deckError))
+            {
+                throw new InvalidOperationException(
+                    "The Dev_CoreCard common deck profile is invalid: " + deckError);
+            }
+
+            BattleContext.CurrentBattleMode = BattleMode.CardMode;
+            BattleContext.IsCardDuelActive = true;
+            BattleContext.SelectedCardTarget = EnemyState;
+            CardModeSession = new CardModeSessionInitializer(
+                    damageResolver,
+                    basicAttackCardCatalog,
+                    new BasicAttackDeckResolver(),
+                    Mathf.Max(1, playerBlockDurationTurns))
+                .Create(
+                    BattleContext,
+                    deck.Cards,
+                    deck.RequiredBasicAttackSlotCount,
+                    weaponInventory,
+                    EnemyState,
+                    action,
+                    definition.CardPattern,
+                    new SessionRandomProvider(12345 + selectedEnemyIndex),
+                    blockRuntimeRegistry.GetOrCreate(PlayerState),
+                    blockRuntimeRegistry.GetOrCreate(EnemyState));
+            DeckRuntime = CardModeSession.DeckRuntime;
+            CardBattleController = CardModeSession.CardBattleController;
+            CardTurnController = CardModeSession.CardTurnController;
+
+            enemyHealthHud.Bind(EnemyState);
+            RegisterStateListeners();
+            RefreshSelectedEnemyDisplay();
+            if (cardBattleHud != null
+                && !cardBattleHud.Bind(
+                    BattleContext,
+                    DeckRuntime,
+                    CardBattleController,
+                    CardTurnController,
+                    damageResolver))
+            {
+                throw new InvalidOperationException(
+                    "The Dev_CoreCard modern card HUD could not bind the pattern session.");
             }
         }
 
@@ -418,6 +591,21 @@ namespace Game.Development
             SetResult($"Projectile damage: {result.HealthDamage} health.");
         }
 
+        /// <summary>
+        /// Development-only visual fixture for verifying the direct-hit Block
+        /// break presentation without relying on the current hand contents.
+        /// </summary>
+        public void PreviewShieldBreak()
+        {
+            if (PlayerState == null || PlayerBlockRuntime == null)
+            {
+                return;
+            }
+
+            PlayerBlockRuntime.Grant(BlockAmount, playerBlockDurationTurns);
+            DamagePlayer();
+        }
+
         private void Awake()
         {
             if (HasValidReferences())
@@ -464,6 +652,8 @@ namespace Game.Development
             cardBattleHud?.Unbind();
             CardModeSession?.Dispose();
             CardModeSession = null;
+            blockRuntimeRegistry?.Dispose();
+            blockRuntimeRegistry = null;
             DestroyRuntimeDefinitions();
         }
 
@@ -569,6 +759,9 @@ namespace Game.Development
             refreshEnergyButton.onClick.AddListener(RefreshEnergy);
             damagePlayerButton.onClick.AddListener(DamagePlayer);
             damageEnemyButton.onClick.AddListener(DamageEnemy);
+            shieldBreakPreviewButton?.onClick.AddListener(PreviewShieldBreak);
+            nextEnemyButton?.onClick.AddListener(SelectNextEnemy);
+            reenterCardModeButton?.onClick.AddListener(ReenterSelectedEnemy);
             areButtonListenersRegistered = true;
         }
 
@@ -588,6 +781,9 @@ namespace Game.Development
             refreshEnergyButton?.onClick.RemoveListener(RefreshEnergy);
             damagePlayerButton?.onClick.RemoveListener(DamagePlayer);
             damageEnemyButton?.onClick.RemoveListener(DamageEnemy);
+            shieldBreakPreviewButton?.onClick.RemoveListener(PreviewShieldBreak);
+            nextEnemyButton?.onClick.RemoveListener(SelectNextEnemy);
+            reenterCardModeButton?.onClick.RemoveListener(ReenterSelectedEnemy);
             areButtonListenersRegistered = false;
         }
 
@@ -702,6 +898,20 @@ namespace Game.Development
             RefreshBlockDisplay();
             RefreshEnergyDisplay();
             RefreshCardDisplays();
+            RefreshSelectedEnemyDisplay();
+        }
+
+        private void RefreshSelectedEnemyDisplay()
+        {
+            if (selectedEnemyText == null)
+            {
+                return;
+            }
+
+            selectedEnemyText.text = SelectedEnemyDefinition == null
+                ? "Enemy: runtime placeholder"
+                : $"Enemy {selectedEnemyIndex + 1}/{enemyDefinitions.Length}: "
+                    + SelectedEnemyDefinition.DisplayName;
         }
 
         private void RefreshBlockDisplay()
@@ -717,8 +927,8 @@ namespace Game.Development
             if (energyText != null)
             {
                 energyText.text = DeckRuntime == null
-                    ? "Energy: 0 / 0"
-                    : $"Energy: {DeckRuntime.CurrentEnergy} / {DeckRuntime.MaxEnergy}";
+                    ? "0"
+                    : DeckRuntime.CurrentEnergy.ToString();
             }
         }
 
@@ -827,6 +1037,31 @@ namespace Game.Development
                 && refreshEnergyButton != null
                 && damagePlayerButton != null
                 && damageEnemyButton != null;
+        }
+
+        private bool HasConfiguredContent()
+        {
+            if (commonStarterDeckProfile == null
+                || basicAttackCardCatalog == null
+                || enemyDefinitions == null
+                || enemyDefinitions.Length != 11)
+            {
+                return false;
+            }
+
+            for (int index = 0; index < enemyDefinitions.Length; index++)
+            {
+                EnemyData definition = enemyDefinitions[index];
+                if (definition == null
+                    || definition.CardPattern == null
+                    || definition.ActionList == null
+                    || definition.ActionList.Length == 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 }

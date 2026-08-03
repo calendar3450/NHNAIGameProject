@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Game.Core.Runtime
 {
@@ -14,6 +15,40 @@ namespace Game.Core.Runtime
         /// 수치 피해 0, 무적, 완전 Block도 유효한 공격 시도에 포함한다.
         /// </summary>
         public event Action<AttackResolvedEventArgs> AttackResolved;
+
+        internal IReadOnlyList<Exception> PublishCommittedAttack(
+            in DamageRequest request,
+            CombatantState source,
+            CombatantState target,
+            in DamageResult result)
+        {
+            var errors = new List<Exception>();
+            if (request.Cause != DamageCause.Attack || AttackResolved == null)
+            {
+                return errors.AsReadOnly();
+            }
+
+            var args = new AttackResolvedEventArgs(
+                source,
+                target,
+                request.HitIndex,
+                request,
+                result);
+            foreach (Action<AttackResolvedEventArgs> observer in
+                     AttackResolved.GetInvocationList())
+            {
+                try
+                {
+                    observer(args);
+                }
+                catch (Exception exception)
+                {
+                    errors.Add(exception);
+                }
+            }
+
+            return errors.AsReadOnly();
+        }
 
         public DamageResult Resolve(
             in DamageRequest request,

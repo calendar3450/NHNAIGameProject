@@ -53,6 +53,86 @@ namespace Game.Cards
             WeaponInventory weaponInventory,
             EnemyState target,
             EnemyActionData enemyAction,
+            EnemyCardPatternData enemyCardPattern,
+            IRandomProvider randomProvider)
+        {
+            return CreateWithValidatedPattern(
+                battleContext,
+                starterDeck,
+                null,
+                weaponInventory,
+                target,
+                enemyAction,
+                enemyCardPattern,
+                randomProvider,
+                playerBlockRuntime: null);
+        }
+
+        public CardModeSession Create(
+            BattleContext battleContext,
+            IReadOnlyList<CardData> starterDeck,
+            int requiredBasicAttackSlotCount,
+            WeaponInventory weaponInventory,
+            EnemyState target,
+            EnemyActionData enemyAction,
+            EnemyCardPatternData enemyCardPattern,
+            IRandomProvider randomProvider,
+            BlockRuntime playerBlockRuntime,
+            BlockRuntime enemyBlockRuntime = null)
+        {
+            if (playerBlockRuntime == null)
+            {
+                throw new ArgumentNullException(nameof(playerBlockRuntime));
+            }
+
+            return CreateWithValidatedPattern(
+                battleContext,
+                starterDeck,
+                requiredBasicAttackSlotCount,
+                weaponInventory,
+                target,
+                enemyAction,
+                enemyCardPattern,
+                randomProvider,
+                playerBlockRuntime,
+                enemyBlockRuntime);
+        }
+
+        public CardModeSession Create(
+            BattleContext battleContext,
+            IReadOnlyList<CardData> starterDeck,
+            WeaponInventory weaponInventory,
+            EnemyState target,
+            EnemyActionData enemyAction,
+            EnemyCardPatternData enemyCardPattern,
+            IRandomProvider randomProvider,
+            BlockRuntime playerBlockRuntime,
+            BlockRuntime enemyBlockRuntime = null)
+        {
+            if (playerBlockRuntime == null)
+            {
+                throw new ArgumentNullException(nameof(playerBlockRuntime));
+            }
+
+            return CreateWithValidatedPattern(
+                battleContext,
+                starterDeck,
+                null,
+                weaponInventory,
+                target,
+                enemyAction,
+                enemyCardPattern,
+                randomProvider,
+                playerBlockRuntime,
+                enemyBlockRuntime);
+        }
+
+        public CardModeSession Create(
+            BattleContext battleContext,
+            IReadOnlyList<CardData> starterDeck,
+            WeaponInventory weaponInventory,
+            EnemyState target,
+            EnemyActionData enemyAction,
             IRandomProvider randomProvider)
         {
             return CreateCore(
@@ -64,6 +144,32 @@ namespace Game.Cards
                 enemyAction,
                 randomProvider,
                 playerBlockRuntime: null);
+        }
+
+        private CardModeSession CreateWithValidatedPattern(
+            BattleContext battleContext,
+            IReadOnlyList<CardData> starterDeck,
+            int? requiredBasicAttackSlotCount,
+            WeaponInventory weaponInventory,
+            EnemyState target,
+            EnemyActionData enemyAction,
+            EnemyCardPatternData enemyCardPattern,
+            IRandomProvider randomProvider,
+            BlockRuntime playerBlockRuntime,
+            BlockRuntime enemyBlockRuntime = null)
+        {
+            EnemyCardPatternValidator.EnsureValid(enemyCardPattern);
+            return CreateCore(
+                battleContext,
+                starterDeck,
+                requiredBasicAttackSlotCount,
+                weaponInventory,
+                target,
+                enemyAction,
+                randomProvider,
+                playerBlockRuntime,
+                enemyBlockRuntime,
+                enemyCardPattern);
         }
 
         public CardModeSession Create(
@@ -97,7 +203,8 @@ namespace Game.Cards
             EnemyState target,
             EnemyActionData enemyAction,
             IRandomProvider randomProvider,
-            BlockRuntime playerBlockRuntime)
+            BlockRuntime playerBlockRuntime,
+            BlockRuntime enemyBlockRuntime = null)
         {
             if (playerBlockRuntime == null)
             {
@@ -112,7 +219,8 @@ namespace Game.Cards
                 target,
                 enemyAction,
                 randomProvider,
-                playerBlockRuntime);
+                playerBlockRuntime,
+                enemyBlockRuntime);
         }
 
         public CardModeSession Create(
@@ -123,7 +231,8 @@ namespace Game.Cards
             EnemyState target,
             EnemyActionData enemyAction,
             IRandomProvider randomProvider,
-            BlockRuntime playerBlockRuntime)
+            BlockRuntime playerBlockRuntime,
+            BlockRuntime enemyBlockRuntime = null)
         {
             if (playerBlockRuntime == null)
             {
@@ -138,7 +247,8 @@ namespace Game.Cards
                 target,
                 enemyAction,
                 randomProvider,
-                playerBlockRuntime);
+                playerBlockRuntime,
+                enemyBlockRuntime);
         }
 
         private CardModeSession CreateCore(
@@ -149,7 +259,9 @@ namespace Game.Cards
             EnemyState target,
             EnemyActionData enemyAction,
             IRandomProvider randomProvider,
-            BlockRuntime playerBlockRuntime)
+            BlockRuntime playerBlockRuntime,
+            BlockRuntime enemyBlockRuntime = null,
+            EnemyCardPatternData enemyCardPattern = null)
         {
             ValidateEntry(
                 battleContext,
@@ -184,11 +296,14 @@ namespace Game.Cards
 
             int previousCompletedTurns = battleContext.CardModeCompletedTurns;
             bool previousResolving = battleContext.IsCardTurnResolving;
+            string previousCardActionId = target.CurrentCardActionId;
             BattleMode entryMode = battleContext.CurrentBattleMode;
             CardModeSession session = null;
             CardAttackReactionRuntime attackReactionRuntime = null;
             BlockRuntime effectiveBlockRuntime = playerBlockRuntime;
+            BlockRuntime effectiveEnemyBlockRuntime = enemyBlockRuntime;
             bool ownsBlockRuntime = false;
+            bool ownsEnemyBlockRuntime = false;
 
             try
             {
@@ -198,6 +313,28 @@ namespace Game.Cards
                         battleContext.PlayerState,
                         _playerBlockDurationTurns);
                     ownsBlockRuntime = true;
+                }
+
+                if (effectiveEnemyBlockRuntime == null)
+                {
+                    effectiveEnemyBlockRuntime = new BlockRuntime(
+                        target,
+                        CardTurnController.DefaultPlayerBlockDurationTurns);
+                    ownsEnemyBlockRuntime = true;
+                }
+
+                if (!ReferenceEquals(effectiveBlockRuntime.Owner, battleContext.PlayerState))
+                {
+                    throw new ArgumentException(
+                        "The player Block runtime belongs to another combatant.",
+                        nameof(playerBlockRuntime));
+                }
+
+                if (!ReferenceEquals(effectiveEnemyBlockRuntime.Owner, target))
+                {
+                    throw new ArgumentException(
+                        "The enemy Block runtime belongs to another combatant.",
+                        nameof(enemyBlockRuntime));
                 }
 
                 DeckRuntime deckRuntime =
@@ -216,15 +353,31 @@ namespace Game.Cards
                         attackReactionRuntime));
                 EnemyCardActionResolver enemyActionResolver =
                     new EnemyCardActionResolver(_damageResolver);
+                EnemyCardPatternRuntime enemyCardPatternRuntime =
+                    enemyCardPattern == null
+                        ? null
+                        : new EnemyCardPatternRuntime(enemyCardPattern, target);
                 CardTurnController cardTurnController =
-                    new CardTurnController(
-                        battleContext,
-                        deckRuntime,
-                        enemyAction,
-                        enemyActionResolver,
-                        effectiveBlockRuntime,
-                        _damageResolver,
-                        attackReactionRuntime);
+                    enemyCardPatternRuntime == null
+                        ? new CardTurnController(
+                            battleContext,
+                            deckRuntime,
+                            enemyAction,
+                            enemyActionResolver,
+                            effectiveBlockRuntime,
+                            effectiveEnemyBlockRuntime,
+                            _damageResolver,
+                            attackReactionRuntime)
+                        : new CardTurnController(
+                            battleContext,
+                            deckRuntime,
+                            enemyAction,
+                            enemyCardPatternRuntime,
+                            enemyActionResolver,
+                            effectiveBlockRuntime,
+                            effectiveEnemyBlockRuntime,
+                            _damageResolver,
+                            attackReactionRuntime);
 
                 session = new CardModeSession(
                     deckRuntime,
@@ -233,6 +386,8 @@ namespace Game.Cards
                     attackReactionRuntime,
                     effectiveBlockRuntime,
                     ownsBlockRuntime,
+                    effectiveEnemyBlockRuntime,
+                    ownsEnemyBlockRuntime,
                     weaponInventory,
                     weaponSnapshot,
                     deckResolution.EffectiveWeaponId,
@@ -273,9 +428,14 @@ namespace Game.Cards
                     {
                         effectiveBlockRuntime?.Dispose();
                     }
+                    if (ownsEnemyBlockRuntime)
+                    {
+                        effectiveEnemyBlockRuntime?.Dispose();
+                    }
                 }
                 battleContext.CardModeCompletedTurns = previousCompletedTurns;
                 battleContext.IsCardTurnResolving = previousResolving;
+                target.CurrentCardActionId = previousCardActionId;
                 throw;
             }
         }

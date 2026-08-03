@@ -15,5 +15,9 @@ MonoBehaviour:
   Id: enemy-normal-1
   DisplayName: "\uC77C\uBC18 \uC8011"
   MaxHealth: 30
+  MoveSpeed: 0
+  MovePattern: 0
+  TerritoryRadius: 5
   ActionList:
   - {fileID: 11400000, guid: 6df8b5fde86921540adaeebe0ecc1456, type: 2}
+  CardPattern: {fileID: 11400000, guid: 09c5631f9fd49504f817c9150b1e03d3, type: 2}

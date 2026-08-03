@@ -14,6 +14,8 @@ namespace Game.UI.Cards.Demo
         public sealed class Entry
         {
             [SerializeField] private IntentType intentType;
+            [SerializeField] private bool usesSemanticKey;
+            [SerializeField] private IntentPresentationKey presentationKey;
             [SerializeField] private IntentPresentationCategory category;
             [SerializeField] private Sprite icon;
 
@@ -27,16 +29,67 @@ namespace Game.UI.Cards.Demo
                 icon = sprite;
             }
 
+            public Entry(
+                IntentPresentationKey key,
+                IntentPresentationCategory presentationCategory,
+                Sprite sprite)
+            {
+                presentationKey = key;
+                usesSemanticKey = true;
+                category = presentationCategory;
+                icon = sprite;
+            }
+
             public IntentType IntentType => intentType;
+            public IntentPresentationKey PresentationKey => presentationKey;
             public IntentPresentationCategory Category => category;
             public Sprite Icon => icon;
+
+            public bool Matches(IntentPresentationKey key)
+            {
+                return usesSemanticKey
+                    ? presentationKey == key
+                    : LegacyKey(intentType) == key;
+            }
+
+            private static IntentPresentationKey LegacyKey(IntentType type)
+            {
+                switch (type)
+                {
+                    case IntentType.Attack:
+                        return IntentPresentationKey.Attack;
+                    case IntentType.Defend:
+                        return IntentPresentationKey.Defense;
+                    case IntentType.ApplyStatus:
+                        return IntentPresentationKey.Slow;
+                    default:
+                        return IntentPresentationKey.Attack;
+                }
+            }
         }
 
         [SerializeField] private Sprite missingIcon;
         [SerializeField] private List<Entry> entries = new List<Entry>();
 
+        public Sprite FallbackIcon => missingIcon;
+
         public bool TryResolve(
             IntentType intentType,
+            out IntentPresentationCategory category,
+            out Sprite icon)
+        {
+            return TryResolve(
+                intentType == IntentType.Defend
+                    ? IntentPresentationKey.Defense
+                    : intentType == IntentType.ApplyStatus
+                        ? IntentPresentationKey.Slow
+                        : IntentPresentationKey.Attack,
+                out category,
+                out icon);
+        }
+
+        public bool TryResolve(
+            IntentPresentationKey key,
             out IntentPresentationCategory category,
             out Sprite icon)
         {
@@ -44,7 +97,7 @@ namespace Game.UI.Cards.Demo
             {
                 Entry entry = entries[index];
                 if (entry != null
-                    && entry.IntentType == intentType
+                    && entry.Matches(key)
                     && entry.Icon != null)
                 {
                     category = entry.Category;

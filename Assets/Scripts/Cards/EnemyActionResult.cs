@@ -16,17 +16,20 @@ namespace Game.Cards
             EnemyActionData action,
             IReadOnlyList<DamageResult> damageResults = null,
             int blockGained = 0,
-            IReadOnlyList<CardResolutionStep> resolutionSteps = null)
+            IReadOnlyList<CardResolutionStep> resolutionSteps = null,
+            EnemyCardPatternStepData cardAction = null)
         {
             Action = action;
             DamageResults = damageResults ?? EmptyDamageResults;
             BlockGained = blockGained;
             ResolutionSteps = resolutionSteps ?? EmptyResolutionSteps;
+            CardAction = cardAction;
         }
 
         public EnemyActionData Action { get; }
         public IReadOnlyList<DamageResult> DamageResults { get; }
         public int BlockGained { get; }
         public IReadOnlyList<CardResolutionStep> ResolutionSteps { get; }
+        public EnemyCardPatternStepData CardAction { get; }
     }
 }

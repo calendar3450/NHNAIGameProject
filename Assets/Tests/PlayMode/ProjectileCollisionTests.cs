@@ -113,6 +113,44 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ZeroDamagePlayerProjectile_StillResolvesHitWithoutMinimumDamage()
+        {
+            ProjectilePool pool = CreatePool();
+            var battleGo = new GameObject("ActionBattleController");
+            _spawned.Add(battleGo);
+            var battle = battleGo.AddComponent<Game.Battle.ActionBattleController>();
+            battle.enabled = false;
+            int resolvedAttackCount = 0;
+            DamageResult resolvedResult = default;
+            battle.DamageResolver.AttackResolved += args =>
+            {
+                resolvedAttackCount++;
+                resolvedResult = args.Result;
+            };
+            var enemyState = new EnemyState("e1", 30);
+            enemyState.GainBlock(5);
+            CreateCombatant("e1", enemyState, ProjectileTeam.Enemy, new Vector2(2f, 0f));
+
+            Launch(pool, battle, Vector2.zero, Vector2.right, ProjectileTeam.Player, damage: 0);
+
+            for (int i = 0; i < 60 && pool.ActiveCount > 0; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(resolvedAttackCount, Is.EqualTo(1),
+                "0 피해도 충돌 피드백을 위한 유효 Attack으로 해결되어야 한다.");
+            Assert.That(resolvedResult.FinalDamage, Is.Zero);
+            Assert.That(resolvedResult.BlockedDamage, Is.Zero);
+            Assert.That(resolvedResult.HealthDamage, Is.Zero);
+            Assert.That(enemyState.CurrentHealth, Is.EqualTo(30),
+                "Slow 스냅샷으로 0이 된 직접 피해에 최소 피해를 적용하면 안 된다.");
+            Assert.That(enemyState.Block, Is.EqualTo(5),
+                "0 피해 Attack은 Block을 소모하지 않아야 한다.");
+            Assert.That(pool.ActiveCount, Is.Zero);
+        }
+
+        [UnityTest]
         public IEnumerator MultiProjectileLaunch_PreservesResolvedHitIndexOrder()
         {
             ProjectilePool pool = CreatePool();
@@ -173,9 +211,21 @@ namespace Game.Tests.PlayMode
             var sink = new ResolvingHitSink();
             var playerState = new PlayerState();
             playerState.IsInvincible = true;   // 대시 무적
-            CreateCombatant("player", playerState, ProjectileTeam.Player, new Vector2(1f, 0f));
+            Vector2 isolatedOrigin = new Vector2(1000f, 1000f);
+            CreateCombatant(
+                "player",
+                playerState,
+                ProjectileTeam.Player,
+                isolatedOrigin + Vector2.right);
 
-            Launch(pool, sink, Vector2.zero, Vector2.right, ProjectileTeam.Enemy, damage: 5, lifetime: 0.5f);
+            Launch(
+                pool,
+                sink,
+                isolatedOrigin,
+                Vector2.right,
+                ProjectileTeam.Enemy,
+                damage: 5,
+                lifetime: 0.5f);
 
             for (int i = 0; i < 10; i++)
             {

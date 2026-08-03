@@ -3,6 +3,61 @@ using Game.Core.Events;
 
 namespace Game.Core.Runtime
 {
+    internal readonly struct BlockRuntimeSnapshot
+    {
+        public BlockRuntimeSnapshot(int remainingUnits, float unitProgressSeconds)
+        {
+            RemainingUnits = remainingUnits;
+            UnitProgressSeconds = unitProgressSeconds;
+        }
+
+        public int RemainingUnits { get; }
+        public float UnitProgressSeconds { get; }
+    }
+
+    public readonly struct BlockGrantResult
+    {
+        public BlockGrantResult(
+            int requestedAmount,
+            int appliedAmount,
+            int previousAmount,
+            int currentAmount,
+            int previousLifetimeUnits,
+            int currentLifetimeUnits,
+            bool lifetimeRefreshed,
+            float previousProgressSeconds,
+            float currentProgressSeconds)
+        {
+            RequestedAmount = requestedAmount;
+            AppliedAmount = appliedAmount;
+            PreviousAmount = previousAmount;
+            CurrentAmount = currentAmount;
+            PreviousLifetimeUnits = previousLifetimeUnits;
+            CurrentLifetimeUnits = currentLifetimeUnits;
+            LifetimeRefreshed = lifetimeRefreshed;
+            PreviousProgressSeconds = previousProgressSeconds;
+            CurrentProgressSeconds = currentProgressSeconds;
+        }
+
+        public int RequestedAmount { get; }
+
+        public int AppliedAmount { get; }
+
+        public int PreviousAmount { get; }
+
+        public int CurrentAmount { get; }
+
+        public int PreviousLifetimeUnits { get; }
+
+        public int CurrentLifetimeUnits { get; }
+
+        public bool LifetimeRefreshed { get; }
+
+        public float PreviousProgressSeconds { get; }
+
+        public float CurrentProgressSeconds { get; }
+    }
+
     /// <summary>
     /// Tracks the remaining shared duration units for one combatant's block pool.
     /// Positive Block gain resets partial progress while preserving any longer
@@ -13,6 +68,7 @@ namespace Game.Core.Runtime
         private const double UnitBoundaryToleranceFactor = 0.000001d;
 
         private readonly CombatantState owner;
+        private bool isApplyingGrant;
         private bool isDisposed;
 
         public BlockRuntime(CombatantState owner, int durationUnits)
@@ -43,6 +99,151 @@ namespace Game.Core.Runtime
         /// Action-mode seconds accumulated toward the next shared duration unit.
         /// </summary>
         public float UnitProgressSeconds { get; private set; }
+
+        /// <summary>
+        /// Raised once for every valid positive grant request that changes the
+        /// amount or refreshes the shared lifetime. Amount-only listeners keep
+        /// using <see cref="CombatantState.OnBlockChanged"/>.
+        /// </summary>
+        public event Action<BlockGrantResult> OnGranted;
+
+        internal BlockRuntimeSnapshot CaptureSnapshot()
+        {
+            ThrowIfDisposed();
+            return new BlockRuntimeSnapshot(RemainingUnits, UnitProgressSeconds);
+        }
+
+        internal void ApplySnapshotSilently(BlockRuntimeSnapshot snapshot)
+        {
+            ThrowIfDisposed();
+            RemainingUnits = snapshot.RemainingUnits;
+            UnitProgressSeconds = snapshot.UnitProgressSeconds;
+        }
+
+        internal void PublishCommittedGrant(
+            BlockGrantResult result,
+            System.Collections.Generic.List<Exception> errors)
+        {
+            if (OnGranted == null)
+            {
+                return;
+            }
+
+            foreach (Action<BlockGrantResult> observer in
+                     OnGranted.GetInvocationList())
+            {
+                try
+                {
+                    observer(result);
+                }
+                catch (Exception exception)
+                {
+                    errors.Add(exception);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Atomically adds Block and applies the effect's declared shared lifetime.
+        /// A same or longer declaration refreshes partial progress; a shorter one
+        /// adds only the amount. A cap limits only the gained amount and never
+        /// reduces existing Block.
+        /// </summary>
+        public BlockGrantResult Grant(
+            int amount,
+            int declaredLifetimeUnits,
+            int? cap = null)
+        {
+            ThrowIfDisposed();
+            if (amount < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(amount));
+            }
+
+            if (declaredLifetimeUnits < 1)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(declaredLifetimeUnits));
+            }
+
+            if (cap.HasValue && cap.Value < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(cap));
+            }
+
+            int previousAmount = owner.Block;
+            int previousLifetimeUnits = RemainingUnits;
+            float previousProgressSeconds = UnitProgressSeconds;
+
+            if (amount == 0 || owner.IsDead)
+            {
+                return CreateGrantResult(
+                    amount,
+                    0,
+                    previousAmount,
+                    previousLifetimeUnits,
+                    false,
+                    previousProgressSeconds);
+            }
+
+            long requestedTotal = (long)previousAmount + amount;
+            if (!cap.HasValue && requestedTotal > int.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(amount),
+                    amount,
+                    "Block total cannot exceed Int32.MaxValue.");
+            }
+
+            long available = cap.HasValue
+                ? Math.Max(0L, (long)cap.Value - previousAmount)
+                : int.MaxValue - (long)previousAmount;
+            int appliedAmount = (int)Math.Min(amount, available);
+            bool hasBlockAfterGrant = previousAmount > 0 || appliedAmount > 0;
+            bool lifetimeRefreshed = hasBlockAfterGrant
+                && declaredLifetimeUnits >= previousLifetimeUnits;
+
+            if (lifetimeRefreshed)
+            {
+                RemainingUnits = Math.Max(
+                    previousLifetimeUnits,
+                    declaredLifetimeUnits);
+                UnitProgressSeconds = 0f;
+            }
+
+            try
+            {
+                if (appliedAmount > 0)
+                {
+                    isApplyingGrant = true;
+                    owner.GainBlock(appliedAmount);
+                }
+            }
+            catch
+            {
+                RemainingUnits = previousLifetimeUnits;
+                UnitProgressSeconds = previousProgressSeconds;
+                throw;
+            }
+            finally
+            {
+                isApplyingGrant = false;
+            }
+
+            BlockGrantResult result = CreateGrantResult(
+                amount,
+                appliedAmount,
+                previousAmount,
+                previousLifetimeUnits,
+                lifetimeRefreshed,
+                previousProgressSeconds);
+            if (appliedAmount > 0 || lifetimeRefreshed)
+            {
+                OnGranted?.Invoke(result);
+            }
+
+            return result;
+        }
 
         /// <summary>
         /// Advances one completed card-turn duration unit.
@@ -184,11 +385,31 @@ namespace Game.Core.Runtime
                 RemainingUnits = 0;
                 UnitProgressSeconds = 0f;
             }
-            else if (args.Current > args.Previous)
+            else if (!isApplyingGrant && args.Current > args.Previous)
             {
                 RemainingUnits = Math.Max(RemainingUnits, 1);
                 UnitProgressSeconds = 0f;
             }
+        }
+
+        private BlockGrantResult CreateGrantResult(
+            int requestedAmount,
+            int appliedAmount,
+            int previousAmount,
+            int previousLifetimeUnits,
+            bool lifetimeRefreshed,
+            float previousProgressSeconds)
+        {
+            return new BlockGrantResult(
+                requestedAmount,
+                appliedAmount,
+                previousAmount,
+                owner.Block,
+                previousLifetimeUnits,
+                RemainingUnits,
+                lifetimeRefreshed,
+                previousProgressSeconds,
+                UnitProgressSeconds);
         }
 
         private void ThrowIfDisposed()

@@ -14,9 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Enemies.EnemyData
   Id: enemy.censer
   DisplayName: "\uB0C9\uAE30 \uD5A5\uB85C"
-  MaxHealth: 30
+  MaxHealth: 40
   MoveSpeed: 1.2
   MovePattern: 2
   TerritoryRadius: 5
   ActionList:
   - {fileID: 11400000, guid: 18566113a6fcba24b9eea2de0d9bc858, type: 2}
+  CardPattern: {fileID: 11400000, guid: aba0c0bffad2e7c45a1f37bc603ba2f3, type: 2}

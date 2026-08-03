@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using Game.Cards;
 using Game.Cards.Presentation;
+using Game.Core.Runtime;
 using Game.UI.Cards.Demo;
 using TMPro;
 using UnityEngine;
@@ -28,6 +30,7 @@ namespace Game.UI.Cards
         [SerializeField] private TMP_Text demoNameText;
         [SerializeField] private TMP_Text demoDescriptionText;
         [SerializeField] private StatusEffectPresentationCatalog statusCatalog;
+        [SerializeField] private Image combatPreviewStatusIcon;
         [SerializeField] private Image unavailableOverlay;
         [SerializeField] private Sprite missingArtwork;
         [SerializeField, Min(0f)] private float hoverRise = 28f;
@@ -42,6 +45,9 @@ namespace Game.UI.Cards
         private Vector3 layoutScale = Vector3.one;
         private int layoutSiblingIndex;
         private bool hasLayoutPose;
+        private PlayerState previewPlayer;
+        private EnemyState previewTarget;
+        private TooltipPresenter combatPreviewTooltip;
 
         public CardRuntime BoundCard { get; private set; }
         public bool IsHovered { get; private set; }
@@ -49,6 +55,8 @@ namespace Game.UI.Cards
             requestedInteractable
             && BoundCard != null
             && clickHandler != null;
+        public string CombatPreviewLabel { get; private set; } = string.Empty;
+        public string CombatPreviewTooltip { get; private set; } = string.Empty;
 
         public bool Initialize(
             Button button,
@@ -160,10 +168,16 @@ namespace Game.UI.Cards
 
         public void Unbind()
         {
+            combatPreviewTooltip?.Hide();
             RestoreLayoutPose();
             UnregisterClickListener();
             BoundCard = null;
             clickHandler = null;
+            previewPlayer = null;
+            previewTarget = null;
+            combatPreviewTooltip = null;
+            CombatPreviewLabel = string.Empty;
+            CombatPreviewTooltip = string.Empty;
             requestedInteractable = false;
             ClearDisplay();
             RefreshInteractable();
@@ -173,6 +187,24 @@ namespace Game.UI.Cards
         {
             requestedInteractable = interactable;
             RefreshInteractable();
+        }
+
+        /// <summary>
+        /// 현재 플레이어 상태로 카드의 직접 피해 표시만 보정한다. 실제 카드 데이터는
+        /// 변경하지 않으며 대상 Block은 preview에 포함하지 않는다.
+        /// </summary>
+        public void SetCombatPreview(
+            PlayerState player,
+            EnemyState target,
+            TooltipPresenter tooltipPresenter = null)
+        {
+            previewPlayer = player;
+            previewTarget = target;
+            combatPreviewTooltip = tooltipPresenter;
+            if (BoundCard != null)
+            {
+                RefreshDisplay();
+            }
         }
 
         /// <summary>
@@ -208,10 +240,15 @@ namespace Game.UI.Cards
             rect.localRotation = layoutRotation;
             rect.localScale = layoutScale * hoverScale;
             rect.SetAsLastSibling();
+            if (!string.IsNullOrWhiteSpace(CombatPreviewTooltip))
+            {
+                combatPreviewTooltip?.Schedule(CombatPreviewTooltip, rect);
+            }
         }
 
         public void OnPointerExit(PointerEventData eventData)
         {
+            combatPreviewTooltip?.Hide();
             RestoreLayoutPose();
         }
 
@@ -223,6 +260,7 @@ namespace Game.UI.Cards
 
         private void OnDisable()
         {
+            combatPreviewTooltip?.Hide();
             RestoreLayoutPose();
             UnregisterClickListener();
         }
@@ -288,6 +326,13 @@ namespace Game.UI.Cards
                 }
             }
 
+            RefreshCombatPreview(data);
+            RefreshCombatPreviewIcon();
+            if (!string.IsNullOrEmpty(CombatPreviewLabel))
+            {
+                description += $"\n[{CombatPreviewLabel}]";
+            }
+
             SetText(costText, demoCostText, cost);
             SetText(nameText, demoNameText, displayName);
             SetText(descriptionText, demoDescriptionText, description);
@@ -301,6 +346,67 @@ namespace Game.UI.Cards
                 ? data.Artwork
                 : missingArtwork;
             artworkImage.enabled = artworkImage.sprite != null;
+        }
+
+        private void RefreshCombatPreview(CardData data)
+        {
+            CombatPreviewLabel = string.Empty;
+            CombatPreviewTooltip = string.Empty;
+            if (!CardCombatForecast.TryCreateSlowAttackPreview(
+                    data,
+                    previewPlayer,
+                    previewTarget,
+                    out CardCombatPreviewForecast forecast))
+            {
+                return;
+            }
+
+            CombatPreviewLabel = "둔화 적용";
+            string damageSummary = FormatDamageSummary(
+                forecast.AdjustedDirectDamageHits);
+            CombatPreviewTooltip =
+                $"둔화 적용: 공격 보정 후 직접 피해 {damageSummary}. "
+                + "대상 Block 계산은 제외됩니다.";
+        }
+
+        private void RefreshCombatPreviewIcon()
+        {
+            if (combatPreviewStatusIcon == null)
+            {
+                return;
+            }
+
+            StatusEffectPresentationData presentation = null;
+            bool visible = !string.IsNullOrEmpty(CombatPreviewLabel)
+                && statusCatalog != null
+                && statusCatalog.TryGetPresentation(
+                    StatusEffects.SlowId,
+                    out presentation)
+                && presentation.HudSprite != null;
+            combatPreviewStatusIcon.sprite = visible
+                ? presentation.HudSprite
+                : null;
+            combatPreviewStatusIcon.gameObject.SetActive(visible);
+        }
+
+        private static string FormatDamageSummary(IReadOnlyList<int> hits)
+        {
+            bool uniform = true;
+            for (int index = 1; index < hits.Count; index++)
+            {
+                if (hits[index] != hits[0])
+                {
+                    uniform = false;
+                    break;
+                }
+            }
+
+            if (uniform)
+            {
+                return $"{hits[0]} × {hits.Count}";
+            }
+
+            return string.Join(" + ", hits);
         }
 
         private void ClearDisplay()
@@ -318,6 +424,11 @@ namespace Game.UI.Cards
             {
                 artworkImage.sprite = null;
                 artworkImage.enabled = false;
+            }
+            if (combatPreviewStatusIcon != null)
+            {
+                combatPreviewStatusIcon.sprite = null;
+                combatPreviewStatusIcon.gameObject.SetActive(false);
             }
         }
 

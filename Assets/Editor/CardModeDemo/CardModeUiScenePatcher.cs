@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Game.Battle;
 using Game.Cards;
 using Game.Development;
+using Game.UI.Cards;
 using Game.UI.Cards.Demo;
 using Game.Weapons;
 using TMPro;
@@ -23,6 +24,12 @@ namespace Game.EditorTools
         public const string IntegrationScenePath =
             "Assets/Scenes/Development/Dev_Integration.unity";
         private const string AssetRoot = "Assets/Art/UI/CardMode/Common/";
+        private const string EnergyIconPath =
+            "Assets/Art/UI/CardMode/Icons/icon_energy.png";
+        private const string BlockShieldIconPath =
+            "Assets/Art/UI/CardMode/Icons/icon_block_shield.png";
+        private const string CardModeVisualStylePath =
+            "Assets/ScriptableObjects/UI/CardMode/CardModeVisualStyle.asset";
 
         [MenuItem("Game/Setup/9. Patch Card UI into Integration Scene")]
         public static void PatchIntegrationScene()
@@ -37,6 +44,9 @@ namespace Game.EditorTools
             PreflightPatch(scene);
             PatchCommonStarterDeck(scene);
             PatchPileModal(scene);
+            PatchCombatFeedback(scene);
+            PatchTopHud(scene);
+            PatchCombatantBlockHuds(scene);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene, IntegrationScenePath, false))
             {
@@ -60,6 +70,14 @@ namespace Game.EditorTools
             LoadCommonStarterDeck();
             LoadSprite("ui_scroll_track.png");
             LoadSprite("ui_scroll_thumb.png");
+            LoadSpriteAtPath(EnergyIconPath);
+            LoadSpriteAtPath(BlockShieldIconPath);
+            if (AssetDatabase.LoadAssetAtPath<CardModeVisualStyle>(
+                    CardModeVisualStylePath) == null)
+            {
+                throw new InvalidOperationException(
+                    "CardModeVisualStyle is missing; rebuild card-mode assets first.");
+            }
 
             BattleModeController mode = FindSingle<BattleModeController>(scene);
             CardDuelRunner runner = FindSingle<CardDuelRunner>(scene);
@@ -97,6 +115,14 @@ namespace Game.EditorTools
         internal static void PatchCommonStarterDeck(Scene scene)
         {
             CardData[] cards = LoadCommonStarterDeck();
+            CardDeckProfileData commonProfile =
+                MvpDeckProfileContentBuilder.LoadProfile(
+                    MvpDeckProfileContentBuilder.CommonProfileId);
+            if (commonProfile == null)
+            {
+                throw new InvalidOperationException(
+                    "The common 10-card starter profile is missing.");
+            }
 
             BattleModeController mode = FindSingle<BattleModeController>(scene);
             CardDuelRunner runner = FindSingle<CardDuelRunner>(scene);
@@ -104,7 +130,8 @@ namespace Game.EditorTools
 
             var runnerObject = new SerializedObject(runner);
             WriteReferences(runnerObject, "_deckComposition", cards);
-            runnerObject.FindProperty("_starterDeckProfile").objectReferenceValue = null;
+            runnerObject.FindProperty("_starterDeckProfile").objectReferenceValue =
+                commonProfile;
             runnerObject.FindProperty("_useFixedSessionSeed").boolValue = false;
             runnerObject.ApplyModifiedPropertiesWithoutUndo();
         }
@@ -198,6 +225,247 @@ namespace Game.EditorTools
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        internal static void PatchCombatFeedback(Scene scene)
+        {
+            CardDuelRunner runner = FindSingle<CardDuelRunner>(scene);
+            CardBattleHudPresenter hud = ReadReference<CardBattleHudPresenter>(
+                new SerializedObject(runner),
+                "_hud");
+            TooltipPresenter tooltip =
+                hud.GetComponentInChildren<TooltipPresenter>(includeInactive: true);
+            if (tooltip == null)
+            {
+                throw new InvalidOperationException(
+                    "The active card HUD has no TooltipPresenter.");
+            }
+            var serializedHud = new SerializedObject(hud);
+            serializedHud.FindProperty("cardTooltip").objectReferenceValue = tooltip;
+
+            Text status = serializedHud.FindProperty("endTurnStatusText")
+                .objectReferenceValue as Text;
+            if (status == null)
+            {
+                Transform demoRoot = hud.transform.Find("CardModeDemoRoot");
+                if (demoRoot == null)
+                {
+                    throw new InvalidOperationException(
+                        "CardModeDemoRoot is missing; combat feedback cannot be patched.");
+                }
+
+                GameObject statusObject = CreateUi("EndTurnStatus", demoRoot);
+                RectTransform rect = statusObject.GetComponent<RectTransform>();
+                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+                rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.anchoredPosition = new Vector2(650f, -480f);
+                rect.sizeDelta = new Vector2(360f, 42f);
+                status = statusObject.AddComponent<Text>();
+                status.text = string.Empty;
+                status.fontSize = 16;
+                status.alignment = TextAnchor.MiddleCenter;
+                status.color = new Color32(255, 196, 92, 255);
+                status.raycastTarget = false;
+                Text resultText = serializedHud.FindProperty("resultText")
+                    .objectReferenceValue as Text;
+                status.font = resultText != null
+                    ? resultText.font
+                    : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                serializedHud.FindProperty("endTurnStatusText")
+                    .objectReferenceValue = status;
+            }
+
+            serializedHud.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        internal static void PatchTopHud(Scene scene)
+        {
+            CardDuelRunner runner = FindSingle<CardDuelRunner>(scene);
+            CardBattleHudPresenter hud = ReadReference<CardBattleHudPresenter>(
+                new SerializedObject(runner),
+                "_hud");
+            if (hud == null)
+            {
+                throw new InvalidOperationException(
+                    "CardDuelRunner._hud is missing.");
+            }
+            var serialized = new SerializedObject(hud);
+            Text energy = ReadReference<Text>(serialized, "energyText");
+            if (energy == null)
+            {
+                throw new InvalidOperationException(
+                    "CardBattleHudPresenter.energyText is missing.");
+            }
+
+            Transform visualRoot = hud.transform.Find("CardModeDemoRoot")
+                ?? hud.transform;
+            if (visualRoot != hud.transform)
+            {
+                Transform misplacedTurn = hud.transform.Find("CurrentTurn");
+                if (misplacedTurn != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(misplacedTurn.gameObject);
+                }
+
+                Transform misplacedBadge = hud.transform.Find("EnergyBadge");
+                if (misplacedBadge != null)
+                {
+                    if (energy.transform.IsChildOf(misplacedBadge))
+                    {
+                        energy.transform.SetParent(visualRoot, false);
+                    }
+                    UnityEngine.Object.DestroyImmediate(misplacedBadge.gameObject);
+                }
+            }
+
+            Transform title = visualRoot.Find("Title");
+            if (title != null)
+            {
+                UnityEngine.Object.DestroyImmediate(title.gameObject);
+            }
+
+            Transform currentTurnTransform = visualRoot.Find("CurrentTurn");
+            GameObject currentTurnObject = currentTurnTransform == null
+                ? CreateUi("CurrentTurn", visualRoot)
+                : currentTurnTransform.gameObject;
+            Text currentTurn = GetOrAdd<Text>(currentTurnObject);
+            currentTurn.font = energy.font;
+            currentTurn.fontSize = 23;
+            currentTurn.alignment = TextAnchor.MiddleLeft;
+            currentTurn.color = new Color32(230, 184, 74, 255);
+            currentTurn.text = "현재 턴 1";
+            RectTransform currentTurnRect = currentTurn.rectTransform;
+            currentTurnRect.anchorMin = new Vector2(0f, 1f);
+            currentTurnRect.anchorMax = new Vector2(0f, 1f);
+            currentTurnRect.pivot = new Vector2(0f, 1f);
+            currentTurnRect.anchoredPosition = new Vector2(28f, -24f);
+            currentTurnRect.sizeDelta = new Vector2(260f, 42f);
+
+            Transform badgeTransform = visualRoot.Find("EnergyBadge");
+            GameObject badgeObject = badgeTransform == null
+                ? CreateUi("EnergyBadge", visualRoot)
+                : badgeTransform.gameObject;
+            ConfigureRect(
+                badgeObject.GetComponent<RectTransform>(),
+                new Vector2(0.5f, 1f),
+                new Vector2(0.5f, 1f),
+                new Vector2(0f, -50f),
+                new Vector2(64f, 64f));
+            Image icon = GetOrAdd<Image>(badgeObject);
+            icon.sprite = LoadSpriteAtPath(EnergyIconPath);
+            icon.preserveAspect = true;
+            Button energyFocusTarget = GetOrAdd<Button>(badgeObject);
+            energyFocusTarget.targetGraphic = icon;
+            energyFocusTarget.transition = Selectable.Transition.None;
+
+            energy.transform.SetParent(badgeObject.transform, false);
+            energy.gameObject.name = "Energy";
+            Stretch(energy.rectTransform);
+            energy.alignment = TextAnchor.MiddleCenter;
+            energy.fontSize = 23;
+            energy.color = Color.white;
+            energy.text = "0";
+            Outline energyOutline = GetOrAdd<Outline>(energy.gameObject);
+            energyOutline.effectColor = new Color32(20, 24, 34, 230);
+            energyOutline.effectDistance = new Vector2(1f, -1f);
+
+            serialized.FindProperty("energyText").objectReferenceValue = energy;
+            serialized.FindProperty("completedTurnsText").objectReferenceValue =
+                currentTurn;
+            Button actionMode = ReadReference<Button>(serialized, "actionModeButton");
+            if (actionMode != null)
+            {
+                Transform focusTransform = actionMode.transform.Find(
+                    "TooltipFocusTarget");
+                GameObject focusObject = focusTransform == null
+                    ? CreateUi("TooltipFocusTarget", actionMode.transform)
+                    : focusTransform.gameObject;
+                Stretch(focusObject.GetComponent<RectTransform>());
+                Image focusImage = GetOrAdd<Image>(focusObject);
+                focusImage.color = Color.clear;
+                Button focusButton = GetOrAdd<Button>(focusObject);
+                focusButton.targetGraphic = focusImage;
+                focusButton.transition = Selectable.Transition.None;
+                serialized.FindProperty("actionModeTooltipTarget")
+                    .objectReferenceValue = focusButton;
+            }
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        internal static void PatchCombatantBlockHuds(Scene scene)
+        {
+            CardDuelRunner runner = FindSingle<CardDuelRunner>(scene);
+            CardBattleHudPresenter hud = ReadReference<CardBattleHudPresenter>(
+                new SerializedObject(runner),
+                "_hud");
+            CardModeVisualStyle visualStyle =
+                AssetDatabase.LoadAssetAtPath<CardModeVisualStyle>(
+                    CardModeVisualStylePath);
+            if (hud == null || visualStyle == null)
+            {
+                throw new InvalidOperationException(
+                    "Card HUD or visual style is missing for Block HUD patching.");
+            }
+
+            BlockHudPresenter[] presenters =
+                hud.GetComponentsInChildren<BlockHudPresenter>(true);
+            if (presenters.Length != 2)
+            {
+                throw new InvalidOperationException(
+                    "Expected exactly two Block HUD presenters in Dev_Integration.");
+            }
+
+            for (int index = 0; index < presenters.Length; index++)
+            {
+                BlockHudPresenter presenter = presenters[index];
+                var serialized = new SerializedObject(presenter);
+                GameObject shieldRoot = ReadReference<GameObject>(
+                    serialized,
+                    "shieldRoot");
+                TMP_Text valueText = ReadReference<TMP_Text>(
+                    serialized,
+                    "valueText");
+                if (shieldRoot == null || valueText == null)
+                {
+                    throw new InvalidOperationException(
+                        "Block HUD references are incomplete in Dev_Integration.");
+                }
+
+                bool playerSide = presenter.transform.name.StartsWith("Player");
+                ConfigureRect(
+                    shieldRoot.GetComponent<RectTransform>(),
+                    new Vector2(0.5f, 0.5f),
+                    new Vector2(0.5f, 0.5f),
+                    new Vector2(playerSide ? 174f : -174f, -122f),
+                    new Vector2(58f, 58f));
+                Image shieldImage = GetOrAdd<Image>(shieldRoot);
+                shieldImage.sprite = visualStyle.BlockShieldSprite;
+                shieldImage.preserveAspect = true;
+                shieldImage.raycastTarget = false;
+                ConfigureRect(
+                    valueText.rectTransform,
+                    new Vector2(0.5f, 0.5f),
+                    new Vector2(0.5f, 0.5f),
+                    new Vector2(0f, -43f),
+                    new Vector2(70f, 24f));
+                valueText.alignment = TextAlignmentOptions.Center;
+                Transform statusRoot = presenter.transform.Find("Statuses");
+                if (statusRoot != null)
+                {
+                    ConfigureRect(
+                        statusRoot.GetComponent<RectTransform>(),
+                        new Vector2(0.5f, 0.5f),
+                        new Vector2(0.5f, 0.5f),
+                        new Vector2(0f, -204f),
+                        new Vector2(320f, 52f));
+                }
+                serialized.FindProperty("shieldImage").objectReferenceValue =
+                    shieldImage;
+                serialized.FindProperty("visualStyle").objectReferenceValue =
+                    visualStyle;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(presenter);
+            }
+        }
+
         private static Scrollbar EnsureScrollbar(
             Transform scrollRoot,
             Sprite trackSprite,
@@ -281,6 +549,16 @@ namespace Game.EditorTools
             return sprite;
         }
 
+        private static Sprite LoadSpriteAtPath(string path)
+        {
+            Sprite sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            if (sprite == null)
+            {
+                throw new InvalidOperationException("Missing card UI Sprite: " + path);
+            }
+            return sprite;
+        }
+
         private static CardData[] LoadCommonStarterDeck()
         {
             CardData attackSlot = RequireCard(BasicAttackCardCatalog.SlotCardId);
@@ -292,6 +570,8 @@ namespace Game.EditorTools
                 attackSlot,
                 attackSlot,
                 attackSlot,
+                attackSlot,
+                defense,
                 defense,
                 defense,
                 defense,

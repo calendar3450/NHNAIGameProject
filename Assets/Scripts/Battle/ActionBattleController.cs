@@ -318,11 +318,18 @@ namespace Game.Battle
                 return;
             }
 
+            // 발사 시 Slow 스냅샷으로 0이 된 탄환도 유효한 Attack 시도다.
+            // DamageRequest의 양수 base 계약은 유지하면서 동일한 floor 결과를
+            // 재현해 피격 반응과 피드백을 한 번 발행한다.
+            bool hasZeroDamageSnapshot = projectile.Damage == 0;
             var request = new DamageRequest(
                 projectile.SourceId,
                 target.CombatantId,
-                projectile.Damage,
-                hitIndex: projectile.HitIndex);
+                hasZeroDamageSnapshot ? 1 : projectile.Damage,
+                hitIndex: projectile.HitIndex,
+                attackerDamageMultiplier: hasZeroDamageSnapshot
+                    ? StatusEffects.SlowMultiplier
+                    : 1f);
             _damageResolver.Resolve(
                 request,
                 target.State,

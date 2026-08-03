@@ -21,7 +21,6 @@ MonoBehaviour:
   TargetType: 1
   Effects:
   - {fileID: 11400000, guid: f2bab147df8a4c546afcc43a7ee8486b, type: 2}
-  - {fileID: 11400000, guid: 3048a785fb2f25d4eb643bf99436ee50, type: 2}
   Rarity: 0
   Tags:
   - defense

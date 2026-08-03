@@ -51,7 +51,7 @@ namespace Game.ActionMode
 
         public void Launch(in ProjectileLaunchData data, ProjectilePool ownerPool, IProjectileHitSink hitSink)
         {
-            transform.position = data.Origin;
+            _rigidbody.position = data.Origin;
             _origin = data.Origin;
             _direction = data.Direction.sqrMagnitude < 1e-6f ? Vector2.right : data.Direction.normalized;
             _speed = data.Speed;

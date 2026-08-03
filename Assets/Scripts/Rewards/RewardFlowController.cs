@@ -43,6 +43,7 @@ namespace Game.Rewards
         private bool _pendingIsBossRoom;
         private int _pendingReadyFrames;
         private bool _isPanelOpen;
+        private RewardOpportunityCompletionToken _rewardOpportunityToken;
 
         private void Start()
         {
@@ -87,6 +88,8 @@ namespace Game.Rewards
 
         private void OnDestroy()
         {
+            CompleteArmedOpportunityAsAbandoned();
+
             if (_battle != null)
             {
                 _battle.OnRoomCleared -= HandleRoomCleared;
@@ -100,6 +103,15 @@ namespace Game.Rewards
 
         private void Update()
         {
+            if (_armedContext != null
+                && _battle != null
+                && _battle.ActiveRoom != null
+                && _battle.LastClearedRoom != null
+                && !object.ReferenceEquals(_battle.ActiveRoom, _battle.LastClearedRoom))
+            {
+                CompleteArmedOpportunityAsAbandoned();
+            }
+
             // 클리어 시 ActionBattleController가 종결 래치로 모드를 BattleResolving으로 바꾸고,
             // BattleModeController가 다음 Update에서 카드 모드 잔재(입력맵·타임스케일)를 정리한다.
             // 그 정리가 끝난 뒤에 상자를 내놓도록 조건 충족 후 한 프레임을 더 기다린다 (소유권 충돌 방지).
@@ -144,9 +156,12 @@ namespace Game.Rewards
 
         private void SpawnChest(BattleContext context)
         {
-            // 아직 열지 않은 이전 방 상자가 있으면 새 방 것으로 대체된다 —
-            // 상자를 건너뛰고 다음 전투를 시작한 것은 해당 보상 포기로 간주한다.
+            CompleteArmedOpportunityAsAbandoned();
+
+            // 상자가 등장한 순간부터 하나의 보상 기회다. 다음 상자가 이를 대체하면
+            // 열지 않은 이전 상자는 정상적인 포기로 정확히 한 번 완료된다.
             _armedContext = context;
+            _rewardOpportunityToken = RunProgress.BeginRewardOpportunity();
 
             Room cleared = _battle.LastClearedRoom;
             Vector3 position = cleared != null
@@ -158,6 +173,24 @@ namespace Game.Rewards
             // (기존에는 패널을 닫을 때 풀었다 — 상자 방식에서는 클리어 직후가 전투 사이 구간이다.)
             ResumePlay();
             Debug.Log("[RewardFlowController] 보상 상자 등장 — 방 중앙에서 개봉 대기");
+        }
+
+        private void CompleteArmedOpportunityAsAbandoned()
+        {
+            if (_armedContext == null)
+            {
+                return;
+            }
+
+            RunProgress.TryCompleteRewardOpportunity(
+                _rewardOpportunityToken,
+                RewardOpportunityCompletionKind.UnopenedChestAbandoned);
+            _armedContext = null;
+            _rewardOpportunityToken = default;
+            if (_chest != null)
+            {
+                _chest.Hide();
+            }
         }
 
         private void HandleChestOpened()
@@ -174,6 +207,11 @@ namespace Game.Rewards
 
         private void OpenPanel(BattleContext context)
         {
+            if (!_rewardOpportunityToken.IsValid)
+            {
+                return;
+            }
+
             // 열리는 순간 플래그를 세워 같은 전투의 재지급을 차단한다 (BattleContext.RewardGranted, M7).
             context.RewardGranted = true;
 
@@ -203,6 +241,7 @@ namespace Game.Rewards
             if (!_panel.Show(candidates, HandleSelected, HandleSkipped))
             {
                 Debug.LogError("[RewardFlowController] 보상 패널 표시 실패 — 흐름을 건너뜁니다", this);
+                CancelTechnicalFailureOpportunity();
                 ResumePlay();
                 return;
             }
@@ -220,8 +259,12 @@ namespace Game.Rewards
 
             if (selectableCount == 0)
             {
-                // 모든 슬롯이 총기(≈25%^슬롯 수) — 획득 가능한 총기가 없어 건너뛰기만 가능하다.
-                Debug.Log("[RewardFlowController] 선택 가능한 보상 없음 (전 슬롯 총기) — 건너뛰기만 가능");
+                Debug.Log("[RewardFlowController] 선택 가능한 보상이 없어 기회를 자동 완료합니다.");
+                RunProgress.TryCompleteRewardOpportunity(
+                    _rewardOpportunityToken,
+                    RewardOpportunityCompletionKind.EmptyCandidateAutoComplete);
+                ClosePanel();
+                return;
             }
 
             Debug.Log($"[RewardFlowController] 보상 선택 시작 — 후보 {candidates.Count}개");
@@ -250,9 +293,16 @@ namespace Game.Rewards
 
         private void HandleSelected(RewardCandidate candidate)
         {
+            if (!_isPanelOpen || !_rewardOpportunityToken.IsValid)
+            {
+                return;
+            }
+
+            bool applied = false;
             if (candidate.Kind == RewardSlotKind.Card && candidate.Card != null)
             {
                 _cardDuel.PlayerDeck.Add(candidate.Card);
+                applied = true;
                 Debug.Log($"[RewardFlowController] 카드 보상 획득: {candidate.Card.DisplayName} — 보유 {_cardDuel.PlayerDeck.Cards.Count}장");
             }
             else if (candidate.Kind == RewardSlotKind.Gun && candidate.Item != null)
@@ -261,6 +311,7 @@ namespace Game.Rewards
                     _battle.Player.PlayerState, _battle.TryEquipWeapon);
                 if (candidate.Item.TryApply(applyContext, out string error))
                 {
+                    applied = true;
                     Debug.Log($"[RewardFlowController] 총기 보상 획득·장착: {candidate.Item.DisplayName}");
                 }
                 else
@@ -269,12 +320,31 @@ namespace Game.Rewards
                 }
             }
 
+            if (applied)
+            {
+                RunProgress.TryCompleteRewardOpportunity(
+                    _rewardOpportunityToken,
+                    RewardOpportunityCompletionKind.RewardSelected);
+            }
+            else
+            {
+                CancelTechnicalFailureOpportunity();
+            }
+
             ClosePanel();
         }
 
         private void HandleSkipped()
         {
+            if (!_isPanelOpen || !_rewardOpportunityToken.IsValid)
+            {
+                return;
+            }
+
             Debug.Log("[RewardFlowController] 보상 건너뛰기");
+            RunProgress.TryCompleteRewardOpportunity(
+                _rewardOpportunityToken,
+                RewardOpportunityCompletionKind.ExplicitSkip);
             ClosePanel();
         }
 
@@ -282,7 +352,14 @@ namespace Game.Rewards
         {
             _panel.Hide();
             _isPanelOpen = false;
+            _rewardOpportunityToken = default;
             ResumePlay();
+        }
+
+        private void CancelTechnicalFailureOpportunity()
+        {
+            RunProgress.TryCancelRewardOpportunity(_rewardOpportunityToken);
+            _rewardOpportunityToken = default;
         }
 
         private void ResumePlay()

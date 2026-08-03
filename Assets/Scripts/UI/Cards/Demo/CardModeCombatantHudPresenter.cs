@@ -34,7 +34,10 @@ namespace Game.UI.Cards.Demo
             RefreshHealth();
         }
 
-        public bool Bind(CombatantState combatant, Sprite portrait)
+        public bool Bind(
+            CombatantState combatant,
+            Sprite portrait,
+            DamageResolver damageResolver = null)
         {
             if (combatant == null
                 || portraitImage == null
@@ -50,7 +53,7 @@ namespace Game.UI.Cards.Demo
             owner.OnHealthChanged += HandleHealthChanged;
             portraitImage.sprite = portrait;
             portraitImage.enabled = portrait != null;
-            if (!blockPresenter.Bind(owner))
+            if (!blockPresenter.Bind(owner, damageResolver))
             {
                 Unbind();
                 return false;
