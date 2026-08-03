@@ -198,29 +198,46 @@ namespace Game.ActionMode
                 return;
             }
 
-            Projectile projectile = _projectilePool.Get();
-            if (projectile == null)
-            {
-                return;   // 풀 고갈 — 풀이 이미 오류 로그를 남김
-            }
-
             Vector2 origin = _firePoint != null ? (Vector2)_firePoint.position : _rigidbody.position;
-            Vector2 direction = AimMath.ApplySpreadDegrees(_aimDirection, _weapon.Stats.Spread, Random.value);
             PlayerProjectileSnapshot snapshot = PlayerProjectileSnapshotPolicy.Create(
                 _weapon.Stats.Damage,
                 _weapon.Stats.ProjectileSpeed,
                 StatusEffects.HasSlow(_playerState));
-            projectile.Launch(
-                new ProjectileLaunchData(
-                    origin, direction, snapshot.Speed, snapshot.Damage,
-                    ProjectileTeam.Player, "player", _projectileLifetimeSeconds, hitIndex: 0),
-                _projectilePool, _hitSink);
-            if (projectile.TryGetComponent(out ProjectileFlipbookVisual flipbook))
+
+            // 산탄(PelletCount 2+)은 확산각 전체에 균등 부채꼴로 배치해 근거리 대상이
+            // 여러 발을 동시에 맞을 수 있게 한다. 단발 무기는 기존처럼 확산각 안 무작위 1발.
+            int pelletCount = Mathf.Max(1, _weapon.Stats.PelletCount);
+            bool spawnedAny = false;
+            for (int i = 0; i < pelletCount; i++)
             {
-                flipbook.Apply(_projectileVisualStyle, direction);
+                Projectile projectile = _projectilePool.Get();
+                if (projectile == null)
+                {
+                    break;   // 풀 고갈 — 풀이 이미 오류 로그를 남김
+                }
+
+                float random01 = pelletCount == 1
+                    ? Random.value
+                    : i / (float)(pelletCount - 1);
+                Vector2 direction =
+                    AimMath.ApplySpreadDegrees(_aimDirection, _weapon.Stats.Spread, random01);
+                projectile.Launch(
+                    new ProjectileLaunchData(
+                        origin, direction, snapshot.Speed, snapshot.Damage,
+                        ProjectileTeam.Player, "player", _projectileLifetimeSeconds, hitIndex: i),
+                    _projectilePool, _hitSink);
+                if (projectile.TryGetComponent(out ProjectileFlipbookVisual flipbook))
+                {
+                    flipbook.Apply(_projectileVisualStyle, direction);
+                }
+
+                spawnedAny = true;
             }
 
-            ProjectileFired?.Invoke();
+            if (spawnedAny)
+            {
+                ProjectileFired?.Invoke();
+            }
         }
     }
 }

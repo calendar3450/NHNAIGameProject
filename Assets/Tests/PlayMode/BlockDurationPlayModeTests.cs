@@ -320,7 +320,11 @@ namespace Game.Tests.PlayMode
                 CreateMapping(StandardWeaponIds.Rifle, BasicAttackCardCatalog.RifleCardId),
                 CreateMapping(
                     StandardWeaponIds.Flamethrower,
-                    BasicAttackCardCatalog.FlamethrowerCardId)
+                    BasicAttackCardCatalog.FlamethrowerCardId),
+                CreateMapping(StandardWeaponIds.Shotgun, BasicAttackCardCatalog.ShotgunCardId),
+                CreateMapping(
+                    StandardWeaponIds.GrenadeLauncher,
+                    BasicAttackCardCatalog.GrenadeLauncherCardId)
             };
             return catalog;
         }

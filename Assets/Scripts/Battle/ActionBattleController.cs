@@ -263,6 +263,14 @@ namespace Game.Battle
             {
                 weaponId = StandardWeaponIds.Flamethrower;
             }
+            else if (keyboard.digit4Key.wasPressedThisFrame)
+            {
+                weaponId = StandardWeaponIds.Shotgun;
+            }
+            else if (keyboard.digit5Key.wasPressedThisFrame)
+            {
+                weaponId = StandardWeaponIds.GrenadeLauncher;
+            }
 
             if (weaponId == null)
             {

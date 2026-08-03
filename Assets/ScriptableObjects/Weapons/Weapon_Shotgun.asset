@@ -14,10 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Weapons.WeaponData
   Id: weapon.shotgun
   DisplayName: "샷건"
-  Damage: 10
+  Damage: 4
   FireRate: 1.2
   ProjectileSpeed: 12
-  Spread: 10
+  Spread: 30
+  PelletCount: 5
   MagazineCapacity: 2
   MaxReserveAmmo: 999
   ReloadTime: 1.5
