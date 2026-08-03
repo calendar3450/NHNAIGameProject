@@ -247,7 +247,7 @@
 | `weapon.pistol` | 저격총 (구 권총 — 표시명·수치만 교체, ID 유지) | 직접 피해 15 | `Weapon_Basic.asset` (연사 0.8, 탄창 5, 재장전 2.5초) |
 | `weapon.rifle` | 소총 | 직접 피해 8 | `Weapon_Rifle.asset` (연사 6, 탄창 30, 재장전 1.8초 — 피해 외 임시 확정) |
 | `weapon.flamethrower` | 화염방사기 | 즉시 피해 3, 화상 부여 스택은 후속 결정 | `Weapon_Flamethrower.asset` (연사 10, 탄창 60, 재장전 2초 — 피해 외 임시 확정, 화상 부여는 후속) |
-| `weapon.shotgun` | 샷건 | 직접 피해 10 | `Weapon_Shotgun.asset` (연사 1.2, 확산 10, 탄창 2, 재장전 1.5초 — 임시 확정) |
+| `weapon.shotgun` | 샷건 | 산탄 5발 × 피해 4 (확산 30° 균등 부채꼴) | `Weapon_Shotgun.asset` (연사 1.2, PelletCount 5, 탄창 2, 재장전 1.5초 — 임시 확정) |
 | `weapon.grenade_launcher` | 유탄발사기 | 직접 피해 12 | `Weapon_GrenadeLauncher.asset` (연사 1, 탄속 7, 탄창 6, 재장전 2초 — 임시 확정) |
 
 런 초기 장착 ID는 `weapon.pistol`이며, 소총·화염방사기·샷건·유탄발사기는
@@ -637,4 +637,5 @@ Weapon_GrenadeLauncher]`).
 | 0.9.0 | 2026-08-02 12:35 KST | 일반 적 11종 카드 고정 순환·HP, 카드 전용 schema, 실제 10장/개발 14장 분리와 보상 기회별 출현 eligibility 확정 | 이서영 |
 | 0.10.0 | 2026-08-03 KST | 기본 무기 저격총 교체(표시명·수치, ID 유지), 총기 풀 3종 확장, 계획 총기 5종(등급·치환 카드) 표 추가 | 민정기 |
 | 0.11.0 | 2026-08-03 KST | 샷건·유탄발사기 표준 총기 승격 — WeaponData·치환 카드(6/5) 생성, 카탈로그 5종 확장, 총기 풀 5종 편입 | 민정기 |
+| 0.11.1 | 2026-08-03 KST | 산탄 메커니즘 추가 (PelletCount) — 샷건을 확산 30° 균등 부채꼴 5발 × 피해 4로 전환, 기본 무기 샷건 교체 | 민정기 |
 

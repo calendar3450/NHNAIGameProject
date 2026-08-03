@@ -23,6 +23,9 @@ namespace Game.Weapons
         [Tooltip("확산 각도(도)")]
         [Min(0f)] public float Spread;
 
+        [Tooltip("1발(탄약 1 소비)당 탄환 수 — 2 이상이면 확산각 전체에 부채꼴로 퍼진다 (산탄총)")]
+        [Min(1)] public int PelletCount = 1;
+
         [Min(1)] public int MagazineCapacity = 12;
 
         [Tooltip("유한 예비 탄약. 테스트 데이터는 크게 설정한다 (DEVELOPMENT_PLAN 15절)")]
@@ -38,7 +41,7 @@ namespace Game.Weapons
         {
             return new WeaponStats(
                 Damage, FireRate, ProjectileSpeed, Spread,
-                MagazineCapacity, MaxReserveAmmo, ReloadTime);
+                MagazineCapacity, MaxReserveAmmo, ReloadTime, PelletCount);
         }
     }
 }

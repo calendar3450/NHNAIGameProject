@@ -15,8 +15,14 @@ namespace Game.Weapons
             float spread,
             int magazineCapacity,
             int maxReserveAmmo,
-            float reloadTime)
+            float reloadTime,
+            int pelletCount = 1)
         {
+            if (pelletCount < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(pelletCount), pelletCount, "발당 탄환 수는 1 이상이어야 합니다.");
+            }
+
             if (damage <= 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(damage), damage, "피해는 1 이상이어야 합니다.");
@@ -49,6 +55,7 @@ namespace Game.Weapons
             MagazineCapacity = magazineCapacity;
             MaxReserveAmmo = maxReserveAmmo;
             ReloadTime = reloadTime;
+            PelletCount = pelletCount;
         }
 
         public int Damage { get; }
@@ -66,6 +73,9 @@ namespace Game.Weapons
         public int MaxReserveAmmo { get; }
 
         public float ReloadTime { get; }
+
+        /// <summary>1발(탄약 1 소비)당 생성되는 탄환 수 — 산탄총은 확산각 전체에 부채꼴로 퍼진다.</summary>
+        public int PelletCount { get; }
 
         public float FireCooldownSeconds => 1f / FireRate;
     }
