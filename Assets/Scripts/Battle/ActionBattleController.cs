@@ -29,6 +29,9 @@ namespace Game.Battle
 
         [Tooltip("화염방사기 투사체 분사 연출 (프레임이 비어 있으면 기본 탄환 외형)")]
         [SerializeField] private ProjectileVisualStyle _flamethrowerProjectileStyle;
+
+        [Tooltip("유탄발사기 투사체 포탄 연출 (프레임이 비어 있으면 기본 탄환 외형)")]
+        [SerializeField] private ProjectileVisualStyle _grenadeLauncherProjectileStyle;
         [SerializeField] private ProjectilePool _playerProjectilePool;
         [SerializeField] private ProjectilePool _enemyProjectilePool;
         [SerializeField] private ActionHudPresenter _hud;
@@ -510,13 +513,23 @@ namespace Game.Battle
             return true;
         }
 
-        /// <summary>무기별 투사체 외형 적용 — 현재는 화염방사기만 전용 분사 연출을 가진다.</summary>
+        /// <summary>무기별 투사체 외형 적용 — 화염방사기(분사)와 유탄발사기(포탄)가 전용 연출을 가진다.</summary>
         private void ApplyProjectileVisualFor(string weaponId)
         {
-            _player.SetProjectileVisualStyle(
-                string.Equals(weaponId, StandardWeaponIds.Flamethrower, StringComparison.Ordinal)
-                    ? _flamethrowerProjectileStyle
-                    : null);
+            ProjectileVisualStyle style = null;
+            if (string.Equals(weaponId, StandardWeaponIds.Flamethrower, StringComparison.Ordinal))
+            {
+                style = _flamethrowerProjectileStyle;
+            }
+            else if (string.Equals(
+                         weaponId,
+                         StandardWeaponIds.GrenadeLauncher,
+                         StringComparison.Ordinal))
+            {
+                style = _grenadeLauncherProjectileStyle;
+            }
+
+            _player.SetProjectileVisualStyle(style);
         }
 
         /// <summary>카탈로그에서 ID로 무기 데이터를 찾는다. 없으면 null.</summary>

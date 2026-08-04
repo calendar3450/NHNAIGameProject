@@ -224,7 +224,9 @@ namespace Game.ActionMode
                 projectile.Launch(
                     new ProjectileLaunchData(
                         origin, direction, snapshot.Speed, snapshot.Damage,
-                        ProjectileTeam.Player, "player", _projectileLifetimeSeconds, hitIndex: i),
+                        ProjectileTeam.Player, "player", _projectileLifetimeSeconds, hitIndex: i,
+                        detonationDistance: _weapon.Stats.DetonationDistance,
+                        explosionRadius: _weapon.Stats.ExplosionRadius),
                     _projectilePool, _hitSink);
                 if (projectile.TryGetComponent(out ProjectileFlipbookVisual flipbook))
                 {

@@ -26,6 +26,12 @@ namespace Game.Weapons
         [Tooltip("1발(탄약 1 소비)당 탄환 수 — 2 이상이면 확산각 전체에 부채꼴로 퍼진다 (산탄총)")]
         [Min(1)] public int PelletCount = 1;
 
+        [Tooltip("이 거리만큼 비행하면 자폭 (유탄). 0이면 자폭 없음")]
+        [Min(0f)] public float DetonationDistance;
+
+        [Tooltip("폭발 반경 — 착탄·자폭 시 반경 내 적군 전원 피해. 0이면 단일 대상 탄환")]
+        [Min(0f)] public float ExplosionRadius;
+
         [Min(1)] public int MagazineCapacity = 12;
 
         [Tooltip("유한 예비 탄약. 테스트 데이터는 크게 설정한다 (DEVELOPMENT_PLAN 15절)")]
@@ -41,7 +47,8 @@ namespace Game.Weapons
         {
             return new WeaponStats(
                 Damage, FireRate, ProjectileSpeed, Spread,
-                MagazineCapacity, MaxReserveAmmo, ReloadTime, PelletCount);
+                MagazineCapacity, MaxReserveAmmo, ReloadTime, PelletCount,
+                DetonationDistance, ExplosionRadius);
         }
     }
 }

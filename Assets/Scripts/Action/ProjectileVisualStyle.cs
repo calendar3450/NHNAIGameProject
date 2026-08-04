@@ -26,6 +26,21 @@ namespace Game.ActionMode
         [Min(0.01f)]
         public float GrowSeconds = 0.25f;
 
+        [Tooltip("포물선 최대 높이 (유닛, 표현 전용) — 자폭 거리가 있는 탄환만 적용된다. 0이면 없음")]
+        [Min(0f)]
+        public float ArcHeight;
+
+        [Tooltip("폭발 연출 프레임 (1회 재생) — 비어 있으면 폭발 연출 없음")]
+        public Sprite[] ExplosionFrames;
+
+        [Min(1f)]
+        public float ExplosionFramesPerSecond = 18f;
+
+        [Min(0.05f)]
+        public float ExplosionScale = 1f;
+
         public bool HasFrames => Frames != null && Frames.Length > 0;
+
+        public bool HasExplosionFrames => ExplosionFrames != null && ExplosionFrames.Length > 0;
     }
 }
