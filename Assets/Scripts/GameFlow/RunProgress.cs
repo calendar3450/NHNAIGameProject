@@ -99,6 +99,8 @@ namespace Game.GameFlow
         private static long _runGeneration = 1;
         private static long _nextRewardOpportunityId = 1;
         private static long _activeRewardOpportunityId;
+        private static readonly List<string> _roomVisitPath = new List<string>();
+        private static readonly HashSet<string> _visitedRoomIds = new HashSet<string>();
 
         /// <summary>현재 층 (1부터 시작).</summary>
         public static int CurrentFloor { get; private set; } = 1;
@@ -111,12 +113,27 @@ namespace Game.GameFlow
         /// development diagnostics and deterministic tests, never as player-facing input.
         /// </summary>
         public static int? CurrentDungeonSeed { get; private set; }
+        public static IReadOnlyList<string> RoomVisitPath => _roomVisitPath;
+        public static IReadOnlyCollection<string> VisitedRoomIds => _visitedRoomIds;
 
         public static int BeginDungeonGeneration(int? seedOverride = null)
         {
             int seed = seedOverride ?? new SessionRandomProvider().Seed;
             CurrentDungeonSeed = seed;
+            _roomVisitPath.Clear();
+            _visitedRoomIds.Clear();
             return seed;
+        }
+
+        public static void RecordRoomVisit(string roomId)
+        {
+            if (string.IsNullOrEmpty(roomId))
+            {
+                throw new System.ArgumentException("Room id is required.", nameof(roomId));
+            }
+
+            _roomVisitPath.Add(roomId);
+            _visitedRoomIds.Add(roomId);
         }
 
         /// <summary>현재 층의 적 공격력 배율 (1층 = 1.0).</summary>
@@ -279,6 +296,8 @@ namespace Game.GameFlow
             CurrentFloor = 1;
             CompletedRewardOpportunityCount = 0;
             CurrentDungeonSeed = null;
+            _roomVisitPath.Clear();
+            _visitedRoomIds.Clear();
             _activeRewardOpportunityId = 0;
             _nextRewardOpportunityId = 1;
             _runGeneration++;

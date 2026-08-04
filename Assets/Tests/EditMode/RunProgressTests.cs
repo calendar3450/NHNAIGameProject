@@ -53,6 +53,24 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void RoomVisitObservation_PreservesPathAndDistinctRoomsUntilRegeneration()
+        {
+            RunProgress.BeginDungeonGeneration(42);
+            RunProgress.RecordRoomVisit("Start");
+            RunProgress.RecordRoomVisit("C1");
+            RunProgress.RecordRoomVisit("Start");
+
+            Assert.That(RunProgress.RoomVisitPath,
+                Is.EqualTo(new[] { "Start", "C1", "Start" }));
+            Assert.That(RunProgress.VisitedRoomIds,
+                Is.EquivalentTo(new[] { "Start", "C1" }));
+
+            RunProgress.BeginDungeonGeneration(43);
+            Assert.That(RunProgress.RoomVisitPath, Is.Empty);
+            Assert.That(RunProgress.VisitedRoomIds, Is.Empty);
+        }
+
+        [Test]
         public void NewRun_StartsAtFloorOne_WithNoCarriedDeck()
         {
             Assert.That(RunProgress.CurrentFloor, Is.EqualTo(1));

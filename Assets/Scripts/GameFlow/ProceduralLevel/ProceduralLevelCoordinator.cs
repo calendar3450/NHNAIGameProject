@@ -20,10 +20,12 @@ namespace Game.GameFlow.ProceduralLevel
         private const float CombatEntryTriggerInset = 2.25f;
 
         [SerializeField] private ActionBattleController _battle;
+        [SerializeField] private CardDuelRunner _cardDuel;
         [SerializeField] private RewardFlowController _rewardFlow;
         [SerializeField] private ProceduralLevelMaterializer _materializer;
         [SerializeField] private ProceduralMinimapPresenter _minimapPresenter;
         [SerializeField] private ProceduralFogPresenter _fogPresenter;
+        [SerializeField] private ProceduralLevelLoadingPresenter _loadingPresenter;
         [SerializeField] private EnemyController[] _earlyEnemyPrefabs;
         [SerializeField] private EnemyController[] _midEnemyPrefabs;
         [SerializeField] private EnemyController[] _lateEnemyPrefabs;
@@ -40,6 +42,7 @@ namespace Game.GameFlow.ProceduralLevel
         private Transform _runtimeRoot;
         private int _generationVersion;
         private DungeonCell? _lastPlayerCell;
+        private FloorPortal _floorPortal;
 
         public DungeonFloorPlan CurrentPlan => _plan;
         public RoomExplorationState Exploration => _exploration;
@@ -49,7 +52,7 @@ namespace Game.GameFlow.ProceduralLevel
         private IEnumerator Start()
         {
             yield return null;
-            GenerateNewFloor();
+            yield return GenerateNewFloor();
         }
 
         private void Update()
@@ -77,54 +80,104 @@ namespace Game.GameFlow.ProceduralLevel
             _lastPlayerCell = currentCell;
         }
 
-        public void GenerateNewFloor(int? seedOverride = null)
+        public Coroutine GenerateNewFloor(int? seedOverride = null) =>
+            StartCoroutine(GenerateNewFloorRoutine(seedOverride));
+
+        private IEnumerator GenerateNewFloorRoutine(int? seedOverride)
         {
             ResolveSceneDependencies();
             if (!TryValidateRuntimeDependencies(out string dependencyError))
             {
                 Debug.LogError($"[ProceduralLevelCoordinator] {dependencyError}", this);
-                return;
+                yield break;
             }
 
-            int seed = seedOverride ?? new SessionRandomProvider().Seed;
-            var candidateRandom = new SessionRandomProvider(seed);
-            DungeonFloorPlan candidatePlan = new DungeonPlanGenerator(candidateRandom, seed).Generate();
+            _loadingPresenter.Show();
+            bool previousSuppression = _battle.Player.SuppressCombatInput;
+            _battle.Player.SuppressCombatInput = true;
 
-            RunProgress.BeginDungeonGeneration(seed);
-            _generationVersion++;
-            _rewardFlow?.CancelPendingRewardForFloorRegeneration();
-            _battle.AbortActiveRoomForFloorRegeneration();
-            CancelActivePitFall();
-            ClearGeneratedFloor();
+            // OnGUI needs a frame boundary between Show and the synchronous generation work.
+            yield return null;
 
-            _random = candidateRandom;
-            _plan = candidatePlan;
-            _exploration = new RoomExplorationState(_plan);
-            _materialization = _materializer.Materialize(_plan, seed);
-            foreach (HazardPit hazard in _materialization.Hazards)
+            int seed = 0;
+            SessionRandomProvider candidateRandom = null;
+            DungeonFloorPlan candidatePlan = null;
+            ProceduralLevelMaterialization candidateMaterialization = null;
+            bool committed = false;
+            try
             {
-                hazard.ConfigurePlayer(_battle.Player);
+                seed = seedOverride ?? new SessionRandomProvider().Seed;
+                candidateRandom = new SessionRandomProvider(seed);
+                candidatePlan = new DungeonPlanGenerator(candidateRandom, seed).Generate();
+                candidateMaterialization = _materializer.Prepare(candidatePlan, seed);
             }
-            _runtimeRoot = new GameObject("GeneratedRoomRuntime").transform;
-            _runtimeRoot.SetParent(transform, false);
-
-            _combatRooms.Clear();
-            _safeChestConsumed.Clear();
-            foreach (DungeonRoomPlan roomPlan in _plan.Rooms)
+            catch (Exception exception)
             {
-                CreateRoomRuntime(roomPlan);
+                Debug.LogError($"[ProceduralLevelCoordinator] Floor preparation failed: {exception}", this);
+                _materializer.Discard(candidateMaterialization);
+            }
+            if (candidateMaterialization != null)
+            {
+                try
+                {
+                    RunProgress.BeginDungeonGeneration(seed);
+                    _generationVersion++;
+                    _rewardFlow?.CancelPendingRewardForFloorRegeneration();
+                    _battle.AbortActiveRoomForFloorRegeneration();
+                    CancelActivePitFall();
+                    ClearGeneratedFloor();
+
+                    _random = candidateRandom;
+                    _plan = candidatePlan;
+                    _exploration = new RoomExplorationState(_plan);
+                    RunProgress.RecordRoomVisit(_plan.StartRoomId);
+                    _materializer.Commit(candidateMaterialization);
+                    _materialization = candidateMaterialization;
+                    foreach (HazardPit hazard in _materialization.Hazards)
+                    {
+                        hazard.ConfigurePlayer(_battle.Player);
+                    }
+                    _runtimeRoot = new GameObject("GeneratedRoomRuntime").transform;
+                    _runtimeRoot.SetParent(transform, false);
+
+                    _combatRooms.Clear();
+                    _safeChestConsumed.Clear();
+                    foreach (DungeonRoomPlan roomPlan in _plan.Rooms)
+                    {
+                        CreateRoomRuntime(roomPlan);
+                    }
+                    CreateFloorPortal();
+
+                    _battle.Player.transform.position = WorldAnchor(
+                        _plan.Geometry.RoomById(_plan.StartRoomId).CenterAnchor);
+                    Vector3 playerPosition = _battle.Player.transform.position;
+                    _lastPlayerCell = new DungeonCell(
+                        Mathf.FloorToInt(playerPosition.x),
+                        Mathf.FloorToInt(playerPosition.y));
+                    _fogPresenter.Configure(_plan, _exploration, _materialization.FogTilemap);
+                    _minimapPresenter.Configure(_plan, _exploration, _battle);
+                    ApplyExplorationPresentation();
+                    committed = true;
+                    Debug.Log(
+                        $"[ProceduralLevelCoordinator] Generated validated {_plan.Rooms.Count}-room floor with seed {seed}.",
+                        this);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogError($"[ProceduralLevelCoordinator] Floor commit failed: {exception}", this);
+                    if (ReferenceEquals(_materialization, candidateMaterialization))
+                    {
+                        ClearGeneratedFloor();
+                    }
+                    else
+                    {
+                        _materializer.Discard(candidateMaterialization);
+                    }
+                }
             }
 
-            _battle.Player.transform.position = WorldAnchor(
-                _plan.Geometry.RoomById(_plan.StartRoomId).CenterAnchor);
-            Vector3 playerPosition = _battle.Player.transform.position;
-            _lastPlayerCell = new DungeonCell(
-                Mathf.FloorToInt(playerPosition.x),
-                Mathf.FloorToInt(playerPosition.y));
-            _fogPresenter.Configure(_plan, _exploration, _materialization.FogTilemap);
-            _minimapPresenter.Configure(_plan, _exploration, _battle);
-            ApplyExplorationPresentation();
-            Debug.Log($"[ProceduralLevelCoordinator] Generated validated 15-room floor with seed {seed}.", this);
+            _battle.Player.SuppressCombatInput = committed ? false : previousSuppression;
+            _loadingPresenter.Hide();
         }
 
         public void NotifyCombatRoomExplored(Room room)
@@ -208,6 +261,7 @@ namespace Game.GameFlow.ProceduralLevel
 
             if (!string.Equals(previous, roomId, StringComparison.Ordinal))
             {
+                RunProgress.RecordRoomVisit(roomId);
                 if (_plan.RoomById(previous).Kind == DungeonRoomKind.SafeChest)
                 {
                     _rewardFlow?.AbandonSafeChestReward(previous);
@@ -287,6 +341,34 @@ namespace Game.GameFlow.ProceduralLevel
             _combatRooms.Add(roomPlan.Id, room);
         }
 
+        private void CreateFloorPortal()
+        {
+            DungeonRoomGeometryPlan boss = _plan.Geometry.RoomById(_plan.BossRoomId);
+            DungeonCell anchor = boss.BossExitAnchor
+                ?? throw new InvalidOperationException("Boss exit anchor is missing.");
+            var portalObject = new GameObject("ProceduralFloorPortal");
+            portalObject.transform.SetParent(_runtimeRoot, false);
+            portalObject.transform.position = ProceduralGeometryProjection.CellCenter(anchor);
+            var collider = portalObject.AddComponent<CircleCollider2D>();
+            collider.radius = 1.25f;
+            collider.isTrigger = true;
+            var renderer = portalObject.AddComponent<SpriteRenderer>();
+            renderer.sprite = _materializer.PortalSprite;
+            renderer.color = new Color(0.2f, 1f, 0.82f);
+            renderer.sortingOrder = 2;
+            if (renderer.sprite != null)
+            {
+                Vector2 size = renderer.sprite.bounds.size;
+                portalObject.transform.localScale = new Vector3(
+                    size.x > 0f ? 2f / size.x : 1f,
+                    size.y > 0f ? 2f / size.y : 1f,
+                    1f);
+            }
+
+            _floorPortal = portalObject.AddComponent<FloorPortal>();
+            _floorPortal.ConfigureProcedural(_rewardFlow, _battle, _cardDuel);
+        }
+
         private static void CreateCombatEntryVolumes(
             Room room,
             Transform roomRoot,
@@ -356,7 +438,7 @@ namespace Game.GameFlow.ProceduralLevel
         private bool TryValidateRuntimeDependencies(out string error)
         {
             if (_battle == null || _battle.Player == null || _materializer == null
-                || _rewardFlow == null || _bossEnemyPrefab == null)
+                || _rewardFlow == null || _cardDuel == null || _bossEnemyPrefab == null)
             {
                 error = "Battle, player, reward flow, boss prefab, or materializer is not configured.";
                 return false;
@@ -402,6 +484,7 @@ namespace Game.GameFlow.ProceduralLevel
         private void ResolveSceneDependencies()
         {
             _battle = _battle != null ? _battle : FindAnyObjectByType<ActionBattleController>();
+            _cardDuel = _cardDuel != null ? _cardDuel : FindAnyObjectByType<CardDuelRunner>();
             _rewardFlow = _rewardFlow != null ? _rewardFlow : FindAnyObjectByType<RewardFlowController>();
             _materializer = _materializer != null ? _materializer : GetComponent<ProceduralLevelMaterializer>();
             _minimapPresenter = _minimapPresenter != null
@@ -417,6 +500,13 @@ namespace Game.GameFlow.ProceduralLevel
             if (_fogPresenter == null)
             {
                 _fogPresenter = gameObject.AddComponent<ProceduralFogPresenter>();
+            }
+            _loadingPresenter = _loadingPresenter != null
+                ? _loadingPresenter
+                : GetComponent<ProceduralLevelLoadingPresenter>();
+            if (_loadingPresenter == null)
+            {
+                _loadingPresenter = gameObject.AddComponent<ProceduralLevelLoadingPresenter>();
             }
         }
 
@@ -451,6 +541,7 @@ namespace Game.GameFlow.ProceduralLevel
             _exploration = null;
             _plan = null;
             _lastPlayerCell = null;
+            _floorPortal = null;
         }
 
         private void CancelActivePitFall()

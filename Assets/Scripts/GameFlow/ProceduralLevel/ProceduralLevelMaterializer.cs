@@ -70,6 +70,8 @@ namespace Game.GameFlow.ProceduralLevel
 
         private GameObject _materializedRoot;
 
+        public Sprite PortalSprite => _theme.DoorSprite;
+
         public void ConfigureTheme(
             TileBase[] floorTiles,
             TileBase[] wallTiles,
@@ -81,46 +83,72 @@ namespace Game.GameFlow.ProceduralLevel
 
         public ProceduralLevelMaterialization Materialize(DungeonFloorPlan plan, int seed)
         {
+            ProceduralLevelMaterialization prepared = Prepare(plan, seed);
+            Commit(prepared);
+            return prepared;
+        }
+
+        public ProceduralLevelMaterialization Prepare(DungeonFloorPlan plan, int seed)
+        {
             if (plan == null)
             {
                 throw new ArgumentNullException(nameof(plan));
             }
 
             _theme.Validate();
+            var preparedRoot = new GameObject("GeneratedFloorGeometry");
+            preparedRoot.transform.SetParent(transform, false);
+            preparedRoot.SetActive(false);
+            try
+            {
+                var grid = preparedRoot.AddComponent<Grid>();
+                grid.cellSize = Vector3.one;
+
+                Tilemap backdropMap = CreateTilemap("BackdropWallTilemap", grid.transform, -10);
+                Tilemap floorMap = CreateTilemap("FloorTilemap", grid.transform, -9);
+                Tilemap pitMap = CreateTilemap("PitTilemap", grid.transform, -8);
+                Tilemap wallMap = CreateTilemap("WallTilemap", grid.transform, -4);
+                Tilemap fogMap = CreateTilemap("FogTilemap", grid.transform, 5);
+                PaintBackdrop(backdropMap, plan.Geometry.WorldBounds, _theme.WallTiles[0]);
+                PaintBackdrop(fogMap, plan.Geometry.WorldBounds, _theme.WallTiles[0]);
+                Paint(floorMap, plan.Geometry.FloorCells, _theme.FloorTiles, seed, 17);
+                Paint(pitMap, plan.Geometry.PitCells, _theme.PitTiles, seed, 31);
+                PaintWalls(wallMap, plan.Geometry.WallCells, plan.Geometry.FloorCells, _theme.WallTiles[0]);
+
+                Transform physicsRoot = new GameObject("Physics").transform;
+                physicsRoot.SetParent(preparedRoot.transform, false);
+                var wallColliders = CreateWallColliders(plan.Geometry.WallCells, physicsRoot);
+                var hazards = CreateHazards(plan.Geometry.PitCells, physicsRoot);
+                var rooms = CreateRoomPresentation(plan, fogMap, preparedRoot.transform);
+
+                return new ProceduralLevelMaterialization(
+                    preparedRoot,
+                    backdropMap,
+                    floorMap,
+                    wallMap,
+                    pitMap,
+                    fogMap,
+                    rooms,
+                    wallColliders,
+                    hazards);
+            }
+            catch
+            {
+                DestroyRoot(preparedRoot);
+                throw;
+            }
+        }
+
+        public void Commit(ProceduralLevelMaterialization prepared)
+        {
+            if (prepared == null)
+            {
+                throw new ArgumentNullException(nameof(prepared));
+            }
+
             Clear();
-
-            _materializedRoot = new GameObject("GeneratedFloorGeometry");
-            _materializedRoot.transform.SetParent(transform, false);
-            var grid = _materializedRoot.AddComponent<Grid>();
-            grid.cellSize = Vector3.one;
-
-            Tilemap backdropMap = CreateTilemap("BackdropWallTilemap", grid.transform, -10);
-            Tilemap floorMap = CreateTilemap("FloorTilemap", grid.transform, -9);
-            Tilemap pitMap = CreateTilemap("PitTilemap", grid.transform, -8);
-            Tilemap wallMap = CreateTilemap("WallTilemap", grid.transform, -4);
-            Tilemap fogMap = CreateTilemap("FogTilemap", grid.transform, 5);
-            PaintBackdrop(backdropMap, plan.Geometry.WorldBounds, _theme.WallTiles[0]);
-            PaintBackdrop(fogMap, plan.Geometry.WorldBounds, _theme.WallTiles[0]);
-            Paint(floorMap, plan.Geometry.FloorCells, _theme.FloorTiles, seed, 17);
-            Paint(pitMap, plan.Geometry.PitCells, _theme.PitTiles, seed, 31);
-            PaintWalls(wallMap, plan.Geometry.WallCells, plan.Geometry.FloorCells, _theme.WallTiles[0]);
-
-            Transform physicsRoot = new GameObject("Physics").transform;
-            physicsRoot.SetParent(_materializedRoot.transform, false);
-            var wallColliders = CreateWallColliders(plan.Geometry.WallCells, physicsRoot);
-            var hazards = CreateHazards(plan.Geometry.PitCells, physicsRoot);
-            var rooms = CreateRoomPresentation(plan, fogMap);
-
-            return new ProceduralLevelMaterialization(
-                _materializedRoot,
-                backdropMap,
-                floorMap,
-                wallMap,
-                pitMap,
-                fogMap,
-                rooms,
-                wallColliders,
-                hazards);
+            _materializedRoot = prepared.Root;
+            _materializedRoot.SetActive(true);
         }
 
         public void Clear()
@@ -130,22 +158,42 @@ namespace Game.GameFlow.ProceduralLevel
                 return;
             }
 
-            _materializedRoot.SetActive(false);
+            DestroyRoot(_materializedRoot);
+            _materializedRoot = null;
+        }
+
+        public void Discard(ProceduralLevelMaterialization prepared)
+        {
+            if (prepared == null || prepared.Root == _materializedRoot)
+            {
+                return;
+            }
+
+            DestroyRoot(prepared.Root);
+        }
+
+        private static void DestroyRoot(GameObject root)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            root.SetActive(false);
             if (Application.isPlaying)
             {
-                Destroy(_materializedRoot);
+                Destroy(root);
             }
             else
             {
-                DestroyImmediate(_materializedRoot);
+                DestroyImmediate(root);
             }
-
-            _materializedRoot = null;
         }
 
         private IReadOnlyDictionary<string, ProceduralRoomMaterialization> CreateRoomPresentation(
             DungeonFloorPlan plan,
-            Tilemap fog)
+            Tilemap fog,
+            Transform preparedRoot)
         {
             var result = new Dictionary<string, ProceduralRoomMaterialization>(StringComparer.Ordinal);
             foreach (DungeonRoomGeometryPlan room in plan.Geometry.Rooms)
@@ -162,7 +210,13 @@ namespace Game.GameFlow.ProceduralLevel
                         || plan.RoomById(connection.OtherRoomId(room.RoomId)).Kind == DungeonRoomKind.Boss;
                     blockers.Add(
                         door.DoorId,
-                        CreateDoorBlocker(room.RoomId, door.DoorId, door.Direction, door.Socket, bossDoor));
+                        CreateDoorBlocker(
+                            preparedRoot,
+                            room.RoomId,
+                            door.DoorId,
+                            door.Direction,
+                            door.Socket,
+                            bossDoor));
                 }
 
                 result.Add(
@@ -174,6 +228,7 @@ namespace Game.GameFlow.ProceduralLevel
         }
 
         private GameObject CreateDoorBlocker(
+            Transform preparedRoot,
             string roomId,
             string doorId,
             CardinalDirection direction,
@@ -183,7 +238,7 @@ namespace Game.GameFlow.ProceduralLevel
             DungeonCellRect physicalRect = OffsetDoorRect(rect, direction);
             DungeonWorldRect world = ProceduralGeometryProjection.ToWorldRect(physicalRect);
             var door = new GameObject($"{(bossDoor ? "BossDoor" : "Door")}_{roomId}_{doorId}");
-            door.transform.SetParent(_materializedRoot.transform, false);
+            door.transform.SetParent(preparedRoot, false);
             door.transform.position = world.Center;
             var collider = door.AddComponent<BoxCollider2D>();
             collider.size = world.Size;
@@ -202,7 +257,7 @@ namespace Game.GameFlow.ProceduralLevel
             if (bossDoor)
             {
                 var marker = new GameObject($"BossDoorMarker_{roomId}_{direction}");
-                marker.transform.SetParent(_materializedRoot.transform, false);
+                marker.transform.SetParent(preparedRoot, false);
                 marker.transform.position = world.Center;
                 marker.transform.rotation = visual.transform.rotation;
                 var markerRenderer = marker.AddComponent<SpriteRenderer>();

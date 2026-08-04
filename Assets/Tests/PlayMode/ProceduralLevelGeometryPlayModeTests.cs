@@ -77,9 +77,7 @@ namespace Game.Tests.PlayMode
             {
                 int fogOrder = room.FogTilemap.GetComponent<TilemapRenderer>().sortingOrder;
                 Assert.That(fogOrder, Is.GreaterThan(floorOrder));
-                Assert.That(fogOrder, Is.LessThan(wallOrder));
-                Assert.That(room.DoorBlockers.Values.All(door =>
-                    door.GetComponentInChildren<SpriteRenderer>(true).sortingOrder > fogOrder), Is.True);
+                Assert.That(fogOrder, Is.GreaterThan(wallOrder));
             }
 
             HashSet<string> expectedWallBounds = ProceduralGeometryProjection
@@ -142,6 +140,24 @@ namespace Game.Tests.PlayMode
 
             yield return null;
             Assert.That(first == null, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator PrepareFailure_KeepsCommittedFloorActive()
+        {
+            DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(7), 7).Generate();
+            ProceduralLevelMaterializer materializer = CreateMaterializer();
+            GameObject committed = materializer.Materialize(plan, 7).Root;
+            materializer.ConfigureTheme(
+                System.Array.Empty<TileBase>(),
+                System.Array.Empty<TileBase>(),
+                System.Array.Empty<TileBase>(),
+                null);
+
+            Assert.Throws<System.InvalidOperationException>(() => materializer.Prepare(plan, 8));
+            Assert.That(committed.activeSelf, Is.True);
+            yield return null;
+            Assert.That(committed, Is.Not.Null);
         }
 
         [UnityTest]

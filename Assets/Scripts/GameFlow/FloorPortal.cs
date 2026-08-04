@@ -1,62 +1,96 @@
 using Game.ActionMode;
 using Game.Battle;
 using Game.Core.Runtime;
+using Game.Rewards;
 using Game.Weapons;
 using UnityEngine;
 
 namespace Game.GameFlow
 {
-    /// <summary>
-    /// 다음 층 이동 포탈 (GAME_STATE_FLOW 22: FloorCompleted → NextFloor → RoomEntering).
-    /// 지정한 보스 방이 클리어되면 열리고, 플레이어가 밟으면 보유 덱을 RunProgress에 실어
-    /// 씬을 다시 로드해 다음 층을 시작한다. 열리기 전에는 보이지 않고 밟을 수도 없다.
-    /// </summary>
     [RequireComponent(typeof(CircleCollider2D), typeof(SpriteRenderer))]
     public sealed class FloorPortal : MonoBehaviour
     {
-        [Tooltip("이 방이 클리어되면 포탈이 열린다 (층 보스 방)")]
         [SerializeField] private Room _bossRoom;
-
-        [Tooltip("보유 덱을 다음 층으로 실어 보낼 때 조회한다")]
         [SerializeField] private CardDuelRunner _cardDuel;
-
-        [Tooltip("무기 인벤토리(등록·장착)를 다음 층으로 실어 보낼 때 조회한다")]
         [SerializeField] private ActionBattleController _battle;
 
         private CircleCollider2D _trigger;
         private SpriteRenderer _sprite;
+        private RewardFlowController _proceduralRewardFlow;
         private bool _isOpen;
         private bool _isTransitioning;
+
+        public bool IsOpen => _isOpen;
 
         private void Awake()
         {
             _trigger = GetComponent<CircleCollider2D>();
             _sprite = GetComponent<SpriteRenderer>();
             _trigger.isTrigger = true;
-
-            if (_bossRoom == null)
+            SetOpen(false);
+            if (_bossRoom != null)
             {
-                Debug.LogError("[FloorPortal] 보스 방 참조 미설정 — 씬 셋업 메뉴를 다시 실행하세요", this);
-                enabled = false;
-                return;
+                SetOpen(_bossRoom.IsCleared);
+                _bossRoom.OnCleared += HandleBossRoomCleared;
             }
-
-            SetOpen(_bossRoom.IsCleared);
-            _bossRoom.OnCleared += HandleBossRoomCleared;
         }
 
-        private void OnDestroy()
+        private void Start()
+        {
+            if (_bossRoom == null && _proceduralRewardFlow == null)
+            {
+                Debug.LogError("[FloorPortal] Boss room or procedural reward flow is not configured.", this);
+                enabled = false;
+            }
+        }
+
+        public void ConfigureProcedural(
+            RewardFlowController rewardFlow,
+            ActionBattleController battle,
+            CardDuelRunner cardDuel)
+        {
+            if (rewardFlow == null)
+            {
+                throw new System.ArgumentNullException(nameof(rewardFlow));
+            }
+
+            DetachSources();
+            _bossRoom = null;
+            _proceduralRewardFlow = rewardFlow;
+            _battle = battle;
+            _cardDuel = cardDuel;
+            _proceduralRewardFlow.OnBossRewardCompleted += HandleBossRewardCompleted;
+            _isTransitioning = false;
+            enabled = true;
+            SetOpen(false);
+        }
+
+        private void OnDestroy() => DetachSources();
+
+        private void DetachSources()
         {
             if (_bossRoom != null)
             {
                 _bossRoom.OnCleared -= HandleBossRoomCleared;
+            }
+
+            if (_proceduralRewardFlow != null)
+            {
+                _proceduralRewardFlow.OnBossRewardCompleted -= HandleBossRewardCompleted;
+                _proceduralRewardFlow = null;
             }
         }
 
         private void HandleBossRoomCleared(Room room)
         {
             SetOpen(true);
-            Debug.Log($"[FloorPortal] {room.name} 클리어 — {RunProgress.CurrentFloor}층 포탈 개방");
+            Debug.Log($"[FloorPortal] {room.name} cleared — floor {RunProgress.CurrentFloor} portal opened.");
+        }
+
+        private void HandleBossRewardCompleted()
+        {
+            SetOpen(true);
+            Debug.Log($"[FloorPortal] Boss reward completed — floor {RunProgress.CurrentFloor} portal opened.");
         }
 
         private void OnTriggerEnter2D(Collider2D other)
@@ -66,29 +100,20 @@ namespace Game.GameFlow
                 return;
             }
 
-            // Room 입장 감지와 동일한 플레이어 판별 (바인딩 전 오입장 방지 포함)
-            if (!other.TryGetComponent<CombatantBinder>(out CombatantBinder binder) ||
-                binder.State == null ||
-                binder.Team != ProjectileTeam.Player)
+            if (!other.TryGetComponent(out CombatantBinder binder)
+                || binder.State == null
+                || binder.Team != ProjectileTeam.Player)
             {
                 return;
             }
 
             _isTransitioning = true;
-            int nextFloor = RunProgress.CurrentFloor + 1;
             WeaponInventorySnapshot weapons = _battle != null
                 ? _battle.WeaponInventory.CreateSnapshot()
                 : null;
-            if (weapons == null)
-            {
-                Debug.LogWarning("[FloorPortal] ActionBattleController 참조 미설정 — 무기 이월 없이 이동합니다", this);
-            }
-
-            // 장착 무기의 남은 탄약도 함께 실어 보낸다 (없으면 다음 층은 가득 찬 탄창)
             WeaponRuntime equippedRuntime = _battle != null && _battle.Player != null
                 ? _battle.Player.Weapon
                 : null;
-
             RunProgress.AdvanceFloor(
                 _cardDuel != null && _cardDuel.PlayerDeck != null
                     ? _cardDuel.PlayerDeck.Cards
@@ -99,19 +124,23 @@ namespace Game.GameFlow
                 equippedRuntime?.CurrentMagazineAmmo,
                 equippedRuntime?.CurrentReserveAmmo,
                 _cardDuel != null ? _cardDuel.SelectedDeckProfileId : null,
-                _cardDuel != null
-                    ? _cardDuel.RequiredBasicAttackSlotCount
-                    : 0);
-            Debug.Log($"[FloorPortal] {nextFloor - 1}층 완료 — {nextFloor}층으로 이동 " +
-                $"(보유 덱·체력 {binder.State.CurrentHealth}·무기 {weapons?.EquippedWeaponId ?? "기본"} 유지)");
+                _cardDuel != null ? _cardDuel.RequiredBasicAttackSlotCount : 0);
+            Debug.Log($"[FloorPortal] Floor {RunProgress.CurrentFloor - 1} completed — advancing to floor {RunProgress.CurrentFloor}.");
             SceneReloader.ReloadActiveScene();
         }
 
         private void SetOpen(bool open)
         {
             _isOpen = open;
-            _trigger.enabled = open;
-            _sprite.enabled = open;
+            if (_trigger != null)
+            {
+                _trigger.enabled = open;
+            }
+
+            if (_sprite != null)
+            {
+                _sprite.enabled = open;
+            }
         }
     }
 }

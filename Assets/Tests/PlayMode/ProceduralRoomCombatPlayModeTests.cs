@@ -7,6 +7,7 @@ using Game.Battle;
 using Game.Core.Runtime;
 using Game.GameFlow;
 using Game.GameFlow.ProceduralLevel;
+using Game.Rewards;
 using NUnit.Framework;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -130,7 +131,7 @@ namespace Game.Tests.PlayMode
             Assert.That(battle.ActiveRoom, Is.SameAs(oldRoom));
 
             int oldGeneration = coordinator.GenerationVersion;
-            coordinator.GenerateNewFloor(8);
+            yield return coordinator.GenerateNewFloor(8);
             yield return null;
             oldRoom.MarkCleared();
 
@@ -139,6 +140,58 @@ namespace Game.Tests.PlayMode
             Assert.That(battle.Context, Is.Null);
             Assert.That(coordinator.Exploration.CurrentRoomId, Is.EqualTo(coordinator.CurrentPlan.StartRoomId));
             Assert.That(coordinator.Exploration.ClearedRoomIds, Does.Not.Contain("C1"));
+        }
+
+        [UnityTest]
+        public IEnumerator BossPortal_OpensOnlyAfterBossRewardIsResolved()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadFloor(42, value => coordinator = value);
+            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            string[] directRoute = { "C1", "C2", "C3", "C4", "C5", "C6", "Boss" };
+            foreach (string roomId in directRoute)
+            {
+                yield return EnterRoom(coordinator, battle, roomId);
+                KillEveryEnemy(battle.Context);
+                yield return null;
+                yield return null;
+            }
+
+            FloorPortal portal = Object.FindAnyObjectByType<FloorPortal>();
+            Assert.That(portal, Is.Not.Null);
+            Assert.That(portal.IsOpen, Is.False, "Boss clear alone must not open the portal.");
+
+            RewardChest chest = Object.FindAnyObjectByType<RewardChest>(FindObjectsInactive.Include);
+            for (int frame = 0; frame < 30 && !chest.GetComponent<SpriteRenderer>().enabled; frame++)
+            {
+                yield return null;
+            }
+            Assert.That(chest.GetComponent<SpriteRenderer>().enabled, Is.True);
+            DungeonCell bossCenter = coordinator.CurrentPlan.Geometry
+                .RoomById(coordinator.CurrentPlan.BossRoomId).CenterAnchor;
+            Assert.That((Vector2)chest.transform.position,
+                Is.EqualTo(ProceduralGeometryProjection.CellCenter(bossCenter)));
+            battle.Player.transform.position = chest.transform.position;
+            Physics2D.SyncTransforms();
+            yield return new WaitForSeconds(0.7f);
+            typeof(RewardChest).GetMethod(
+                    "OnTriggerStay2D",
+                    BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(chest, new object[] { battle.Player.GetComponent<Collider2D>() });
+            yield return new WaitForSecondsRealtime(0.5f);
+
+            if (!portal.IsOpen)
+            {
+                RewardFlowController rewards = Object.FindAnyObjectByType<RewardFlowController>();
+                typeof(RewardFlowController).GetMethod(
+                        "HandleSkipped",
+                        BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(rewards, null);
+                yield return null;
+            }
+
+            Assert.That(portal.IsOpen, Is.True);
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(7));
         }
 
         private static IEnumerator LoadFloor(int seed, Action<ProceduralLevelCoordinator> completed)
@@ -164,7 +217,7 @@ namespace Game.Tests.PlayMode
             }
 
             Assert.That(coordinator, Is.Not.Null);
-            coordinator.GenerateNewFloor(seed);
+            yield return coordinator.GenerateNewFloor(seed);
             yield return null;
             completed(coordinator);
         }

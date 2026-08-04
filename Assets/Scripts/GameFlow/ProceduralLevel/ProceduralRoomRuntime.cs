@@ -15,6 +15,7 @@ namespace Game.GameFlow.ProceduralLevel
         public DungeonRoomKind Kind { get; private set; }
         public DungeonCellRect Bounds { get; private set; }
         public IReadOnlyList<DungeonCellRect> EntryVolumeRects { get; private set; }
+        public Vector3 RewardAnchor { get; private set; }
 
         public void Configure(
             DungeonRoomPlan room,
@@ -34,6 +35,7 @@ namespace Game.GameFlow.ProceduralLevel
             RoomId = room.Id;
             Kind = room.Kind;
             Bounds = geometry.Bounds;
+            RewardAnchor = ProceduralGeometryProjection.CellCenter(geometry.CenterAnchor);
             EntryVolumeRects = entryVolumeRects?.ToArray()
                 ?? throw new ArgumentNullException(nameof(entryVolumeRects));
         }

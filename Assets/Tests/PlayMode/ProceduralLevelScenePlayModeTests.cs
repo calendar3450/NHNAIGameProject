@@ -54,9 +54,19 @@ namespace Game.Tests.PlayMode
             }
 
             Assert.That(coordinator, Is.Not.Null);
-            coordinator.GenerateNewFloor(42);
+            Coroutine generation = coordinator.GenerateNewFloor(42);
+            Assert.That(Object.FindAnyObjectByType<ProceduralLevelLoadingPresenter>().IsVisible, Is.True);
+            yield return generation;
             yield return null;
-            yield return null;
+
+            Assert.That(Object.FindAnyObjectByType<ProceduralLevelLoadingPresenter>().IsVisible, Is.False);
+            FloorPortal portal = Object.FindAnyObjectByType<FloorPortal>();
+            DungeonCell bossExit = coordinator.CurrentPlan.Geometry
+                .RoomById(coordinator.CurrentPlan.BossRoomId).BossExitAnchor.Value;
+            Assert.That(portal, Is.Not.Null);
+            Assert.That(portal.IsOpen, Is.False);
+            Assert.That((Vector2)portal.transform.position,
+                Is.EqualTo(ProceduralGeometryProjection.CellCenter(bossExit)));
 
             Assert.That(DungeonPlanValidator.TryValidate(coordinator.CurrentPlan, out string error), Is.True, error);
             int expectedCombatRooms = coordinator.CurrentPlan.Rooms.Count(room =>
@@ -187,7 +197,7 @@ namespace Game.Tests.PlayMode
             }
 
             Assert.That(coordinator, Is.Not.Null);
-            coordinator.GenerateNewFloor(42);
+            yield return coordinator.GenerateNewFloor(42);
             yield return null;
 
             DungeonCell start = coordinator.CurrentPlan.Geometry
@@ -273,7 +283,7 @@ namespace Game.Tests.PlayMode
             }
 
             Assert.That(coordinator, Is.Not.Null);
-            coordinator.GenerateNewFloor(42);
+            yield return coordinator.GenerateNewFloor(42);
             yield return null;
             ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
             DungeonRoomGeometryPlan room = coordinator.CurrentPlan.Geometry.RoomById("C1");

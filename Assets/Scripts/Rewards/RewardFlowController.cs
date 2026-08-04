@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Game.Battle;
 using Game.Core.Runtime;
 using Game.GameFlow;
+using Game.GameFlow.ProceduralLevel;
 using Game.Infrastructure;
 using Game.Infrastructure.Randomness;
 using Game.UI.Rewards;
@@ -47,6 +48,8 @@ namespace Game.Rewards
         private string _armedSafeChestRoomId;
         private Vector3 _armedSafeChestPosition;
         private System.Action _safeChestCompleted;
+
+        public event System.Action OnBossRewardCompleted;
 
         private void Start()
         {
@@ -133,8 +136,7 @@ namespace Game.Rewards
                 return false;
             }
 
-            bool completed = RunProgress.TryCompleteRewardOpportunity(
-                _rewardOpportunityToken,
+            bool completed = CompleteOpportunity(
                 RewardOpportunityCompletionKind.UnopenedChestAbandoned);
             if (completed)
             {
@@ -150,7 +152,7 @@ namespace Game.Rewards
         /// </summary>
         public void NotifyRoomTransition()
         {
-            if (!_isPanelOpen && _armedContext != null)
+            if (!_isPanelOpen && _armedContext != null && !_pendingIsBossRoom)
             {
                 CompleteArmedOpportunityAsAbandoned();
             }
@@ -199,6 +201,7 @@ namespace Game.Rewards
         private void Update()
         {
             if (_armedContext != null
+                && !_pendingIsBossRoom
                 && _battle != null
                 && _battle.ActiveRoom != null
                 && _battle.LastClearedRoom != null
@@ -260,8 +263,11 @@ namespace Game.Rewards
 
             Room cleared = _battle.LastClearedRoom;
             Vector3 position = cleared != null
-                ? cleared.transform.position
-                : _battle.Player.transform.position;
+                && cleared.TryGetComponent(out ProceduralRoomRuntime proceduralRoom)
+                    ? proceduralRoom.RewardAnchor
+                    : cleared != null
+                        ? cleared.transform.position
+                        : _battle.Player.transform.position;
             _chest.AppearAt(position);
 
             // 상자까지 걸어가야 하므로 종결 정리가 걸어 둔 이동·사격 잠금을 즉시 푼다.
@@ -277,8 +283,7 @@ namespace Game.Rewards
                 return;
             }
 
-            bool completed = RunProgress.TryCompleteRewardOpportunity(
-                _rewardOpportunityToken,
+            bool completed = CompleteOpportunity(
                 RewardOpportunityCompletionKind.UnopenedChestAbandoned);
             _armedContext = null;
             if (completed)
@@ -363,8 +368,7 @@ namespace Game.Rewards
             if (selectableCount == 0)
             {
                 Debug.Log("[RewardFlowController] 선택 가능한 보상이 없어 기회를 자동 완료합니다.");
-                bool completed = RunProgress.TryCompleteRewardOpportunity(
-                    _rewardOpportunityToken,
+                bool completed = CompleteOpportunity(
                     RewardOpportunityCompletionKind.EmptyCandidateAutoComplete);
                 if (completed)
                 {
@@ -448,8 +452,7 @@ namespace Game.Rewards
 
             if (applied)
             {
-                bool completed = RunProgress.TryCompleteRewardOpportunity(
-                    _rewardOpportunityToken,
+                bool completed = CompleteOpportunity(
                     RewardOpportunityCompletionKind.RewardSelected);
                 if (completed)
                 {
@@ -472,8 +475,7 @@ namespace Game.Rewards
             }
 
             Debug.Log("[RewardFlowController] 보상 건너뛰기");
-            bool completed = RunProgress.TryCompleteRewardOpportunity(
-                _rewardOpportunityToken,
+            bool completed = CompleteOpportunity(
                 RewardOpportunityCompletionKind.ExplicitSkip);
             if (completed)
             {
@@ -502,6 +504,23 @@ namespace Game.Rewards
                 _rewardOpportunityToken = RunProgress.BeginRewardOpportunity();
                 _chest.AppearAt(_armedSafeChestPosition);
             }
+        }
+
+        private bool CompleteOpportunity(RewardOpportunityCompletionKind completionKind)
+        {
+            bool bossCombatReward = _pendingIsBossRoom
+                && string.IsNullOrEmpty(_armedSafeChestRoomId);
+            bool completed = RunProgress.TryCompleteRewardOpportunity(
+                _rewardOpportunityToken,
+                completionKind);
+            if (completed
+                && bossCombatReward
+                && completionKind != RewardOpportunityCompletionKind.UnopenedChestAbandoned)
+            {
+                OnBossRewardCompleted?.Invoke();
+            }
+
+            return completed;
         }
 
         private void ResumePlay()
