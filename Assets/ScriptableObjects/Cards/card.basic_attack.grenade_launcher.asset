@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2002116d81ccaa44f8355786703ef249, type: 3}
+  m_Name: card.basic_attack.grenade_launcher
+  m_EditorClassIdentifier: Game::Game.Cards.CardData
+  Id: card.basic_attack.grenade_launcher
+  DisplayName: "유탄 사격"
+  Description: "적에게 피해 5를 줍니다."
+  Cost: 1
+  CardType: 0
+  TargetType: 0
+  Effects:
+  - {fileID: 11400000, guid: acecaa274b1a4b9f8094d4e6d56f3d99, type: 2}
+  Rarity: 0
+  Tags:
+  - weapon.grenade_launcher
+  Artwork: {fileID: 21300000, guid: 7d830f7e7dea400e8e065f6ace0ba9bc, type: 3}

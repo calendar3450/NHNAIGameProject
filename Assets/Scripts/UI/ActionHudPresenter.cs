@@ -91,7 +91,9 @@ namespace Game.UI
 
         /// <summary>
         /// 장착 무기에 맞는 탄약 표시 그룹을 선택한다 (Bind 이전에 호출).
-        /// 일치하는 프로필이 없으면 모든 프로필 그룹을 끄고 레거시 단일 핍 줄로 동작한다.
+        /// 전용 프로필이 없는 무기(샷건·유탄발사기 등)는 첫 번째 핍 프로필을 범용 탄환
+        /// 줄로 재사용한다 — 레거시 핍 줄이 프로필 Root 안에 있어, 전부 끄면 탄약
+        /// 표시가 사라지기 때문이다. 핍 수는 ConfigureAmmoDisplay가 탄창 용량으로 맞춘다.
         /// </summary>
         public void SetAmmoProfile(string weaponId)
         {
@@ -106,14 +108,39 @@ namespace Game.UI
                         continue;
                     }
 
-                    bool isMatch = _activeAmmoProfile == null
-                        && string.Equals(profile.WeaponId, weaponId, System.StringComparison.Ordinal);
-                    if (isMatch)
+                    if (_activeAmmoProfile == null
+                        && string.Equals(profile.WeaponId, weaponId, System.StringComparison.Ordinal))
                     {
                         _activeAmmoProfile = profile;
                     }
+                }
 
-                    profile.Root.SetActive(isMatch);
+                if (_activeAmmoProfile == null)
+                {
+                    for (int i = 0; i < _ammoProfiles.Length; i++)
+                    {
+                        AmmoHudProfile profile = _ammoProfiles[i];
+                        if (profile != null
+                            && profile.Root != null
+                            && profile.GaugeFill == null
+                            && profile.Pips != null
+                            && profile.Pips.Length > 0)
+                        {
+                            _activeAmmoProfile = profile;
+                            break;
+                        }
+                    }
+                }
+
+                for (int i = 0; i < _ammoProfiles.Length; i++)
+                {
+                    AmmoHudProfile profile = _ammoProfiles[i];
+                    if (profile == null || profile.Root == null)
+                    {
+                        continue;
+                    }
+
+                    profile.Root.SetActive(profile == _activeAmmoProfile);
                     if (profile.Group != null)
                     {
                         profile.Group.alpha = 1f;

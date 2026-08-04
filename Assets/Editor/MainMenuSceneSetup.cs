@@ -159,7 +159,7 @@ namespace Game.EditorTools
             var labelRect = labelGo.GetComponent<RectTransform>();
             labelRect.sizeDelta = new Vector2(250f, 50f);
             var label = labelGo.GetComponent<Text>();
-            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.font = KoreanFontUtility.LoadLegacyKoreanFont();
             label.fontSize = 22;
             label.text = caption;
             label.alignment = TextAnchor.MiddleCenter;

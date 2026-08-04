@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Game.Infrastructure.Pooling;
 using UnityEngine;
 
@@ -16,6 +17,9 @@ namespace Game.ActionMode
         [Tooltip("발사 지점 기준 최대 비행 거리. 초과 시 풀로 반환 (방이 여러 개라 절대 좌표 경계는 쓰지 않는다)")]
         [SerializeField] private float _maxTravelDistance = 60f;
 
+        // 폭발 판정용 공유 버퍼 — 한 프레임에 한 폭발만 순회하므로 재사용해도 안전
+        private static readonly Collider2D[] ExplosionOverlapBuffer = new Collider2D[32];
+
         private Rigidbody2D _rigidbody;
         private ProjectilePool _ownerPool;
         private IProjectileHitSink _hitSink;
@@ -29,6 +33,13 @@ namespace Game.ActionMode
         private Transform _homingTarget;
         private float _homingTurnRateDegreesPerSecond;
         private float _homingTimeRemaining;
+        private float _detonationDistance;
+        private float _explosionRadius;
+        private bool _exploded;
+        private int _pierceRemaining;
+
+        // 관통 탄환이 이미 타격한 대상 — 대상이 탄환 위에서 재진입해도 같은 탄환에 두 번 맞지 않는다
+        private readonly List<CombatantBinder> _piercedTargets = new List<CombatantBinder>(4);
 
         public ProjectileTeam Team { get; private set; }
 
@@ -41,6 +52,16 @@ namespace Game.ActionMode
 
         /// <summary>명중 시 대상에게 적용할 둔화 턴 수 — 0이면 없음 (둔화 몹 전용).</summary>
         public int SlowTurnsOnHit { get; private set; }
+
+        /// <summary>
+        /// 자폭 지점까지의 비행 진행률(0~1). 자폭이 없는 탄환은 -1 —
+        /// 포물선 높이 연출(ProjectileFlipbookVisual)이 읽는 표현 전용 값이다.
+        /// </summary>
+        public float ArcProgress01 =>
+            _detonationDistance > 0f
+                ? Mathf.Clamp01(
+                    ((Vector2)transform.position - _origin).magnitude / _detonationDistance)
+                : -1f;
 
         private void Awake()
         {
@@ -70,6 +91,11 @@ namespace Game.ActionMode
             _homingTimeRemaining = _homingTarget != null && _homingTurnRateDegreesPerSecond > 0f
                 ? (data.HomingDurationSeconds > 0f ? data.HomingDurationSeconds : float.PositiveInfinity)
                 : 0f;
+            _detonationDistance = data.DetonationDistance;
+            _explosionRadius = data.ExplosionRadius;
+            _exploded = false;
+            _pierceRemaining = data.PierceCount;
+            _piercedTargets.Clear();
             _ownerPool = ownerPool;
             _hitSink = hitSink;
         }
@@ -105,10 +131,26 @@ namespace Game.ActionMode
             _ageSeconds += Time.fixedDeltaTime;
             _lifetimeRemaining -= Time.fixedDeltaTime;
             Vector2 position = _rigidbody.position;
+
+            // 유탄: 자폭 거리에 도달하면 그 자리에서 폭발한다
+            if (_detonationDistance > 0f
+                && (position - _origin).sqrMagnitude >= _detonationDistance * _detonationDistance)
+            {
+                Explode();
+                return;
+            }
+
             if (_lifetimeRemaining <= 0f ||
                 (position - _origin).sqrMagnitude > _maxTravelDistance * _maxTravelDistance)
             {
-                ReturnToPool();
+                if (IsExplosive)
+                {
+                    Explode();
+                }
+                else
+                {
+                    ReturnToPool();
+                }
             }
         }
 
@@ -119,7 +161,14 @@ namespace Game.ActionMode
                 // 전투원이 아닌 대상: 솔리드 콜라이더(벽·장애물)면 탄환 소멸, 트리거(다른 탄환 등)면 통과
                 if (!other.isTrigger)
                 {
-                    ReturnToPool();
+                    if (IsExplosive)
+                    {
+                        Explode();   // 유탄은 벽에 맞아도 그 자리에서 터진다
+                    }
+                    else
+                    {
+                        ReturnToPool();
+                    }
                 }
 
                 return;
@@ -138,7 +187,72 @@ namespace Game.ActionMode
                 return;
             }
 
+            if (IsExplosive)
+            {
+                Explode(binder);   // 직격 대상은 확정 히트 후 나머지에 광역 판정
+                return;
+            }
+
+            if (_piercedTargets.Contains(binder))
+            {
+                return;   // 이미 관통하며 타격한 대상 — 같은 탄환에 중복 피격 금지
+            }
+
             _hitSink?.HandleHit(this, binder);
+
+            if (_pierceRemaining > 0)
+            {
+                _pierceRemaining--;
+                _piercedTargets.Add(binder);
+                return;   // 관통 — 소멸하지 않고 계속 비행한다 (저격총)
+            }
+
+            ReturnToPool();
+        }
+
+        private bool IsExplosive => _explosionRadius > 0f;
+
+        /// <summary>
+        /// 현재 위치에서 폭발한다: 직격 대상이 있으면 오버랩 판정과 무관하게 먼저 확정
+        /// 히트를 통지하고, 반경 내 나머지 적군 전원에게 히트를 통지한다(무적 제외).
+        /// 폭발 연출을 재생한 뒤 풀로 돌아간다. 재진입 방지로 정확히 1회만 터진다.
+        /// </summary>
+        private void Explode(CombatantBinder directTarget = null)
+        {
+            if (_exploded)
+            {
+                return;
+            }
+
+            _exploded = true;
+            Vector2 center = _rigidbody.position;
+
+            if (directTarget != null)
+            {
+                _hitSink?.HandleHit(this, directTarget);
+            }
+
+            var filter = new ContactFilter2D();
+            filter.NoFilter();
+            int count = Physics2D.OverlapCircle(center, _explosionRadius, filter, ExplosionOverlapBuffer);
+            for (int i = 0; i < count; i++)
+            {
+                if (!ExplosionOverlapBuffer[i].TryGetComponent(out CombatantBinder binder)
+                    || binder == directTarget
+                    || binder.Team == Team
+                    || (binder.State != null && binder.State.IsInvincible))
+                {
+                    continue;
+                }
+
+                _hitSink?.HandleHit(this, binder);
+            }
+
+            if (TryGetComponent(out ProjectileFlipbookVisual visual))
+            {
+                visual.PlayExplosionBurst(center);
+            }
+
             ReturnToPool();
         }
 
@@ -160,6 +274,11 @@ namespace Game.ActionMode
             _homingTarget = null;   // 풀 재사용 시 이전 대상 Transform 참조가 남지 않도록 반드시 비운다
             _homingTurnRateDegreesPerSecond = 0f;
             _homingTimeRemaining = 0f;
+            _detonationDistance = 0f;
+            _explosionRadius = 0f;
+            _exploded = false;
+            _pierceRemaining = 0;
+            _piercedTargets.Clear();   // 풀 재사용 시 이전 대상 참조가 남지 않도록 비운다
         }
 
         private void ReturnToPool()
@@ -192,7 +311,10 @@ namespace Game.ActionMode
             Transform homingTarget = null,
             float homingTurnRateDegreesPerSecond = 0f,
             float homingDurationSeconds = 0f,
-            int slowTurnsOnHit = 0)
+            int slowTurnsOnHit = 0,
+            float detonationDistance = 0f,
+            float explosionRadius = 0f,
+            int pierceCount = 0)
         {
             if (hitIndex < 0)
             {
@@ -200,6 +322,14 @@ namespace Game.ActionMode
                     nameof(hitIndex),
                     hitIndex,
                     "타격 인덱스는 음수일 수 없습니다.");
+            }
+
+            if (pierceCount < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(pierceCount),
+                    pierceCount,
+                    "관통 수는 음수일 수 없습니다.");
             }
 
             Origin = origin;
@@ -216,6 +346,9 @@ namespace Game.ActionMode
             HomingTurnRateDegreesPerSecond = homingTurnRateDegreesPerSecond;
             HomingDurationSeconds = homingDurationSeconds;
             SlowTurnsOnHit = slowTurnsOnHit;
+            DetonationDistance = detonationDistance;
+            ExplosionRadius = explosionRadius;
+            PierceCount = pierceCount;
         }
 
         public Vector2 Origin { get; }
@@ -244,5 +377,14 @@ namespace Game.ActionMode
 
         /// <summary>명중 시 대상에게 적용할 둔화 턴 수 — 0이면 없음.</summary>
         public int SlowTurnsOnHit { get; }
+
+        /// <summary>이 거리만큼 비행하면 자폭 (유탄). 0이면 자폭 없음.</summary>
+        public float DetonationDistance { get; }
+
+        /// <summary>폭발 반경 — 0이면 단일 대상 탄환 (기존 동작).</summary>
+        public float ExplosionRadius { get; }
+
+        /// <summary>첫 명중 후 추가로 관통할 수 있는 적 수 — 0이면 첫 명중에 소멸.</summary>
+        public int PierceCount { get; }
     }
 }

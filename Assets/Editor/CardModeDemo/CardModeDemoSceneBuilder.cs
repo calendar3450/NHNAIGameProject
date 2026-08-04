@@ -961,7 +961,7 @@ namespace Game.EditorTools
         {
             GameObject root = Ui(name, parent);
             Text text = root.AddComponent<Text>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.font = KoreanFontUtility.LoadLegacyKoreanFont();
             text.text = value;
             text.fontSize = size;
             text.alignment = TextAnchor.MiddleCenter;

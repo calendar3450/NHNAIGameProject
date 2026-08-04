@@ -27,8 +27,6 @@ namespace Game.Battle
         [Tooltip("장착 가능한 전체 무기 데이터 — 보상 지급과 디버그 스왑이 ID로 조회한다")]
         [SerializeField] private WeaponData[] _weaponCatalog;
 
-        [Tooltip("화염방사기 투사체 분사 연출 (프레임이 비어 있으면 기본 탄환 외형)")]
-        [SerializeField] private ProjectileVisualStyle _flamethrowerProjectileStyle;
         [SerializeField] private ProjectilePool _playerProjectilePool;
         [SerializeField] private ProjectilePool _enemyProjectilePool;
         [SerializeField] private ActionHudPresenter _hud;
@@ -84,9 +82,41 @@ namespace Game.Battle
 
         private void Start()
         {
-            if (_player == null || _weaponData == null)
+            // 에셋 외부 편집 등으로 _weaponData 참조만 끊긴 경우, 카탈로그의 첫 무기로 복구한다
+            if (_weaponData == null && _weaponCatalog != null)
             {
-                Debug.LogError("[ActionBattleController] 필수 참조 미설정 (Player/Rooms/WeaponData)", this);
+                for (int i = 0; i < _weaponCatalog.Length; i++)
+                {
+                    if (_weaponCatalog[i] != null)
+                    {
+                        _weaponData = _weaponCatalog[i];
+                        Debug.LogWarning(
+                            $"[ActionBattleController] _weaponData 미설정 — 카탈로그의 "
+                            + $"'{_weaponData.DisplayName}'({_weaponData.Id})로 대체합니다",
+                            this);
+                        break;
+                    }
+                }
+            }
+
+            // 어떤 참조가 비었는지 정확히 알려줘야 인스펙터에서 바로 고칠 수 있다
+            var missingReferences = new List<string>();
+            if (_player == null)
+            {
+                missingReferences.Add("Player (_player)");
+            }
+
+            if (_weaponData == null)
+            {
+                missingReferences.Add("WeaponData (_weaponData)");
+            }
+
+            if (missingReferences.Count > 0)
+            {
+                Debug.LogError(
+                    $"[ActionBattleController] 필수 참조 미설정: {string.Join(", ", missingReferences)}"
+                    + $" — '{gameObject.name}' 인스펙터에서 연결해 주세요",
+                    this);
                 enabled = false;
                 return;
             }
@@ -148,7 +178,7 @@ namespace Game.Battle
             _soldierAimVisual =
                 _player.GetComponentInChildren<SoldierAimVisual>(includeInactive: true);
             _soldierAimVisual?.TryApplyDebugWeapon(equippedData.Id);
-            ApplyProjectileVisualFor(equippedData.Id);
+            ApplyProjectileVisualFor(equippedData);
             if (_player.TryGetComponent<CombatantBinder>(out CombatantBinder playerBinder))
             {
                 playerBinder.Bind("player", _playerState, ProjectileTeam.Player);
@@ -277,6 +307,14 @@ namespace Game.Battle
             else if (keyboard.digit3Key.wasPressedThisFrame)
             {
                 weaponId = StandardWeaponIds.Flamethrower;
+            }
+            else if (keyboard.digit4Key.wasPressedThisFrame)
+            {
+                weaponId = StandardWeaponIds.Shotgun;
+            }
+            else if (keyboard.digit5Key.wasPressedThisFrame)
+            {
+                weaponId = StandardWeaponIds.GrenadeLauncher;
             }
 
             if (weaponId == null)
@@ -539,18 +577,15 @@ namespace Game.Battle
             }
 
             _soldierAimVisual?.TryApplyDebugWeapon(data.Id);
-            ApplyProjectileVisualFor(data.Id);
+            ApplyProjectileVisualFor(data);
             Debug.Log($"[ActionBattleController] 무기 장착: {data.DisplayName} ({data.Id})");
             return true;
         }
 
-        /// <summary>무기별 투사체 외형 적용 — 현재는 화염방사기만 전용 분사 연출을 가진다.</summary>
-        private void ApplyProjectileVisualFor(string weaponId)
+        /// <summary>무기 데이터에 정의된 투사체 외형 적용 — 프레임이 비어 있으면 기본 탄환 외형.</summary>
+        private void ApplyProjectileVisualFor(WeaponData data)
         {
-            _player.SetProjectileVisualStyle(
-                string.Equals(weaponId, StandardWeaponIds.Flamethrower, StringComparison.Ordinal)
-                    ? _flamethrowerProjectileStyle
-                    : null);
+            _player.SetProjectileVisualStyle(data != null ? data.ProjectileVisual : null);
         }
 
         /// <summary>카탈로그에서 ID로 무기 데이터를 찾는다. 없으면 null.</summary>

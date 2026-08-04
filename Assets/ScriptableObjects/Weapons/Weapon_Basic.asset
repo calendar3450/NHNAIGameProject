@@ -13,13 +13,26 @@ MonoBehaviour:
   m_Name: Weapon_Basic
   m_EditorClassIdentifier: Game::Game.Weapons.WeaponData
   Id: weapon.pistol
-  DisplayName: "\uAD8C\uCD1D"
-  Damage: 5
-  FireRate: 3
-  ProjectileSpeed: 10
+  DisplayName: "\uC800\uACA9\uCD1D"
+  Damage: 15
+  FireRate: 0.8
+  ProjectileSpeed: 30
   Spread: 0
-  MagazineCapacity: 12
+  PierceCount: 2
+  MagazineCapacity: 5
   MaxReserveAmmo: 999
-  ReloadTime: 1.2
+  ReloadTime: 2.5
   ProjectilePrefab: {fileID: 0}
+  ProjectileVisual:
+    Frames:
+    - {fileID: 21300000, guid: ad44bce9a9164de6a4dd78bf3dfba657, type: 3}
+    - {fileID: 21300000, guid: 5598f546fb7847fcb9dd54321a173f42, type: 3}
+    FramesPerSecond: 10
+    StartScale: 0.8
+    EndScale: 1
+    GrowSeconds: 0.08
+    ArcHeight: 0
+    ExplosionFrames: []
+    ExplosionFramesPerSecond: 18
+    ExplosionScale: 1
   ActionTags: []

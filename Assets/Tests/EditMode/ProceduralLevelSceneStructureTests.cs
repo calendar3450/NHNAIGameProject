@@ -8,6 +8,7 @@ using Game.UI.Rewards;
 using Game.UI;
 using Game.UI.Cards;
 using Game.UI.Cards.Demo;
+using Game.Weapons;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -62,7 +63,7 @@ namespace Game.Tests.EditMode
             AssertReference(battleObject, "_player");
             AssertReference(battleObject, "_weaponData");
             AssertArrayReferences(battleObject, "_weaponCatalog");
-            Assert.That(battleObject.FindProperty("_weaponCatalog").arraySize, Is.EqualTo(3));
+            Assert.That(battleObject.FindProperty("_weaponCatalog").arraySize, Is.EqualTo(5));
             AssertReference(battleObject, "_playerProjectilePool");
             AssertReference(battleObject, "_enemyProjectilePool");
 
@@ -156,7 +157,11 @@ namespace Game.Tests.EditMode
             Assert.That(FindByName(scene, "AmmoDisplay_Fuel"), Is.Not.Null);
             Assert.That(FindByName(scene, "ReloadGroup"), Is.Not.Null);
 
-            SerializedProperty flameFrames = battleObject.FindProperty("_flamethrowerProjectileStyle.Frames");
+            WeaponData flamethrower = AssetDatabase.LoadAssetAtPath<WeaponData>(
+                "Assets/ScriptableObjects/Weapons/Weapon_Flamethrower.asset");
+            Assert.That(flamethrower, Is.Not.Null);
+            SerializedProperty flameFrames = new SerializedObject(flamethrower)
+                .FindProperty("ProjectileVisual.Frames");
             Assert.That(flameFrames, Is.Not.Null);
             Assert.That(flameFrames.arraySize, Is.EqualTo(4));
             for (int index = 0; index < flameFrames.arraySize; index++)

@@ -140,6 +140,9 @@ namespace Game.Enemies
             }
 
             State.OnDied += HandleDied;
+
+            // 머리 위 체력바(표현 전용)를 자식으로 생성·바인딩한다 — 프리팹 수정 불필요
+            EnemyHealthBarView.Attach(this);
         }
 
         private void OnDestroy()
@@ -234,6 +237,10 @@ namespace Game.Enemies
             float homingTurnRate = patternData != null ? patternData.HomingTurnRateDegreesPerSecond : 0f;
             float homingDuration = patternData != null ? patternData.HomingDurationSeconds : 0f;
             Transform homingTarget = homingTurnRate > 0f ? _playerTransform : null;
+            // null이면 ProjectileFlipbookVisual이 프리팹의 공통 기본 스타일로 폴백한다
+            ProjectileVisualStyle visualStyle = patternData != null && patternData.VisualOverride != null
+                ? patternData.VisualOverride.Style
+                : null;
 
             _shotDirections.Clear();
             _bulletPattern.GetShotDirections(toPlayer, _shotDirections);
@@ -265,6 +272,12 @@ namespace Game.Enemies
                         slowTurnsOnHit: _currentAction.SlowTurnsOnHit),
                     _projectilePool,
                     _hitSink);
+
+                if (projectile.TryGetComponent(out ProjectileFlipbookVisual flipbook))
+                {
+                    flipbook.Apply(visualStyle, _shotDirections[i]);
+                }
+
                 launched = true;
             }
 

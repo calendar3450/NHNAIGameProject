@@ -26,10 +26,23 @@ namespace Game.Tests.PlayMode
         private const string ScenePath = "Assets/Scenes/Development/Dev_ProceduralLevel.unity";
 
         [UnityTearDown]
-        public IEnumerator RestoreTimeScale()
+        public IEnumerator RestoreGlobalStateAndUnloadScene()
         {
             Time.timeScale = 1f;
             RunProgress.ResetRun();
+
+            Scene proceduralScene = SceneManager.GetSceneByPath(ScenePath);
+            if (proceduralScene.IsValid() && proceduralScene.isLoaded)
+            {
+                Scene cleanupScene = SceneManager.CreateScene("ProceduralLevelTestCleanup");
+                SceneManager.SetActiveScene(cleanupScene);
+                AsyncOperation unload = SceneManager.UnloadSceneAsync(proceduralScene);
+                if (unload != null)
+                {
+                    yield return unload;
+                }
+            }
+
             yield return null;
         }
 

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Generate weapon sprites: pistol, AK-47, flamethrower (24x12 each)."""
+"""Generate weapon sprites: pistol, AK-47, flamethrower,
+sniper, shotgun, grenade launcher (24x12 each)."""
 import zlib, struct, os, sys
 
 PALETTE = {
@@ -63,6 +64,51 @@ FLAMER = [
     "........................",
 ]
 
+SNIPER = [
+    "........................",
+    "........OOOOO...........",
+    "........OkKkO...........",
+    ".OOOOOOOOOOOOOOOOOOOOOO.",
+    "OnNNNOKKKKKKKKKkkkkkkkkM",
+    "OnnNNOKKKKKKKKKOOOOOOOO.",
+    ".OOOOOO.OSO.OKO.........",
+    "........OSO.OKO.........",
+    ".........O...O..........",
+    "........................",
+    "........................",
+    "........................",
+]
+
+SHOTGUN = [
+    "........................",
+    "........................",
+    ".OOOOOOOOOOOOOOOOOOOO...",
+    "OnNNNOKKKKKKKKKKKKKKKM..",
+    "OnnNNOkkkkkkkkkkkkkkkM..",
+    ".OOOOOOOOOOOOOOOOOOOO...",
+    "....OSO...ONNnO.........",
+    "....OSO...ONNnO.........",
+    ".....O.....OOO..........",
+    "........................",
+    "........................",
+    "........................",
+]
+
+GRENADE_LAUNCHER = [
+    "........................",
+    "........................",
+    "..OOOOOOOOOOOOOOOOO.....",
+    ".OOKKKKKKKKKKKKKKKOOO...",
+    ".OKRRRRRROKKKKKKkkkOM...",
+    ".OKRrrrrROKKKKKKkkkOM...",
+    ".OOOOOOOOOOOOOOOOOOO....",
+    "....OSO.....OSO.........",
+    "....OSO.....OKO.........",
+    ".....O.......O..........",
+    "........................",
+    "........................",
+]
+
 FLASH_FRAMES = [
     [
         "............",
@@ -111,7 +157,9 @@ for i, g in enumerate(FLASH_FRAMES):
     assert len(g) == 12 and all(len(r) == 12 for r in g), ('FLASH', i)
 
 W, H = 24, 12
-for name, g in (('PISTOL', PISTOL), ('AK47', AK47), ('FLAMER', FLAMER)):
+for name, g in (('PISTOL', PISTOL), ('AK47', AK47), ('FLAMER', FLAMER),
+                ('SNIPER', SNIPER), ('SHOTGUN', SHOTGUN),
+                ('GRENADE_LAUNCHER', GRENADE_LAUNCHER)):
     assert len(g) == H, (name, len(g))
     assert all(len(r) == W for r in g), (name, [len(r) for r in g])
 
@@ -144,7 +192,9 @@ def upscale(pixels, k):
 out_dir = sys.argv[1]
 os.makedirs(out_dir, exist_ok=True)
 
-WEAPONS = [('pistol', PISTOL), ('ak47', AK47), ('flamethrower', FLAMER)]
+WEAPONS = [('pistol', PISTOL), ('ak47', AK47), ('flamethrower', FLAMER),
+           ('sniper', SNIPER), ('shotgun', SHOTGUN),
+           ('grenade_launcher', GRENADE_LAUNCHER)]
 for name, grid in WEAPONS:
     write_png(os.path.join(out_dir, name + '.png'), to_pixels(grid), W, H)
 
