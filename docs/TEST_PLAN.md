@@ -5,7 +5,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 1.3.0 |
+| 버전 | 1.4.0 |
 | 최종 수정일 | 2026-08-04 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
@@ -2403,39 +2403,61 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 
 | ID | 대상 | 기대 결과 |
 |---|---|---|
-| DUNGEON-E-001 | 같은 Seed 계획 생성 | 15방 역할·연결·그래프 거리·템플릿 선택 snapshot이 동일 |
-| DUNGEON-E-002 | 계획 검증기 | 시작 1, 직행 6, 분기 6, 안전 상자 1, 보스 1과 전체 도달성·Cardinal 양방향성을 만족 |
+| DUNGEON-E-001 | 같은 Seed 계획 생성 | 15~20방 역할·연결 ID·그래프 거리·난이도·footprint·문·통로·장애물·anchor snapshot이 동일 |
+| DUNGEON-E-002 | 계획 검증기 | 시작 1, 직행 일반 6, 분기 일반 6~11, 안전 상자 1, 보스 1과 전체 도달성·양방향 연결·외접 비율 1.4:1 이하를 만족 |
 | DUNGEON-E-003 | 보스 직행 경로 | 시작→보스 최단 거리가 7간선이고 C1~C6 전투방 6개를 경유 |
-| DUNGEON-E-004 | 거리 기반 조우 | 거리 1~2/3~4/5~6이 약한 적 총 2/3/4와 중반/후반 등급을 정확히 결정 |
+| DUNGEON-E-004 | 거리 계층 분위수 | 같은 거리 방은 같은 하·중·상 계층이고 전체 분포가 3:4:3 목표의 계층별 ±1방이며 적 총수 2/3/4와 상위 적·증원을 정확히 결정 |
 | DUNGEON-E-005 | 증원 추적 | 최초 적 사망 뒤 증원을 등록하면 증원 사망 전 전투 완료가 발생하지 않음 |
 | DUNGEON-E-006 | 런타임 Room 등록 | 중복 등록은 중복 event 구독·중복 스폰을 만들지 않음 |
 | DUNGEON-E-007 | 안전 상자 token | 선택·skip·이탈은 정확히 한 번 완료, 기술 실패는 완료하지 않음 |
-| DUNGEON-E-008 | geometry Seed 재현·다양성 | 같은 Seed는 graph·bounds·문·corridor·hazard·anchor가 같고 고정 Seed corpus는 실제 구조 변형을 포함 |
-| DUNGEON-E-009 | 전역 layout validator | room/corridor 교차, 비간선 floor 접촉, wall 틈, 막힌 anchor, pit/spawn 중첩과 player 폭 미달 통로를 거절 |
+| DUNGEON-E-008 | geometry Seed 재현·다양성 | 같은 Seed는 graph·footprint·문·corridor·hazard·anchor가 같고 독립 고정 Seed corpus는 구조 분포·중복률 기록을 생성 |
+| DUNGEON-E-009 | 전역 layout validator | room/corridor 교차, 비간선 floor 접촉, wall 틈, 막힌 anchor, pit/spawn 중첩, player 폭 미달 통로와 불가능한 난이도 계층을 거절 |
 | DUNGEON-E-010 | 정확한 projection | plan의 floor/wall/pit cell 집합과 runtime Tilemap·Collider·Hazard bounds가 항목별로 일치 |
-| DUNGEON-E-011 | 탐색 privacy | current/visited/cleared만 영구 저장하고 현재 인접 `AdjacentPreview`는 이동 뒤 비영속적으로 제거 |
+| DUNGEON-E-011 | 탐색 privacy | current/visited/cleared와 실제 통과 corridor만 영구 저장하고 현재 인접 `AdjacentPreview`는 이동 뒤 재계산 |
 | DUNGEON-E-012 | 18장 상한 fixture | 10장 시작, 직행 카드 선택 6회 뒤 16장, 추가 카드 선택 2회 뒤 18장, 총기·skip은 카드 수 미증가 |
+| DUNGEON-E-013 | 복합방 비율·유형 | 일반 전투방 80% 이상이 A~E형, F형 0개, E형 최대 3개이며 각 유형 최소 실루엣 조건을 만족 |
+| DUNGEON-E-014 | 역할별 면적·장애물 | 장애물 적용 뒤 이동 가능 면적이 역할별 범위이고 장애물은 적용 전 바닥의 8~18%이며 모든 문→anchor 경로가 존재 |
+| DUNGEON-E-015 | 문 identity·접근 영역 | 벽면당 2개·방당 6개 이하, 모서리 3셀·문 사이 벽 2셀·깊이 4 접근 영역을 만족하고 같은 벽 문도 독립 ID로 해석 |
+| DUNGEON-E-016 | corridor 규칙 | 폭 2~4, 길이 2~20, 긴 통로 20% 이하, 보스 경로 장거리 연속 없음, 통로 내부 적·pit·장애물 없음 |
+| DUNGEON-E-017 | 결정론적 예산·fallback | 동일 Seed의 후보 횟수·선택 결과가 동일하고 예산 소진 시 새 탐색 loop 없이 Seed별 검증 완료 fallback 선택 |
+| DUNGEON-E-018 | 보상 기회 계산 | 일반 전투 12~17회와 안전 상자 1회를 합쳐 보스 전 completion 기회가 13~18회이며 보스 보상 완료 뒤에만 출구 활성화 |
+| DUNGEON-E-019 | 안개 공개 집합 | 방 진입은 방·테두리 hard cell만 공개하고 fade가 판정을 넓히지 않으며 실제 통과 corridor cell/segment만 영구 공개 |
+| DUNGEON-E-020 | 미니맵 snapshot | 방문 방은 실루엣, 인접 미확인 방은 일반 표식과 전체 연결선, 보스는 비색상 표식이며 카드 모드에서 표시만 숨김 |
 
 ### 39.2 PlayMode와 수동 Gate
 
-- `Dev_ProceduralLevel.unity`에서 생성 직후 15방, 13개 전투방, C6→보스 연결과
-  보스 거리 7을 확인한다.
+- `Dev_ProceduralLevel.unity`에서 생성 직후 15~20방, 일반 전투방 12~17개,
+  C6→보스 연결과 보스 거리 7을 확인한다.
 - 여러 고정 Seed의 모든 graph edge를 실제 Player collider 크기로 양방향 검사한다.
   열린 blocker는 통과하고 잠긴 blocker와 비간선 방향은 차단되어야 한다.
+- 직사각형·A~E형 복합방의 실제 바닥·벽·Collider 실루엣이 plan cell과 일치하고,
+  내부 neck·여러 문·긴 방에서도 방 중앙을 포함한 모든 이동 가능 영역을 통과한다.
 - pit 보행 진입은 낙하·환경 피해·walkable 안전 위치 복귀를 만들고 대시 중에는
   낙하하지 않아야 한다. plan pit cell과 `HazardPit` 판정 영역은 일치해야 한다.
 - 일반방 최초 진입 시 모든 문이 잠기고, 최초 적·증원 모두 처치한 뒤에만 다시 열린다.
+- 문 sprite는 벽 연장선상에 있고 열림·전투 잠금·클리어 해제 상태가 Collider와 같은
+  프레임에 일치하며, 보스 문은 색 없이도 일반 문과 구분되어야 한다.
 - 이전 방문 방으로 되돌아갈 수 있고, 분기 미클리어 상태에서도 C6을 클리어하면 보스
   문으로 이동할 수 있다.
 - 안전 상자방은 전투 없이 출입하며, 열지 않고 이탈하면 상자가 포기 처리되고,
   기술 실패 후에는 다시 열 수 있다.
-- 미진입 방은 안개 상태, 최초 진입 방은 점등, 클리어방은 재방문해도 점등을 유지한다.
-  미니맵은 현재·방문·직결 인접 방만 보여야 하며 보스 문 표식은 일반 문과 구별된다.
+- 미진입 방·Backdrop·통로는 안개 상태이며 방 진입 시 방·테두리가 선명해지고 벽
+  바깥 3~4타일 fade가 자연스럽게 이어진다. 공개 판정 경계는 정확히 유지하고 지나간
+  corridor는 영구 공개한다. 클리어방은 재방문해도 밝다.
+- 미니맵은 방문 방의 실제 실루엣과 인접 미확인 일반 표식·전체 연결선을 표시한다.
+  corridor 이동 중에는 출발 방이 current를 유지하고 플레이어 표식만 이동하며,
+  목적 방 진입 순간 실루엣으로 바뀐다. 카드 모드에서는 미니맵이 숨겨지고 복귀 시
+  동일 탐색 snapshot으로 복원된다.
 - Edit/Play 상태 모두에서 legacy 방·타일맵·포털·직렬화 Room 참조가 0개이고 생성 root,
   탐색 상태와 Room event 구독이 재생성 뒤 한 세트만 남아야 한다.
-- 1280×720과 1920×1080에서 어두운 방 외곽·실제 문 방향·corridor·pit·보스 문·미니맵을
-  캡처하고, 대표 직행의 Start 제어 가능 시점부터 보스 처치 보상 등장까지 10~15분 목표를
-  Seed·경로·전투/보상 수·pause·사망·재시도 포함 여부와 함께 관찰 기록한다.
+- 생성 로딩 중 월드·HUD·미니맵이 보이지 않고 입력이 차단되며, 검증 완료 뒤 모두
+  한 번에 활성화된다. 실패 시 부분 생성 월드를 노출하지 않고 재시도 가능한 오류를 보인다.
+- 1280×720과 1920×1080에서 방·Backdrop·문·corridor·pit·보스 표식·미니맵과 액션 HUD의
+  체력·탄약·재장전, 화염방사기 투사체, 플레이어 sprite·animation, 최신 카드 UI를 캡처한다.
+  대표 직행의 Start 제어 가능 시점부터 보스 처치 보상 등장까지 10~15분과 생성 시간을
+  Seed·경로·전투/보상 수·pause·사망·재시도 포함 여부와 함께 관찰 기록한다. 생성 2초는
+  권장 관찰값이며 완료 실패 기준으로 사용하지 않는다.
+- 체력 0에서는 GameOver가 정상 진행되고 입력·전투가 멈춘 채 결과 UI가 표시된다.
 - Web 빌드는 명시적 요청이 없으므로 이 기능의 완료 Gate에는 포함하지 않는다.
 
 ## 40. 변경 이력
@@ -2467,3 +2489,4 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 | 1.1.3 | 2026-08-02 23:35 KST | 준비 의도 고정 영역의 `준비 중` 표시 회귀 기대값 추가 | 이서영 |
 | 1.2.0 | 2026-08-03 KST | 의미별 적 의도 Sprite, 방패 위치·총량 표기와 직접 공격 관통 시 깨짐 피드백 검증 계약 추가 | 이서영 |
 | 1.3.0 | 2026-08-04 KST | 절차적 geometry·player 폭 물리·HazardPit·탐색 privacy·legacy 0개·10→18장 및 두 해상도 검증 Gate 추가 | 이서영 |
+| 1.4.0 | 2026-08-04 KST | 15~20방 복합 geometry·다중 문·거리 분위수·fallback·안개·미니맵·로딩·HUD 회귀 검증 Gate 확장 | 이서영 |

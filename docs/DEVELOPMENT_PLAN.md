@@ -5,7 +5,7 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현·검증 결과 반영 |
-| 버전 | 1.0.0 |
+| 버전 | 1.1.0 |
 | 최종 수정일 | 2026-08-04 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
@@ -1020,13 +1020,18 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 
 | ID | 작업 | 담당자 | 선행 | 구현 상태 | 검증 상태 |
 |---|---|---|---|---|---|
-| DUNGEON-001 | 15방 Seed topology·정수 cell geometry·layout validator | 이서영 | CARD-ENEMY-005 | 구현 진행 | EditMode 예정 |
+| DUNGEON-001 | 기존 15방 Seed topology·정수 cell geometry·layout validator 기반 | 이서영 | CARD-ENEMY-005 | 구현 진행 | EditMode 예정 |
 | DUNGEON-002 | Temple Tilemap·wall Collider·HazardPit materializer | 이서영·민정기 | DUNGEON-001 | 구현 예정 | EditMode·PlayMode 예정 |
 | DUNGEON-003 | Room trigger·문턱 blocker·거리 조우·증원 anchor 통합 | 이서영·민정기 | DUNGEON-002 | 구현 예정 | EditMode·PlayMode 예정 |
 | DUNGEON-004 | 탐색 snapshot·안개·미니맵·보스 문 표현 | 이서영 | DUNGEON-001 | 구현 예정 | EditMode·PlayMode·시각 예정 |
 | DUNGEON-005 | 빈 `Dev_ProceduralLevel` Scene builder와 전체 Gate | 이서영 | DUNGEON-002~004 | 구현 예정 | 전체 회귀·수동 예정 |
+| DUNGEON-006 | 15~20방 복합 footprint·다중 문·가변 corridor와 공간 validator 확장 | 이서영·민정기 | DUNGEON-001~005 | 확장 예정 | EditMode·PlayMode 예정 |
+| DUNGEON-007 | 거리 계층 분위수·13~18회 보상·결정론적 후보 예산과 Seed fallback | 이서영 | DUNGEON-006 | 확장 예정 | EditMode 예정 |
+| DUNGEON-008 | corridor 영구 공개·3~4타일 안개 fade·실루엣 미니맵·문 상태 표현 | 이서영·민정기 | DUNGEON-006 | 확장 예정 | EditMode·PlayMode·시각 예정 |
+| DUNGEON-009 | 원자적 로딩·Scene builder 멱등성·액션 HUD·화염방사기·전체 회귀 Gate | 이서영·민정기 | DUNGEON-007~008 | 확장 예정 | 전체 회귀·수동 예정 |
 
-권장 구현 순서는 `001 → 002 → 003·004 → 005`다. `Dev_Integration.unity`와
+기존 기반의 권장 구현 순서는 `001 → 002 → 003·004 → 005`이며, 승인된 공간 확장은
+`006 → 007·008 → 009` 순서다. `Dev_Integration.unity`와
 `Game.unity`는 수정하지 않으며 여러 층, Seed 입력 UI와 범용 던전 편집기는 제외한다.
 
 ## 11.5 모드 전환
@@ -1516,3 +1521,4 @@ CARD-009 카드 모드 세션 재초기화
 | 0.8.0 | 2026-08-01 16:07 KST | 13종 카드 보상 풀, 더미·보상 UI, Dev_CardGame 전용 아키타입 선택과 사용자 결정 전 U6 충돌 감사 Gate 반영 | 이서영 |
 | 0.9.0 | 2026-08-02 12:35 KST | `CARD-ENEMY-001`~`009` 일반 적 카드 패턴·진행·상태·UI·통합 구현 tranche 추가 | 이서영 |
 | 1.0.0 | 2026-08-04 KST | 독립 Scene의 절차적 1층 DUNGEON-001~005 tranche와 여러 층·범용 생성 제외 경계 추가 | 이서영 |
+| 1.1.0 | 2026-08-04 KST | 복합 공간·거리 분위수·안개·미니맵·결정론적 fallback·UI 회귀를 DUNGEON-006~009 확장 tranche로 추가 | 이서영 |
