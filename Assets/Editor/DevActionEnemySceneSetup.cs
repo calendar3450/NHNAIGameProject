@@ -649,7 +649,7 @@ namespace Game.EditorTools
         /// 보상 상자: 방 클리어 시 방 중앙에 등장하는 트리거 (RewardChest가 스프라이트·콜라이더를
         /// 등장 전까지 꺼 둔다). 위치는 RewardFlowController가 클리어된 방 중앙으로 매번 옮긴다.
         /// </summary>
-        private static RewardChest CreateRewardChest(GameObject worldRoot)
+        internal static RewardChest CreateRewardChest(GameObject worldRoot)
         {
             GameObject chestGo = CreateChild(worldRoot, "RewardChest");
             chestGo.transform.position = Vector3.zero;   // 등장 시 방 중앙으로 이동
@@ -946,7 +946,7 @@ namespace Game.EditorTools
             return prefab.GetComponent<Projectile>();
         }
 
-        private static ProjectilePool CreatePool(GameObject parent, string name, Projectile prefab, int initialSize, int maxSize)
+        internal static ProjectilePool CreatePool(GameObject parent, string name, Projectile prefab, int initialSize, int maxSize)
         {
             GameObject go = CreateChild(parent, name);
             var pool = go.AddComponent<ProjectilePool>();
@@ -956,7 +956,7 @@ namespace Game.EditorTools
             return pool;
         }
 
-        private static ActionHudPresenter CreateHud(GameObject uiRoot)
+        internal static ActionHudPresenter CreateHud(GameObject uiRoot)
         {
             // UI 클릭(카드·버튼)에 필수 — 없으면 모든 UI 입력이 무시된다
             GameObject eventSystemGo = CreateChild(uiRoot, "EventSystem");
@@ -1088,7 +1088,7 @@ namespace Game.EditorTools
         /// 방 클리어 보상 선택 패널 (CONTENT_DATA 9.1): 후보 슬롯 3 + 건너뛰기 버튼.
         /// 슬롯 텍스트는 RewardSlotView가 CardView 관례를 따라 레거시 Text를 요구한다.
         /// </summary>
-        private static RewardPanelPresenter CreateRewardPanel(GameObject canvasGo)
+        internal static RewardPanelPresenter CreateRewardPanel(GameObject canvasGo)
         {
             GameObject panel = CreateChild(canvasGo, "RewardPanel");
             var image = panel.AddComponent<Image>();
@@ -1120,7 +1120,7 @@ namespace Game.EditorTools
         }
 
         /// <summary>게임 오버 패널: 어두운 전체 오버레이 + 타이틀 + 다시하기·메인 메뉴 버튼 (unscaled 페이드는 프레젠터 담당).</summary>
-        private static GameOverPanelPresenter CreateGameOverPanel(GameObject canvasGo)
+        internal static GameOverPanelPresenter CreateGameOverPanel(GameObject canvasGo)
         {
             GameObject panel = CreateChild(canvasGo, "GameOverPanel");
             var image = panel.AddComponent<Image>();
@@ -1156,7 +1156,7 @@ namespace Game.EditorTools
         }
 
         /// <summary>보상 슬롯 1개: 선택 버튼(배경) + 아트워크 + 비용·이름·설명·타입 텍스트 (CardView 프리팹 레이아웃 준용).</summary>
-        private static RewardSlotView CreateRewardSlot(Transform parent, string name, Vector2 anchoredPosition)
+        internal static RewardSlotView CreateRewardSlot(Transform parent, string name, Vector2 anchoredPosition)
         {
             var slotGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
             slotGo.transform.SetParent(parent, false);
@@ -1295,7 +1295,7 @@ namespace Game.EditorTools
             return button;
         }
 
-        private static TMP_Text CreateHudText(GameObject parent, string name, Vector2 anchor, Vector2 offset, TextAlignmentOptions alignment, string initialText)
+        internal static TMP_Text CreateHudText(GameObject parent, string name, Vector2 anchor, Vector2 offset, TextAlignmentOptions alignment, string initialText)
         {
             GameObject go = CreateChild(parent, name);
             var text = go.AddComponent<TextMeshProUGUI>();

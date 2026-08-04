@@ -158,6 +158,26 @@ namespace Game.Core.Runtime
             }
         }
 
+        /// <summary>
+        /// Registers an enemy that joins the already active room battle, such as a
+        /// planned reinforcement. The context remains the shared owner used by both
+        /// action and card modes.
+        /// </summary>
+        public void RegisterEnemy(EnemyState enemy)
+        {
+            if (enemy == null)
+            {
+                throw new ArgumentNullException(nameof(enemy));
+            }
+
+            if (_enemyStates.Contains(enemy))
+            {
+                throw new InvalidOperationException("The same enemy state cannot be registered twice.");
+            }
+
+            _enemyStates.Add(enemy);
+        }
+
         public bool AreAllEnemiesDead()
         {
             for (int i = 0; i < _enemyStates.Count; i++)

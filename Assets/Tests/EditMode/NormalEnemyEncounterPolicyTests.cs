@@ -5,34 +5,34 @@ namespace Game.Tests.EditMode
 {
     public sealed class NormalEnemyEncounterPolicyTests
     {
-        [TestCase(0)]
-        [TestCase(3)]
-        public void EarlyRange_AllowsOnlyEarly(int completedRewardOpportunityCount)
+        [TestCase(1)]
+        [TestCase(2)]
+        public void EarlyDistance_AllowsOnlyEarly(int graphDistance)
         {
             NormalEnemyEncounterBand eligible =
-                NormalEnemyEncounterPolicy.GetEligibleBands(completedRewardOpportunityCount);
+                NormalEnemyEncounterPolicy.GetEligibleBandsForGraphDistance(graphDistance);
 
             Assert.That(eligible, Is.EqualTo(NormalEnemyEncounterBand.Early));
         }
 
+        [TestCase(3)]
         [TestCase(4)]
-        [TestCase(7)]
-        public void MidRange_AllowsEarlyAndMid(int completedRewardOpportunityCount)
+        public void MidDistance_AllowsEarlyAndMid(int graphDistance)
         {
             NormalEnemyEncounterBand eligible =
-                NormalEnemyEncounterPolicy.GetEligibleBands(completedRewardOpportunityCount);
+                NormalEnemyEncounterPolicy.GetEligibleBandsForGraphDistance(graphDistance);
 
             Assert.That(
                 eligible,
                 Is.EqualTo(NormalEnemyEncounterBand.Early | NormalEnemyEncounterBand.Mid));
         }
 
-        [TestCase(8)]
-        [TestCase(100)]
-        public void LateRange_AllowsAllBands(int completedRewardOpportunityCount)
+        [TestCase(5)]
+        [TestCase(6)]
+        public void LateDistance_AllowsAllBands(int graphDistance)
         {
             NormalEnemyEncounterBand eligible =
-                NormalEnemyEncounterPolicy.GetEligibleBands(completedRewardOpportunityCount);
+                NormalEnemyEncounterPolicy.GetEligibleBandsForGraphDistance(graphDistance);
 
             Assert.That(
                 eligible,
@@ -43,26 +43,40 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void NegativeCompletionCount_IsRejected()
+        public void NonPositiveNormalCombatDistance_IsRejected()
         {
             Assert.Throws<System.ArgumentOutOfRangeException>(
-                () => NormalEnemyEncounterPolicy.GetEligibleBands(-1));
+                () => NormalEnemyEncounterPolicy.GetEligibleBandsForGraphDistance(0));
         }
 
         [Test]
-        public void IsEligible_RequiresSingleConcreteBand()
+        public void DistanceBeyondDirectRoute_RemainsInLateBand()
         {
-            Assert.That(NormalEnemyEncounterPolicy.IsEligible(NormalEnemyEncounterBand.Early, 0), Is.True);
-            Assert.That(NormalEnemyEncounterPolicy.IsEligible(NormalEnemyEncounterBand.Mid, 3), Is.False);
-            Assert.That(NormalEnemyEncounterPolicy.IsEligible(NormalEnemyEncounterBand.Mid, 4), Is.True);
-            Assert.That(NormalEnemyEncounterPolicy.IsEligible(NormalEnemyEncounterBand.Late, 7), Is.False);
-            Assert.That(NormalEnemyEncounterPolicy.IsEligible(NormalEnemyEncounterBand.Late, 8), Is.True);
-            Assert.That(NormalEnemyEncounterPolicy.IsEligible(NormalEnemyEncounterBand.None, 8), Is.False);
+            RoomEncounterPlan plan = NormalEnemyEncounterPolicy.CreatePlan(9);
+
+            Assert.That(plan.GraphDistance, Is.EqualTo(9));
+            Assert.That(plan.EliteBand, Is.EqualTo(NormalEnemyEncounterBand.Late));
+            Assert.That(plan.TotalWeakEnemyCount, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void EncounterPlan_UsesOnlyGraphDistanceForBandsWeakCountsAndReinforcement()
+        {
+            RoomEncounterPlan early = NormalEnemyEncounterPolicy.CreatePlan(2);
+            RoomEncounterPlan mid = NormalEnemyEncounterPolicy.CreatePlan(4);
+            RoomEncounterPlan late = NormalEnemyEncounterPolicy.CreatePlan(6);
+
+            Assert.That(early.TotalWeakEnemyCount, Is.EqualTo(2));
+            Assert.That(mid.TotalWeakEnemyCount, Is.EqualTo(3));
+            Assert.That(late.TotalWeakEnemyCount, Is.EqualTo(4));
+            Assert.That(early.ReinforcementWeakEnemyCount, Is.Zero);
+            Assert.That(mid.ReinforcementWeakEnemyCount, Is.EqualTo(1));
+            Assert.That(late.ReinforcementWeakEnemyCount, Is.EqualTo(1));
+            Assert.That(mid.EliteBand, Is.EqualTo(NormalEnemyEncounterBand.Mid));
+            Assert.That(late.EliteBand, Is.EqualTo(NormalEnemyEncounterBand.Late));
             Assert.That(
-                NormalEnemyEncounterPolicy.IsEligible(
-                    NormalEnemyEncounterBand.Early | NormalEnemyEncounterBand.Mid,
-                    8),
-                Is.False);
+                (mid.EligibleBands & NormalEnemyEncounterBand.Late),
+                Is.EqualTo(NormalEnemyEncounterBand.None));
         }
     }
 }

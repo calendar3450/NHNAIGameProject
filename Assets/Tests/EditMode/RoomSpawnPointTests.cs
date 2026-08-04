@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -5,9 +6,11 @@ using Game.ActionMode;
 using Game.Core.Runtime;
 using Game.Enemies;
 using Game.GameFlow;
+using Game.GameFlow.ProceduralLevel;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
 
 namespace Game.Tests.EditMode
 {
@@ -102,6 +105,82 @@ namespace Game.Tests.EditMode
 
             Assert.That(states, Has.Count.EqualTo(1), "프리팹 없는 스폰 지점은 건너뛰고 나머지는 소환한다");
             Assert.That(room.Enemies, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void ProceduralCombat_SpawnsInitialAndOneReinforcementWave()
+        {
+            EnemyController initialPrefab = CreateEnemyPrefabObject(CreateEnemyData("initial"));
+            EnemyController reinforcementPrefab = CreateEnemyPrefabObject(CreateEnemyData("reinforcement"));
+            Room room = CreateRoom(enemies: null, spawnPoints: null);
+            Transform player = CreatePlayerTransform();
+            room.ConfigureProceduralCombat(
+                new[] { initialPrefab },
+                new[] { reinforcementPrefab },
+                isBossRoom: false);
+
+            InvokeAwake(room);
+            IReadOnlyList<EnemyState> initial =
+                room.Activate(player, enemyProjectilePool: null, hitSink: null);
+            IReadOnlyList<EnemyState> reinforcement =
+                room.ActivateReinforcements(player, enemyProjectilePool: null, hitSink: null);
+
+            Assert.That(room.IsCleared, Is.False);
+            Assert.That(initial, Has.Count.EqualTo(1));
+            Assert.That(reinforcement, Has.Count.EqualTo(1));
+            Assert.That(room.ActivateReinforcements(player, null, null), Is.Empty);
+        }
+
+        [Test]
+        public void ProceduralCombat_UsesInjectedInitialAndReinforcementAnchors()
+        {
+            EnemyController initialPrefab = CreateEnemyPrefabObject(CreateEnemyData("anchored-initial"));
+            EnemyController reinforcementPrefab = CreateEnemyPrefabObject(CreateEnemyData("anchored-reinforcement"));
+            Room room = CreateRoom(enemies: null, spawnPoints: null);
+            room.transform.position = new Vector3(10f, 20f, 0f);
+            room.ConfigureProceduralCombat(
+                new[] { initialPrefab },
+                new[] { reinforcementPrefab },
+                isBossRoom: false);
+            room.ConfigureProceduralSpawnAnchors(
+                new[] { new Vector2(-2f, 3f) },
+                new[] { new Vector2(4f, -1f) });
+
+            room.Activate(CreatePlayerTransform(), null, null);
+            room.ActivateReinforcements(CreatePlayerTransform(), null, null);
+
+            Assert.That((Vector2)room.Enemies[0].transform.position, Is.EqualTo(new Vector2(8f, 23f)));
+            Assert.That((Vector2)room.Enemies[1].transform.position, Is.EqualTo(new Vector2(14f, 19f)));
+        }
+
+        [Test]
+        public void ConfigureProceduralBounds_CoversTheGeneratedRoomShell()
+        {
+            Room room = CreateRoom(enemies: null, spawnPoints: null);
+
+            room.ConfigureProceduralBounds(new Vector2(17.5f, 13.5f));
+
+            BoxCollider2D trigger = room.GetComponent<BoxCollider2D>();
+            Assert.That(trigger.isTrigger, Is.True);
+            Assert.That(trigger.size, Is.EqualTo(new Vector2(17.5f, 13.5f)));
+        }
+
+        [Test]
+        public void CalculateCombatEntryTriggerSize_LeavesTheDoorwayOutsideTheCombatTrigger()
+        {
+            Vector2 size = ProceduralLevelCoordinator.CalculateCombatEntryTriggerSize(18f, 14f);
+
+            Assert.That(size, Is.EqualTo(new Vector2(13.5f, 9.5f)));
+            Assert.That((18f - size.x) * 0.5f, Is.GreaterThan(1.5f),
+                "The trigger edge must remain beyond the 3-unit doorway half-width.");
+            Assert.That((14f - size.y) * 0.5f, Is.GreaterThan(1.5f));
+        }
+
+        [Test]
+        public void CalculateCombatEntryTriggerSize_RejectsAShellThatCannotContainTheInset()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                ProceduralLevelCoordinator.CalculateCombatEntryTriggerSize(4f, 14f));
         }
 
         private EnemyData CreateEnemyData(string id)

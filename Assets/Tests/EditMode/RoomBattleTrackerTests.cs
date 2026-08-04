@@ -90,5 +90,45 @@ namespace Game.Tests.EditMode
 
             Assert.That(fired, Is.Zero);
         }
+
+        [Test]
+        public void Register_AddsReinforcementBeforeTheLastInitialEnemyDies()
+        {
+            var initialEnemy = new EnemyState("initial", 30);
+            var reinforcement = new EnemyState("reinforcement", 30);
+            using var tracker = new RoomBattleTracker(new List<EnemyState> { initialEnemy });
+            int fired = 0;
+            tracker.OnEnemyDied += () => tracker.Register(reinforcement);
+            tracker.OnAllEnemiesDead += () => fired++;
+
+            Kill(initialEnemy);
+
+            Assert.That(tracker.AllDead, Is.False);
+            Assert.That(fired, Is.Zero);
+
+            Kill(reinforcement);
+
+            Assert.That(tracker.AllDead, Is.True);
+            Assert.That(fired, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Register_SameEnemyTwice_OnlyTracksItOnce()
+        {
+            var initialEnemy = new EnemyState("initial", 30);
+            var reinforcement = new EnemyState("reinforcement", 30);
+            using var tracker = new RoomBattleTracker(new List<EnemyState> { initialEnemy });
+            int fired = 0;
+            tracker.OnAllEnemiesDead += () => fired++;
+
+            Assert.That(tracker.Register(reinforcement), Is.True);
+            Assert.That(tracker.Register(reinforcement), Is.False);
+
+            Kill(initialEnemy);
+            Assert.That(fired, Is.Zero);
+            Kill(reinforcement);
+
+            Assert.That(fired, Is.EqualTo(1));
+        }
     }
 }

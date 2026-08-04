@@ -189,8 +189,15 @@ namespace Game.GameFlow
         private void SetVisible(bool visible)
         {
             _isArmed = visible;
-            _trigger.enabled = visible;
-            _sprite.enabled = visible;
+            if (_trigger != null)
+            {
+                _trigger.enabled = visible;
+            }
+
+            if (_sprite != null)
+            {
+                _sprite.enabled = visible;
+            }
         }
     }
 }

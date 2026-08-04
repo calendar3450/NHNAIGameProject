@@ -34,6 +34,25 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void BeginDungeonGeneration_RecordsInjectedSeedForDeterministicReplay()
+        {
+            int seed = RunProgress.BeginDungeonGeneration(12345);
+
+            Assert.That(seed, Is.EqualTo(12345));
+            Assert.That(RunProgress.CurrentDungeonSeed, Is.EqualTo(12345));
+        }
+
+        [Test]
+        public void ResetRun_ClearsRecordedDungeonSeed()
+        {
+            RunProgress.BeginDungeonGeneration(12345);
+
+            RunProgress.ResetRun();
+
+            Assert.That(RunProgress.CurrentDungeonSeed, Is.Null);
+        }
+
+        [Test]
         public void NewRun_StartsAtFloorOne_WithNoCarriedDeck()
         {
             Assert.That(RunProgress.CurrentFloor, Is.EqualTo(1));

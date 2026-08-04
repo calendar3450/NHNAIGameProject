@@ -44,6 +44,9 @@ namespace Game.Rewards
         private int _pendingReadyFrames;
         private bool _isPanelOpen;
         private RewardOpportunityCompletionToken _rewardOpportunityToken;
+        private string _armedSafeChestRoomId;
+        private Vector3 _armedSafeChestPosition;
+        private System.Action _safeChestCompleted;
 
         private void Start()
         {
@@ -84,6 +87,98 @@ namespace Game.Rewards
             _actionMap = _inputActions.FindActionMap("GameplayAction", throwIfNotFound: true);
             _battle.OnRoomCleared += HandleRoomCleared;
             _chest.OnOpened += HandleChestOpened;
+        }
+
+        /// <summary>
+        /// Arms the existing high-grade chest for a non-combat procedural room.
+        /// The room identifier is only used to keep the completion callback scoped
+        /// to the chest that was actually opened or abandoned.
+        /// </summary>
+        public bool RequestSafeChestReward(
+            string roomId,
+            Vector3 chestPosition,
+            System.Action onCompleted)
+        {
+            if (string.IsNullOrEmpty(roomId)
+                || onCompleted == null
+                || _isPanelOpen
+                || _pendingContext != null
+                || _armedContext != null
+                || !string.IsNullOrEmpty(_armedSafeChestRoomId)
+                || _chest == null
+                || _bossRewardTable == null)
+            {
+                return false;
+            }
+
+            _armedSafeChestRoomId = roomId;
+            _armedSafeChestPosition = chestPosition;
+            _safeChestCompleted = onCompleted;
+            _pendingIsBossRoom = true;
+            _rewardOpportunityToken = RunProgress.BeginRewardOpportunity();
+            _chest.AppearAt(chestPosition);
+            ResumePlay();
+            return true;
+        }
+
+        /// <summary>
+        /// Completes an unopened procedural chest as a normal abandonment when the
+        /// player chooses to leave its room. Stale room IDs cannot affect another chest.
+        /// </summary>
+        public bool AbandonSafeChestReward(string roomId)
+        {
+            if (!string.Equals(roomId, _armedSafeChestRoomId, System.StringComparison.Ordinal)
+                || _isPanelOpen)
+            {
+                return false;
+            }
+
+            bool completed = RunProgress.TryCompleteRewardOpportunity(
+                _rewardOpportunityToken,
+                RewardOpportunityCompletionKind.UnopenedChestAbandoned);
+            if (completed)
+            {
+                CompleteSafeChest();
+            }
+
+            return completed;
+        }
+
+        /// <summary>
+        /// Lets generated-room navigation abandon an unopened combat reward chest
+        /// when the player leaves that room through a non-combat transition.
+        /// </summary>
+        public void NotifyRoomTransition()
+        {
+            if (!_isPanelOpen && _armedContext != null)
+            {
+                CompleteArmedOpportunityAsAbandoned();
+            }
+        }
+
+        /// <summary>
+        /// Cancels a reward flow that belongs to a floor being discarded. It does
+        /// not complete the opportunity because no player resolution occurred.
+        /// </summary>
+        public void CancelPendingRewardForFloorRegeneration()
+        {
+            if (_rewardOpportunityToken.IsValid)
+            {
+                RunProgress.TryCancelRewardOpportunity(_rewardOpportunityToken);
+            }
+
+            _pendingContext = null;
+            _armedContext = null;
+            _pendingReadyFrames = 0;
+            _armedSafeChestRoomId = null;
+            _armedSafeChestPosition = default;
+            _safeChestCompleted = null;
+            _rewardOpportunityToken = default;
+            _pendingIsBossRoom = false;
+            _isPanelOpen = false;
+            _panel?.Hide();
+            _chest?.Hide();
+            ResumePlay();
         }
 
         private void OnDestroy()
@@ -177,25 +272,30 @@ namespace Game.Rewards
 
         private void CompleteArmedOpportunityAsAbandoned()
         {
-            if (_armedContext == null)
+            if (_armedContext == null && string.IsNullOrEmpty(_armedSafeChestRoomId))
             {
                 return;
             }
 
-            RunProgress.TryCompleteRewardOpportunity(
+            bool completed = RunProgress.TryCompleteRewardOpportunity(
                 _rewardOpportunityToken,
                 RewardOpportunityCompletionKind.UnopenedChestAbandoned);
             _armedContext = null;
-            _rewardOpportunityToken = default;
-            if (_chest != null)
+            if (completed)
             {
-                _chest.Hide();
+                CompleteSafeChest();
+            }
+            else
+            {
+                _rewardOpportunityToken = default;
+                _chest?.Hide();
             }
         }
 
         private void HandleChestOpened()
         {
-            if (_armedContext == null || _isPanelOpen)
+            if ((_armedContext == null && string.IsNullOrEmpty(_armedSafeChestRoomId))
+                || _isPanelOpen)
             {
                 return;
             }
@@ -213,7 +313,10 @@ namespace Game.Rewards
             }
 
             // 열리는 순간 플래그를 세워 같은 전투의 재지급을 차단한다 (BattleContext.RewardGranted, M7).
-            context.RewardGranted = true;
+            if (context != null)
+            {
+                context.RewardGranted = true;
+            }
 
             // 보스 방은 보스 테이블(5칸, 총기 1 확정 — CONTENT_DATA 9.2)을 사용한다.
             RewardTableData table = _pendingIsBossRoom && _bossRewardTable != null
@@ -260,14 +363,37 @@ namespace Game.Rewards
             if (selectableCount == 0)
             {
                 Debug.Log("[RewardFlowController] 선택 가능한 보상이 없어 기회를 자동 완료합니다.");
-                RunProgress.TryCompleteRewardOpportunity(
+                bool completed = RunProgress.TryCompleteRewardOpportunity(
                     _rewardOpportunityToken,
                     RewardOpportunityCompletionKind.EmptyCandidateAutoComplete);
+                if (completed)
+                {
+                    CompleteSafeChest();
+                }
                 ClosePanel();
                 return;
             }
 
             Debug.Log($"[RewardFlowController] 보상 선택 시작 — 후보 {candidates.Count}개");
+        }
+
+        private void CompleteSafeChest()
+        {
+            if (string.IsNullOrEmpty(_armedSafeChestRoomId))
+            {
+                _rewardOpportunityToken = default;
+                _pendingIsBossRoom = false;
+                _chest?.Hide();
+                return;
+            }
+
+            System.Action completed = _safeChestCompleted;
+            _armedSafeChestRoomId = null;
+            _safeChestCompleted = null;
+            _rewardOpportunityToken = default;
+            _pendingIsBossRoom = false;
+            _chest?.Hide();
+            completed?.Invoke();
         }
 
         private List<WeaponData> BuildUnownedGunPool(WeaponData[] gunPool)
@@ -322,9 +448,13 @@ namespace Game.Rewards
 
             if (applied)
             {
-                RunProgress.TryCompleteRewardOpportunity(
+                bool completed = RunProgress.TryCompleteRewardOpportunity(
                     _rewardOpportunityToken,
                     RewardOpportunityCompletionKind.RewardSelected);
+                if (completed)
+                {
+                    CompleteSafeChest();
+                }
             }
             else
             {
@@ -342,9 +472,13 @@ namespace Game.Rewards
             }
 
             Debug.Log("[RewardFlowController] 보상 건너뛰기");
-            RunProgress.TryCompleteRewardOpportunity(
+            bool completed = RunProgress.TryCompleteRewardOpportunity(
                 _rewardOpportunityToken,
                 RewardOpportunityCompletionKind.ExplicitSkip);
+            if (completed)
+            {
+                CompleteSafeChest();
+            }
             ClosePanel();
         }
 
@@ -352,7 +486,10 @@ namespace Game.Rewards
         {
             _panel.Hide();
             _isPanelOpen = false;
-            _rewardOpportunityToken = default;
+            if (string.IsNullOrEmpty(_armedSafeChestRoomId))
+            {
+                _rewardOpportunityToken = default;
+            }
             ResumePlay();
         }
 
@@ -360,6 +497,11 @@ namespace Game.Rewards
         {
             RunProgress.TryCancelRewardOpportunity(_rewardOpportunityToken);
             _rewardOpportunityToken = default;
+            if (!string.IsNullOrEmpty(_armedSafeChestRoomId))
+            {
+                _rewardOpportunityToken = RunProgress.BeginRewardOpportunity();
+                _chest.AppearAt(_armedSafeChestPosition);
+            }
         }
 
         private void ResumePlay()
@@ -367,13 +509,13 @@ namespace Game.Rewards
             // 종결 정리(BattleModeController)가 걸어 둔 전투 사이 입력 잠금을 모두 해제한다:
             // GameplayAction 맵(이동)과 SuppressCombatInput(사격). 전투 사이 구간은 클리어 전과
             // 동일하게 사격이 가능해야 한다 — 잠금 유지 시 다음 전투 시작까지 총이 나가지 않는다 (#17).
-            _actionMap.Enable();
+            _actionMap?.Enable();
             if (_battle.Player != null)
             {
                 _battle.Player.SuppressCombatInput = false;
             }
 
-            _timeScale.RequestNormalTime();
+            _timeScale?.RequestNormalTime();
         }
     }
 }

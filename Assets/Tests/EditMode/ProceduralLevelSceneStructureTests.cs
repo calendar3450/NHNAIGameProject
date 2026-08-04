@@ -1,0 +1,161 @@
+using System.Linq;
+using Game.ActionMode;
+using Game.Battle;
+using Game.GameFlow;
+using Game.GameFlow.ProceduralLevel;
+using Game.Rewards;
+using Game.UI.Rewards;
+using Game.UI;
+using Game.UI.Cards;
+using Game.UI.Cards.Demo;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Game.Tests.EditMode
+{
+    public sealed class ProceduralLevelSceneStructureTests
+    {
+        private const string ScenePath = "Assets/Scenes/Development/Dev_ProceduralLevel.unity";
+
+        [Test]
+        public void Scene_IsEmptyBasedDedicatedManifestWithoutLegacyRooms()
+        {
+            Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            string[] expectedRoots =
+            {
+                "Main Camera", "Global Light 2D", "Systems", "BattleRoot",
+                "UIRoot", "RewardServiceRoot", "ProceduralLevelRoot"
+            };
+
+            Assert.That(scene.GetRootGameObjects().Select(root => root.name), Is.EquivalentTo(expectedRoots));
+            Assert.That(FindComponents<Room>(scene), Is.Empty);
+            Assert.That(FindComponents<ProceduralLevelCoordinator>(scene).Length, Is.EqualTo(1));
+            Assert.That(FindComponents<ProceduralLevelMaterializer>(scene).Length, Is.EqualTo(1));
+            Assert.That(FindComponents<ProceduralMinimapPresenter>(scene).Length, Is.EqualTo(1));
+            Assert.That(FindByName(scene, "WorldRoot"), Is.Null);
+            Assert.That(FindByName(scene, "TempleTilemapRoot"), Is.Null);
+            Assert.That(FindByName(scene, "Room1"), Is.Null);
+            Assert.That(FindByName(scene, "Floor_Room1"), Is.Null);
+        }
+
+        [Test]
+        public void Scene_ProceduralAndSharedSystemReferencesAreComplete()
+        {
+            Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            ActionBattleController battle = FindComponents<ActionBattleController>(scene).Single();
+            ProceduralLevelCoordinator coordinator = FindComponents<ProceduralLevelCoordinator>(scene).Single();
+            ProceduralLevelMaterializer materializer = FindComponents<ProceduralLevelMaterializer>(scene).Single();
+            RewardFlowController rewardFlow = FindComponents<RewardFlowController>(scene).Single();
+            RewardPanelPresenter rewardPanel = FindComponents<RewardPanelPresenter>(scene).Single();
+            CardDuelRunner cardDuel = FindComponents<CardDuelRunner>(scene).Single();
+            BattleModeController mode = FindComponents<BattleModeController>(scene).Single();
+            GameOverFlowController gameOverFlow = FindComponents<GameOverFlowController>(scene).Single();
+
+            var battleObject = new SerializedObject(battle);
+            Assert.That(battleObject.FindProperty("_rooms").arraySize, Is.Zero);
+            AssertReference(battleObject, "_player");
+            AssertReference(battleObject, "_weaponData");
+            AssertReference(battleObject, "_playerProjectilePool");
+            AssertReference(battleObject, "_enemyProjectilePool");
+
+            var coordinatorObject = new SerializedObject(coordinator);
+            AssertReference(coordinatorObject, "_battle");
+            AssertReference(coordinatorObject, "_rewardFlow");
+            AssertReference(coordinatorObject, "_materializer");
+            AssertReference(coordinatorObject, "_minimapPresenter");
+            AssertReference(coordinatorObject, "_bossEnemyPrefab");
+            AssertArrayReferences(coordinatorObject, "_earlyEnemyPrefabs");
+            AssertArrayReferences(coordinatorObject, "_midEnemyPrefabs");
+            AssertArrayReferences(coordinatorObject, "_lateEnemyPrefabs");
+
+            var materializerObject = new SerializedObject(materializer);
+            AssertArrayReferences(materializerObject, "_theme._floorTiles");
+            AssertArrayReferences(materializerObject, "_theme._wallTiles");
+            AssertArrayReferences(materializerObject, "_theme._pitTiles");
+            AssertReference(materializerObject, "_theme._doorSprite");
+
+            var rewardObject = new SerializedObject(rewardFlow);
+            AssertReference(rewardObject, "_rewardTable");
+            AssertReference(rewardObject, "_bossRewardTable");
+            Assert.That(new SerializedObject(rewardPanel).FindProperty("_slots").arraySize, Is.EqualTo(5));
+            Assert.That(new SerializedObject(cardDuel).FindProperty("_deckComposition").arraySize, Is.EqualTo(10));
+
+            var modeObject = new SerializedObject(mode);
+            AssertReference(modeObject, "_actionHud");
+            AssertReference(modeObject, "_cardModePanel");
+            AssertReference(modeObject, "_cardBattleHud");
+            Assert.That(FindByName(scene, "CardModeDemoRoot"), Is.Not.Null);
+            Assert.That(FindComponents<CardModeCombatantHudPresenter>(scene), Has.Length.EqualTo(2));
+            Assert.That(FindComponents<EnemyIntentHudPresenter>(scene), Has.Length.EqualTo(1));
+            Assert.That(FindComponents<CombatHitFeedbackPresenter>(scene), Has.Length.EqualTo(2));
+            Assert.That(FindComponents<CardPileModalPresenter>(scene), Has.Length.EqualTo(1));
+
+            PlayerActionController player = FindComponents<PlayerActionController>(scene).Single();
+            Assert.That(player.transform.Find("SoldierVisual"), Is.Not.Null);
+            SoldierAimVisual soldierVisual = FindComponents<SoldierAimVisual>(scene).Single();
+            AssertReference(new SerializedObject(player), "_firePoint");
+            var soldierObject = new SerializedObject(soldierVisual);
+            AssertReference(soldierObject, "_bodyRenderer");
+            AssertReference(soldierObject, "_gunPivot");
+            AssertReference(soldierObject, "_gunRenderer");
+            AssertReference(soldierObject, "_muzzleFlashRenderer");
+            AssertArrayReferences(soldierObject, "_front");
+            AssertArrayReferences(soldierObject, "_back");
+            AssertArrayReferences(soldierObject, "_side");
+            AssertArrayReferences(soldierObject, "_frontDiag");
+            AssertArrayReferences(soldierObject, "_backDiag");
+            AssertArrayReferences(soldierObject, "_dashFront");
+            AssertArrayReferences(soldierObject, "_dashBack");
+            AssertArrayReferences(soldierObject, "_dashSide");
+            AssertArrayReferences(soldierObject, "_dashFrontDiag");
+            AssertArrayReferences(soldierObject, "_dashBackDiag");
+            AssertArrayReferences(soldierObject, "_muzzleFlashFrames");
+
+            Assert.That(FindComponents<GameOverPanelPresenter>(scene), Has.Length.EqualTo(1));
+            var gameOverObject = new SerializedObject(gameOverFlow);
+            AssertReference(gameOverObject, "_battle");
+            AssertReference(gameOverObject, "_timeScale");
+            AssertReference(gameOverObject, "_panel");
+
+            foreach (GameObject gameObject in scene.GetRootGameObjects()
+                         .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                         .Select(transform => transform.gameObject))
+            {
+                Assert.That(GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(gameObject), Is.Zero, gameObject.name);
+            }
+        }
+
+        private static void AssertReference(SerializedObject serializedObject, string propertyPath)
+        {
+            SerializedProperty property = serializedObject.FindProperty(propertyPath);
+            Assert.That(property, Is.Not.Null, propertyPath);
+            Assert.That(property.objectReferenceValue, Is.Not.Null, propertyPath);
+        }
+
+        private static void AssertArrayReferences(SerializedObject serializedObject, string propertyPath)
+        {
+            SerializedProperty property = serializedObject.FindProperty(propertyPath);
+            Assert.That(property, Is.Not.Null, propertyPath);
+            Assert.That(property.arraySize, Is.GreaterThan(0), propertyPath);
+            for (int index = 0; index < property.arraySize; index++)
+            {
+                Assert.That(property.GetArrayElementAtIndex(index).objectReferenceValue,
+                    Is.Not.Null, $"{propertyPath}[{index}]");
+            }
+        }
+
+        private static T[] FindComponents<T>(Scene scene) where T : Component =>
+            scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<T>(true))
+                .ToArray();
+
+        private static GameObject FindByName(Scene scene, string name) =>
+            scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                .Select(transform => transform.gameObject)
+                .FirstOrDefault(gameObject => gameObject.name == name);
+    }
+}

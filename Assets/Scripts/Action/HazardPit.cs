@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Game.ActionMode
@@ -31,6 +32,22 @@ namespace Game.ActionMode
         private CombatantBinder _playerBinder;
         private Vector2 _lastSafePosition;
         private bool _hasSafePosition;
+        private IHazardPitTimeSource _timeSource = UnityScaledHazardPitTimeSource.Instance;
+
+        public void ConfigureTimeSource(IHazardPitTimeSource timeSource)
+        {
+            _timeSource = timeSource ?? UnityScaledHazardPitTimeSource.Instance;
+        }
+
+        public void ConfigurePlayer(PlayerActionController player)
+        {
+            _player = player != null ? player : throw new ArgumentNullException(nameof(player));
+            if (!_player.TryGetComponent(out _playerBinder))
+            {
+                _player = null;
+                throw new InvalidOperationException("HazardPit player requires a CombatantBinder.");
+            }
+        }
 
         private void Awake()
         {
@@ -38,9 +55,24 @@ namespace Game.ActionMode
             _area.isTrigger = true;   // 판정은 폴링이지만, 솔리드 충돌로 이동을 막지 않게 유지한다
         }
 
+        private void Start()
+        {
+            if (_player != null)
+            {
+                return;
+            }
+
+            PlayerActionController scenePlayer = FindAnyObjectByType<PlayerActionController>();
+            if (scenePlayer != null && scenePlayer.TryGetComponent(out CombatantBinder binder))
+            {
+                _player = scenePlayer;
+                _playerBinder = binder;
+            }
+        }
+
         private void Update()
         {
-            if (!TryResolvePlayer() || _playerBinder.State == null || _playerBinder.State.IsDead)
+            if (_player == null || _playerBinder == null || _playerBinder.State == null || _playerBinder.State.IsDead)
             {
                 return;
             }
@@ -78,6 +110,8 @@ namespace Game.ActionMode
                 sequence = _player.gameObject.AddComponent<PitFallSequence>();
             }
 
+            sequence.ConfigureTimeSource(_timeSource);
+
             if (sequence.IsFalling)
             {
                 return;
@@ -114,22 +148,5 @@ namespace Game.ActionMode
         }
 
         /// <summary>씬의 플레이어를 지연 캐싱한다 — 데모 리그 등 플레이어가 없는 씬이면 false.</summary>
-        private bool TryResolvePlayer()
-        {
-            if (_player != null && _playerBinder != null)
-            {
-                return true;
-            }
-
-            _player = FindAnyObjectByType<PlayerActionController>();
-            if (_player == null || !_player.TryGetComponent(out _playerBinder))
-            {
-                _player = null;
-                _playerBinder = null;
-                return false;
-            }
-
-            return true;
-        }
     }
 }

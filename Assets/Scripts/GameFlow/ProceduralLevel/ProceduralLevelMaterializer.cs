@@ -1,0 +1,365 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Game.ActionMode;
+using UnityEngine;
+using UnityEngine.Tilemaps;
+
+namespace Game.GameFlow.ProceduralLevel
+{
+    public sealed class ProceduralLevelMaterialization
+    {
+        internal ProceduralLevelMaterialization(
+            GameObject root,
+            Tilemap backdropTilemap,
+            Tilemap floorTilemap,
+            Tilemap wallTilemap,
+            Tilemap pitTilemap,
+            IReadOnlyDictionary<string, ProceduralRoomMaterialization> rooms,
+            IReadOnlyList<BoxCollider2D> wallColliders,
+            IReadOnlyList<HazardPit> hazards)
+        {
+            Root = root;
+            BackdropTilemap = backdropTilemap;
+            FloorTilemap = floorTilemap;
+            WallTilemap = wallTilemap;
+            PitTilemap = pitTilemap;
+            Rooms = rooms;
+            WallColliders = wallColliders;
+            Hazards = hazards;
+        }
+
+        public GameObject Root { get; }
+        public Tilemap BackdropTilemap { get; }
+        public Tilemap FloorTilemap { get; }
+        public Tilemap WallTilemap { get; }
+        public Tilemap PitTilemap { get; }
+        public IReadOnlyDictionary<string, ProceduralRoomMaterialization> Rooms { get; }
+        public IReadOnlyList<BoxCollider2D> WallColliders { get; }
+        public IReadOnlyList<HazardPit> Hazards { get; }
+    }
+
+    public sealed class ProceduralRoomMaterialization
+    {
+        internal ProceduralRoomMaterialization(
+            string roomId,
+            Tilemap fogTilemap,
+            IReadOnlyDictionary<CardinalDirection, GameObject> doorBlockers)
+        {
+            RoomId = roomId;
+            FogTilemap = fogTilemap;
+            DoorBlockers = doorBlockers;
+        }
+
+        public string RoomId { get; }
+        public Tilemap FogTilemap { get; }
+        public IReadOnlyDictionary<CardinalDirection, GameObject> DoorBlockers { get; }
+    }
+
+    public sealed class ProceduralLevelMaterializer : MonoBehaviour
+    {
+        private const int BackdropPaddingCells = 24;
+
+        [SerializeField] private ProceduralLevelTheme _theme = new ProceduralLevelTheme();
+
+        private GameObject _materializedRoot;
+
+        public void ConfigureTheme(
+            TileBase[] floorTiles,
+            TileBase[] wallTiles,
+            TileBase[] pitTiles,
+            Sprite doorSprite) =>
+            _theme.Configure(floorTiles, wallTiles, pitTiles, doorSprite);
+
+        public void ValidateConfiguration() => _theme.Validate();
+
+        public ProceduralLevelMaterialization Materialize(DungeonFloorPlan plan, int seed)
+        {
+            if (plan == null)
+            {
+                throw new ArgumentNullException(nameof(plan));
+            }
+
+            _theme.Validate();
+            Clear();
+
+            _materializedRoot = new GameObject("GeneratedFloorGeometry");
+            _materializedRoot.transform.SetParent(transform, false);
+            var grid = _materializedRoot.AddComponent<Grid>();
+            grid.cellSize = Vector3.one;
+
+            Tilemap backdropMap = CreateTilemap("BackdropWallTilemap", grid.transform, -10);
+            Tilemap floorMap = CreateTilemap("FloorTilemap", grid.transform, -9);
+            Tilemap pitMap = CreateTilemap("PitTilemap", grid.transform, -8);
+            Tilemap wallMap = CreateTilemap("WallTilemap", grid.transform, -4);
+            PaintBackdrop(backdropMap, plan.Geometry.WorldBounds, _theme.WallTiles[0]);
+            Paint(floorMap, plan.Geometry.FloorCells, _theme.FloorTiles, seed, 17);
+            Paint(pitMap, plan.Geometry.PitCells, _theme.PitTiles, seed, 31);
+            PaintWalls(wallMap, plan.Geometry.WallCells, plan.Geometry.FloorCells, _theme.WallTiles[0]);
+
+            Transform physicsRoot = new GameObject("Physics").transform;
+            physicsRoot.SetParent(_materializedRoot.transform, false);
+            var wallColliders = CreateWallColliders(plan.Geometry.WallCells, physicsRoot);
+            var hazards = CreateHazards(plan.Geometry.Rooms, physicsRoot);
+            var rooms = CreateRoomPresentation(plan, grid.transform);
+
+            return new ProceduralLevelMaterialization(
+                _materializedRoot,
+                backdropMap,
+                floorMap,
+                wallMap,
+                pitMap,
+                rooms,
+                wallColliders,
+                hazards);
+        }
+
+        public void Clear()
+        {
+            if (_materializedRoot == null)
+            {
+                return;
+            }
+
+            _materializedRoot.SetActive(false);
+            if (Application.isPlaying)
+            {
+                Destroy(_materializedRoot);
+            }
+            else
+            {
+                DestroyImmediate(_materializedRoot);
+            }
+
+            _materializedRoot = null;
+        }
+
+        private IReadOnlyDictionary<string, ProceduralRoomMaterialization> CreateRoomPresentation(
+            DungeonFloorPlan plan,
+            Transform gridRoot)
+        {
+            var result = new Dictionary<string, ProceduralRoomMaterialization>(StringComparer.Ordinal);
+            Transform presentationRoot = new GameObject("RoomPresentation").transform;
+            presentationRoot.SetParent(gridRoot, false);
+            foreach (DungeonRoomGeometryPlan room in plan.Geometry.Rooms)
+            {
+                Tilemap fog = CreateTilemap($"Fog_{room.RoomId}", presentationRoot, -5);
+                fog.color = new Color(0.025f, 0.035f, 0.06f, 0.92f);
+                Paint(fog, room.Bounds.Cells, _theme.FloorTiles, 0, 61);
+
+                var blockers = new Dictionary<CardinalDirection, GameObject>();
+                DungeonRoomPlan roomPlan = plan.RoomById(room.RoomId);
+                foreach (KeyValuePair<CardinalDirection, DungeonCellRect> door in room.DoorSockets)
+                {
+                    bool bossDoor = roomPlan.Kind == DungeonRoomKind.Boss
+                        || plan.RoomById(roomPlan.Exits[door.Key]).Kind == DungeonRoomKind.Boss;
+                    blockers.Add(door.Key, CreateDoorBlocker(room.RoomId, door.Key, door.Value, bossDoor));
+                }
+
+                result.Add(room.RoomId, new ProceduralRoomMaterialization(room.RoomId, fog, blockers));
+            }
+
+            return result;
+        }
+
+        private GameObject CreateDoorBlocker(
+            string roomId,
+            CardinalDirection direction,
+            DungeonCellRect rect,
+            bool bossDoor)
+        {
+            DungeonCellRect physicalRect = OffsetDoorRect(rect, direction);
+            DungeonWorldRect world = ProceduralGeometryProjection.ToWorldRect(physicalRect);
+            var door = new GameObject($"{(bossDoor ? "BossDoor" : "Door")}_{roomId}_{direction}");
+            door.transform.SetParent(_materializedRoot.transform, false);
+            door.transform.position = world.Center;
+            var collider = door.AddComponent<BoxCollider2D>();
+            collider.size = world.Size;
+
+            var visual = new GameObject("DoorVisual");
+            visual.transform.SetParent(door.transform, false);
+            visual.transform.localRotation = direction == CardinalDirection.North || direction == CardinalDirection.South
+                ? Quaternion.Euler(0f, 0f, 90f)
+                : Quaternion.identity;
+            var renderer = visual.AddComponent<SpriteRenderer>();
+            renderer.sprite = _theme.DoorSprite;
+            renderer.sortingOrder = bossDoor ? 1 : -3;
+            renderer.color = bossDoor ? new Color(1f, 0.3f, 0.18f) : Color.white;
+            door.AddComponent<DoorCloseVisual>().Configure(visual.transform, DirectionVector(direction));
+            if (bossDoor)
+            {
+                var marker = new GameObject($"BossDoorMarker_{roomId}_{direction}");
+                marker.transform.SetParent(_materializedRoot.transform, false);
+                marker.transform.position = world.Center;
+                marker.transform.rotation = visual.transform.rotation;
+                var markerRenderer = marker.AddComponent<SpriteRenderer>();
+                markerRenderer.sprite = _theme.DoorSprite;
+                markerRenderer.sortingOrder = 1;
+                markerRenderer.color = new Color(1f, 0.18f, 0.08f);
+            }
+            door.SetActive(false);
+            return door;
+        }
+
+        private static DungeonCellRect OffsetDoorRect(
+            DungeonCellRect rect,
+            CardinalDirection direction)
+        {
+            Vector2Int offset = DirectionCellOffset(direction);
+            return new DungeonCellRect(
+                rect.XMin + offset.x,
+                rect.YMin + offset.y,
+                rect.Width,
+                rect.Height);
+        }
+
+        private static Vector2 DirectionVector(CardinalDirection direction)
+        {
+            Vector2Int offset = DirectionCellOffset(direction);
+            return new Vector2(offset.x, offset.y);
+        }
+
+        private static Vector2Int DirectionCellOffset(CardinalDirection direction)
+        {
+            switch (direction)
+            {
+                case CardinalDirection.North: return Vector2Int.up;
+                case CardinalDirection.East: return Vector2Int.right;
+                case CardinalDirection.South: return Vector2Int.down;
+                case CardinalDirection.West: return Vector2Int.left;
+                default: throw new ArgumentOutOfRangeException(nameof(direction));
+            }
+        }
+
+        private static List<BoxCollider2D> CreateWallColliders(
+            IEnumerable<DungeonCell> wallCells,
+            Transform parent)
+        {
+            var colliders = new List<BoxCollider2D>();
+            foreach (DungeonCellRect rect in ProceduralGeometryProjection.MergeCellsToRectangles(wallCells))
+            {
+                DungeonWorldRect world = ProceduralGeometryProjection.ToWorldRect(rect);
+                var go = new GameObject($"Wall_{rect}");
+                go.transform.SetParent(parent, false);
+                go.transform.position = world.Center;
+                var collider = go.AddComponent<BoxCollider2D>();
+                collider.size = world.Size;
+                colliders.Add(collider);
+            }
+
+            return colliders;
+        }
+
+        private static List<HazardPit> CreateHazards(
+            IEnumerable<DungeonRoomGeometryPlan> rooms,
+            Transform parent)
+        {
+            var hazards = new List<HazardPit>();
+            foreach (DungeonCellRect rect in rooms.SelectMany(room => room.Pits))
+            {
+                DungeonWorldRect world = ProceduralGeometryProjection.ToWorldRect(rect);
+                var go = new GameObject($"HazardPit_{rect}");
+                go.transform.SetParent(parent, false);
+                go.transform.position = world.Center;
+                var collider = go.AddComponent<BoxCollider2D>();
+                collider.size = world.Size;
+                collider.isTrigger = true;
+                hazards.Add(go.AddComponent<HazardPit>());
+            }
+
+            return hazards;
+        }
+
+        private static Tilemap CreateTilemap(string name, Transform parent, int sortingOrder)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var tilemap = go.AddComponent<Tilemap>();
+            var renderer = go.AddComponent<TilemapRenderer>();
+            renderer.sortingOrder = sortingOrder;
+            return tilemap;
+        }
+
+        private static void Paint(
+            Tilemap tilemap,
+            IEnumerable<DungeonCell> cells,
+            TileBase[] tiles,
+            int seed,
+            int salt)
+        {
+            foreach (DungeonCell cell in cells)
+            {
+                int hash = unchecked(seed * 486187739 + cell.X * 73856093 + cell.Y * 19349663 + salt);
+                int index = (hash & int.MaxValue) % tiles.Length;
+                SetAlignedTile(tilemap, cell, tiles[index], Quaternion.identity);
+            }
+        }
+
+        private static void PaintBackdrop(
+            Tilemap tilemap,
+            DungeonCellRect worldBounds,
+            TileBase wallTile)
+        {
+            var backdropBounds = new DungeonCellRect(
+                worldBounds.XMin - BackdropPaddingCells,
+                worldBounds.YMin - BackdropPaddingCells,
+                worldBounds.Width + BackdropPaddingCells * 2,
+                worldBounds.Height + BackdropPaddingCells * 2);
+            // Theme tiles use a bottom-center pivot. A matching tile anchor lets the
+            // uniform backdrop use one native block fill instead of tens of thousands
+            // of SetTile/SetTransformMatrix crossings during floor generation.
+            tilemap.tileAnchor = new Vector3(0.5f, 0f, 0f);
+            var bounds = new BoundsInt(
+                backdropBounds.XMin,
+                backdropBounds.YMin,
+                0,
+                backdropBounds.Width,
+                backdropBounds.Height,
+                1);
+            var tiles = new TileBase[backdropBounds.Width * backdropBounds.Height];
+            for (int index = 0; index < tiles.Length; index++)
+            {
+                tiles[index] = wallTile;
+            }
+
+            tilemap.SetTilesBlock(bounds, tiles);
+        }
+
+        private static void PaintWalls(
+            Tilemap tilemap,
+            IEnumerable<DungeonCell> wallCells,
+            IReadOnlyCollection<DungeonCell> floorCells,
+            TileBase solidWallTile)
+        {
+            var floors = new HashSet<DungeonCell>(floorCells);
+            foreach (DungeonCell cell in wallCells)
+            {
+                Quaternion rotation = Quaternion.identity;
+                if (!floors.Contains(cell)
+                    && (floors.Contains(cell.Offset(1, 0)) || floors.Contains(cell.Offset(-1, 0))))
+                {
+                    rotation = Quaternion.Euler(0f, 0f, 90f);
+                }
+
+                SetAlignedTile(tilemap, cell, solidWallTile, rotation);
+            }
+        }
+
+        private static void SetAlignedTile(
+            Tilemap tilemap,
+            DungeonCell cell,
+            TileBase tile,
+            Quaternion rotation)
+        {
+            Vector3Int tileCell = ProceduralGeometryProjection.TileCell(cell);
+            tilemap.SetTile(tileCell, tile);
+            Vector3 spriteBoundsCenter = tile is Tile tileAsset && tileAsset.sprite != null
+                ? tileAsset.sprite.bounds.center
+                : Vector3.zero;
+            Vector3 translation = -(rotation * spriteBoundsCenter);
+            tilemap.SetTransformMatrix(
+                tileCell,
+                Matrix4x4.TRS(translation, rotation, Vector3.one));
+        }
+    }
+}

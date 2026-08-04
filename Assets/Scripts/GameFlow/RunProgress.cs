@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using Game.Cards;
+using Game.Infrastructure.Randomness;
 using UnityEngine;
 
 namespace Game.GameFlow
@@ -104,6 +105,19 @@ namespace Game.GameFlow
 
         /// <summary>Number of reward opportunities normally completed during the current run.</summary>
         public static int CompletedRewardOpportunityCount { get; private set; }
+
+        /// <summary>
+        /// The active floor's internally recorded generation seed. It is exposed for
+        /// development diagnostics and deterministic tests, never as player-facing input.
+        /// </summary>
+        public static int? CurrentDungeonSeed { get; private set; }
+
+        public static int BeginDungeonGeneration(int? seedOverride = null)
+        {
+            int seed = seedOverride ?? new SessionRandomProvider().Seed;
+            CurrentDungeonSeed = seed;
+            return seed;
+        }
 
         /// <summary>현재 층의 적 공격력 배율 (1층 = 1.0).</summary>
         public static float EnemyDamageMultiplier => 1f + DamageGrowthPerFloor * (CurrentFloor - 1);
@@ -264,6 +278,7 @@ namespace Game.GameFlow
         {
             CurrentFloor = 1;
             CompletedRewardOpportunityCount = 0;
+            CurrentDungeonSeed = null;
             _activeRewardOpportunityId = 0;
             _nextRewardOpportunityId = 1;
             _runGeneration++;

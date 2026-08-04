@@ -10,51 +10,93 @@ namespace Game.GameFlow
     }
 
     /// <summary>
-    /// Determines which normal-enemy progression bands may appear from completed reward opportunities.
-    /// Enemy composition and placement counts are intentionally owned by procedural generation.
+    /// A deterministic room combat budget derived only from shortest graph distance.
     /// </summary>
+    public readonly struct RoomEncounterPlan
+    {
+        public RoomEncounterPlan(
+            int graphDistance,
+            NormalEnemyEncounterBand eligibleBands,
+            int initialWeakEnemyCount,
+            int reinforcementWeakEnemyCount,
+            NormalEnemyEncounterBand eliteBand)
+        {
+            GraphDistance = graphDistance;
+            EligibleBands = eligibleBands;
+            InitialWeakEnemyCount = initialWeakEnemyCount;
+            ReinforcementWeakEnemyCount = reinforcementWeakEnemyCount;
+            EliteBand = eliteBand;
+        }
+
+        public int GraphDistance { get; }
+        public NormalEnemyEncounterBand EligibleBands { get; }
+        public int InitialWeakEnemyCount { get; }
+        public int ReinforcementWeakEnemyCount { get; }
+        public NormalEnemyEncounterBand EliteBand { get; }
+        public int TotalWeakEnemyCount => InitialWeakEnemyCount + ReinforcementWeakEnemyCount;
+        public int InitialEnemyCount => InitialWeakEnemyCount + (EliteBand == NormalEnemyEncounterBand.None ? 0 : 1);
+    }
+
     public static class NormalEnemyEncounterPolicy
     {
-        private const int MidUnlockCount = 4;
-        private const int LateUnlockCount = 8;
-
-        public static NormalEnemyEncounterBand GetEligibleBands(int completedRewardOpportunityCount)
+        public static NormalEnemyEncounterBand GetEligibleBandsForGraphDistance(int graphDistance)
         {
-            if (completedRewardOpportunityCount < 0)
+            ValidateGraphDistance(graphDistance);
+
+            if (graphDistance <= 2)
             {
-                throw new System.ArgumentOutOfRangeException(
-                    nameof(completedRewardOpportunityCount),
-                    completedRewardOpportunityCount,
-                    "Completed reward opportunity count cannot be negative.");
+                return NormalEnemyEncounterBand.Early;
             }
 
-            if (completedRewardOpportunityCount >= LateUnlockCount)
-            {
-                return NormalEnemyEncounterBand.Early
-                    | NormalEnemyEncounterBand.Mid
-                    | NormalEnemyEncounterBand.Late;
-            }
-
-            if (completedRewardOpportunityCount >= MidUnlockCount)
+            if (graphDistance <= 4)
             {
                 return NormalEnemyEncounterBand.Early | NormalEnemyEncounterBand.Mid;
             }
 
-            return NormalEnemyEncounterBand.Early;
+            return NormalEnemyEncounterBand.Early | NormalEnemyEncounterBand.Mid | NormalEnemyEncounterBand.Late;
         }
 
-        public static bool IsEligible(
-            NormalEnemyEncounterBand band,
-            int completedRewardOpportunityCount)
+        public static RoomEncounterPlan CreatePlan(int graphDistance)
         {
-            int bandValue = (int)band;
-            if (band == NormalEnemyEncounterBand.None
-                || (bandValue & (bandValue - 1)) != 0)
+            NormalEnemyEncounterBand eligibleBands = GetEligibleBandsForGraphDistance(graphDistance);
+
+            if (graphDistance <= 2)
             {
-                return false;
+                return new RoomEncounterPlan(
+                    graphDistance,
+                    eligibleBands,
+                    initialWeakEnemyCount: 2,
+                    reinforcementWeakEnemyCount: 0,
+                    eliteBand: NormalEnemyEncounterBand.None);
             }
 
-            return (GetEligibleBands(completedRewardOpportunityCount) & band) == band;
+            if (graphDistance <= 4)
+            {
+                return new RoomEncounterPlan(
+                    graphDistance,
+                    eligibleBands,
+                    initialWeakEnemyCount: 2,
+                    reinforcementWeakEnemyCount: 1,
+                    eliteBand: NormalEnemyEncounterBand.Mid);
+            }
+
+            return new RoomEncounterPlan(
+                graphDistance,
+                eligibleBands,
+                initialWeakEnemyCount: 3,
+                reinforcementWeakEnemyCount: 1,
+                eliteBand: NormalEnemyEncounterBand.Late);
+        }
+
+        private static void ValidateGraphDistance(int graphDistance)
+        {
+            if (graphDistance < 1)
+            {
+                throw new System.ArgumentOutOfRangeException(
+                    nameof(graphDistance),
+                    graphDistance,
+                    "Normal combat rooms must be at least one graph edge from the start room.");
+            }
         }
     }
 }
