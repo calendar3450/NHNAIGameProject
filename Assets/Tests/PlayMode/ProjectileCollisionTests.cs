@@ -247,6 +247,60 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator PiercingProjectile_HitsEnemiesInLine_UntilBudgetExhausted()
+        {
+            ProjectilePool pool = CreatePool();
+            var sink = new ResolvingHitSink();
+            var firstState = new EnemyState("e1", 30);
+            var secondState = new EnemyState("e2", 30);
+            var thirdState = new EnemyState("e3", 30);
+            CreateCombatant("e1", firstState, ProjectileTeam.Enemy, new Vector2(2f, 0f));
+            CreateCombatant("e2", secondState, ProjectileTeam.Enemy, new Vector2(4f, 0f));
+            CreateCombatant("e3", thirdState, ProjectileTeam.Enemy, new Vector2(6f, 0f));
+
+            // 관통 1: 첫 대상을 뚫고 두 번째 대상에서 소멸 — 세 번째는 맞지 않는다
+            Projectile projectile = pool.Get();
+            projectile.Launch(
+                new ProjectileLaunchData(
+                    Vector2.zero, Vector2.right, speed: 10f, damage: 5,
+                    ProjectileTeam.Player, "player", lifetimeSeconds: 3f,
+                    pierceCount: 1),
+                pool, sink);
+
+            for (int i = 0; i < 120 && pool.ActiveCount > 0; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(sink.HitCount, Is.EqualTo(2), "관통 1 탄환은 정확히 두 대상을 타격해야 한다");
+            Assert.That(firstState.CurrentHealth, Is.EqualTo(25), "첫 대상은 관통 시에도 피해를 받아야 한다");
+            Assert.That(secondState.CurrentHealth, Is.EqualTo(25), "관통한 탄환은 다음 대상에게도 피해를 준다");
+            Assert.That(thirdState.CurrentHealth, Is.EqualTo(30), "관통 예산 소진 후에는 더 타격하지 않는다");
+            Assert.That(pool.ActiveCount, Is.Zero, "관통 예산이 소진된 탄환은 풀로 반환되어야 한다");
+        }
+
+        [UnityTest]
+        public IEnumerator NonPiercingProjectile_KeepsExistingSingleHitBehavior()
+        {
+            ProjectilePool pool = CreatePool();
+            var sink = new ResolvingHitSink();
+            var firstState = new EnemyState("e1", 30);
+            var secondState = new EnemyState("e2", 30);
+            CreateCombatant("e1", firstState, ProjectileTeam.Enemy, new Vector2(2f, 0f));
+            CreateCombatant("e2", secondState, ProjectileTeam.Enemy, new Vector2(4f, 0f));
+
+            Launch(pool, sink, Vector2.zero, Vector2.right, ProjectileTeam.Player, damage: 5);
+
+            for (int i = 0; i < 120 && pool.ActiveCount > 0; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(sink.HitCount, Is.EqualTo(1), "관통 0 탄환은 첫 명중에서 소멸해야 한다 (기존 동작)");
+            Assert.That(secondState.CurrentHealth, Is.EqualTo(30));
+        }
+
+        [UnityTest]
         public IEnumerator Projectile_StoppedBySolidWall()
         {
             ProjectilePool pool = CreatePool();

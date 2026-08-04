@@ -18,8 +18,14 @@ namespace Game.Weapons
             float reloadTime,
             int pelletCount = 1,
             float detonationDistance = 0f,
-            float explosionRadius = 0f)
+            float explosionRadius = 0f,
+            int pierceCount = 0)
         {
+            if (pierceCount < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(pierceCount), pierceCount, "관통 수는 음수일 수 없습니다.");
+            }
+
             if (pelletCount < 1)
             {
                 throw new ArgumentOutOfRangeException(nameof(pelletCount), pelletCount, "발당 탄환 수는 1 이상이어야 합니다.");
@@ -70,6 +76,7 @@ namespace Game.Weapons
             PelletCount = pelletCount;
             DetonationDistance = detonationDistance;
             ExplosionRadius = explosionRadius;
+            PierceCount = pierceCount;
         }
 
         public int Damage { get; }
@@ -96,6 +103,9 @@ namespace Game.Weapons
 
         /// <summary>폭발 반경 — 반경 내 적군 전원이 피해를 받는다. 0이면 단일 대상 탄환.</summary>
         public float ExplosionRadius { get; }
+
+        /// <summary>첫 명중 후 추가로 관통할 수 있는 적 수 (저격총). 0이면 첫 명중에 소멸.</summary>
+        public int PierceCount { get; }
 
         public float FireCooldownSeconds => 1f / FireRate;
     }

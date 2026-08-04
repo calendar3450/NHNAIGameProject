@@ -226,7 +226,8 @@ namespace Game.ActionMode
                         origin, direction, snapshot.Speed, snapshot.Damage,
                         ProjectileTeam.Player, "player", _projectileLifetimeSeconds, hitIndex: i,
                         detonationDistance: _weapon.Stats.DetonationDistance,
-                        explosionRadius: _weapon.Stats.ExplosionRadius),
+                        explosionRadius: _weapon.Stats.ExplosionRadius,
+                        pierceCount: _weapon.Stats.PierceCount),
                     _projectilePool, _hitSink);
                 if (projectile.TryGetComponent(out ProjectileFlipbookVisual flipbook))
                 {
