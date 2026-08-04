@@ -1267,7 +1267,7 @@ namespace Game.EditorTools
             rect.sizeDelta = size;
 
             var text = go.GetComponent<Text>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.font = KoreanFontUtility.LoadLegacyKoreanFont();
             text.fontSize = 20;
             text.text = value;
             text.alignment = alignment;
