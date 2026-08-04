@@ -150,6 +150,7 @@ namespace Game.Tests.PlayMode
             GameObject committed = materializer.Materialize(plan, 7).Root;
             materializer.ConfigureTheme(
                 System.Array.Empty<TileBase>(),
+                System.Array.Empty<int>(),
                 System.Array.Empty<TileBase>(),
                 System.Array.Empty<TileBase>(),
                 null);
@@ -206,6 +207,7 @@ namespace Game.Tests.PlayMode
             _createdAssets.Add(sprite);
             materializer.ConfigureTheme(
                 new TileBase[] { tile },
+                new[] { 1 },
                 new TileBase[] { tile },
                 new TileBase[] { tile },
                 sprite);

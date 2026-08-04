@@ -13,6 +13,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace Game.Tests.EditMode
 {
@@ -86,11 +87,49 @@ namespace Game.Tests.EditMode
             AssertReference(minimapObject, "_markerRoot");
             AssertReference(minimapObject, "_markerTemplate");
             AssertReference(minimapObject, "_playerMarker");
-            Assert.That(FindByName(scene, "ProceduralMinimapPanel"), Is.Not.Null);
-            Assert.That(FindByName(scene, "SilhouetteMap"), Is.Not.Null);
+            GameObject minimapPanel = FindByName(scene, "ProceduralMinimapPanel");
+            Assert.That(minimapPanel, Is.Not.Null);
+            RectTransform minimapPanelRect = minimapPanel.GetComponent<RectTransform>();
+            Assert.That(minimapPanelRect.sizeDelta, Is.EqualTo(new Vector2(434f, 314f)));
+            Assert.That(minimapPanelRect.anchorMin, Is.EqualTo(Vector2.one));
+            Assert.That(minimapPanelRect.anchorMax, Is.EqualTo(Vector2.one));
+            Assert.That(minimapPanelRect.anchoredPosition, Is.EqualTo(new Vector2(-20f, -20f)));
+            Text minimapTitle = minimapPanel.transform.Find("Title").GetComponent<Text>();
+            Assert.That(minimapTitle.fontSize, Is.EqualTo(22));
+
+            GameObject silhouetteMap = FindByName(scene, "SilhouetteMap");
+            Assert.That(silhouetteMap, Is.Not.Null);
+            Assert.That(silhouetteMap.GetComponent<RectTransform>().sizeDelta,
+                Is.EqualTo(new Vector2(407f, 257f)));
+            Transform markers = silhouetteMap.transform.Find("Markers");
+            Text unknownMarker = markers.Find("UnknownRoomMarkerTemplate").GetComponent<Text>();
+            Text playerMarker = markers.Find("PlayerMarker").GetComponent<Text>();
+            Assert.That(unknownMarker.fontSize, Is.EqualTo(20));
+            Assert.That(playerMarker.fontSize, Is.EqualTo(20));
+            Assert.That(unknownMarker.rectTransform.sizeDelta, Is.EqualTo(new Vector2(28f, 28f)));
+            Assert.That(playerMarker.rectTransform.sizeDelta, Is.EqualTo(new Vector2(28f, 28f)));
 
             var materializerObject = new SerializedObject(materializer);
             AssertArrayReferences(materializerObject, "_theme._floorTiles");
+            SerializedProperty floorTiles = materializerObject.FindProperty("_theme._floorTiles");
+            for (int index = 0; index < floorTiles.arraySize; index++)
+            {
+                string assetPath = AssetDatabase.GetAssetPath(
+                    floorTiles.GetArrayElementAtIndex(index).objectReferenceValue);
+                Assert.That(assetPath,
+                    Is.EqualTo($"Assets/Art/Tiles/Temple/temple_floor_{index}.asset"),
+                    $"_theme._floorTiles[{index}]");
+            }
+            SerializedProperty floorWeights = materializerObject.FindProperty("_theme._floorTileWeights");
+            Assert.That(floorWeights, Is.Not.Null);
+            Assert.That(floorWeights.arraySize, Is.EqualTo(6));
+            int[] expectedFloorWeights = { 35, 24, 18, 12, 8, 3 };
+            for (int index = 0; index < expectedFloorWeights.Length; index++)
+            {
+                Assert.That(floorWeights.GetArrayElementAtIndex(index).intValue,
+                    Is.EqualTo(expectedFloorWeights[index]),
+                    $"_theme._floorTileWeights[{index}]");
+            }
             AssertArrayReferences(materializerObject, "_theme._wallTiles");
             AssertArrayReferences(materializerObject, "_theme._pitTiles");
             AssertReference(materializerObject, "_theme._doorSprite");

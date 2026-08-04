@@ -28,8 +28,15 @@ namespace Game.GameFlow.ProceduralLevel
     {
         private const float Padding = 18f;
         private const float TitleHeight = 34f;
-        private const float ContentMaxWidth = 610f;
-        private const float ContentMaxHeight = 385f;
+        private const float PanelWidth = 434f;
+        private const float PanelHeight = 314f;
+        private const float ContentMaxWidth = 407f;
+        private const float ContentMaxHeight = 257f;
+        private const float ScreenMargin = 20f;
+
+        public static Vector2 DefaultPanelSize => new Vector2(PanelWidth, PanelHeight);
+        public static Vector2 DefaultContentSize => new Vector2(ContentMaxWidth, ContentMaxHeight);
+        public static float DefaultScreenMargin => ScreenMargin;
 
         [SerializeField] private CanvasGroup _canvasGroup;
         [SerializeField] private RawImage _mapImage;
@@ -230,14 +237,16 @@ namespace Game.GameFlow.ProceduralLevel
                 throw new ArgumentNullException(nameof(plan));
             }
 
-            float panelWidth = Mathf.Clamp(screenWidth * 0.34f, 384f, 650f);
-            float panelHeight = Mathf.Clamp(screenHeight * 0.42f, 260f, 470f);
-            float availableWidth = panelWidth - Padding * 2f;
-            float availableHeight = panelHeight - Padding * 2f - TitleHeight;
+            float availableWidth = PanelWidth - Padding * 2f;
+            float availableHeight = PanelHeight - Padding * 2f - TitleHeight;
             DungeonCellRect bounds = plan.Geometry.WorldBounds;
             float scale = Mathf.Min(availableWidth / bounds.Width, availableHeight / bounds.Height);
             return new ProceduralMinimapLayout(
-                new Rect(screenWidth - panelWidth - 20f, 20f, panelWidth, panelHeight),
+                new Rect(
+                    screenWidth - PanelWidth - ScreenMargin,
+                    screenHeight - PanelHeight - ScreenMargin,
+                    PanelWidth,
+                    PanelHeight),
                 scale,
                 Padding,
                 TitleHeight);

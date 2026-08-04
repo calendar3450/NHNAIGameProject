@@ -132,19 +132,21 @@ namespace Game.Tests.EditMode
 
         [TestCase(1280f, 720f)]
         [TestCase(1920f, 1080f)]
-        public void Layout_IsLargeReadableAndContainedAtTargetResolutions(float width, float height)
+        public void Layout_UsesReducedTopRightPanelAtTargetResolutions(float width, float height)
         {
             DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(42), 42).Generate();
 
             ProceduralMinimapLayout layout = ProceduralMinimapPresenter.CalculateLayout(plan, width, height);
 
             Assert.That(layout.CellSize, Is.GreaterThan(0f));
-            Assert.That(layout.Panel.width, Is.GreaterThanOrEqualTo(width * 0.3f));
-            Assert.That(layout.Panel.height, Is.GreaterThanOrEqualTo(height * 0.3f));
+            Assert.That(layout.Panel.width, Is.EqualTo(434f));
+            Assert.That(layout.Panel.height, Is.EqualTo(314f));
             Assert.That(layout.Panel.xMin, Is.GreaterThanOrEqualTo(0f));
             Assert.That(layout.Panel.yMin, Is.GreaterThanOrEqualTo(0f));
             Assert.That(layout.Panel.xMax, Is.LessThanOrEqualTo(width));
             Assert.That(layout.Panel.yMax, Is.LessThanOrEqualTo(height));
+            Assert.That(width - layout.Panel.xMax, Is.EqualTo(20f));
+            Assert.That(height - layout.Panel.yMax, Is.EqualTo(20f));
         }
 
         [Test]

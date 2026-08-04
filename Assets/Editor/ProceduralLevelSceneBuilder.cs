@@ -38,6 +38,7 @@ namespace Game.EditorTools
         private const string BossRewardTablePath = "Assets/ScriptableObjects/Rewards/RewardTable_Boss.asset";
         private const string DoorSpritePath = "Assets/Art/Sprites/Environment/temple_door.png";
         private const string TileFolder = "Assets/Art/Tiles/Temple";
+        private static readonly int[] FloorTileWeights = { 35, 24, 18, 12, 8, 3 };
 
         [MenuItem("Game/Setup/Create Dev_ProceduralLevel Scene")]
         public static void Build()
@@ -58,7 +59,12 @@ namespace Game.EditorTools
             RewardTableData rewardTable = RequireAsset<RewardTableData>(RewardTablePath);
             RewardTableData bossRewardTable = RequireAsset<RewardTableData>(BossRewardTablePath);
             Sprite doorSprite = RequireAsset<Sprite>(DoorSpritePath);
-            TileBase[] floorTiles = LoadTiles("temple_floor_");
+            TileBase[] floorTiles = LoadIndexedTiles("temple_floor_", FloorTileWeights.Length);
+            if (floorTiles.Length != FloorTileWeights.Length)
+            {
+                throw new InvalidOperationException(
+                    $"Expected {FloorTileWeights.Length} floor tiles but found {floorTiles.Length}.");
+            }
             TileBase[] wallTiles = LoadTiles("temple_wall_");
             TileBase[] pitTiles = LoadTiles("temple_pit_");
             EnemyController[] early = LoadEnemyPrefabs("Enemy_Normal1", "Enemy_Territory1", "Enemy_Chaser1");
@@ -147,7 +153,12 @@ namespace Game.EditorTools
             SetObjectReference(gameOverFlow, "_panel", gameOverPanel);
 
             var materializer = proceduralRoot.AddComponent<ProceduralLevelMaterializer>();
-            materializer.ConfigureTheme(floorTiles, wallTiles, pitTiles, doorSprite);
+            materializer.ConfigureTheme(
+                floorTiles,
+                FloorTileWeights,
+                wallTiles,
+                pitTiles,
+                doorSprite);
             var minimap = proceduralRoot.AddComponent<ProceduralMinimapPresenter>();
             CreateMinimapUi(hud.gameObject, minimap);
             var fog = proceduralRoot.AddComponent<ProceduralFogPresenter>();
@@ -246,6 +257,11 @@ namespace Game.EditorTools
             return tiles;
         }
 
+        private static TileBase[] LoadIndexedTiles(string prefix, int count) =>
+            Enumerable.Range(0, count)
+                .Select(index => RequireAsset<TileBase>($"{TileFolder}/{prefix}{index}.asset"))
+                .ToArray();
+
         private static EnemyController[] LoadEnemyPrefabs(params string[] names)
         {
             return names.Select(name =>
@@ -332,8 +348,9 @@ namespace Game.EditorTools
             panel.anchorMin = Vector2.one;
             panel.anchorMax = Vector2.one;
             panel.pivot = Vector2.one;
-            panel.anchoredPosition = new Vector2(-20f, -20f);
-            panel.sizeDelta = new Vector2(650f, 470f);
+            float minimapMargin = ProceduralMinimapPresenter.DefaultScreenMargin;
+            panel.anchoredPosition = new Vector2(-minimapMargin, -minimapMargin);
+            panel.sizeDelta = ProceduralMinimapPresenter.DefaultPanelSize;
             Image background = panelObject.GetComponent<Image>();
             background.color = new Color(0.025f, 0.04f, 0.065f, 0.9f);
             background.raycastTarget = false;
@@ -358,7 +375,7 @@ namespace Game.EditorTools
             content.anchorMax = new Vector2(0.5f, 0.5f);
             content.pivot = new Vector2(0.5f, 0.5f);
             content.anchoredPosition = new Vector2(0f, -15f);
-            content.sizeDelta = new Vector2(610f, 385f);
+            content.sizeDelta = ProceduralMinimapPresenter.DefaultContentSize;
             RawImage mapImage = mapObject.GetComponent<RawImage>();
             mapImage.raycastTarget = false;
 

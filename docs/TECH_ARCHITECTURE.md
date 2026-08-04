@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 1.2.0 |
-| 최종 수정일 | 2026-08-04 KST |
+| 버전 | 1.3.0 |
+| 최종 수정일 | 2026-08-05 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (플레이어 Slow의 액션 투사체 피해 스냅샷) |
@@ -2432,6 +2432,9 @@ Collider는 동일 cell과 동일 상태 snapshot에서 생성한다. corridor �
 한 번 소유하고, 전투 blocker는 Room이 자기 door ID에 대응하는 인스턴스만 제어한다.
 모든 pit은 기존 발 위치 판정, 보행 낙하·환경 피해·안전 위치 복귀·대시 통과 계약을
 유지한다. 화면에 노출되는 비플레이 영역도 Backdrop wall로 채워 배경 틈을 남기지 않는다.
+바닥 Tilemap의 표현 타일은 `ProceduralLevelTheme`가 타일별 정수 가중치를 함께 소유하고,
+전역 `UnityEngine.Random` 상태를 변경하지 않는 Seed·cell 좌표 해시 선택기로 결정한다.
+같은 Seed와 cell은 같은 타일을 선택하며 wall·pit·Collider와 plan geometry에는 영향을 주지 않는다.
 
 `ProceduralLevelCoordinator`는 `Dev_ProceduralLevel.unity`에서 생성·정리 수명주기와
 기존 전투·보상 서비스 연결과 원자적 활성화만 조정한다. 로딩 중 생성 root와 gameplay
@@ -2445,7 +2448,9 @@ HUD를 비활성 상태로 구성하고 Tilemap·Collider·trigger·안개·미�
 안개 presenter는 정확한 hard cell 공개 집합과 별개로 벽 바깥 3~4타일 alpha fade를
 렌더링한다. 미니맵 presenter는 revision 기반 snapshot을 캐시하고 방문 방 실루엣,
 인접 미확인 표식·전체 연결선, corridor 위 플레이어 위치를 표시한다. 모드 전환 presenter는
-카드 모드에서 미니맵을 숨기되 탐색 상태는 변경하지 않는다.
+카드 모드에서 미니맵을 숨기되 탐색 상태는 변경하지 않는다. 미니맵은 해상도에 따라
+비례 확대하지 않는 434×314 canvas unit 패널과 407×257 콘텐츠 영역을 사용하고,
+화면 우측·상단에서 각각 20 canvas unit 여백을 유지한다.
 
 안개·조명·미니맵·문 presenter는 같은 plan·탐색 snapshot을 읽으며 전투·보상 상태를
 복제하지 않는다. 문 표현은 열림·전투 잠금·클리어 후 해제를 색 이외의 형태로도
@@ -2492,3 +2497,4 @@ sprite와 플레이어 sprite·animation, 최신 카드 모드 UI 및 GameOver �
 | 1.0.0 | 2026-08-02 12:35 KST | 카드 전용 패턴·커서, Block registry, 적 행동 transaction/event buffer, forecast와 11종 콘텐츠 Builder 소유권 확정 | 이서영 |
 | 1.1.0 | 2026-08-04 KST | 절차적 1층 topology·geometry 단일 권위, Tilemap·물리 materializer, 탐색 snapshot과 빈 전용 Scene 소유권 확정 | 이서영 |
 | 1.2.0 | 2026-08-04 KST | 복합 cell footprint·다중 문 identity·거리 분위수, 결정론적 fallback, 원자적 로딩과 안개·미니맵·HUD 소유권 확장 | 이서영 |
+| 1.3.0 | 2026-08-05 KST | Seed·cell 기반 바닥 타일 가중 선택과 고정 크기 미니맵 레이아웃 소유권 추가 | 이서영 |

@@ -74,10 +74,11 @@ namespace Game.GameFlow.ProceduralLevel
 
         public void ConfigureTheme(
             TileBase[] floorTiles,
+            int[] floorTileWeights,
             TileBase[] wallTiles,
             TileBase[] pitTiles,
             Sprite doorSprite) =>
-            _theme.Configure(floorTiles, wallTiles, pitTiles, doorSprite);
+            _theme.Configure(floorTiles, floorTileWeights, wallTiles, pitTiles, doorSprite);
 
         public void ValidateConfiguration() => _theme.Validate();
 
@@ -111,7 +112,13 @@ namespace Game.GameFlow.ProceduralLevel
                 Tilemap fogMap = CreateTilemap("FogTilemap", grid.transform, 5);
                 PaintBackdrop(backdropMap, plan.Geometry.WorldBounds, _theme.WallTiles[0]);
                 PaintBackdrop(fogMap, plan.Geometry.WorldBounds, _theme.WallTiles[0]);
-                Paint(floorMap, plan.Geometry.FloorCells, _theme.FloorTiles, seed, 17);
+                PaintWeighted(
+                    floorMap,
+                    plan.Geometry.FloorCells,
+                    _theme.FloorTiles,
+                    _theme.FloorTileWeights,
+                    seed,
+                    17);
                 Paint(pitMap, plan.Geometry.PitCells, _theme.PitTiles, seed, 31);
                 PaintWalls(wallMap, plan.Geometry.WallCells, plan.Geometry.FloorCells, _theme.WallTiles[0]);
 
@@ -420,6 +427,28 @@ namespace Game.GameFlow.ProceduralLevel
             {
                 int hash = unchecked(seed * 486187739 + cell.X * 73856093 + cell.Y * 19349663 + salt);
                 int index = (hash & int.MaxValue) % tiles.Length;
+                SetAlignedTile(tilemap, cell, tiles[index], Quaternion.identity);
+            }
+        }
+
+        private static void PaintWeighted(
+            Tilemap tilemap,
+            IEnumerable<DungeonCell> cells,
+            TileBase[] tiles,
+            int[] weights,
+            int seed,
+            int salt)
+        {
+            int totalWeight = DeterministicWeightedSelector.ValidateAndTotal(weights);
+            foreach (DungeonCell cell in cells)
+            {
+                int index = DeterministicWeightedSelector.SelectIndexPrevalidated(
+                    seed,
+                    cell.X,
+                    cell.Y,
+                    salt,
+                    weights,
+                    totalWeight);
                 SetAlignedTile(tilemap, cell, tiles[index], Quaternion.identity);
             }
         }
