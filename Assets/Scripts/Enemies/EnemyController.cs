@@ -140,6 +140,9 @@ namespace Game.Enemies
             }
 
             State.OnDied += HandleDied;
+
+            // 머리 위 체력바(표현 전용)를 자식으로 생성·바인딩한다 — 프리팹 수정 불필요
+            EnemyHealthBarView.Attach(this);
         }
 
         private void OnDestroy()
