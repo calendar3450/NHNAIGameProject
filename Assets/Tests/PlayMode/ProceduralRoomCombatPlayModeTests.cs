@@ -21,16 +21,33 @@ namespace Game.Tests.PlayMode
         private const string ScenePath = "Assets/Scenes/Development/Dev_ProceduralLevel.unity";
 
         [UnityTest]
-        public IEnumerator DirectRooms_LockReinforceAndUnlockFromOwningGeometry()
+        public IEnumerator DirectRooms_LockAndAssignedBandRoomReinforcesFromOwningGeometry()
         {
             ProceduralLevelCoordinator coordinator = null;
             yield return LoadFloor(42, value => coordinator = value);
             ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            DungeonRoomPlan reinforcementRoom = coordinator.CurrentPlan.Rooms
+                .Where(room => room.Kind == DungeonRoomKind.DirectCombat)
+                .OrderBy(room => coordinator.CurrentPlan.GetShortestGraphDistance(
+                    coordinator.CurrentPlan.StartRoomId,
+                    room.Id))
+                .First(room => room.EncounterBand != NormalEnemyEncounterBand.Early);
+            DungeonRoomPlan[] roomsBeforeReinforcement = coordinator.CurrentPlan.Rooms
+                .Where(room => room.Kind == DungeonRoomKind.DirectCombat)
+                .Where(room => coordinator.CurrentPlan.GetShortestGraphDistance(
+                    coordinator.CurrentPlan.StartRoomId,
+                    room.Id) < coordinator.CurrentPlan.GetShortestGraphDistance(
+                    coordinator.CurrentPlan.StartRoomId,
+                    reinforcementRoom.Id))
+                .OrderBy(room => coordinator.CurrentPlan.GetShortestGraphDistance(
+                    coordinator.CurrentPlan.StartRoomId,
+                    room.Id))
+                .ToArray();
 
-            for (int distance = 1; distance <= 2; distance++)
+            foreach (DungeonRoomPlan roomPlan in roomsBeforeReinforcement)
             {
-                yield return EnterRoom(coordinator, battle, $"C{distance}");
-                Assert.That(battle.ActiveRoom.name, Is.EqualTo($"C{distance}"));
+                yield return EnterRoom(coordinator, battle, roomPlan.Id);
+                Assert.That(battle.ActiveRoom.name, Is.EqualTo(roomPlan.Id));
                 Assert.That(ActiveDoorCount(), Is.GreaterThan(0));
                 KillEveryEnemy(battle.Context);
                 yield return null;
@@ -38,8 +55,15 @@ namespace Game.Tests.PlayMode
                 Assert.That(ActiveDoorCount(), Is.Zero);
             }
 
-            yield return EnterRoom(coordinator, battle, "C3");
+            yield return EnterRoom(coordinator, battle, reinforcementRoom.Id);
+            RoomEncounterPlan expectedEncounter = NormalEnemyEncounterPolicy.CreatePlan(
+                coordinator.CurrentPlan.GetShortestGraphDistance(
+                    coordinator.CurrentPlan.StartRoomId,
+                    reinforcementRoom.Id),
+                reinforcementRoom.EncounterBand);
+            Assert.That(expectedEncounter.ReinforcementWeakEnemyCount, Is.GreaterThan(0));
             int initialCount = battle.Context.EnemyStates.Count;
+            Assert.That(initialCount, Is.EqualTo(expectedEncounter.InitialEnemyCount));
             EnemyState first = battle.Context.EnemyStates.First(state => !state.IsDead);
             first.ApplyDamage(first.MaxHealth);
             yield return null;
@@ -50,7 +74,7 @@ namespace Game.Tests.PlayMode
             yield return null;
             Assert.That(battle.ActiveRoom, Is.Null);
             Assert.That(ActiveDoorCount(), Is.Zero);
-            Assert.That(coordinator.Exploration.ClearedRoomIds, Contains.Item("C3"));
+            Assert.That(coordinator.Exploration.ClearedRoomIds, Contains.Item(reinforcementRoom.Id));
         }
 
         [UnityTest]

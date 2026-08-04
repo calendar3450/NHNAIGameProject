@@ -15,6 +15,12 @@ namespace Game.GameFlow.ProceduralLevel
         Boss = 4
     }
 
+    public enum DungeonGenerationSource
+    {
+        Primary = 0,
+        SafeFallback = 1
+    }
+
     public enum CardinalDirection
     {
         North = 0,
@@ -115,6 +121,7 @@ namespace Game.GameFlow.ProceduralLevel
         public DungeonRoomKind Kind { get; }
         public DungeonGridPosition Position { get; }
         public string TemplateId { get; }
+        public NormalEnemyEncounterBand EncounterBand { get; private set; }
         public IReadOnlyDictionary<CardinalDirection, string> Exits => _exits;
         public IReadOnlyList<DungeonRoomConnectionRef> Connections => _connections;
 
@@ -138,6 +145,21 @@ namespace Game.GameFlow.ProceduralLevel
             }
 
             _connections.Add(connection);
+        }
+
+        internal void AssignEncounterBand(NormalEnemyEncounterBand band)
+        {
+            if (Kind != DungeonRoomKind.DirectCombat && Kind != DungeonRoomKind.BranchCombat)
+            {
+                throw new InvalidOperationException($"Room {Id} is not a normal combat room.");
+            }
+
+            if (EncounterBand != NormalEnemyEncounterBand.None)
+            {
+                throw new InvalidOperationException($"Room {Id} already has an encounter band.");
+            }
+
+            EncounterBand = band;
         }
     }
 
@@ -185,6 +207,12 @@ namespace Game.GameFlow.ProceduralLevel
         public string StartRoomId { get; }
         public string BossRoomId { get; }
         public DungeonFloorGeometryPlan Geometry { get; }
+        public DungeonGenerationSource GenerationSource { get; private set; }
+
+        internal void MarkAsSafeFallback()
+        {
+            GenerationSource = DungeonGenerationSource.SafeFallback;
+        }
 
         public DungeonRoomPlan RoomById(string roomId)
         {
@@ -309,10 +337,12 @@ namespace Game.GameFlow.ProceduralLevel
         public string ToSnapshot()
         {
             var builder = new StringBuilder();
+            builder.Append("SOURCE|").Append((int)GenerationSource).AppendLine();
             foreach (DungeonRoomPlan room in _rooms.OrderBy(room => room.Id, StringComparer.Ordinal))
             {
                 builder.Append(room.Id).Append('|').Append((int)room.Kind).Append('|')
-                    .Append(room.Position).Append('|').Append(room.TemplateId);
+                    .Append(room.Position).Append('|').Append(room.TemplateId)
+                    .Append("|T:").Append((int)room.EncounterBand);
                 foreach (KeyValuePair<CardinalDirection, string> exit in room.Exits.OrderBy(exit => exit.Key))
                 {
                     builder.Append('|').Append((int)exit.Key).Append(':').Append(exit.Value);
@@ -455,6 +485,29 @@ namespace Game.GameFlow.ProceduralLevel
                 return false;
             }
 
+            DungeonRoomPlan[] combatRooms = plan.Rooms.Where(room =>
+                room.Kind == DungeonRoomKind.DirectCombat
+                || room.Kind == DungeonRoomKind.BranchCombat).ToArray();
+            try
+            {
+                DungeonDistanceBandResult expected = DungeonDistanceBandPolicy.Assign(combatRooms.Select(room =>
+                    new DungeonDistanceRoom(
+                        room.Id,
+                        plan.GetShortestGraphDistance(plan.StartRoomId, room.Id))));
+                if (combatRooms.Any(room => room.EncounterBand != expected.BandByRoomId[room.Id])
+                    || plan.Rooms.Except(combatRooms).Any(room =>
+                        room.EncounterBand != NormalEnemyEncounterBand.None))
+                {
+                    error = "Dungeon encounter bands do not match graph-distance quantiles.";
+                    return false;
+                }
+            }
+            catch (InvalidOperationException exception)
+            {
+                error = exception.Message;
+                return false;
+            }
+
             return DungeonLayoutValidator.TryValidate(plan, out error);
         }
     }
@@ -469,23 +522,44 @@ namespace Game.GameFlow.ProceduralLevel
 
         private readonly IRandomProvider _random;
         private readonly int _seed;
+        private readonly DungeonGenerationSettings _settings;
+        private readonly DungeonSafeLayoutProvider _safeLayoutProvider;
 
         public DungeonPlanGenerator(IRandomProvider random)
-            : this(random, 0)
+            : this(random, 0, new DungeonGenerationSettings(), new DungeonSafeLayoutProvider())
         {
         }
 
         public DungeonPlanGenerator(IRandomProvider random, int seed)
+            : this(random, seed, new DungeonGenerationSettings(), new DungeonSafeLayoutProvider())
+        {
+        }
+
+        public DungeonPlanGenerator(
+            IRandomProvider random,
+            int seed,
+            DungeonGenerationSettings settings,
+            DungeonSafeLayoutProvider safeLayoutProvider)
         {
             _random = random ?? throw new ArgumentNullException(nameof(random));
             _seed = seed;
+            _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            _safeLayoutProvider = safeLayoutProvider;
         }
+
+        public int LastAttemptCount { get; private set; }
+        public bool UsedFallback { get; private set; }
+        public string LastFailure { get; private set; }
 
         public DungeonFloorPlan Generate()
         {
             string lastError = null;
-            for (int candidateIndex = 0; candidateIndex < MaxCandidateAttempts; candidateIndex++)
+            LastAttemptCount = 0;
+            UsedFallback = false;
+            LastFailure = null;
+            for (int candidateIndex = 0; candidateIndex < _settings.PrimaryAttemptBudget; candidateIndex++)
             {
+                LastAttemptCount++;
                 try
                 {
                     DungeonFloorPlan plan = GenerateCandidate();
@@ -502,9 +576,27 @@ namespace Game.GameFlow.ProceduralLevel
                 }
             }
 
+            LastFailure = lastError;
+            if (_safeLayoutProvider != null)
+            {
+                UsedFallback = true;
+                return _safeLayoutProvider.Create(_seed);
+            }
+
             throw new InvalidOperationException(
-                $"Dungeon generation exhausted {MaxCandidateAttempts} candidates. "
+                $"Dungeon generation exhausted {_settings.PrimaryAttemptBudget} candidates. "
                 + $"seed={_seed}; stage=layout; invariant={lastError ?? "unknown"}");
+        }
+
+        internal DungeonFloorPlan GenerateValidatedSingleCandidate()
+        {
+            DungeonFloorPlan plan = GenerateCandidate();
+            if (!DungeonPlanValidator.TryValidate(plan, out string error))
+            {
+                throw new InvalidOperationException(error);
+            }
+
+            return plan;
         }
 
         private DungeonFloorPlan GenerateCandidate()
@@ -559,7 +651,24 @@ namespace Game.GameFlow.ProceduralLevel
             TryAddSameWallConnection(rooms, occupied, connections);
 
             DungeonFloorGeometryPlan geometry = CreateGeometry(rooms, connections);
-            return new DungeonFloorPlan(rooms, connections, "Start", "Boss", geometry);
+            var plan = new DungeonFloorPlan(rooms, connections, "Start", "Boss", geometry);
+            AssignEncounterBands(plan);
+            return plan;
+        }
+
+        private static void AssignEncounterBands(DungeonFloorPlan plan)
+        {
+            DungeonRoomPlan[] combatRooms = plan.Rooms.Where(room =>
+                room.Kind == DungeonRoomKind.DirectCombat
+                || room.Kind == DungeonRoomKind.BranchCombat).ToArray();
+            DungeonDistanceBandResult result = DungeonDistanceBandPolicy.Assign(combatRooms.Select(room =>
+                new DungeonDistanceRoom(
+                    room.Id,
+                    plan.GetShortestGraphDistance(plan.StartRoomId, room.Id))));
+            foreach (DungeonRoomPlan room in combatRooms)
+            {
+                room.AssignEncounterBand(result.BandByRoomId[room.Id]);
+            }
         }
 
         private List<CardinalDirection> CreateShuffledDirectMoves()

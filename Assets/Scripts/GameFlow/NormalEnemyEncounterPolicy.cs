@@ -39,28 +39,36 @@ namespace Game.GameFlow
 
     public static class NormalEnemyEncounterPolicy
     {
-        public static NormalEnemyEncounterBand GetEligibleBandsForGraphDistance(int graphDistance)
+        public static NormalEnemyEncounterBand GetEligibleBands(NormalEnemyEncounterBand assignedBand)
         {
-            ValidateGraphDistance(graphDistance);
-
-            if (graphDistance <= 2)
+            if (assignedBand == NormalEnemyEncounterBand.Early)
             {
                 return NormalEnemyEncounterBand.Early;
             }
 
-            if (graphDistance <= 4)
+            if (assignedBand == NormalEnemyEncounterBand.Mid)
             {
                 return NormalEnemyEncounterBand.Early | NormalEnemyEncounterBand.Mid;
             }
 
-            return NormalEnemyEncounterBand.Early | NormalEnemyEncounterBand.Mid | NormalEnemyEncounterBand.Late;
+            if (assignedBand == NormalEnemyEncounterBand.Late)
+            {
+                return NormalEnemyEncounterBand.Early
+                    | NormalEnemyEncounterBand.Mid
+                    | NormalEnemyEncounterBand.Late;
+            }
+
+            throw new System.ArgumentOutOfRangeException(nameof(assignedBand), assignedBand, null);
         }
 
-        public static RoomEncounterPlan CreatePlan(int graphDistance)
+        public static RoomEncounterPlan CreatePlan(
+            int graphDistance,
+            NormalEnemyEncounterBand assignedBand)
         {
-            NormalEnemyEncounterBand eligibleBands = GetEligibleBandsForGraphDistance(graphDistance);
+            ValidateGraphDistance(graphDistance);
+            NormalEnemyEncounterBand eligibleBands = GetEligibleBands(assignedBand);
 
-            if (graphDistance <= 2)
+            if (assignedBand == NormalEnemyEncounterBand.Early)
             {
                 return new RoomEncounterPlan(
                     graphDistance,
@@ -70,7 +78,7 @@ namespace Game.GameFlow
                     eliteBand: NormalEnemyEncounterBand.None);
             }
 
-            if (graphDistance <= 4)
+            if (assignedBand == NormalEnemyEncounterBand.Mid)
             {
                 return new RoomEncounterPlan(
                     graphDistance,

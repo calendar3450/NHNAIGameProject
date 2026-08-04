@@ -241,7 +241,8 @@ namespace Game.GameFlow.ProceduralLevel
             else
             {
                 RoomEncounterPlan encounter = NormalEnemyEncounterPolicy.CreatePlan(
-                    _plan.GetShortestGraphDistance(_plan.StartRoomId, roomPlan.Id));
+                    _plan.GetShortestGraphDistance(_plan.StartRoomId, roomPlan.Id),
+                    roomPlan.EncounterBand);
                 room.ConfigureProceduralCombat(
                     BuildInitialEnemies(encounter),
                     BuildReinforcements(encounter),

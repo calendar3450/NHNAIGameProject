@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Game.GameFlow;
 using Game.GameFlow.ProceduralLevel;
 using Game.Infrastructure.Randomness;
 using NUnit.Framework;
@@ -92,6 +93,21 @@ namespace Game.Tests.EditMode
                         return kind == DungeonRoomKind.DirectCombat || kind == DungeonRoomKind.BranchCombat;
                     })
                     .ToArray();
+                DungeonRoomPlan[] combatRoomPlans = plan.Rooms.Where(room =>
+                    room.Kind == DungeonRoomKind.DirectCombat
+                    || room.Kind == DungeonRoomKind.BranchCombat).ToArray();
+                foreach (IGrouping<int, DungeonRoomPlan> distanceLayer in combatRoomPlans.GroupBy(room =>
+                             plan.GetShortestGraphDistance(plan.StartRoomId, room.Id)))
+                {
+                    Assert.That(
+                        distanceLayer.Select(room => room.EncounterBand).Distinct().Count(),
+                        Is.EqualTo(1),
+                        $"seed={seed}; distance={distanceLayer.Key}");
+                }
+
+                AssertBandRatio(combatRoomPlans, NormalEnemyEncounterBand.Early, 0.3d, seed);
+                AssertBandRatio(combatRoomPlans, NormalEnemyEncounterBand.Mid, 0.4d, seed);
+                AssertBandRatio(combatRoomPlans, NormalEnemyEncounterBand.Late, 0.3d, seed);
                 observedCompositeShapes.UnionWith(combatRooms.Select(room => room.ShapeKind));
                 observedCompositeSizes.UnionWith(combatRooms.Select(room =>
                     $"{room.Bounds.Width}x{room.Bounds.Height}"));
@@ -172,6 +188,20 @@ namespace Game.Tests.EditMode
             }
 
             Assert.That(snapshots.Count, Is.GreaterThan(1));
+        }
+
+        private static void AssertBandRatio(
+            IEnumerable<DungeonRoomPlan> rooms,
+            NormalEnemyEncounterBand band,
+            double targetRatio,
+            int seed)
+        {
+            DungeonRoomPlan[] roomArray = rooms.ToArray();
+            int count = roomArray.Count(room => room.EncounterBand == band);
+            Assert.That(
+                System.Math.Abs(count - roomArray.Length * targetRatio),
+                Is.LessThanOrEqualTo(1d),
+                $"seed={seed}; band={band}; count={count}; total={roomArray.Length}");
         }
 
         private static DungeonFloorPlan Generate(int seed)
