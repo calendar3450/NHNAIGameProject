@@ -25,4 +25,23 @@ MonoBehaviour:
   MaxReserveAmmo: 999
   ReloadTime: 2
   ProjectilePrefab: {fileID: 0}
+  ProjectileVisual:
+    Frames:
+    - {fileID: 21300000, guid: 1fcd688853184b8b8fd11dd03694ed98, type: 3}
+    - {fileID: 21300000, guid: a44bab24c114422a85692086fbb53fcd, type: 3}
+    - {fileID: 21300000, guid: ad90604e4e334e30ab24e79b9ee8e87b, type: 3}
+    - {fileID: 21300000, guid: 38194dde8a18487dbc663816babec65a, type: 3}
+    FramesPerSecond: 10
+    StartScale: 0.75
+    EndScale: 1
+    GrowSeconds: 0.15
+    ArcHeight: 0.6
+    ExplosionFrames:
+    - {fileID: 21300000, guid: 3eb58be70ae14b32af8d72dacb266eee, type: 3}
+    - {fileID: 21300000, guid: c6d3b8bd9c6d4944a1e371c9e79bce33, type: 3}
+    - {fileID: 21300000, guid: 09e947a0d4cc4f558e20c493acfd1f9f, type: 3}
+    - {fileID: 21300000, guid: db511b8bd6dc4d6f88de9622aa4aefc3, type: 3}
+    - {fileID: 21300000, guid: 51098e6502b6404e984d690a9f68bd05, type: 3}
+    ExplosionFramesPerSecond: 18
+    ExplosionScale: 2.5
   ActionTags: []
