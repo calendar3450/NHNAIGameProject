@@ -145,7 +145,7 @@ namespace Game.GameFlow.ProceduralLevel
             {
                 Tilemap fog = CreateTilemap($"Fog_{room.RoomId}", presentationRoot, -5);
                 fog.color = new Color(0.025f, 0.035f, 0.06f, 0.92f);
-                Paint(fog, room.Bounds.Cells, _theme.FloorTiles, 0, 61);
+                Paint(fog, room.BaseFloorCells, _theme.FloorTiles, 0, 61);
 
                 var blockers = new Dictionary<string, GameObject>(StringComparer.Ordinal);
                 DungeonRoomPlan roomPlan = plan.RoomById(room.RoomId);

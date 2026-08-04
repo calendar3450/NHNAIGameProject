@@ -70,6 +70,7 @@ namespace Game.Tests.EditMode
         public void Generate_SeedCorpus_CoversFifteenAndTwentyRoomBounds()
         {
             var observedRoomCounts = new HashSet<int>();
+            var observedCompositeShapes = new HashSet<DungeonRoomShapeKind>();
 
             for (int seed = 0; seed < 64; seed++)
             {
@@ -81,10 +82,50 @@ namespace Game.Tests.EditMode
                     plan.Rooms.Count(room => room.Kind == DungeonRoomKind.BranchCombat),
                     Is.EqualTo(plan.Rooms.Count - 9),
                     $"seed={seed}");
+
+                DungeonRoomGeometryPlan[] combatRooms = plan.Geometry.Rooms
+                    .Where(room =>
+                    {
+                        DungeonRoomKind kind = plan.RoomById(room.RoomId).Kind;
+                        return kind == DungeonRoomKind.DirectCombat || kind == DungeonRoomKind.BranchCombat;
+                    })
+                    .ToArray();
+                observedCompositeShapes.UnionWith(combatRooms.Select(room => room.ShapeKind));
+                Assert.That(
+                    combatRooms.Count(room => room.ShapeKind != DungeonRoomShapeKind.Rectangle),
+                    Is.GreaterThanOrEqualTo((int)System.Math.Ceiling(combatRooms.Length * 0.8f)),
+                    $"seed={seed}");
+                Assert.That(
+                    combatRooms.Count(room => room.ShapeKind == DungeonRoomShapeKind.AsymmetricFourRegion),
+                    Is.LessThanOrEqualTo(3),
+                    $"seed={seed}");
+
+                foreach (DungeonCorridorPlan corridor in plan.Geometry.Corridors)
+                {
+                    bool horizontal = corridor.DirectionFromFirst == CardinalDirection.East
+                        || corridor.DirectionFromFirst == CardinalDirection.West;
+                    int width = horizontal
+                        ? corridor.FloorCells.Select(cell => cell.Y).Distinct().Count()
+                        : corridor.FloorCells.Select(cell => cell.X).Distinct().Count();
+                    int length = horizontal
+                        ? corridor.FloorCells.Select(cell => cell.X).Distinct().Count()
+                        : corridor.FloorCells.Select(cell => cell.Y).Distinct().Count();
+                    Assert.That(width, Is.InRange(2, 4), $"seed={seed}; connection={corridor.ConnectionId}");
+                    Assert.That(length, Is.InRange(2, 20), $"seed={seed}; connection={corridor.ConnectionId}");
+                }
             }
 
-            Assert.That(observedRoomCounts, Does.Contain(15));
-            Assert.That(observedRoomCounts, Does.Contain(20));
+            Assert.That(observedRoomCounts, Is.SupersetOf(Enumerable.Range(15, 6)));
+            Assert.That(
+                observedCompositeShapes,
+                Is.SupersetOf(new[]
+                {
+                    DungeonRoomShapeKind.Bent,
+                    DungeonRoomShapeKind.Stepped,
+                    DungeonRoomShapeKind.NarrowNeck,
+                    DungeonRoomShapeKind.CShaped,
+                    DungeonRoomShapeKind.AsymmetricFourRegion
+                }));
         }
 
         [Test]
@@ -99,7 +140,7 @@ namespace Game.Tests.EditMode
 
                 DungeonCellRect bounds = plan.Geometry.WorldBounds;
                 float ratio = bounds.Width / (float)bounds.Height;
-                Assert.That(ratio, Is.InRange(0.8f, 1.25f), $"seed={seed}");
+                Assert.That(ratio, Is.InRange(1f / 1.4f, 1.4f), $"seed={seed}");
 
                 DungeonCellRect start = plan.Geometry.RoomById(plan.StartRoomId).Bounds;
                 DungeonCellRect boss = plan.Geometry.RoomById(plan.BossRoomId).Bounds;

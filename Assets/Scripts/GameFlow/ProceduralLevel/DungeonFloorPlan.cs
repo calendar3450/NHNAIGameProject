@@ -320,7 +320,9 @@ namespace Game.GameFlow.ProceduralLevel
 
                 DungeonRoomGeometryPlan geometry = Geometry.RoomById(room.Id);
                 builder.Append("|B:").Append(geometry.Bounds)
-                    .Append("|C:").Append(geometry.CenterAnchor);
+                    .Append("|S:").Append((int)geometry.ShapeKind)
+                    .Append("|C:").Append(geometry.CenterAnchor)
+                    .Append("|F:").AppendJoin(';', geometry.BaseFloorCells.OrderBy(cell => cell));
                 foreach (DungeonDoorGeometryPlan door in geometry.Doors.OrderBy(value => value.DoorId, StringComparer.Ordinal))
                 {
                     builder.Append("|D:").Append(door.DoorId).Append(':')
@@ -462,9 +464,8 @@ namespace Game.GameFlow.ProceduralLevel
         public const int MaxCandidateAttempts = 32;
         private const int GridWidth = 5;
         private const int GridHeight = 4;
-        private const int HorizontalStep = 22;
-        private const int VerticalStep = 26;
-        private const int DoorWidth = 4;
+        private const int HorizontalStep = 44;
+        private const int VerticalStep = 42;
 
         private readonly IRandomProvider _random;
         private readonly int _seed;
@@ -611,17 +612,42 @@ namespace Game.GameFlow.ProceduralLevel
             IReadOnlyList<DungeonConnectionPlan> connections)
         {
             var boundsByRoom = new Dictionary<string, DungeonCellRect>(StringComparer.Ordinal);
+            var shapeByRoom = new Dictionary<string, DungeonRoomShapeKind>(StringComparer.Ordinal);
+            var floorByRoom = new Dictionary<string, HashSet<DungeonCell>>(StringComparer.Ordinal);
+            int combatIndex = 0;
             foreach (DungeonRoomPlan room in rooms)
             {
-                bool cornerAnchor = room.Kind == DungeonRoomKind.Start || room.Kind == DungeonRoomKind.Boss;
-                int width = cornerAnchor ? 18 : 14 + _random.Range(0, 3) * 2;
-                int height = cornerAnchor ? 16 : 12 + _random.Range(0, 3) * 2;
-                int centerX = room.Position.X * HorizontalStep;
-                int centerY = room.Position.Y * VerticalStep;
-                boundsByRoom.Add(room.Id, new DungeonCellRect(centerX - width / 2, centerY - height / 2, width, height));
+                bool combat = room.Kind == DungeonRoomKind.DirectCombat
+                    || room.Kind == DungeonRoomKind.BranchCombat;
+                DungeonRoomShapeKind shapeKind = combat
+                    ? (DungeonRoomShapeKind)(1 + combatIndex++ % 5)
+                    : DungeonRoomShapeKind.Rectangle;
+                int width = combat
+                    ? shapeKind == DungeonRoomShapeKind.AsymmetricFourRegion ? 40 : 36
+                    : room.Kind == DungeonRoomKind.Boss ? 40 : 24;
+                int height = combat
+                    ? shapeKind == DungeonRoomShapeKind.NarrowNeck ? 30
+                    : shapeKind == DungeonRoomShapeKind.CShaped ? 34
+                    : shapeKind == DungeonRoomShapeKind.AsymmetricFourRegion ? 34
+                    : 32
+                    : room.Kind == DungeonRoomKind.Boss ? 30 : 22;
+                int xMin = room.Position.X * HorizontalStep;
+                int yMin = room.Position.Y * VerticalStep
+                    + (room.Kind == DungeonRoomKind.Boss ? 4 : 0);
+                var bounds = new DungeonCellRect(xMin, yMin, width, height);
+                boundsByRoom.Add(room.Id, bounds);
+                shapeByRoom.Add(room.Id, shapeKind);
+                floorByRoom.Add(
+                    room.Id,
+                    new HashSet<DungeonCell>(DungeonRoomShapeGenerator.Generate(shapeKind, bounds)));
             }
 
             var corridorPlans = new List<DungeonCorridorPlan>();
+            var doorsByRoom = rooms.ToDictionary(
+                room => room.Id,
+                _ => new List<DungeonDoorGeometryPlan>(),
+                StringComparer.Ordinal);
+            int connectionIndex = 0;
             foreach (DungeonConnectionPlan connection in connections.OrderBy(value => value.Id, StringComparer.Ordinal))
             {
                 DungeonRoomPlan firstRoom = rooms.First(room => room.Id == connection.FirstRoomId);
@@ -629,6 +655,28 @@ namespace Game.GameFlow.ProceduralLevel
                 CardinalDirection direction = GetDirection(firstRoom.Position, secondRoom.Position);
                 DungeonCellRect first = boundsByRoom[firstRoom.Id];
                 DungeonCellRect second = boundsByRoom[secondRoom.Id];
+                int doorWidth = connectionIndex % 7 == 6 ? 4 : connectionIndex % 5 == 4 ? 2 : 3;
+                int preferredOffset = connectionIndex % 3 - 1;
+                FindPairedDoorSockets(
+                    floorByRoom[firstRoom.Id],
+                    first,
+                    floorByRoom[secondRoom.Id],
+                    second,
+                    direction,
+                    doorWidth,
+                    preferredOffset,
+                    out DungeonCellRect firstSocket,
+                    out DungeonCellRect secondSocket);
+                doorsByRoom[firstRoom.Id].Add(new DungeonDoorGeometryPlan(
+                    connection.FirstDoorId,
+                    connection.Id,
+                    direction,
+                    firstSocket));
+                doorsByRoom[secondRoom.Id].Add(new DungeonDoorGeometryPlan(
+                    connection.SecondDoorId,
+                    connection.Id,
+                    DungeonDirection.Opposite(direction),
+                    secondSocket));
                 corridorPlans.Add(new DungeonCorridorPlan(
                     connection.Id,
                     connection.FirstRoomId,
@@ -636,55 +684,229 @@ namespace Game.GameFlow.ProceduralLevel
                     connection.SecondRoomId,
                     connection.SecondDoorId,
                     direction,
-                    CreateCorridorCells(first, second, direction)));
+                    CreateCorridorCells(firstSocket, secondSocket, direction)));
+                connectionIndex++;
             }
 
             var geometryRooms = new List<DungeonRoomGeometryPlan>(rooms.Count);
             foreach (DungeonRoomPlan room in rooms)
             {
                 DungeonCellRect bounds = boundsByRoom[room.Id];
-                var doorPlans = room.Connections.Select(endpoint =>
+                IReadOnlyCollection<DungeonCell> baseFloor = floorByRoom[room.Id];
+                List<DungeonCell> anchors = SelectAnchors(
+                    baseFloor,
+                    bounds.Center,
+                    room.Kind == DungeonRoomKind.Boss ? 9 : 8);
+                DungeonCell center = anchors[0];
+                List<DungeonCell> initialAnchors = anchors.Skip(1).Take(4).ToList();
+                List<DungeonCell> reinforcementAnchors = anchors.Skip(5).Take(3).ToList();
+                var reserved = BuildReservedCells(
+                    baseFloor,
+                    doorsByRoom[room.Id].Select(door => door.Socket),
+                    center,
+                    initialAnchors,
+                    reinforcementAnchors);
+                if (room.Kind == DungeonRoomKind.Boss)
                 {
-                    DungeonRoomPlan neighbour = rooms.First(candidate => candidate.Id == endpoint.NeighbourRoomId);
-                    CardinalDirection direction = GetDirection(room.Position, neighbour.Position);
-                    return new DungeonDoorGeometryPlan(
-                        endpoint.DoorId,
-                        endpoint.ConnectionId,
-                        direction,
-                        CreateDoorSocket(bounds, direction));
-                }).ToArray();
-                Dictionary<CardinalDirection, DungeonCellRect> doors = doorPlans.ToDictionary(
-                    door => door.Direction,
-                    door => door.Socket);
-                DungeonCell center = bounds.Center;
-                var initialAnchors = new List<DungeonCell>
-                {
-                    center.Offset(-3, 2), center.Offset(3, 2),
-                    center.Offset(-3, -2), center.Offset(3, -2)
-                };
-                var reinforcementAnchors = new List<DungeonCell>
-                {
-                    center.Offset(-4, 0), center.Offset(4, 0), center.Offset(0, 3)
-                };
-                var reserved = BuildReservedCells(bounds, doors.Values, center, initialAnchors, reinforcementAnchors);
-                CreateObstacles(room.Kind, bounds, reserved, out List<DungeonCellRect> walls, out List<DungeonCellRect> pits);
+                    ReserveFootprint(reserved, anchors[8]);
+                }
+                CreateObstacles(
+                    room.Kind,
+                    baseFloor,
+                    bounds,
+                    reserved,
+                    out List<DungeonCellRect> walls,
+                    out List<DungeonCellRect> pits);
+                DungeonCell? bossExitAnchor = room.Kind == DungeonRoomKind.Boss
+                    ? anchors[8]
+                    : (DungeonCell?)null;
                 geometryRooms.Add(new DungeonRoomGeometryPlan(
                     room.Id,
                     bounds,
-                    doorPlans,
+                    shapeByRoom[room.Id],
+                    baseFloor,
+                    doorsByRoom[room.Id],
                     walls,
                     pits,
                     center,
                     initialAnchors,
                     reinforcementAnchors,
-                    room.Kind == DungeonRoomKind.SafeChest ? center : (DungeonCell?)null));
+                    room.Kind == DungeonRoomKind.SafeChest ? center : (DungeonCell?)null,
+                    bossExitAnchor,
+                    reserved));
             }
 
             return new DungeonFloorGeometryPlan(geometryRooms, corridorPlans);
         }
 
+        private static void FindPairedDoorSockets(
+            ISet<DungeonCell> firstFloor,
+            DungeonCellRect firstBounds,
+            ISet<DungeonCell> secondFloor,
+            DungeonCellRect secondBounds,
+            CardinalDirection direction,
+            int width,
+            int preferredOffset,
+            out DungeonCellRect firstSocket,
+            out DungeonCellRect secondSocket)
+        {
+            bool horizontal = direction == CardinalDirection.East || direction == CardinalDirection.West;
+            int minimum = horizontal
+                ? Math.Max(firstBounds.YMin, secondBounds.YMin) + 3
+                : Math.Max(firstBounds.XMin, secondBounds.XMin) + 3;
+            int maximumExclusive = horizontal
+                ? Math.Min(firstBounds.YMax, secondBounds.YMax) - 3 - width + 1
+                : Math.Min(firstBounds.XMax, secondBounds.XMax) - 3 - width + 1;
+            int preferred = horizontal
+                ? (firstBounds.Center.Y + secondBounds.Center.Y) / 2 - width / 2 + preferredOffset
+                : (firstBounds.Center.X + secondBounds.Center.X) / 2 - width / 2 + preferredOffset;
+
+            foreach (int coordinate in Enumerable.Range(minimum, Math.Max(0, maximumExclusive - minimum))
+                         .OrderBy(value => Math.Abs(value - preferred)))
+            {
+                firstSocket = CreateSocketAt(firstBounds, direction, coordinate, width);
+                secondSocket = CreateSocketAt(
+                    secondBounds,
+                    DungeonDirection.Opposite(direction),
+                    coordinate,
+                    width);
+                if (firstSocket.Cells.All(firstFloor.Contains)
+                    && secondSocket.Cells.All(secondFloor.Contains))
+                {
+                    return;
+                }
+            }
+
+            int fallbackCoordinate = Math.Max(minimum, Math.Min(preferred, maximumExclusive - 1));
+            if (maximumExclusive <= minimum)
+            {
+                throw new InvalidOperationException($"no-door-clearance:{direction}:{width}");
+            }
+
+            firstSocket = CreateSocketAt(firstBounds, direction, fallbackCoordinate, width);
+            secondSocket = CreateSocketAt(
+                secondBounds,
+                DungeonDirection.Opposite(direction),
+                fallbackCoordinate,
+                width);
+            CarveSocketApproach(firstFloor, firstBounds, firstSocket, direction);
+            CarveSocketApproach(
+                secondFloor,
+                secondBounds,
+                secondSocket,
+                DungeonDirection.Opposite(direction));
+        }
+
+        private static void CarveSocketApproach(
+            ISet<DungeonCell> floor,
+            DungeonCellRect bounds,
+            DungeonCellRect socket,
+            CardinalDirection direction)
+        {
+            DungeonCell[] originalFloor = floor.ToArray();
+            foreach (DungeonCell socketCell in socket.Cells)
+            {
+                floor.Add(socketCell);
+            }
+
+            DungeonCell cursor = socket.Center;
+            int xStep = direction == CardinalDirection.East ? -1 : direction == CardinalDirection.West ? 1 : 0;
+            int yStep = direction == CardinalDirection.North ? -1 : direction == CardinalDirection.South ? 1 : 0;
+            int maximumDepth = Math.Max(bounds.Width, bounds.Height);
+            int thickness = Math.Max(socket.Width, socket.Height);
+            int firstOffset = -(thickness / 2);
+            for (int depth = 0; depth < maximumDepth && bounds.Contains(cursor); depth++)
+            {
+                for (int offset = firstOffset; offset < firstOffset + thickness; offset++)
+                {
+                    DungeonCell cell = direction == CardinalDirection.East || direction == CardinalDirection.West
+                        ? cursor.Offset(0, offset)
+                        : cursor.Offset(offset, 0);
+                    if (bounds.Contains(cell))
+                    {
+                        floor.Add(cell);
+                    }
+                }
+
+                if (originalFloor.Contains(cursor))
+                {
+                    return;
+                }
+
+                cursor = cursor.Offset(xStep, yStep);
+            }
+
+            throw new InvalidOperationException($"door-approach:{direction}");
+        }
+
+        private static DungeonCellRect CreateSocketAt(
+            DungeonCellRect bounds,
+            CardinalDirection direction,
+            int coordinate,
+            int width)
+        {
+            switch (direction)
+            {
+                case CardinalDirection.North:
+                    return new DungeonCellRect(coordinate, bounds.YMax - 1, width, 1);
+                case CardinalDirection.East:
+                    return new DungeonCellRect(bounds.XMax - 1, coordinate, 1, width);
+                case CardinalDirection.South:
+                    return new DungeonCellRect(coordinate, bounds.YMin, width, 1);
+                case CardinalDirection.West:
+                    return new DungeonCellRect(bounds.XMin, coordinate, 1, width);
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(direction));
+            }
+        }
+
+        private static List<DungeonCell> SelectAnchors(
+            IReadOnlyCollection<DungeonCell> floor,
+            DungeonCell preferredCenter,
+            int count)
+        {
+            var floorSet = new HashSet<DungeonCell>(floor);
+            List<DungeonCell> candidates = floorSet
+                .Where(cell => HasCrossClearance(floorSet, cell))
+                .OrderBy(cell => Math.Abs(cell.X - preferredCenter.X) + Math.Abs(cell.Y - preferredCenter.Y))
+                .ThenBy(cell => cell)
+                .ToList();
+            if (candidates.Count < count)
+            {
+                throw new InvalidOperationException("room-anchor-capacity");
+            }
+
+            DungeonCell center = candidates[0];
+            var selected = new List<DungeonCell> { center };
+            foreach (DungeonCell candidate in candidates
+                         .Skip(1)
+                         .OrderByDescending(cell => Math.Abs(cell.X - center.X) + Math.Abs(cell.Y - center.Y))
+                         .ThenBy(cell => cell))
+            {
+                if (selected.All(existing =>
+                        Math.Abs(existing.X - candidate.X) + Math.Abs(existing.Y - candidate.Y) >= 4))
+                {
+                    selected.Add(candidate);
+                    if (selected.Count == count)
+                    {
+                        return selected;
+                    }
+                }
+            }
+
+            throw new InvalidOperationException("room-anchor-spacing");
+        }
+
+        private static bool HasCrossClearance(ISet<DungeonCell> floor, DungeonCell cell) =>
+            floor.Contains(cell)
+            && floor.Contains(cell.Offset(1, 0))
+            && floor.Contains(cell.Offset(-1, 0))
+            && floor.Contains(cell.Offset(0, 1))
+            && floor.Contains(cell.Offset(0, -1));
+
         private void CreateObstacles(
             DungeonRoomKind kind,
+            IReadOnlyCollection<DungeonCell> floor,
             DungeonCellRect bounds,
             HashSet<DungeonCell> reserved,
             out List<DungeonCellRect> walls,
@@ -697,40 +919,47 @@ namespace Game.GameFlow.ProceduralLevel
                 return;
             }
 
-            int obstacleCount = 1 + _random.Range(0, 2);
+            int targetBlockedCells = (int)Math.Ceiling(floor.Count * 0.08f);
+            int blockedCells = 0;
             var occupied = new HashSet<DungeonCell>(reserved);
-            for (int obstacle = 0; obstacle < obstacleCount; obstacle++)
+            var floorSet = new HashSet<DungeonCell>(floor);
+            for (int attempt = 0; attempt < 240 && blockedCells < targetBlockedCells; attempt++)
             {
-                for (int attempt = 0; attempt < 24; attempt++)
+                int width = _random.Range(0, 2) == 0 ? 2 : 3;
+                int height = 2 + _random.Range(0, 2);
+                int x = _random.Range(bounds.XMin + 2, bounds.XMax - width - 1);
+                int y = _random.Range(bounds.YMin + 2, bounds.YMax - height - 1);
+                var rect = new DungeonCellRect(x, y, width, height);
+                DungeonCell[] cells = rect.Cells.ToArray();
+                if (cells.Any(cell => occupied.Contains(cell) || !floorSet.Contains(cell)))
                 {
-                    int width = _random.Range(0, 2) == 0 ? 2 : 3;
-                    int height = 2;
-                    int x = _random.Range(bounds.XMin + 2, bounds.XMax - width - 1);
-                    int y = _random.Range(bounds.YMin + 2, bounds.YMax - height - 1);
-                    var rect = new DungeonCellRect(x, y, width, height);
-                    if (rect.Cells.Any(occupied.Contains))
-                    {
-                        continue;
-                    }
-
-                    bool pit = _random.Range(0, 2) == 0;
-                    (pit ? pits : walls).Add(rect);
-                    foreach (DungeonCell cell in rect.Cells)
-                    {
-                        occupied.Add(cell);
-                    }
-                    break;
+                    continue;
                 }
+
+                bool pit = _random.Range(0, 2) == 0;
+                (pit ? pits : walls).Add(rect);
+                foreach (DungeonCell cell in cells)
+                {
+                    occupied.Add(cell);
+                }
+
+                blockedCells += cells.Length;
+            }
+
+            if (blockedCells < targetBlockedCells)
+            {
+                throw new InvalidOperationException("obstacle-coverage");
             }
         }
 
         private static HashSet<DungeonCell> BuildReservedCells(
-            DungeonCellRect bounds,
+            IReadOnlyCollection<DungeonCell> floor,
             IEnumerable<DungeonCellRect> doors,
             DungeonCell center,
             IEnumerable<DungeonCell> initialAnchors,
             IEnumerable<DungeonCell> reinforcementAnchors)
         {
+            var floorSet = new HashSet<DungeonCell>(floor);
             var reserved = new HashSet<DungeonCell> { center };
             foreach (DungeonCell anchor in initialAnchors.Concat(reinforcementAnchors))
             {
@@ -739,27 +968,58 @@ namespace Game.GameFlow.ProceduralLevel
 
             foreach (DungeonCellRect door in doors)
             {
-                DungeonCell cursor = door.Center;
-                while (!cursor.Equals(center))
+                foreach (DungeonCell cell in door.Cells)
                 {
-                    ReserveFootprint(reserved, cursor);
-                    if (cursor.X != center.X)
-                    {
-                        cursor = cursor.Offset(Math.Sign(center.X - cursor.X), 0);
-                    }
-                    else if (cursor.Y != center.Y)
-                    {
-                        cursor = cursor.Offset(0, Math.Sign(center.Y - cursor.Y));
-                    }
+                    ReserveFootprint(reserved, cell);
+                }
 
-                    if (!bounds.Contains(cursor))
-                    {
-                        break;
-                    }
+                foreach (DungeonCell cell in FindPath(floorSet, door.Center, center))
+                {
+                    ReserveFootprint(reserved, cell);
                 }
             }
 
             return reserved;
+        }
+
+        private static IReadOnlyList<DungeonCell> FindPath(
+            ISet<DungeonCell> floor,
+            DungeonCell start,
+            DungeonCell destination)
+        {
+            var previous = new Dictionary<DungeonCell, DungeonCell>();
+            var visited = new HashSet<DungeonCell> { start };
+            var queue = new Queue<DungeonCell>();
+            queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                DungeonCell current = queue.Dequeue();
+                if (current.Equals(destination))
+                {
+                    var path = new List<DungeonCell> { destination };
+                    while (previous.TryGetValue(path[path.Count - 1], out DungeonCell parent))
+                    {
+                        path.Add(parent);
+                    }
+
+                    return path;
+                }
+
+                foreach (DungeonCell neighbour in new[]
+                         {
+                             current.Offset(1, 0), current.Offset(-1, 0),
+                             current.Offset(0, 1), current.Offset(0, -1)
+                         })
+                {
+                    if (floor.Contains(neighbour) && visited.Add(neighbour))
+                    {
+                        previous.Add(neighbour, current);
+                        queue.Enqueue(neighbour);
+                    }
+                }
+            }
+
+            throw new InvalidOperationException("door-anchor-path");
         }
 
         private static void ReserveFootprint(ISet<DungeonCell> reserved, DungeonCell cell)
@@ -810,54 +1070,37 @@ namespace Game.GameFlow.ProceduralLevel
             throw new ArgumentException("Dungeon rooms must be cardinal neighbours.");
         }
 
-        private static DungeonCellRect CreateDoorSocket(DungeonCellRect bounds, CardinalDirection direction)
-        {
-            switch (direction)
-            {
-                case CardinalDirection.North:
-                    return new DungeonCellRect(bounds.Center.X - DoorWidth / 2, bounds.YMax - 1, DoorWidth, 1);
-                case CardinalDirection.East:
-                    return new DungeonCellRect(bounds.XMax - 1, bounds.Center.Y - DoorWidth / 2, 1, DoorWidth);
-                case CardinalDirection.South:
-                    return new DungeonCellRect(bounds.Center.X - DoorWidth / 2, bounds.YMin, DoorWidth, 1);
-                case CardinalDirection.West:
-                    return new DungeonCellRect(bounds.XMin, bounds.Center.Y - DoorWidth / 2, 1, DoorWidth);
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(direction));
-            }
-        }
-
         private static IEnumerable<DungeonCell> CreateCorridorCells(
-            DungeonCellRect first,
-            DungeonCellRect second,
+            DungeonCellRect firstSocket,
+            DungeonCellRect secondSocket,
             CardinalDirection direction)
         {
             switch (direction)
             {
                 case CardinalDirection.East:
                     return new DungeonCellRect(
-                        first.XMax,
-                        first.Center.Y - DoorWidth / 2,
-                        second.XMin - first.XMax,
-                        DoorWidth).Cells;
+                        firstSocket.XMax,
+                        firstSocket.YMin,
+                        secondSocket.XMin - firstSocket.XMax,
+                        firstSocket.Height).Cells;
                 case CardinalDirection.West:
                     return new DungeonCellRect(
-                        second.XMax,
-                        first.Center.Y - DoorWidth / 2,
-                        first.XMin - second.XMax,
-                        DoorWidth).Cells;
+                        secondSocket.XMax,
+                        firstSocket.YMin,
+                        firstSocket.XMin - secondSocket.XMax,
+                        firstSocket.Height).Cells;
                 case CardinalDirection.North:
                     return new DungeonCellRect(
-                        first.Center.X - DoorWidth / 2,
-                        first.YMax,
-                        DoorWidth,
-                        second.YMin - first.YMax).Cells;
+                        firstSocket.XMin,
+                        firstSocket.YMax,
+                        firstSocket.Width,
+                        secondSocket.YMin - firstSocket.YMax).Cells;
                 case CardinalDirection.South:
                     return new DungeonCellRect(
-                        first.Center.X - DoorWidth / 2,
-                        second.YMax,
-                        DoorWidth,
-                        first.YMin - second.YMax).Cells;
+                        firstSocket.XMin,
+                        secondSocket.YMax,
+                        firstSocket.Width,
+                        firstSocket.YMin - secondSocket.YMax).Cells;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(direction));
             }

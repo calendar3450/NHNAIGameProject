@@ -39,9 +39,18 @@ namespace Game.Tests.PlayMode
             ProceduralLevelMaterialization result = materializer.Materialize(plan, 42);
             yield return null;
 
-            CollectionAssert.AreEquivalent(plan.Geometry.FloorCells, ReadCells(result.FloorTilemap));
-            CollectionAssert.AreEquivalent(plan.Geometry.WallCells, ReadCells(result.WallTilemap));
-            CollectionAssert.AreEquivalent(plan.Geometry.PitCells, ReadCells(result.PitTilemap));
+            Assert.That(
+                ReadCells(result.FloorTilemap).SetEquals(plan.Geometry.FloorCells),
+                Is.True,
+                "Floor tilemap must match the plan cell set.");
+            Assert.That(
+                ReadCells(result.WallTilemap).SetEquals(plan.Geometry.WallCells),
+                Is.True,
+                "Wall tilemap must match the plan cell set.");
+            Assert.That(
+                ReadCells(result.PitTilemap).SetEquals(plan.Geometry.PitCells),
+                Is.True,
+                "Pit tilemap must match the plan cell set.");
             DungeonCell sampleFloor = plan.Geometry.FloorCells.First();
             Matrix4x4 floorTransform = result.FloorTilemap.GetTransformMatrix(
                 ProceduralGeometryProjection.TileCell(sampleFloor));

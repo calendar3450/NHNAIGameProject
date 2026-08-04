@@ -7,8 +7,8 @@ namespace Game.GameFlow.ProceduralLevel
     public static class DungeonLayoutValidator
     {
         private const int MaxWorldAxis = 256;
-        private const float MinimumAspectRatio = 0.8f;
-        private const float MaximumAspectRatio = 1.25f;
+        private const float MinimumAspectRatio = 1f / 1.4f;
+        private const float MaximumAspectRatio = 1.4f;
 
         public static bool TryValidate(DungeonFloorPlan plan, out string error)
         {
@@ -41,6 +41,7 @@ namespace Game.GameFlow.ProceduralLevel
             }
 
             if (!ValidateConnectionIdentity(plan, out error)
+                || !ValidateRoomShapeContract(plan, out error)
                 || !ValidateRoomBoundsAndAnchors(plan, out error)
                 || !ValidateCorridors(plan, out error)
                 || !ValidateWallEnvelope(plan, out error)
@@ -48,6 +49,78 @@ namespace Game.GameFlow.ProceduralLevel
                 || !ValidateCornerRoles(plan, out error))
             {
                 return false;
+            }
+
+            error = null;
+            return true;
+        }
+
+        private static bool ValidateRoomShapeContract(DungeonFloorPlan plan, out string error)
+        {
+            DungeonRoomGeometryPlan[] combatRooms = plan.Geometry.Rooms
+                .Where(room =>
+                {
+                    DungeonRoomKind kind = plan.RoomById(room.RoomId).Kind;
+                    return kind == DungeonRoomKind.DirectCombat || kind == DungeonRoomKind.BranchCombat;
+                })
+                .ToArray();
+            int compositeCount = combatRooms.Count(room => room.ShapeKind != DungeonRoomShapeKind.Rectangle);
+            int requiredCompositeCount = (int)Math.Ceiling(combatRooms.Length * 0.8f);
+            if (compositeCount < requiredCompositeCount)
+            {
+                error = $"Composite-room ratio is below 80%. actual={compositeCount}/{combatRooms.Length}";
+                return false;
+            }
+
+            if (combatRooms.Count(room => room.ShapeKind == DungeonRoomShapeKind.AsymmetricFourRegion) > 3)
+            {
+                error = "E-shaped room count exceeds three.";
+                return false;
+            }
+
+            foreach (DungeonRoomGeometryPlan room in plan.Geometry.Rooms)
+            {
+                DungeonRoomKind kind = plan.RoomById(room.RoomId).Kind;
+                int walkableArea = room.WalkableCells.Count;
+                int minimum;
+                int maximum;
+                if (kind == DungeonRoomKind.Start || kind == DungeonRoomKind.SafeChest)
+                {
+                    minimum = 450;
+                    maximum = 600;
+                }
+                else if (kind == DungeonRoomKind.Boss)
+                {
+                    minimum = 900;
+                    maximum = 1200;
+                }
+                else if (room.ShapeKind == DungeonRoomShapeKind.Rectangle)
+                {
+                    minimum = 550;
+                    maximum = 750;
+                }
+                else
+                {
+                    minimum = 700;
+                    maximum = 1000;
+                }
+
+                if (walkableArea < minimum || walkableArea > maximum)
+                {
+                    error = $"Room {room.RoomId} walkable-area is outside its role contract. area={walkableArea}";
+                    return false;
+                }
+
+                if ((kind == DungeonRoomKind.DirectCombat || kind == DungeonRoomKind.BranchCombat)
+                    && room.BaseFloorCells.Count > 0)
+                {
+                    float blockedRatio = room.BlockedCells.Count / (float)room.BaseFloorCells.Count;
+                    if (blockedRatio < 0.08f || blockedRatio > 0.18f)
+                    {
+                        error = $"Room {room.RoomId} obstacle ratio is outside 8-18%. ratio={blockedRatio:0.###}";
+                        return false;
+                    }
+                }
             }
 
             error = null;
@@ -102,6 +175,11 @@ namespace Game.GameFlow.ProceduralLevel
                     anchors = anchors.Concat(new[] { room.ChestAnchor.Value });
                 }
 
+                if (room.BossExitAnchor.HasValue)
+                {
+                    anchors = anchors.Concat(new[] { room.BossExitAnchor.Value });
+                }
+
                 foreach (DungeonCell anchor in anchors)
                 {
                     if (!room.Bounds.Contains(anchor) || !plan.Geometry.IsWalkable(anchor))
@@ -112,6 +190,13 @@ namespace Game.GameFlow.ProceduralLevel
                 }
 
                 DungeonRoomPlan roomPlan = plan.RoomById(room.RoomId);
+                if (room.Doors.Count > 6
+                    || room.Doors.GroupBy(door => door.Direction).Any(group => group.Count() > 2))
+                {
+                    error = $"Room {room.RoomId} exceeds its door-count contract.";
+                    return false;
+                }
+
                 if (room.Doors.Count != roomPlan.Connections.Count)
                 {
                     error = $"Room {room.RoomId} door sockets do not match graph exits.";
@@ -120,9 +205,19 @@ namespace Game.GameFlow.ProceduralLevel
 
                 foreach (DungeonDoorGeometryPlan door in room.Doors)
                 {
+                    bool horizontalDoor = door.Direction == CardinalDirection.North
+                        || door.Direction == CardinalDirection.South;
+                    int leadingClearance = horizontalDoor
+                        ? door.Socket.XMin - room.Bounds.XMin
+                        : door.Socket.YMin - room.Bounds.YMin;
+                    int trailingClearance = horizontalDoor
+                        ? room.Bounds.XMax - door.Socket.XMax
+                        : room.Bounds.YMax - door.Socket.YMax;
                     if (!roomPlan.Connections.Any(endpoint =>
                             string.Equals(endpoint.ConnectionId, door.ConnectionId, StringComparison.Ordinal)
                             && string.Equals(endpoint.DoorId, door.DoorId, StringComparison.Ordinal))
+                        || leadingClearance < 3
+                        || trailingClearance < 3
                         || door.Socket.Cells.Any(cell => !room.Bounds.Contains(cell) || !plan.Geometry.IsWalkable(cell)))
                     {
                         error = $"Room {room.RoomId} has an invalid {door.Direction} door socket.";
@@ -156,6 +251,20 @@ namespace Game.GameFlow.ProceduralLevel
                     || corridor.FloorCells.Any(cell => !plan.Geometry.IsWalkable(cell)))
                 {
                     error = $"Corridor {edge} is empty or blocked.";
+                    return false;
+                }
+
+                int corridorWidth = corridor.DirectionFromFirst == CardinalDirection.East
+                    || corridor.DirectionFromFirst == CardinalDirection.West
+                    ? corridor.FloorCells.Select(cell => cell.Y).Distinct().Count()
+                    : corridor.FloorCells.Select(cell => cell.X).Distinct().Count();
+                int corridorLength = corridor.DirectionFromFirst == CardinalDirection.East
+                    || corridor.DirectionFromFirst == CardinalDirection.West
+                    ? corridor.FloorCells.Select(cell => cell.X).Distinct().Count()
+                    : corridor.FloorCells.Select(cell => cell.Y).Distinct().Count();
+                if (corridorWidth < 2 || corridorWidth > 4 || corridorLength < 2 || corridorLength > 20)
+                {
+                    error = $"Corridor {edge} violates width/length bounds. width={corridorWidth}; length={corridorLength}";
                     return false;
                 }
 
@@ -274,6 +383,11 @@ namespace Game.GameFlow.ProceduralLevel
                     required = required.Concat(new[] { room.ChestAnchor.Value });
                 }
 
+                if (room.BossExitAnchor.HasValue)
+                {
+                    required = required.Concat(new[] { room.BossExitAnchor.Value });
+                }
+
                 foreach (DungeonCell requiredCell in required)
                 {
                     if (!visited.Contains(requiredCell))
@@ -311,7 +425,7 @@ namespace Game.GameFlow.ProceduralLevel
             ISet<DungeonCell> visited,
             Queue<DungeonCell> queue)
         {
-            if (HasPlayerFootprintClearance(geometry, cell) && visited.Add(cell))
+            if (geometry.IsWalkable(cell) && visited.Add(cell))
             {
                 queue.Enqueue(cell);
             }

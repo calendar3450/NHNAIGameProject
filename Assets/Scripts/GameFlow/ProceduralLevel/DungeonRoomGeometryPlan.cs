@@ -30,6 +30,11 @@ namespace Game.GameFlow.ProceduralLevel
         private readonly List<DungeonDoorGeometryPlan> _doors;
         private readonly List<DungeonCellRect> _interiorWalls;
         private readonly List<DungeonCellRect> _pits;
+        private readonly HashSet<DungeonCell> _baseFloorCells;
+        private readonly HashSet<DungeonCell> _blockedCells;
+        private readonly HashSet<DungeonCell> _walkableCells;
+        private readonly HashSet<DungeonCell> _boundaryWallCells;
+        private readonly HashSet<DungeonCell> _reservedApproachCells;
         private readonly List<DungeonCell> _initialSpawnAnchors;
         private readonly List<DungeonCell> _reinforcementSpawnAnchors;
 
@@ -46,6 +51,8 @@ namespace Game.GameFlow.ProceduralLevel
             : this(
                 roomId,
                 bounds,
+                DungeonRoomShapeKind.Rectangle,
+                bounds.Cells,
                 doorSockets?.Select(pair => new DungeonDoorGeometryPlan(
                     $"legacy:{roomId}:{pair.Key}",
                     $"legacy:{roomId}:{pair.Key}",
@@ -56,39 +63,62 @@ namespace Game.GameFlow.ProceduralLevel
                 centerAnchor,
                 initialSpawnAnchors,
                 reinforcementSpawnAnchors,
-                chestAnchor)
+                chestAnchor,
+                null,
+                Array.Empty<DungeonCell>())
         {
         }
 
         public DungeonRoomGeometryPlan(
             string roomId,
             DungeonCellRect bounds,
+            DungeonRoomShapeKind shapeKind,
+            IEnumerable<DungeonCell> baseFloorCells,
             IEnumerable<DungeonDoorGeometryPlan> doors,
             IEnumerable<DungeonCellRect> interiorWalls,
             IEnumerable<DungeonCellRect> pits,
             DungeonCell centerAnchor,
             IEnumerable<DungeonCell> initialSpawnAnchors,
             IEnumerable<DungeonCell> reinforcementSpawnAnchors,
-            DungeonCell? chestAnchor)
+            DungeonCell? chestAnchor,
+            DungeonCell? bossExitAnchor,
+            IEnumerable<DungeonCell> reservedApproachCells)
         {
             RoomId = roomId ?? throw new ArgumentNullException(nameof(roomId));
             Bounds = bounds;
+            ShapeKind = shapeKind;
+            _baseFloorCells = new HashSet<DungeonCell>(
+                baseFloorCells ?? throw new ArgumentNullException(nameof(baseFloorCells)));
             _doors = doors?.ToList() ?? throw new ArgumentNullException(nameof(doors));
             _doorSockets = _doors
                 .GroupBy(door => door.Direction)
                 .ToDictionary(group => group.Key, group => group.First().Socket);
             _interiorWalls = interiorWalls?.ToList() ?? throw new ArgumentNullException(nameof(interiorWalls));
             _pits = pits?.ToList() ?? throw new ArgumentNullException(nameof(pits));
+            _blockedCells = new HashSet<DungeonCell>(
+                _interiorWalls.Concat(_pits).SelectMany(rect => rect.Cells));
+            _walkableCells = new HashSet<DungeonCell>(_baseFloorCells);
+            _walkableCells.ExceptWith(_blockedCells);
+            _boundaryWallCells = BuildBoundaryWallCells(_baseFloorCells);
+            _reservedApproachCells = new HashSet<DungeonCell>(
+                reservedApproachCells ?? throw new ArgumentNullException(nameof(reservedApproachCells)));
             CenterAnchor = centerAnchor;
             _initialSpawnAnchors = initialSpawnAnchors?.ToList()
                 ?? throw new ArgumentNullException(nameof(initialSpawnAnchors));
             _reinforcementSpawnAnchors = reinforcementSpawnAnchors?.ToList()
                 ?? throw new ArgumentNullException(nameof(reinforcementSpawnAnchors));
             ChestAnchor = chestAnchor;
+            BossExitAnchor = bossExitAnchor;
         }
 
         public string RoomId { get; }
         public DungeonCellRect Bounds { get; }
+        public DungeonRoomShapeKind ShapeKind { get; }
+        public IReadOnlyCollection<DungeonCell> BaseFloorCells => _baseFloorCells;
+        public IReadOnlyCollection<DungeonCell> BlockedCells => _blockedCells;
+        public IReadOnlyCollection<DungeonCell> WalkableCells => _walkableCells;
+        public IReadOnlyCollection<DungeonCell> BoundaryWallCells => _boundaryWallCells;
+        public IReadOnlyCollection<DungeonCell> ReservedApproachCells => _reservedApproachCells;
         public IReadOnlyList<DungeonDoorGeometryPlan> Doors => _doors;
         public IReadOnlyDictionary<CardinalDirection, DungeonCellRect> DoorSockets => _doorSockets;
         public IReadOnlyList<DungeonCellRect> InteriorWalls => _interiorWalls;
@@ -97,6 +127,32 @@ namespace Game.GameFlow.ProceduralLevel
         public IReadOnlyList<DungeonCell> InitialSpawnAnchors => _initialSpawnAnchors;
         public IReadOnlyList<DungeonCell> ReinforcementSpawnAnchors => _reinforcementSpawnAnchors;
         public DungeonCell? ChestAnchor { get; }
+        public DungeonCell? BossExitAnchor { get; }
+
+        private static HashSet<DungeonCell> BuildBoundaryWallCells(ISet<DungeonCell> floorCells)
+        {
+            var boundary = new HashSet<DungeonCell>();
+            foreach (DungeonCell floor in floorCells)
+            {
+                AddBoundary(floor.Offset(1, 0), floorCells, boundary);
+                AddBoundary(floor.Offset(-1, 0), floorCells, boundary);
+                AddBoundary(floor.Offset(0, 1), floorCells, boundary);
+                AddBoundary(floor.Offset(0, -1), floorCells, boundary);
+            }
+
+            return boundary;
+        }
+
+        private static void AddBoundary(
+            DungeonCell candidate,
+            ISet<DungeonCell> floorCells,
+            ISet<DungeonCell> boundary)
+        {
+            if (!floorCells.Contains(candidate))
+            {
+                boundary.Add(candidate);
+            }
+        }
     }
 
     public sealed class DungeonCorridorPlan
@@ -165,7 +221,7 @@ namespace Game.GameFlow.ProceduralLevel
             _rooms = rooms?.ToList() ?? throw new ArgumentNullException(nameof(rooms));
             _corridors = corridors?.ToList() ?? throw new ArgumentNullException(nameof(corridors));
             _roomsById = _rooms.ToDictionary(room => room.RoomId, StringComparer.Ordinal);
-            _floorCells = new HashSet<DungeonCell>(_rooms.SelectMany(room => room.Bounds.Cells));
+            _floorCells = new HashSet<DungeonCell>(_rooms.SelectMany(room => room.BaseFloorCells));
             foreach (DungeonCorridorPlan corridor in _corridors)
             {
                 _floorCells.UnionWith(corridor.FloorCells);
