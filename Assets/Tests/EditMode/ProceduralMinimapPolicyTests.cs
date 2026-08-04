@@ -13,14 +13,14 @@ namespace Game.Tests.EditMode
         {
             DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(42), 42).Generate();
             var state = new RoomExplorationState(plan);
-            string first = plan.RoomById(plan.StartRoomId).Exits.Values.First();
+            string first = plan.NeighbourRoomIds(plan.StartRoomId).First();
 
             state.TryEnter(first);
             var visible = ProceduralMinimapPolicy.VisibleRoomIds(state);
 
             Assert.That(visible, Contains.Item(plan.StartRoomId));
             Assert.That(visible, Contains.Item(first));
-            Assert.That(visible, Is.SupersetOf(plan.RoomById(first).Exits.Values));
+            Assert.That(visible, Is.SupersetOf(plan.NeighbourRoomIds(first)));
             Assert.That(
                 visible,
                 Is.EquivalentTo(state.VisitedRoomIds.Concat(state.AdjacentPreviewRoomIds)));
@@ -36,16 +36,16 @@ namespace Game.Tests.EditMode
             var actual = ProceduralMinimapPolicy.VisibleEdges(plan, state)
                 .Select(edge => EdgeKey(edge.FirstRoomId, edge.SecondRoomId))
                 .ToHashSet();
-            var expected = plan.Rooms
-                .Where(room => visible.Contains(room.Id))
-                .SelectMany(room => room.Exits.Values
-                    .Where(visible.Contains)
-                    .Select(neighbour => EdgeKey(room.Id, neighbour)))
+            var expected = plan.Connections
+                .Where(connection => visible.Contains(connection.FirstRoomId)
+                    && visible.Contains(connection.SecondRoomId))
+                .Select(connection => EdgeKey(connection.FirstRoomId, connection.SecondRoomId))
                 .ToHashSet();
             Assert.That(actual, Is.EquivalentTo(expected));
             foreach (DungeonMinimapEdge edge in ProceduralMinimapPolicy.VisibleEdges(plan, state))
             {
-                Assert.That(plan.RoomById(edge.FirstRoomId).Exits.Values, Contains.Item(edge.SecondRoomId));
+                Assert.That(plan.AreConnected(edge.FirstRoomId, edge.SecondRoomId), Is.True);
+                Assert.That(plan.ConnectionById(edge.ConnectionId), Is.Not.Null);
                 Assert.That(ProceduralMinimapPolicy.VisibleRoomIds(state), Contains.Item(edge.FirstRoomId));
                 Assert.That(ProceduralMinimapPolicy.VisibleRoomIds(state), Contains.Item(edge.SecondRoomId));
             }
@@ -56,11 +56,11 @@ namespace Game.Tests.EditMode
         {
             DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(42), 42).Generate();
             var state = new RoomExplorationState(plan);
-            string first = plan.RoomById(plan.StartRoomId).Exits.Values.First();
+            string first = plan.NeighbourRoomIds(plan.StartRoomId).First();
             state.TryEnter(first);
-            string firstOnlyPreview = plan.RoomById(first).Exits.Values
+            string firstOnlyPreview = plan.NeighbourRoomIds(first)
                 .FirstOrDefault(id => id != plan.StartRoomId
-                    && !plan.RoomById(plan.StartRoomId).Exits.Values.Contains(id));
+                    && !plan.NeighbourRoomIds(plan.StartRoomId).Contains(id));
 
             Assert.That(state.TryEnter(plan.StartRoomId), Is.True);
             if (firstOnlyPreview != null)

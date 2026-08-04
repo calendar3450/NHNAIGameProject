@@ -40,10 +40,64 @@ namespace Game.GameFlow.ProceduralLevel
         public override string ToString() => $"{X},{Y}";
     }
 
+    public readonly struct DungeonRoomConnectionRef
+    {
+        public DungeonRoomConnectionRef(string connectionId, string doorId, string neighbourRoomId)
+        {
+            ConnectionId = connectionId ?? throw new ArgumentNullException(nameof(connectionId));
+            DoorId = doorId ?? throw new ArgumentNullException(nameof(doorId));
+            NeighbourRoomId = neighbourRoomId ?? throw new ArgumentNullException(nameof(neighbourRoomId));
+        }
+
+        public string ConnectionId { get; }
+        public string DoorId { get; }
+        public string NeighbourRoomId { get; }
+    }
+
+    public sealed class DungeonConnectionPlan
+    {
+        public DungeonConnectionPlan(
+            string id,
+            string firstRoomId,
+            string firstDoorId,
+            string secondRoomId,
+            string secondDoorId)
+        {
+            Id = id ?? throw new ArgumentNullException(nameof(id));
+            FirstRoomId = firstRoomId ?? throw new ArgumentNullException(nameof(firstRoomId));
+            FirstDoorId = firstDoorId ?? throw new ArgumentNullException(nameof(firstDoorId));
+            SecondRoomId = secondRoomId ?? throw new ArgumentNullException(nameof(secondRoomId));
+            SecondDoorId = secondDoorId ?? throw new ArgumentNullException(nameof(secondDoorId));
+        }
+
+        public string Id { get; }
+        public string FirstRoomId { get; }
+        public string FirstDoorId { get; }
+        public string SecondRoomId { get; }
+        public string SecondDoorId { get; }
+
+        public string OtherRoomId(string roomId)
+        {
+            if (string.Equals(roomId, FirstRoomId, StringComparison.Ordinal))
+            {
+                return SecondRoomId;
+            }
+
+            if (string.Equals(roomId, SecondRoomId, StringComparison.Ordinal))
+            {
+                return FirstRoomId;
+            }
+
+            throw new ArgumentException("The room is not an endpoint of this connection.", nameof(roomId));
+        }
+    }
+
     public sealed class DungeonRoomPlan
     {
         private readonly Dictionary<CardinalDirection, string> _exits =
             new Dictionary<CardinalDirection, string>();
+        private readonly List<DungeonRoomConnectionRef> _connections =
+            new List<DungeonRoomConnectionRef>();
 
         internal DungeonRoomPlan(
             string id,
@@ -62,6 +116,7 @@ namespace Game.GameFlow.ProceduralLevel
         public DungeonGridPosition Position { get; }
         public string TemplateId { get; }
         public IReadOnlyDictionary<CardinalDirection, string> Exits => _exits;
+        public IReadOnlyList<DungeonRoomConnectionRef> Connections => _connections;
 
         internal void Connect(CardinalDirection direction, string roomId)
         {
@@ -72,27 +127,61 @@ namespace Game.GameFlow.ProceduralLevel
 
             _exits.Add(direction, roomId);
         }
+
+        internal void AttachConnection(DungeonRoomConnectionRef connection)
+        {
+            if (_connections.Any(existing =>
+                    string.Equals(existing.ConnectionId, connection.ConnectionId, StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException(
+                    $"Room {Id} already references connection {connection.ConnectionId}.");
+            }
+
+            _connections.Add(connection);
+        }
     }
 
     public sealed class DungeonFloorPlan
     {
         private readonly Dictionary<string, DungeonRoomPlan> _roomsById;
         private readonly List<DungeonRoomPlan> _rooms;
+        private readonly List<DungeonConnectionPlan> _connections;
+        private readonly Dictionary<string, DungeonConnectionPlan> _connectionsById;
 
         internal DungeonFloorPlan(
             IEnumerable<DungeonRoomPlan> rooms,
             string startRoomId,
             string bossRoomId,
             DungeonFloorGeometryPlan geometry)
+            : this(
+                rooms,
+                InferConnections(rooms),
+                startRoomId,
+                bossRoomId,
+                geometry)
+        {
+        }
+
+        internal DungeonFloorPlan(
+            IEnumerable<DungeonRoomPlan> rooms,
+            IEnumerable<DungeonConnectionPlan> connections,
+            string startRoomId,
+            string bossRoomId,
+            DungeonFloorGeometryPlan geometry)
         {
             _rooms = rooms?.ToList() ?? throw new ArgumentNullException(nameof(rooms));
             _roomsById = _rooms.ToDictionary(room => room.Id, StringComparer.Ordinal);
+            _connections = connections?.ToList() ?? throw new ArgumentNullException(nameof(connections));
+            _connectionsById = _connections
+                .GroupBy(connection => connection.Id, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
             StartRoomId = startRoomId ?? throw new ArgumentNullException(nameof(startRoomId));
             BossRoomId = bossRoomId ?? throw new ArgumentNullException(nameof(bossRoomId));
             Geometry = geometry ?? throw new ArgumentNullException(nameof(geometry));
         }
 
         public IReadOnlyList<DungeonRoomPlan> Rooms => _rooms;
+        public IReadOnlyList<DungeonConnectionPlan> Connections => _connections;
         public string StartRoomId { get; }
         public string BossRoomId { get; }
         public DungeonFloorGeometryPlan Geometry { get; }
@@ -106,6 +195,35 @@ namespace Game.GameFlow.ProceduralLevel
 
             return room;
         }
+
+        public DungeonConnectionPlan ConnectionById(string connectionId)
+        {
+            if (string.IsNullOrEmpty(connectionId)
+                || !_connectionsById.TryGetValue(connectionId, out DungeonConnectionPlan connection))
+            {
+                throw new ArgumentException(
+                    "The requested connection does not belong to this dungeon plan.",
+                    nameof(connectionId));
+            }
+
+            return connection;
+        }
+
+        public IReadOnlyList<DungeonConnectionPlan> ConnectionsForRoom(string roomId)
+        {
+            RoomById(roomId);
+            return _connections.Where(connection =>
+                    string.Equals(connection.FirstRoomId, roomId, StringComparison.Ordinal)
+                    || string.Equals(connection.SecondRoomId, roomId, StringComparison.Ordinal))
+                .ToArray();
+        }
+
+        public IEnumerable<string> NeighbourRoomIds(string roomId) =>
+            ConnectionsForRoom(roomId).Select(connection => connection.OtherRoomId(roomId));
+
+        public bool AreConnected(string firstRoomId, string secondRoomId) =>
+            ConnectionsForRoom(firstRoomId).Any(connection =>
+                string.Equals(connection.OtherRoomId(firstRoomId), secondRoomId, StringComparison.Ordinal));
 
         public int GetShortestGraphDistance(string fromRoomId, string toRoomId)
         {
@@ -125,7 +243,7 @@ namespace Game.GameFlow.ProceduralLevel
                     return entry.Item2;
                 }
 
-                foreach (string neighbourId in _roomsById[entry.Item1].Exits.Values)
+                foreach (string neighbourId in NeighbourRoomIds(entry.Item1))
                 {
                     if (visited.Add(neighbourId))
                     {
@@ -159,6 +277,35 @@ namespace Game.GameFlow.ProceduralLevel
             return true;
         }
 
+        public bool HasConsistentConnectionIdentity()
+        {
+            if (_connections.Select(connection => connection.Id).Distinct(StringComparer.Ordinal).Count()
+                != _connections.Count)
+            {
+                return false;
+            }
+
+            string[] doorIds = _connections.SelectMany(connection =>
+                new[] { connection.FirstDoorId, connection.SecondDoorId }).ToArray();
+            if (doorIds.Distinct(StringComparer.Ordinal).Count() != doorIds.Length)
+            {
+                return false;
+            }
+
+            foreach (DungeonConnectionPlan connection in _connections)
+            {
+                if (!_roomsById.TryGetValue(connection.FirstRoomId, out DungeonRoomPlan first)
+                    || !_roomsById.TryGetValue(connection.SecondRoomId, out DungeonRoomPlan second)
+                    || !HasEndpoint(first, connection.Id, connection.FirstDoorId, connection.SecondRoomId)
+                    || !HasEndpoint(second, connection.Id, connection.SecondDoorId, connection.FirstRoomId))
+                {
+                    return false;
+                }
+            }
+
+            return _rooms.SelectMany(room => room.Connections).Count() == _connections.Count * 2;
+        }
+
         public string ToSnapshot()
         {
             var builder = new StringBuilder();
@@ -174,9 +321,11 @@ namespace Game.GameFlow.ProceduralLevel
                 DungeonRoomGeometryPlan geometry = Geometry.RoomById(room.Id);
                 builder.Append("|B:").Append(geometry.Bounds)
                     .Append("|C:").Append(geometry.CenterAnchor);
-                foreach (KeyValuePair<CardinalDirection, DungeonCellRect> door in geometry.DoorSockets.OrderBy(pair => pair.Key))
+                foreach (DungeonDoorGeometryPlan door in geometry.Doors.OrderBy(value => value.DoorId, StringComparer.Ordinal))
                 {
-                    builder.Append("|D:").Append((int)door.Key).Append(':').Append(door.Value);
+                    builder.Append("|D:").Append(door.DoorId).Append(':')
+                        .Append(door.ConnectionId).Append(':')
+                        .Append((int)door.Direction).Append(':').Append(door.Socket);
                 }
 
                 foreach (DungeonCellRect wall in geometry.InteriorWalls.OrderBy(rect => rect.XMin).ThenBy(rect => rect.YMin))
@@ -192,17 +341,78 @@ namespace Game.GameFlow.ProceduralLevel
                 builder.AppendLine();
             }
 
+            foreach (DungeonConnectionPlan connection in _connections.OrderBy(value => value.Id, StringComparer.Ordinal))
+            {
+                builder.Append("CONNECTION|").Append(connection.Id).Append('|')
+                    .Append(connection.FirstRoomId).Append('|').Append(connection.FirstDoorId).Append('|')
+                    .Append(connection.SecondRoomId).Append('|').Append(connection.SecondDoorId).AppendLine();
+            }
+
             foreach (DungeonCorridorPlan corridor in Geometry.Corridors
                          .OrderBy(value => value.FirstRoomId, StringComparer.Ordinal)
                          .ThenBy(value => value.SecondRoomId, StringComparer.Ordinal))
             {
-                builder.Append("EDGE|").Append(corridor.FirstRoomId).Append('|')
+                builder.Append("EDGE|").Append(corridor.ConnectionId).Append('|')
+                    .Append(corridor.FirstDoorId).Append('|').Append(corridor.SecondDoorId).Append('|')
+                    .Append(corridor.FirstRoomId).Append('|')
                     .Append(corridor.SecondRoomId).Append('|')
                     .Append((int)corridor.DirectionFromFirst).Append('|')
                     .AppendJoin(';', corridor.FloorCells).AppendLine();
             }
 
             return builder.ToString();
+        }
+
+        private static bool HasEndpoint(
+            DungeonRoomPlan room,
+            string connectionId,
+            string doorId,
+            string neighbourRoomId) =>
+            room.Connections.Any(endpoint =>
+                string.Equals(endpoint.ConnectionId, connectionId, StringComparison.Ordinal)
+                && string.Equals(endpoint.DoorId, doorId, StringComparison.Ordinal)
+                && string.Equals(endpoint.NeighbourRoomId, neighbourRoomId, StringComparison.Ordinal));
+
+        private static IEnumerable<DungeonConnectionPlan> InferConnections(IEnumerable<DungeonRoomPlan> rooms)
+        {
+            if (rooms == null)
+            {
+                throw new ArgumentNullException(nameof(rooms));
+            }
+
+            var endpoints = new Dictionary<string, List<Tuple<string, DungeonRoomConnectionRef>>>(StringComparer.Ordinal);
+            foreach (DungeonRoomPlan room in rooms)
+            {
+                foreach (DungeonRoomConnectionRef endpoint in room.Connections)
+                {
+                    if (!endpoints.TryGetValue(
+                            endpoint.ConnectionId,
+                            out List<Tuple<string, DungeonRoomConnectionRef>> group))
+                    {
+                        group = new List<Tuple<string, DungeonRoomConnectionRef>>();
+                        endpoints.Add(endpoint.ConnectionId, group);
+                    }
+
+                    group.Add(Tuple.Create(room.Id, endpoint));
+                }
+            }
+
+            foreach (KeyValuePair<string, List<Tuple<string, DungeonRoomConnectionRef>>> group in endpoints)
+            {
+                if (group.Value.Count != 2)
+                {
+                    continue;
+                }
+
+                Tuple<string, DungeonRoomConnectionRef> first = group.Value[0];
+                Tuple<string, DungeonRoomConnectionRef> second = group.Value[1];
+                yield return new DungeonConnectionPlan(
+                    group.Key,
+                    first.Item1,
+                    first.Item2.DoorId,
+                    second.Item1,
+                    second.Item2.DoorId);
+            }
         }
     }
 
@@ -216,10 +426,12 @@ namespace Game.GameFlow.ProceduralLevel
                 return false;
             }
 
-            if (plan.Rooms.Count != 15
+            int branchCombatCount = plan.Rooms.Count - 9;
+            if (plan.Rooms.Count < 15
+                || plan.Rooms.Count > 20
                 || plan.Rooms.Count(room => room.Kind == DungeonRoomKind.Start) != 1
                 || plan.Rooms.Count(room => room.Kind == DungeonRoomKind.DirectCombat) != 6
-                || plan.Rooms.Count(room => room.Kind == DungeonRoomKind.BranchCombat) != 6
+                || plan.Rooms.Count(room => room.Kind == DungeonRoomKind.BranchCombat) != branchCombatCount
                 || plan.Rooms.Count(room => room.Kind == DungeonRoomKind.SafeChest) != 1
                 || plan.Rooms.Count(room => room.Kind == DungeonRoomKind.Boss) != 1)
             {
@@ -227,9 +439,11 @@ namespace Game.GameFlow.ProceduralLevel
                 return false;
             }
 
-            if (!plan.IsFullyReachableFromStart() || !plan.HasOnlySymmetricCardinalExits())
+            if (!plan.IsFullyReachableFromStart()
+                || !plan.HasOnlySymmetricCardinalExits()
+                || !plan.HasConsistentConnectionIdentity())
             {
-                error = "Dungeon graph is not fully reachable with symmetric cardinal exits.";
+                error = "Dungeon graph is not fully reachable with consistent connection identity.";
                 return false;
             }
 
@@ -295,7 +509,9 @@ namespace Game.GameFlow.ProceduralLevel
         private DungeonFloorPlan GenerateCandidate()
         {
             List<CardinalDirection> directMoves = CreateShuffledDirectMoves();
-            var rooms = new List<DungeonRoomPlan>(15);
+            int targetRoomCount = _random.Range(15, 21);
+            var rooms = new List<DungeonRoomPlan>(targetRoomCount);
+            var connections = new List<DungeonConnectionPlan>(targetRoomCount - 1);
             var occupied = new Dictionary<DungeonGridPosition, DungeonRoomPlan>();
 
             DungeonGridPosition current = new DungeonGridPosition(0, 0);
@@ -313,13 +529,14 @@ namespace Game.GameFlow.ProceduralLevel
                     current);
                 rooms.Add(room);
                 occupied.Add(current, room);
-                Connect(previous, room);
+                Connect(previous, room, connections);
                 previous = room;
             }
 
-            int chestIndex = _random.Range(0, 7);
+            int optionalRoomCount = targetRoomCount - 8;
+            int chestIndex = _random.Range(0, optionalRoomCount);
             int branchNumber = 1;
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < optionalRoomCount; i++)
             {
                 List<Tuple<DungeonGridPosition, DungeonRoomPlan>> candidates = CollectOptionalCandidates(occupied);
                 if (candidates.Count == 0)
@@ -335,11 +552,11 @@ namespace Game.GameFlow.ProceduralLevel
                     selected.Item1);
                 rooms.Add(room);
                 occupied.Add(selected.Item1, room);
-                Connect(selected.Item2, room);
+                Connect(selected.Item2, room, connections);
             }
 
-            DungeonFloorGeometryPlan geometry = CreateGeometry(rooms);
-            return new DungeonFloorPlan(rooms, "Start", "Boss", geometry);
+            DungeonFloorGeometryPlan geometry = CreateGeometry(rooms, connections);
+            return new DungeonFloorPlan(rooms, connections, "Start", "Boss", geometry);
         }
 
         private List<CardinalDirection> CreateShuffledDirectMoves()
@@ -389,7 +606,9 @@ namespace Game.GameFlow.ProceduralLevel
             return candidates;
         }
 
-        private DungeonFloorGeometryPlan CreateGeometry(IReadOnlyList<DungeonRoomPlan> rooms)
+        private DungeonFloorGeometryPlan CreateGeometry(
+            IReadOnlyList<DungeonRoomPlan> rooms,
+            IReadOnlyList<DungeonConnectionPlan> connections)
         {
             var boundsByRoom = new Dictionary<string, DungeonCellRect>(StringComparer.Ordinal);
             foreach (DungeonRoomPlan room in rooms)
@@ -403,32 +622,40 @@ namespace Game.GameFlow.ProceduralLevel
             }
 
             var corridorPlans = new List<DungeonCorridorPlan>();
-            foreach (DungeonRoomPlan room in rooms.OrderBy(room => room.Id, StringComparer.Ordinal))
+            foreach (DungeonConnectionPlan connection in connections.OrderBy(value => value.Id, StringComparer.Ordinal))
             {
-                foreach (KeyValuePair<CardinalDirection, string> exit in room.Exits.OrderBy(pair => pair.Key))
-                {
-                    if (string.CompareOrdinal(room.Id, exit.Value) >= 0)
-                    {
-                        continue;
-                    }
-
-                    DungeonCellRect first = boundsByRoom[room.Id];
-                    DungeonCellRect second = boundsByRoom[exit.Value];
-                    corridorPlans.Add(new DungeonCorridorPlan(
-                        room.Id,
-                        exit.Value,
-                        exit.Key,
-                        CreateCorridorCells(first, second, exit.Key)));
-                }
+                DungeonRoomPlan firstRoom = rooms.First(room => room.Id == connection.FirstRoomId);
+                DungeonRoomPlan secondRoom = rooms.First(room => room.Id == connection.SecondRoomId);
+                CardinalDirection direction = GetDirection(firstRoom.Position, secondRoom.Position);
+                DungeonCellRect first = boundsByRoom[firstRoom.Id];
+                DungeonCellRect second = boundsByRoom[secondRoom.Id];
+                corridorPlans.Add(new DungeonCorridorPlan(
+                    connection.Id,
+                    connection.FirstRoomId,
+                    connection.FirstDoorId,
+                    connection.SecondRoomId,
+                    connection.SecondDoorId,
+                    direction,
+                    CreateCorridorCells(first, second, direction)));
             }
 
             var geometryRooms = new List<DungeonRoomGeometryPlan>(rooms.Count);
             foreach (DungeonRoomPlan room in rooms)
             {
                 DungeonCellRect bounds = boundsByRoom[room.Id];
-                Dictionary<CardinalDirection, DungeonCellRect> doors = room.Exits.Keys.ToDictionary(
-                    direction => direction,
-                    direction => CreateDoorSocket(bounds, direction));
+                var doorPlans = room.Connections.Select(endpoint =>
+                {
+                    DungeonRoomPlan neighbour = rooms.First(candidate => candidate.Id == endpoint.NeighbourRoomId);
+                    CardinalDirection direction = GetDirection(room.Position, neighbour.Position);
+                    return new DungeonDoorGeometryPlan(
+                        endpoint.DoorId,
+                        endpoint.ConnectionId,
+                        direction,
+                        CreateDoorSocket(bounds, direction));
+                }).ToArray();
+                Dictionary<CardinalDirection, DungeonCellRect> doors = doorPlans.ToDictionary(
+                    door => door.Direction,
+                    door => door.Socket);
                 DungeonCell center = bounds.Center;
                 var initialAnchors = new List<DungeonCell>
                 {
@@ -444,7 +671,7 @@ namespace Game.GameFlow.ProceduralLevel
                 geometryRooms.Add(new DungeonRoomGeometryPlan(
                     room.Id,
                     bounds,
-                    doors,
+                    doorPlans,
                     walls,
                     pits,
                     center,
@@ -549,11 +776,25 @@ namespace Game.GameFlow.ProceduralLevel
             return new DungeonRoomPlan(id, kind, position, $"shell-{_random.Range(0, 3)}");
         }
 
-        private static void Connect(DungeonRoomPlan first, DungeonRoomPlan second)
+        private static void Connect(
+            DungeonRoomPlan first,
+            DungeonRoomPlan second,
+            ICollection<DungeonConnectionPlan> connections)
         {
             CardinalDirection direction = GetDirection(first.Position, second.Position);
             first.Connect(direction, second.Id);
             second.Connect(DungeonDirection.Opposite(direction), first.Id);
+            string connectionId = $"connection-{connections.Count:D2}";
+            string firstDoorId = $"{connectionId}:first";
+            string secondDoorId = $"{connectionId}:second";
+            connections.Add(new DungeonConnectionPlan(
+                connectionId,
+                first.Id,
+                firstDoorId,
+                second.Id,
+                secondDoorId));
+            first.AttachConnection(new DungeonRoomConnectionRef(connectionId, firstDoorId, second.Id));
+            second.AttachConnection(new DungeonRoomConnectionRef(connectionId, secondDoorId, first.Id));
         }
 
         private static CardinalDirection GetDirection(DungeonGridPosition from, DungeonGridPosition to)

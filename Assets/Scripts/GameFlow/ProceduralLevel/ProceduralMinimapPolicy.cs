@@ -5,12 +5,14 @@ namespace Game.GameFlow.ProceduralLevel
 {
     public readonly struct DungeonMinimapEdge
     {
-        public DungeonMinimapEdge(string firstRoomId, string secondRoomId)
+        public DungeonMinimapEdge(string connectionId, string firstRoomId, string secondRoomId)
         {
+            ConnectionId = connectionId;
             FirstRoomId = firstRoomId;
             SecondRoomId = secondRoomId;
         }
 
+        public string ConnectionId { get; }
         public string FirstRoomId { get; }
         public string SecondRoomId { get; }
     }
@@ -60,19 +62,15 @@ namespace Game.GameFlow.ProceduralLevel
             }
 
             var edges = new List<DungeonMinimapEdge>();
-            foreach (DungeonRoomPlan room in plan.Rooms)
+            foreach (DungeonConnectionPlan connection in plan.Connections)
             {
-                if (!visible.Contains(room.Id))
+                if (visible.Contains(connection.FirstRoomId)
+                    && visible.Contains(connection.SecondRoomId))
                 {
-                    continue;
-                }
-
-                foreach (string neighbour in room.Exits.Values)
-                {
-                    if (visible.Contains(neighbour) && string.CompareOrdinal(room.Id, neighbour) < 0)
-                    {
-                        edges.Add(new DungeonMinimapEdge(room.Id, neighbour));
-                    }
+                    edges.Add(new DungeonMinimapEdge(
+                        connection.Id,
+                        connection.FirstRoomId,
+                        connection.SecondRoomId));
                 }
             }
 

@@ -21,7 +21,7 @@ namespace Game.GameFlow.ProceduralLevel
         public IReadOnlyCollection<string> VisitedRoomIds => _visited;
         public IReadOnlyCollection<string> ClearedRoomIds => _cleared;
         public IReadOnlyCollection<string> AdjacentPreviewRoomIds =>
-            _plan.RoomById(CurrentRoomId).Exits.Values
+            _plan.NeighbourRoomIds(CurrentRoomId)
                 .Where(roomId => !_visited.Contains(roomId))
                 .ToArray();
 
@@ -37,7 +37,7 @@ namespace Game.GameFlow.ProceduralLevel
                 return true;
             }
 
-            if (!_plan.RoomById(CurrentRoomId).Exits.Values.Contains(roomId))
+            if (!_plan.AreConnected(CurrentRoomId, roomId))
             {
                 return false;
             }

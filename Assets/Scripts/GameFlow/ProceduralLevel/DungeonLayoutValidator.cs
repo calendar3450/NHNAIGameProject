@@ -40,12 +40,32 @@ namespace Game.GameFlow.ProceduralLevel
                 return false;
             }
 
-            if (!ValidateRoomBoundsAndAnchors(plan, out error)
+            if (!ValidateConnectionIdentity(plan, out error)
+                || !ValidateRoomBoundsAndAnchors(plan, out error)
                 || !ValidateCorridors(plan, out error)
                 || !ValidateWallEnvelope(plan, out error)
                 || !ValidateWalkableConnectivity(plan, out error)
                 || !ValidateCornerRoles(plan, out error))
             {
+                return false;
+            }
+
+            error = null;
+            return true;
+        }
+
+        private static bool ValidateConnectionIdentity(DungeonFloorPlan plan, out string error)
+        {
+            if (!plan.HasConsistentConnectionIdentity())
+            {
+                error = "Dungeon connection endpoint identity is inconsistent.";
+                return false;
+            }
+
+            if (plan.Connections.Any(connection =>
+                    string.Equals(connection.FirstRoomId, connection.SecondRoomId, StringComparison.Ordinal)))
+            {
+                error = "Dungeon connection cannot join a room to itself.";
                 return false;
             }
 
@@ -92,18 +112,20 @@ namespace Game.GameFlow.ProceduralLevel
                 }
 
                 DungeonRoomPlan roomPlan = plan.RoomById(room.RoomId);
-                if (room.DoorSockets.Count != roomPlan.Exits.Count)
+                if (room.Doors.Count != roomPlan.Connections.Count)
                 {
                     error = $"Room {room.RoomId} door sockets do not match graph exits.";
                     return false;
                 }
 
-                foreach (KeyValuePair<CardinalDirection, DungeonCellRect> door in room.DoorSockets)
+                foreach (DungeonDoorGeometryPlan door in room.Doors)
                 {
-                    if (!roomPlan.Exits.ContainsKey(door.Key)
-                        || door.Value.Cells.Any(cell => !room.Bounds.Contains(cell) || !plan.Geometry.IsWalkable(cell)))
+                    if (!roomPlan.Connections.Any(endpoint =>
+                            string.Equals(endpoint.ConnectionId, door.ConnectionId, StringComparison.Ordinal)
+                            && string.Equals(endpoint.DoorId, door.DoorId, StringComparison.Ordinal))
+                        || door.Socket.Cells.Any(cell => !room.Bounds.Contains(cell) || !plan.Geometry.IsWalkable(cell)))
                     {
-                        error = $"Room {room.RoomId} has an invalid {door.Key} door socket.";
+                        error = $"Room {room.RoomId} has an invalid {door.Direction} door socket.";
                         return false;
                     }
                 }
@@ -115,20 +137,15 @@ namespace Game.GameFlow.ProceduralLevel
 
         private static bool ValidateCorridors(DungeonFloorPlan plan, out string error)
         {
-            var graphEdges = new HashSet<string>(StringComparer.Ordinal);
-            foreach (DungeonRoomPlan room in plan.Rooms)
-            {
-                foreach (string neighbourId in room.Exits.Values)
-                {
-                    graphEdges.Add(EdgeKey(room.Id, neighbourId));
-                }
-            }
+            var graphEdges = new HashSet<string>(
+                plan.Connections.Select(connection => connection.Id),
+                StringComparer.Ordinal);
 
             var corridorEdges = new HashSet<string>(StringComparer.Ordinal);
             var corridorCellOwners = new Dictionary<DungeonCell, string>();
             foreach (DungeonCorridorPlan corridor in plan.Geometry.Corridors)
             {
-                string edge = EdgeKey(corridor.FirstRoomId, corridor.SecondRoomId);
+                string edge = corridor.ConnectionId;
                 if (!graphEdges.Contains(edge) || !corridorEdges.Add(edge))
                 {
                     error = $"Corridor {edge} is missing from the graph or duplicated.";
@@ -143,8 +160,13 @@ namespace Game.GameFlow.ProceduralLevel
                 }
 
                 HashSet<DungeonCell> corridorCells = corridor.FloorCells.ToHashSet();
-                if (!TryGetDoorSocket(plan, corridor.FirstRoomId, corridor.SecondRoomId, out DungeonCellRect firstSocket)
-                    || !TryGetDoorSocket(plan, corridor.SecondRoomId, corridor.FirstRoomId, out DungeonCellRect secondSocket)
+                DungeonConnectionPlan connection = plan.ConnectionById(corridor.ConnectionId);
+                if (!string.Equals(connection.FirstRoomId, corridor.FirstRoomId, StringComparison.Ordinal)
+                    || !string.Equals(connection.SecondRoomId, corridor.SecondRoomId, StringComparison.Ordinal)
+                    || !string.Equals(connection.FirstDoorId, corridor.FirstDoorId, StringComparison.Ordinal)
+                    || !string.Equals(connection.SecondDoorId, corridor.SecondDoorId, StringComparison.Ordinal)
+                    || !TryGetDoorSocket(plan, corridor.FirstRoomId, corridor.FirstDoorId, out DungeonCellRect firstSocket)
+                    || !TryGetDoorSocket(plan, corridor.SecondRoomId, corridor.SecondDoorId, out DungeonCellRect secondSocket)
                     || !SocketTouchesCorridor(firstSocket, corridorCells)
                     || !SocketTouchesCorridor(secondSocket, corridorCells))
                 {
@@ -244,7 +266,7 @@ namespace Game.GameFlow.ProceduralLevel
             foreach (DungeonRoomGeometryPlan room in plan.Geometry.Rooms)
             {
                 IEnumerable<DungeonCell> required = new[] { room.CenterAnchor }
-                    .Concat(room.DoorSockets.Values.Select(rect => rect.Center))
+                    .Concat(room.Doors.Select(door => door.Socket.Center))
                     .Concat(room.InitialSpawnAnchors)
                     .Concat(room.ReinforcementSpawnAnchors);
                 if (room.ChestAnchor.HasValue)
@@ -307,16 +329,15 @@ namespace Game.GameFlow.ProceduralLevel
         private static bool TryGetDoorSocket(
             DungeonFloorPlan plan,
             string roomId,
-            string neighbourId,
+            string doorId,
             out DungeonCellRect socket)
         {
-            DungeonRoomPlan room = plan.RoomById(roomId);
-            foreach (KeyValuePair<CardinalDirection, string> exit in room.Exits)
+            DungeonDoorGeometryPlan door = plan.Geometry.RoomById(roomId).Doors.FirstOrDefault(candidate =>
+                string.Equals(candidate.DoorId, doorId, StringComparison.Ordinal));
+            if (door != null)
             {
-                if (string.Equals(exit.Value, neighbourId, StringComparison.Ordinal))
-                {
-                    return plan.Geometry.RoomById(roomId).DoorSockets.TryGetValue(exit.Key, out socket);
-                }
+                socket = door.Socket;
+                return true;
             }
 
             socket = default;

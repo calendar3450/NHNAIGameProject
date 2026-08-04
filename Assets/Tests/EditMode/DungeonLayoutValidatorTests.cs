@@ -44,13 +44,12 @@ namespace Game.Tests.EditMode
                 new SessionRandomProvider(314159),
                 314159).Generate();
 
-            int directedExitCount = plan.Rooms.Sum(room => room.Exits.Count);
-            Assert.That(plan.Geometry.Corridors, Has.Count.EqualTo(directedExitCount / 2));
+            Assert.That(plan.Geometry.Corridors, Has.Count.EqualTo(plan.Connections.Count));
 
             foreach (DungeonCorridorPlan corridor in plan.Geometry.Corridors)
             {
-                DungeonRoomPlan first = plan.RoomById(corridor.FirstRoomId);
-                Assert.That(first.Exits.Values, Contains.Item(corridor.SecondRoomId));
+                Assert.That(plan.ConnectionById(corridor.ConnectionId), Is.Not.Null);
+                Assert.That(plan.AreConnected(corridor.FirstRoomId, corridor.SecondRoomId), Is.True);
                 Assert.That(corridor.FloorCells, Is.Not.Empty);
                 Assert.That(corridor.FloorCells.All(plan.Geometry.IsWalkable), Is.True);
             }

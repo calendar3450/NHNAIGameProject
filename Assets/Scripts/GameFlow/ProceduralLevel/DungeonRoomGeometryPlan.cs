@@ -4,9 +4,30 @@ using System.Linq;
 
 namespace Game.GameFlow.ProceduralLevel
 {
+    public sealed class DungeonDoorGeometryPlan
+    {
+        public DungeonDoorGeometryPlan(
+            string doorId,
+            string connectionId,
+            CardinalDirection direction,
+            DungeonCellRect socket)
+        {
+            DoorId = doorId ?? throw new ArgumentNullException(nameof(doorId));
+            ConnectionId = connectionId ?? throw new ArgumentNullException(nameof(connectionId));
+            Direction = direction;
+            Socket = socket;
+        }
+
+        public string DoorId { get; }
+        public string ConnectionId { get; }
+        public CardinalDirection Direction { get; }
+        public DungeonCellRect Socket { get; }
+    }
+
     public sealed class DungeonRoomGeometryPlan
     {
         private readonly Dictionary<CardinalDirection, DungeonCellRect> _doorSockets;
+        private readonly List<DungeonDoorGeometryPlan> _doors;
         private readonly List<DungeonCellRect> _interiorWalls;
         private readonly List<DungeonCellRect> _pits;
         private readonly List<DungeonCell> _initialSpawnAnchors;
@@ -22,12 +43,40 @@ namespace Game.GameFlow.ProceduralLevel
             IEnumerable<DungeonCell> initialSpawnAnchors,
             IEnumerable<DungeonCell> reinforcementSpawnAnchors,
             DungeonCell? chestAnchor)
+            : this(
+                roomId,
+                bounds,
+                doorSockets?.Select(pair => new DungeonDoorGeometryPlan(
+                    $"legacy:{roomId}:{pair.Key}",
+                    $"legacy:{roomId}:{pair.Key}",
+                    pair.Key,
+                    pair.Value)),
+                interiorWalls,
+                pits,
+                centerAnchor,
+                initialSpawnAnchors,
+                reinforcementSpawnAnchors,
+                chestAnchor)
+        {
+        }
+
+        public DungeonRoomGeometryPlan(
+            string roomId,
+            DungeonCellRect bounds,
+            IEnumerable<DungeonDoorGeometryPlan> doors,
+            IEnumerable<DungeonCellRect> interiorWalls,
+            IEnumerable<DungeonCellRect> pits,
+            DungeonCell centerAnchor,
+            IEnumerable<DungeonCell> initialSpawnAnchors,
+            IEnumerable<DungeonCell> reinforcementSpawnAnchors,
+            DungeonCell? chestAnchor)
         {
             RoomId = roomId ?? throw new ArgumentNullException(nameof(roomId));
             Bounds = bounds;
-            _doorSockets = doorSockets != null
-                ? new Dictionary<CardinalDirection, DungeonCellRect>(doorSockets)
-                : throw new ArgumentNullException(nameof(doorSockets));
+            _doors = doors?.ToList() ?? throw new ArgumentNullException(nameof(doors));
+            _doorSockets = _doors
+                .GroupBy(door => door.Direction)
+                .ToDictionary(group => group.Key, group => group.First().Socket);
             _interiorWalls = interiorWalls?.ToList() ?? throw new ArgumentNullException(nameof(interiorWalls));
             _pits = pits?.ToList() ?? throw new ArgumentNullException(nameof(pits));
             CenterAnchor = centerAnchor;
@@ -40,6 +89,7 @@ namespace Game.GameFlow.ProceduralLevel
 
         public string RoomId { get; }
         public DungeonCellRect Bounds { get; }
+        public IReadOnlyList<DungeonDoorGeometryPlan> Doors => _doors;
         public IReadOnlyDictionary<CardinalDirection, DungeonCellRect> DoorSockets => _doorSockets;
         public IReadOnlyList<DungeonCellRect> InteriorWalls => _interiorWalls;
         public IReadOnlyList<DungeonCellRect> Pits => _pits;
@@ -58,16 +108,41 @@ namespace Game.GameFlow.ProceduralLevel
             string secondRoomId,
             CardinalDirection directionFromFirst,
             IEnumerable<DungeonCell> floorCells)
+            : this(
+                $"legacy:{firstRoomId}:{secondRoomId}",
+                firstRoomId,
+                $"legacy:{firstRoomId}:{directionFromFirst}",
+                secondRoomId,
+                $"legacy:{secondRoomId}:{DungeonDirection.Opposite(directionFromFirst)}",
+                directionFromFirst,
+                floorCells)
         {
+        }
+
+        public DungeonCorridorPlan(
+            string connectionId,
+            string firstRoomId,
+            string firstDoorId,
+            string secondRoomId,
+            string secondDoorId,
+            CardinalDirection directionFromFirst,
+            IEnumerable<DungeonCell> floorCells)
+        {
+            ConnectionId = connectionId ?? throw new ArgumentNullException(nameof(connectionId));
             FirstRoomId = firstRoomId ?? throw new ArgumentNullException(nameof(firstRoomId));
+            FirstDoorId = firstDoorId ?? throw new ArgumentNullException(nameof(firstDoorId));
             SecondRoomId = secondRoomId ?? throw new ArgumentNullException(nameof(secondRoomId));
+            SecondDoorId = secondDoorId ?? throw new ArgumentNullException(nameof(secondDoorId));
             DirectionFromFirst = directionFromFirst;
             _floorCells = floorCells?.Distinct().OrderBy(cell => cell).ToList()
                 ?? throw new ArgumentNullException(nameof(floorCells));
         }
 
+        public string ConnectionId { get; }
         public string FirstRoomId { get; }
+        public string FirstDoorId { get; }
         public string SecondRoomId { get; }
+        public string SecondDoorId { get; }
         public CardinalDirection DirectionFromFirst { get; }
         public IReadOnlyList<DungeonCell> FloorCells => _floorCells;
     }

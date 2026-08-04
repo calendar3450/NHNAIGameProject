@@ -12,8 +12,8 @@ namespace Game.Tests.EditMode
         {
             DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(42), 42).Generate();
             var state = new RoomExplorationState(plan);
-            string neighbour = plan.RoomById(plan.StartRoomId).Exits.Values.First();
-            string previewOnly = plan.RoomById(neighbour).Exits.Values.First(id => id != plan.StartRoomId);
+            string neighbour = plan.NeighbourRoomIds(plan.StartRoomId).First();
+            string previewOnly = plan.NeighbourRoomIds(neighbour).First(id => id != plan.StartRoomId);
 
             Assert.That(state.AdjacentPreviewRoomIds, Contains.Item(neighbour));
             Assert.That(state.VisitedRoomIds, Does.Not.Contain(neighbour));
@@ -41,7 +41,7 @@ namespace Game.Tests.EditMode
         {
             DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(1), 1).Generate();
             var state = new RoomExplorationState(plan);
-            string neighbour = plan.RoomById(plan.StartRoomId).Exits.Values.First();
+            string neighbour = plan.NeighbourRoomIds(plan.StartRoomId).First();
 
             state.MarkCleared(plan.StartRoomId);
             state.TryEnter(neighbour);

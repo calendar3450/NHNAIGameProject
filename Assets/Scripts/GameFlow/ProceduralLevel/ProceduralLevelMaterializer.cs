@@ -44,7 +44,7 @@ namespace Game.GameFlow.ProceduralLevel
         internal ProceduralRoomMaterialization(
             string roomId,
             Tilemap fogTilemap,
-            IReadOnlyDictionary<CardinalDirection, GameObject> doorBlockers)
+            IReadOnlyDictionary<string, GameObject> doorBlockers)
         {
             RoomId = roomId;
             FogTilemap = fogTilemap;
@@ -53,7 +53,7 @@ namespace Game.GameFlow.ProceduralLevel
 
         public string RoomId { get; }
         public Tilemap FogTilemap { get; }
-        public IReadOnlyDictionary<CardinalDirection, GameObject> DoorBlockers { get; }
+        public IReadOnlyDictionary<string, GameObject> DoorBlockers { get; }
     }
 
     public sealed class ProceduralLevelMaterializer : MonoBehaviour
@@ -147,13 +147,16 @@ namespace Game.GameFlow.ProceduralLevel
                 fog.color = new Color(0.025f, 0.035f, 0.06f, 0.92f);
                 Paint(fog, room.Bounds.Cells, _theme.FloorTiles, 0, 61);
 
-                var blockers = new Dictionary<CardinalDirection, GameObject>();
+                var blockers = new Dictionary<string, GameObject>(StringComparer.Ordinal);
                 DungeonRoomPlan roomPlan = plan.RoomById(room.RoomId);
-                foreach (KeyValuePair<CardinalDirection, DungeonCellRect> door in room.DoorSockets)
+                foreach (DungeonDoorGeometryPlan door in room.Doors)
                 {
+                    DungeonConnectionPlan connection = plan.ConnectionById(door.ConnectionId);
                     bool bossDoor = roomPlan.Kind == DungeonRoomKind.Boss
-                        || plan.RoomById(roomPlan.Exits[door.Key]).Kind == DungeonRoomKind.Boss;
-                    blockers.Add(door.Key, CreateDoorBlocker(room.RoomId, door.Key, door.Value, bossDoor));
+                        || plan.RoomById(connection.OtherRoomId(room.RoomId)).Kind == DungeonRoomKind.Boss;
+                    blockers.Add(
+                        door.DoorId,
+                        CreateDoorBlocker(room.RoomId, door.DoorId, door.Direction, door.Socket, bossDoor));
                 }
 
                 result.Add(room.RoomId, new ProceduralRoomMaterialization(room.RoomId, fog, blockers));
@@ -164,13 +167,14 @@ namespace Game.GameFlow.ProceduralLevel
 
         private GameObject CreateDoorBlocker(
             string roomId,
+            string doorId,
             CardinalDirection direction,
             DungeonCellRect rect,
             bool bossDoor)
         {
             DungeonCellRect physicalRect = OffsetDoorRect(rect, direction);
             DungeonWorldRect world = ProceduralGeometryProjection.ToWorldRect(physicalRect);
-            var door = new GameObject($"{(bossDoor ? "BossDoor" : "Door")}_{roomId}_{direction}");
+            var door = new GameObject($"{(bossDoor ? "BossDoor" : "Door")}_{roomId}_{doorId}");
             door.transform.SetParent(_materializedRoot.transform, false);
             door.transform.position = world.Center;
             var collider = door.AddComponent<BoxCollider2D>();

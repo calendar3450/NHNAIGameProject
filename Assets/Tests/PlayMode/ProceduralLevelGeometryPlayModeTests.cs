@@ -83,19 +83,19 @@ namespace Game.Tests.PlayMode
 
             foreach (DungeonRoomGeometryPlan room in plan.Geometry.Rooms)
             {
-                foreach (KeyValuePair<CardinalDirection, DungeonCellRect> socket in room.DoorSockets)
+                foreach (DungeonDoorGeometryPlan door in room.Doors)
                 {
-                    Vector2 expectedDoorCenter = ProceduralGeometryProjection.ToWorldRect(socket.Value).Center
-                        + DirectionVector(socket.Key);
+                    Vector2 expectedDoorCenter = ProceduralGeometryProjection.ToWorldRect(door.Socket).Center
+                        + DirectionVector(door.Direction);
                     Vector2 actualDoorCenter = result.Rooms[room.RoomId]
-                        .DoorBlockers[socket.Key].transform.position;
+                        .DoorBlockers[door.DoorId].transform.position;
                     Assert.That(actualDoorCenter, Is.EqualTo(expectedDoorCenter),
-                        $"{room.RoomId} {socket.Key}");
+                        $"{room.RoomId} {door.DoorId}");
                     BoxCollider2D doorCollider = result.Rooms[room.RoomId]
-                        .DoorBlockers[socket.Key].GetComponent<BoxCollider2D>();
+                        .DoorBlockers[door.DoorId].GetComponent<BoxCollider2D>();
                     Assert.That(doorCollider.size,
-                        Is.EqualTo(ProceduralGeometryProjection.ToWorldRect(socket.Value).Size),
-                        $"{room.RoomId} {socket.Key} size");
+                        Is.EqualTo(ProceduralGeometryProjection.ToWorldRect(door.Socket).Size),
+                        $"{room.RoomId} {door.DoorId} size");
                 }
             }
         }
