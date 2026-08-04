@@ -15,6 +15,7 @@ namespace Game.GameFlow.ProceduralLevel
             Tilemap floorTilemap,
             Tilemap wallTilemap,
             Tilemap pitTilemap,
+            Tilemap fogTilemap,
             IReadOnlyDictionary<string, ProceduralRoomMaterialization> rooms,
             IReadOnlyList<BoxCollider2D> wallColliders,
             IReadOnlyList<HazardPit> hazards)
@@ -24,6 +25,7 @@ namespace Game.GameFlow.ProceduralLevel
             FloorTilemap = floorTilemap;
             WallTilemap = wallTilemap;
             PitTilemap = pitTilemap;
+            FogTilemap = fogTilemap;
             Rooms = rooms;
             WallColliders = wallColliders;
             Hazards = hazards;
@@ -34,6 +36,7 @@ namespace Game.GameFlow.ProceduralLevel
         public Tilemap FloorTilemap { get; }
         public Tilemap WallTilemap { get; }
         public Tilemap PitTilemap { get; }
+        public Tilemap FogTilemap { get; }
         public IReadOnlyDictionary<string, ProceduralRoomMaterialization> Rooms { get; }
         public IReadOnlyList<BoxCollider2D> WallColliders { get; }
         public IReadOnlyList<HazardPit> Hazards { get; }
@@ -95,7 +98,9 @@ namespace Game.GameFlow.ProceduralLevel
             Tilemap floorMap = CreateTilemap("FloorTilemap", grid.transform, -9);
             Tilemap pitMap = CreateTilemap("PitTilemap", grid.transform, -8);
             Tilemap wallMap = CreateTilemap("WallTilemap", grid.transform, -4);
+            Tilemap fogMap = CreateTilemap("FogTilemap", grid.transform, 5);
             PaintBackdrop(backdropMap, plan.Geometry.WorldBounds, _theme.WallTiles[0]);
+            PaintBackdrop(fogMap, plan.Geometry.WorldBounds, _theme.WallTiles[0]);
             Paint(floorMap, plan.Geometry.FloorCells, _theme.FloorTiles, seed, 17);
             Paint(pitMap, plan.Geometry.PitCells, _theme.PitTiles, seed, 31);
             PaintWalls(wallMap, plan.Geometry.WallCells, plan.Geometry.FloorCells, _theme.WallTiles[0]);
@@ -104,7 +109,7 @@ namespace Game.GameFlow.ProceduralLevel
             physicsRoot.SetParent(_materializedRoot.transform, false);
             var wallColliders = CreateWallColliders(plan.Geometry.WallCells, physicsRoot);
             var hazards = CreateHazards(plan.Geometry.PitCells, physicsRoot);
-            var rooms = CreateRoomPresentation(plan, grid.transform);
+            var rooms = CreateRoomPresentation(plan, fogMap);
 
             return new ProceduralLevelMaterialization(
                 _materializedRoot,
@@ -112,6 +117,7 @@ namespace Game.GameFlow.ProceduralLevel
                 floorMap,
                 wallMap,
                 pitMap,
+                fogMap,
                 rooms,
                 wallColliders,
                 hazards);
@@ -139,16 +145,11 @@ namespace Game.GameFlow.ProceduralLevel
 
         private IReadOnlyDictionary<string, ProceduralRoomMaterialization> CreateRoomPresentation(
             DungeonFloorPlan plan,
-            Transform gridRoot)
+            Tilemap fog)
         {
             var result = new Dictionary<string, ProceduralRoomMaterialization>(StringComparer.Ordinal);
-            Transform presentationRoot = new GameObject("RoomPresentation").transform;
-            presentationRoot.SetParent(gridRoot, false);
             foreach (DungeonRoomGeometryPlan room in plan.Geometry.Rooms)
             {
-                Tilemap fog = CreateTilemap($"Fog_{room.RoomId}", presentationRoot, -5);
-                fog.color = new Color(0.025f, 0.035f, 0.06f, 0.92f);
-                Paint(fog, room.BaseFloorCells, _theme.FloorTiles, 0, 61);
                 IReadOnlyList<DungeonCellRect> entryVolumeRects = ProceduralGeometryProjection
                     .MergeCellsToRectangles(room.WalkableCells);
 

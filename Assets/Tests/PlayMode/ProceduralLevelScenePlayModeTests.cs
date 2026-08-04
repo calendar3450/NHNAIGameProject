@@ -66,6 +66,22 @@ namespace Game.Tests.PlayMode
             Assert.That(Object.FindObjectsByType<ProceduralLevelMaterializer>(FindObjectsInactive.Include), Has.Length.EqualTo(1));
             Assert.That(Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include)
                 .Count(map => map.name == "FloorTilemap"), Is.EqualTo(1));
+            Tilemap fog = Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include)
+                .Single(map => map.name == "FogTilemap");
+            DungeonRoomGeometryPlan startGeometry = coordinator.CurrentPlan.Geometry
+                .RoomById(coordinator.CurrentPlan.StartRoomId);
+            DungeonCell startFloor = startGeometry.BaseFloorCells.First();
+            Assert.That(fog.GetColor(ProceduralGeometryProjection.TileCell(startFloor)).a, Is.Zero);
+            DungeonCell hiddenCell = coordinator.CurrentPlan.Geometry.Rooms
+                .Where(room => room.RoomId != coordinator.CurrentPlan.StartRoomId)
+                .SelectMany(room => room.BaseFloorCells)
+                .First(cell => !coordinator.Exploration.HardRevealedCells.Contains(cell));
+            Assert.That(
+                fog.GetColor(ProceduralGeometryProjection.TileCell(hiddenCell)).a,
+                Is.GreaterThan(0f));
+            var fogPresenter = Object.FindAnyObjectByType<ProceduralFogPresenter>();
+            Assert.That(fogPresenter.Refresh(), Is.False);
+            Assert.That(fogPresenter.UpdatedCellCount, Is.Zero);
             Assert.That(GameObject.Find("WorldRoot"), Is.Null);
             Assert.That(GameObject.Find("Room1"), Is.Null);
             Assert.That(GameObject.Find("TempleTilemapRoot"), Is.Null);
@@ -148,6 +164,67 @@ namespace Game.Tests.PlayMode
             yield return null;
             Assert.That(battle.Player.PlayerState.CurrentHealth, Is.EqualTo(healthBeforeDash));
             battle.Player.transform.position = expectedStart;
+        }
+
+        [UnityTest]
+        public IEnumerator DedicatedScene_RevealsOnlyTraversedCorridorAndKeepsItRevealed()
+        {
+            Scene scene = EditorSceneManager.LoadSceneInPlayMode(
+                ScenePath,
+                new LoadSceneParameters(LoadSceneMode.Single));
+            ProceduralLevelCoordinator coordinator = null;
+            for (int frame = 0; frame < 120; frame++)
+            {
+                coordinator = Object.FindObjectsByType<ProceduralLevelCoordinator>(
+                        FindObjectsInactive.Exclude)
+                    .FirstOrDefault(candidate => candidate.gameObject.scene == scene);
+                if (coordinator != null && coordinator.CurrentPlan != null)
+                {
+                    break;
+                }
+
+                yield return null;
+            }
+
+            Assert.That(coordinator, Is.Not.Null);
+            coordinator.GenerateNewFloor(42);
+            yield return null;
+
+            DungeonCell start = coordinator.CurrentPlan.Geometry
+                .RoomById(coordinator.CurrentPlan.StartRoomId).CenterAnchor;
+            DungeonCorridorPlan corridor = coordinator.CurrentPlan.Geometry.Corridors
+                .First(candidate => candidate.FirstRoomId == coordinator.CurrentPlan.StartRoomId
+                    || candidate.SecondRoomId == coordinator.CurrentPlan.StartRoomId);
+            DungeonCell[] unrevealed = corridor.FloorCells
+                .Where(cell => !coordinator.Exploration.HardRevealedCells.Contains(cell))
+                .OrderBy(cell => Mathf.Abs(cell.X - start.X) + Mathf.Abs(cell.Y - start.Y))
+                .ToArray();
+            Assert.That(unrevealed.Length, Is.GreaterThanOrEqualTo(3));
+            DungeonCell traversed = unrevealed[unrevealed.Length / 3];
+            DungeonCell untraversed = unrevealed[unrevealed.Length - 1];
+            string destinationRoomId = corridor.FirstRoomId == coordinator.CurrentPlan.StartRoomId
+                ? corridor.SecondRoomId
+                : corridor.FirstRoomId;
+
+            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            battle.Player.transform.position = ProceduralGeometryProjection.CellCenter(traversed);
+            Physics2D.SyncTransforms();
+            yield return null;
+
+            Assert.That(coordinator.Exploration.CurrentRoomId,
+                Is.EqualTo(coordinator.CurrentPlan.StartRoomId));
+            Assert.That(coordinator.Exploration.VisitedRoomIds, Does.Not.Contain(destinationRoomId));
+            Assert.That(coordinator.Exploration.HardRevealedCells, Contains.Item(traversed));
+            Assert.That(coordinator.Exploration.HardRevealedCells, Has.No.Member(untraversed));
+            Tilemap fog = Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include)
+                .Single(map => map.name == "FogTilemap");
+            Assert.That(fog.GetColor(ProceduralGeometryProjection.TileCell(traversed)).a, Is.Zero);
+
+            battle.Player.transform.position = ProceduralGeometryProjection.CellCenter(start);
+            Physics2D.SyncTransforms();
+            yield return null;
+
+            Assert.That(coordinator.Exploration.HardRevealedCells, Contains.Item(traversed));
         }
 
         [UnityTest]

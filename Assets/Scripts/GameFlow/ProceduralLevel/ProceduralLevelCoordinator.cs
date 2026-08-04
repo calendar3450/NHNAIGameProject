@@ -23,14 +23,13 @@ namespace Game.GameFlow.ProceduralLevel
         [SerializeField] private RewardFlowController _rewardFlow;
         [SerializeField] private ProceduralLevelMaterializer _materializer;
         [SerializeField] private ProceduralMinimapPresenter _minimapPresenter;
+        [SerializeField] private ProceduralFogPresenter _fogPresenter;
         [SerializeField] private EnemyController[] _earlyEnemyPrefabs;
         [SerializeField] private EnemyController[] _midEnemyPrefabs;
         [SerializeField] private EnemyController[] _lateEnemyPrefabs;
         [SerializeField] private EnemyController _bossEnemyPrefab;
 
         private readonly Dictionary<string, Room> _combatRooms = new Dictionary<string, Room>(StringComparer.Ordinal);
-        private readonly Dictionary<string, ProceduralRoomPresentation> _presentations =
-            new Dictionary<string, ProceduralRoomPresentation>(StringComparer.Ordinal);
         private readonly Dictionary<string, bool> _safeChestConsumed =
             new Dictionary<string, bool>(StringComparer.Ordinal);
 
@@ -40,6 +39,7 @@ namespace Game.GameFlow.ProceduralLevel
         private IRandomProvider _random;
         private Transform _runtimeRoot;
         private int _generationVersion;
+        private DungeonCell? _lastPlayerCell;
 
         public DungeonFloorPlan CurrentPlan => _plan;
         public RoomExplorationState Exploration => _exploration;
@@ -50,6 +50,31 @@ namespace Game.GameFlow.ProceduralLevel
         {
             yield return null;
             GenerateNewFloor();
+        }
+
+        private void Update()
+        {
+            if (_exploration == null || _battle == null || _battle.Player == null)
+            {
+                return;
+            }
+
+            Vector3 position = _battle.Player.transform.position;
+            var currentCell = new DungeonCell(
+                Mathf.FloorToInt(position.x),
+                Mathf.FloorToInt(position.y));
+            if (!_lastPlayerCell.HasValue || _lastPlayerCell.Value.Equals(currentCell))
+            {
+                _lastPlayerCell = currentCell;
+                return;
+            }
+
+            if (_exploration.RevealCorridorSegment(_lastPlayerCell.Value, currentCell))
+            {
+                ApplyExplorationPresentation();
+            }
+
+            _lastPlayerCell = currentCell;
         }
 
         public void GenerateNewFloor(int? seedOverride = null)
@@ -84,7 +109,6 @@ namespace Game.GameFlow.ProceduralLevel
             _runtimeRoot.SetParent(transform, false);
 
             _combatRooms.Clear();
-            _presentations.Clear();
             _safeChestConsumed.Clear();
             foreach (DungeonRoomPlan roomPlan in _plan.Rooms)
             {
@@ -93,6 +117,11 @@ namespace Game.GameFlow.ProceduralLevel
 
             _battle.Player.transform.position = WorldAnchor(
                 _plan.Geometry.RoomById(_plan.StartRoomId).CenterAnchor);
+            Vector3 playerPosition = _battle.Player.transform.position;
+            _lastPlayerCell = new DungeonCell(
+                Mathf.FloorToInt(playerPosition.x),
+                Mathf.FloorToInt(playerPosition.y));
+            _fogPresenter.Configure(_plan, _exploration, _materialization.FogTilemap);
             _minimapPresenter.Configure(_plan, _exploration);
             ApplyExplorationPresentation();
             Debug.Log($"[ProceduralLevelCoordinator] Generated validated 15-room floor with seed {seed}.", this);
@@ -205,8 +234,6 @@ namespace Game.GameFlow.ProceduralLevel
                 roomPlan,
                 geometry,
                 materialized.EntryVolumeRects);
-            _presentations.Add(roomPlan.Id, new ProceduralRoomPresentation(roomPlan.Id, materialized.FogTilemap));
-
             Vector2 triggerSize = new Vector2(
                 geometry.Bounds.Width - CombatEntryTriggerInset * 2f,
                 geometry.Bounds.Height - CombatEntryTriggerInset * 2f);
@@ -322,11 +349,7 @@ namespace Game.GameFlow.ProceduralLevel
 
         private void ApplyExplorationPresentation()
         {
-            foreach (ProceduralRoomPresentation presentation in _presentations.Values)
-            {
-                presentation.Apply(_exploration);
-            }
-
+            _fogPresenter?.Refresh();
             _minimapPresenter?.Refresh();
         }
 
@@ -388,6 +411,13 @@ namespace Game.GameFlow.ProceduralLevel
             {
                 _minimapPresenter = gameObject.AddComponent<ProceduralMinimapPresenter>();
             }
+            _fogPresenter = _fogPresenter != null
+                ? _fogPresenter
+                : GetComponent<ProceduralFogPresenter>();
+            if (_fogPresenter == null)
+            {
+                _fogPresenter = gameObject.AddComponent<ProceduralFogPresenter>();
+            }
         }
 
         private void ClearGeneratedFloor()
@@ -406,9 +436,9 @@ namespace Game.GameFlow.ProceduralLevel
             }
 
             _combatRooms.Clear();
-            _presentations.Clear();
             _safeChestConsumed.Clear();
             _minimapPresenter?.Clear();
+            _fogPresenter?.Clear();
             _materializer?.Clear();
             if (_runtimeRoot != null)
             {
@@ -420,6 +450,7 @@ namespace Game.GameFlow.ProceduralLevel
             _materialization = null;
             _exploration = null;
             _plan = null;
+            _lastPlayerCell = null;
         }
 
         private void CancelActivePitFall()
