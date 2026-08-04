@@ -1020,7 +1020,7 @@ namespace Game.GameFlow.ProceduralLevel
             DungeonCellRect socket,
             CardinalDirection direction)
         {
-            DungeonCell[] originalFloor = floor.ToArray();
+            var originalFloor = new HashSet<DungeonCell>(floor);
             foreach (DungeonCell socketCell in socket.Cells)
             {
                 floor.Add(socketCell);
@@ -1222,21 +1222,30 @@ namespace Game.GameFlow.ProceduralLevel
                     return path;
                 }
 
-                foreach (DungeonCell neighbour in new[]
-                         {
-                             current.Offset(1, 0), current.Offset(-1, 0),
-                             current.Offset(0, 1), current.Offset(0, -1)
-                         })
-                {
-                    if (floor.Contains(neighbour) && visited.Add(neighbour))
-                    {
-                        previous.Add(neighbour, current);
-                        queue.Enqueue(neighbour);
-                    }
-                }
+                EnqueuePathCell(current.Offset(1, 0), current, floor, visited, previous, queue);
+                EnqueuePathCell(current.Offset(-1, 0), current, floor, visited, previous, queue);
+                EnqueuePathCell(current.Offset(0, 1), current, floor, visited, previous, queue);
+                EnqueuePathCell(current.Offset(0, -1), current, floor, visited, previous, queue);
             }
 
             throw new InvalidOperationException("door-anchor-path");
+        }
+
+        private static void EnqueuePathCell(
+            DungeonCell candidate,
+            DungeonCell parent,
+            ISet<DungeonCell> floor,
+            ISet<DungeonCell> visited,
+            IDictionary<DungeonCell, DungeonCell> previous,
+            Queue<DungeonCell> queue)
+        {
+            if (!floor.Contains(candidate) || !visited.Add(candidate))
+            {
+                return;
+            }
+
+            previous.Add(candidate, parent);
+            queue.Enqueue(candidate);
         }
 
         private static void ReserveFootprint(ISet<DungeonCell> reserved, DungeonCell cell)
@@ -1261,17 +1270,7 @@ namespace Game.GameFlow.ProceduralLevel
             CardinalDirection direction = GetDirection(first.Position, second.Position);
             first.Connect(direction, second.Id);
             second.Connect(DungeonDirection.Opposite(direction), first.Id);
-            string connectionId = $"connection-{connections.Count:D2}";
-            string firstDoorId = $"{connectionId}:first";
-            string secondDoorId = $"{connectionId}:second";
-            connections.Add(new DungeonConnectionPlan(
-                connectionId,
-                first.Id,
-                firstDoorId,
-                second.Id,
-                secondDoorId));
-            first.AttachConnection(new DungeonRoomConnectionRef(connectionId, firstDoorId, second.Id));
-            second.AttachConnection(new DungeonRoomConnectionRef(connectionId, secondDoorId, first.Id));
+            AttachConnection(first, second, connections);
         }
 
         private static void TryAddSameWallConnection(
@@ -1495,10 +1494,7 @@ namespace Game.GameFlow.ProceduralLevel
 
         private static void AddCorridorRect(ISet<DungeonCell> cells, DungeonCellRect rect)
         {
-            foreach (DungeonCell cell in rect.Cells)
-            {
-                cells.Add(cell);
-            }
+            cells.UnionWith(rect.Cells);
         }
 
         private static int CalculateCorridorLength(

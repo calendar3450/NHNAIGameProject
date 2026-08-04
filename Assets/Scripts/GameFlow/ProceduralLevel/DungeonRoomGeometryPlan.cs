@@ -286,6 +286,12 @@ namespace Game.GameFlow.ProceduralLevel
 
         public bool IsWalkable(DungeonCell cell) => _walkableCells.Contains(cell);
 
+        public bool IsFloorCell(DungeonCell cell) => _floorCells.Contains(cell);
+
+        public bool IsPitCell(DungeonCell cell) => _pitCells.Contains(cell);
+
+        public bool IsWallCell(DungeonCell cell) => _wallCells.Contains(cell);
+
         private void AddBoundaryWall(DungeonCell cell)
         {
             if (!_floorCells.Contains(cell))

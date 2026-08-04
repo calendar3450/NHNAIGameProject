@@ -365,28 +365,31 @@ namespace Game.GameFlow.ProceduralLevel
 
         private static bool ValidateWallEnvelope(DungeonFloorPlan plan, out string error)
         {
-            var floors = new HashSet<DungeonCell>(plan.Geometry.FloorCells);
-            var pits = new HashSet<DungeonCell>(plan.Geometry.PitCells);
-            var walls = new HashSet<DungeonCell>(plan.Geometry.WallCells);
-            foreach (DungeonCell floor in floors)
+            foreach (DungeonCell floor in plan.Geometry.FloorCells)
             {
-                DungeonCell[] neighbours =
+                if (IsOpenBoundaryCell(plan.Geometry, floor.Offset(1, 0), out DungeonCell open)
+                    || IsOpenBoundaryCell(plan.Geometry, floor.Offset(-1, 0), out open)
+                    || IsOpenBoundaryCell(plan.Geometry, floor.Offset(0, 1), out open)
+                    || IsOpenBoundaryCell(plan.Geometry, floor.Offset(0, -1), out open))
                 {
-                    floor.Offset(1, 0), floor.Offset(-1, 0),
-                    floor.Offset(0, 1), floor.Offset(0, -1)
-                };
-                foreach (DungeonCell neighbour in neighbours)
-                {
-                    if (!floors.Contains(neighbour) && !pits.Contains(neighbour) && !walls.Contains(neighbour))
-                    {
-                        error = $"Walkable floor has an open wall-envelope gap at {neighbour}.";
-                        return false;
-                    }
+                    error = $"Walkable floor has an open wall-envelope gap at {open}.";
+                    return false;
                 }
             }
 
             error = null;
             return true;
+        }
+
+        private static bool IsOpenBoundaryCell(
+            DungeonFloorGeometryPlan geometry,
+            DungeonCell cell,
+            out DungeonCell open)
+        {
+            open = cell;
+            return !geometry.IsFloorCell(cell)
+                && !geometry.IsPitCell(cell)
+                && !geometry.IsWallCell(cell);
         }
 
         private static bool ValidateWalkableConnectivity(DungeonFloorPlan plan, out string error)
@@ -512,21 +515,25 @@ namespace Game.GameFlow.ProceduralLevel
                     return true;
                 }
 
-                DungeonCell[] neighbours =
-                {
-                    cell.Offset(1, 0), cell.Offset(-1, 0),
-                    cell.Offset(0, 1), cell.Offset(0, -1)
-                };
-                foreach (DungeonCell neighbour in neighbours)
-                {
-                    if (cells.Contains(neighbour) && visited.Add(neighbour))
-                    {
-                        queue.Enqueue(neighbour);
-                    }
-                }
+                EnqueueConnected(cell.Offset(1, 0), cells, visited, queue);
+                EnqueueConnected(cell.Offset(-1, 0), cells, visited, queue);
+                EnqueueConnected(cell.Offset(0, 1), cells, visited, queue);
+                EnqueueConnected(cell.Offset(0, -1), cells, visited, queue);
             }
 
             return false;
+        }
+
+        private static void EnqueueConnected(
+            DungeonCell candidate,
+            ISet<DungeonCell> cells,
+            ISet<DungeonCell> visited,
+            Queue<DungeonCell> queue)
+        {
+            if (cells.Contains(candidate) && visited.Add(candidate))
+            {
+                queue.Enqueue(candidate);
+            }
         }
 
         private static bool SocketTouchesCorridor(

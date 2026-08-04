@@ -34,7 +34,7 @@ namespace Game.GameFlow.ProceduralLevel
             switch (kind)
             {
                 case DungeonRoomShapeKind.Rectangle:
-                    Add(cells, bounds);
+                    cells.UnionWith(bounds.Cells);
                     break;
                 case DungeonRoomShapeKind.Bent:
                     AddBent(cells, bounds);
@@ -60,7 +60,7 @@ namespace Game.GameFlow.ProceduralLevel
                 throw new InvalidOperationException($"Generated {kind} room is disconnected.");
             }
 
-            return cells.OrderBy(cell => cell).ToArray();
+            return cells;
         }
 
         private static void AddBent(ISet<DungeonCell> cells, DungeonCellRect bounds)
@@ -138,13 +138,8 @@ namespace Game.GameFlow.ProceduralLevel
                 upperHeight));
         }
 
-        private static void Add(ISet<DungeonCell> cells, DungeonCellRect rect)
-        {
-            foreach (DungeonCell cell in rect.Cells)
-            {
-                cells.Add(cell);
-            }
-        }
+        private static void Add(ISet<DungeonCell> cells, DungeonCellRect rect) =>
+            cells.UnionWith(rect.Cells);
 
         private static bool IsConnected(IReadOnlyCollection<DungeonCell> cells)
         {
@@ -153,7 +148,8 @@ namespace Game.GameFlow.ProceduralLevel
                 return false;
             }
 
-            var available = new HashSet<DungeonCell>(cells);
+            ISet<DungeonCell> available = cells as ISet<DungeonCell>
+                ?? new HashSet<DungeonCell>(cells);
             var visited = new HashSet<DungeonCell>();
             var queue = new Queue<DungeonCell>();
             DungeonCell start = available.First();
