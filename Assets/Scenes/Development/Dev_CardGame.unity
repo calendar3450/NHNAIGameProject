@@ -975,7 +975,7 @@ MonoBehaviour:
   - {fileID: 1271385872}
   - {fileID: 662505220}
   - {fileID: 86376626}
-  _weaponData: {fileID: 11400000, guid: ba0083744cb94a3593a01643037e922c, type: 2}
+  _weaponData: {fileID: 11400000, guid: 1dba31fb050f4ac9b3af520ebe01a7a5, type: 2}
   _weaponCatalog:
   - {fileID: 11400000, guid: 924ec647da9a9f045a703592fad330b5, type: 2}
   - {fileID: 11400000, guid: 9cab30f1bf7b1094f81a9dd7ee24fb35, type: 2}
@@ -992,6 +992,16 @@ MonoBehaviour:
     StartScale: 0.6
     EndScale: 1.25
     GrowSeconds: 0.3
+  _grenadeLauncherProjectileStyle:
+    Frames:
+    - {fileID: 21300000, guid: 1fcd688853184b8b8fd11dd03694ed98, type: 3}
+    - {fileID: 21300000, guid: a44bab24c114422a85692086fbb53fcd, type: 3}
+    - {fileID: 21300000, guid: ad90604e4e334e30ab24e79b9ee8e87b, type: 3}
+    - {fileID: 21300000, guid: 38194dde8a18487dbc663816babec65a, type: 3}
+    FramesPerSecond: 10
+    StartScale: 0.75
+    EndScale: 1
+    GrowSeconds: 0.15
   _playerProjectilePool: {fileID: 1853200307}
   _enemyProjectilePool: {fileID: 1829789042}
   _hud: {fileID: 1189654980}
