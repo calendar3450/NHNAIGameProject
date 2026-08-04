@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현·검증 결과 반영 |
-| 버전 | 0.9.0 |
-| 최종 수정일 | 2026-08-02 12:35 KST |
+| 버전 | 1.0.0 |
+| 최종 수정일 | 2026-08-04 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (플레이어 Slow의 액션 투사체 직접 피해 스냅샷 및 액션 회귀 검토) |
@@ -354,7 +354,7 @@ docs: update battle state flow
 
 - 여러 플레이어 캐릭터
 - 여러 층
-- 절차적 맵 생성
+- 여러 층 또는 범용 절차적 맵 생성 도구 (승인된 독립 1층 절차 생성은 현재 범위)
 - 저장 및 이어하기
 - 온라인 기능
 - 모바일 Web
@@ -998,7 +998,7 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 ### 11.4.3 카드 모드 일반 적 패턴 tranche
 
 일반 적 카드 패턴은 액션 탄막과 행동 계열만 공유하고 데이터와 진행
-위치를 분리한다. 보스 패턴과 절차적 방 생성은 후속 범위다.
+위치를 분리한다. 보스 패턴은 후속 범위이며, 승인된 절차적 1층 생성은 아래 독립 tranche에서 진행한다.
 
 | ID | 작업 | 담당자 | 선행 | 구현 상태 | 검증 상태 |
 |---|---|---|---|---|---|
@@ -1015,6 +1015,19 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 권장 구현 순서는 `001 → 002 → 003 → 004`, `005 → 006`, `007`,
 `003·004 → 008`, 마지막 `009`다. 카드 패턴 피해의 층별 배율은 열린
 질문이며 현재 tranche는 고정 카드 피해를 구현한다.
+
+### 11.4.4 절차적 1층 생성 tranche
+
+| ID | 작업 | 담당자 | 선행 | 구현 상태 | 검증 상태 |
+|---|---|---|---|---|---|
+| DUNGEON-001 | 15방 Seed topology·정수 cell geometry·layout validator | 이서영 | CARD-ENEMY-005 | 구현 진행 | EditMode 예정 |
+| DUNGEON-002 | Temple Tilemap·wall Collider·HazardPit materializer | 이서영·민정기 | DUNGEON-001 | 구현 예정 | EditMode·PlayMode 예정 |
+| DUNGEON-003 | Room trigger·문턱 blocker·거리 조우·증원 anchor 통합 | 이서영·민정기 | DUNGEON-002 | 구현 예정 | EditMode·PlayMode 예정 |
+| DUNGEON-004 | 탐색 snapshot·안개·미니맵·보스 문 표현 | 이서영 | DUNGEON-001 | 구현 예정 | EditMode·PlayMode·시각 예정 |
+| DUNGEON-005 | 빈 `Dev_ProceduralLevel` Scene builder와 전체 Gate | 이서영 | DUNGEON-002~004 | 구현 예정 | 전체 회귀·수동 예정 |
+
+권장 구현 순서는 `001 → 002 → 003·004 → 005`다. `Dev_Integration.unity`와
+`Game.unity`는 수정하지 않으며 여러 층, Seed 입력 UI와 범용 던전 편집기는 제외한다.
 
 ## 11.5 모드 전환
 
@@ -1502,3 +1515,4 @@ CARD-009 카드 모드 세션 재초기화
 | 0.7.0 | 2026-08-01 KST | 방밀·화상 14장 시작 덱 프로필과 4슬롯 비교 플레이 tranche 반영 | 이서영 |
 | 0.8.0 | 2026-08-01 16:07 KST | 13종 카드 보상 풀, 더미·보상 UI, Dev_CardGame 전용 아키타입 선택과 사용자 결정 전 U6 충돌 감사 Gate 반영 | 이서영 |
 | 0.9.0 | 2026-08-02 12:35 KST | `CARD-ENEMY-001`~`009` 일반 적 카드 패턴·진행·상태·UI·통합 구현 tranche 추가 | 이서영 |
+| 1.0.0 | 2026-08-04 KST | 독립 Scene의 절차적 1층 DUNGEON-001~005 tranche와 여러 층·범용 생성 제외 경계 추가 | 이서영 |

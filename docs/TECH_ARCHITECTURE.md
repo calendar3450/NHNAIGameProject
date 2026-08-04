@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 1.0.0 |
-| 최종 수정일 | 2026-08-02 12:35 KST |
+| 버전 | 1.1.0 |
+| 최종 수정일 | 2026-08-04 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (플레이어 Slow의 액션 투사체 피해 스냅샷) |
@@ -2397,7 +2397,44 @@ Scene, ScriptableObject와 `.meta`는 Unity Editor 결과만 사용한다.
 
 ---
 
-## 36. 변경 이력
+## 36. 절차적 1층 생성 소유권
+
+`DungeonPlanGenerator`와 `DungeonLayoutValidator`는 Unity API·시간·입력에 의존하지
+않는 순수 C# topology·geometry 규칙을 소유한다. 입력 Seed가 같으면 방 역할, 연결,
+그래프 거리, room bounds, door socket, corridor, wall/pit cell과 spawn/chest anchor가
+같아야 한다. 다른 Seed는 검증 범위 안에서 주 경로 방향, 분기 배치·간선, 방 크기와
+실내 장애물 중 하나 이상을 실제로 바꾼다.
+
+`DungeonFloorPlan`은 그래프와 정수 tile cell geometry의 단일 권위다. validator는 방
+수·역할 수·도달성·Cardinal 양방향성·보스 거리뿐 아니라 전역 occupancy, room/corridor
+교차, 비간선 floor 접촉, wall envelope 틈, player-footprint clearance, 열린 문에서
+방 중심·적·상자 anchor까지의 pit 없는 flood-fill 경로를 검사한다. 유효하지 않은 후보는
+제한된 재시도 뒤 Seed·후보·단계·불변조건을 포함한 진단으로 종료한다.
+
+`ProceduralLevelMaterializer`는 plan을 Temple floor/wall/pit Tilemap과 wall Collider,
+`HazardPit`, Room trigger, corridor, 문턱 blocker와 spawn anchor로 투영한다. Tilemap은
+표현이며 geometry plan이 권위다. corridor 바닥·측벽은 간선이 한 번 소유하고, 전투
+blocker는 양 끝 Room이 자기 문턱의 인스턴스만 제어한다. 모든 pit은 기존 발 위치 판정,
+보행 낙하·환경 피해·안전 위치 복귀·대시 통과 계약을 유지한다.
+
+`ProceduralLevelCoordinator`는 `Dev_ProceduralLevel.unity`에서 생성·정리 수명주기와
+기존 전투·보상 서비스 연결만 조정한다. 탐색 상태는 일반 C# `RoomExplorationState`가
+`current`, `entered/visited`, `cleared`를 소유하고, `AdjacentPreview`는 현재 graph
+이웃에서 파생한다. 안개·조명·미니맵·보스 문 presenter는 같은 snapshot을 읽으며
+전투·보상 상태를 복제하지 않는다. 이 Scene은 빈 Scene에서 전용 Editor builder로
+구성하고 `Dev_Integration.unity` 복사, legacy world 숨김 또는 튜토리얼 전환을 가정하지 않는다.
+
+`ActionBattleController`는 런타임 생성 Room을 중복 없이 등록·해제하고, 현재 방의
+`RoomBattleTracker`에 증원 `EnemyState`를 추가한다. `BattleContext`는 새 적도 기존
+플레이어·카드 모드와 공유하는 단일 전투 상태에 등록한다. Room은 문 잠금·해제와
+증원 스폰 순서만 조정하며, 조우 등급·그래프 거리·보상 테이블 선정 규칙을 직접
+결정하지 않는다.
+
+`RewardFlowController`는 일반 전투 보상과 안전 상자 보상 모두의 completion token을
+정상 종료 경로에서 정확히 한 번만 완료한다. 안전 상자는 기존 보스급 테이블을 재사용하고,
+기술 실패는 token을 완료하지 않으며 재시도를 허용한다.
+
+## 37. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
@@ -2416,3 +2453,4 @@ Scene, ScriptableObject와 `.meta`는 Unity Editor 결과만 사용한다.
 | 0.9.0 | 2026-08-01 KST | CardDeckProfileData 권위와 방밀·화상 14장 프로필·4슬롯 통합 경계 반영 | 이서영 |
 | 0.9.1 | 2026-08-01 16:07 KST | 더미·보상 UI 계약, 95%·5% 보상 생성, Dev_CardGame 전용 아키타입 선택과 실제 보상 중심 Dev_Integration 경계를 동기화 | 이서영 |
 | 1.0.0 | 2026-08-02 12:35 KST | 카드 전용 패턴·커서, Block registry, 적 행동 transaction/event buffer, forecast와 11종 콘텐츠 Builder 소유권 확정 | 이서영 |
+| 1.1.0 | 2026-08-04 KST | 절차적 1층 topology·geometry 단일 권위, Tilemap·물리 materializer, 탐색 snapshot과 빈 전용 Scene 소유권 확정 | 이서영 |
