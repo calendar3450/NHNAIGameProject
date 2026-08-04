@@ -136,6 +136,11 @@ namespace Game.GameFlow
             trigger.size = size;
         }
 
+        public void UseProceduralEntryRelays()
+        {
+            GetComponent<BoxCollider2D>().enabled = false;
+        }
+
         /// <summary>미클리어 방에 플레이어가 진입했을 때 1회 발생.</summary>
         public event Action<Room> OnPlayerEntered;
 
@@ -158,6 +163,11 @@ namespace Game.GameFlow
         }
 
         private void OnTriggerEnter2D(Collider2D other)
+        {
+            NotifyProceduralEntry(other);
+        }
+
+        internal void NotifyProceduralEntry(Collider2D other)
         {
             // State가 null이면 아직 바인딩 전 — 방 안에 서 있는 이동형 적(Rigidbody2D 보유)이
             // 시작 시 자기 방 트리거를 발동시키는 오입장을 막는다. 플레이어는 Start에서 바인딩된다.

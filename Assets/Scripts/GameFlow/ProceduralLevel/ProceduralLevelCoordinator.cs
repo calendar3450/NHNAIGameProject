@@ -201,7 +201,10 @@ namespace Game.GameFlow.ProceduralLevel
             var roomObject = new GameObject(roomPlan.Id);
             roomObject.transform.SetParent(_runtimeRoot, false);
             roomObject.transform.position = center;
-            roomObject.AddComponent<ProceduralRoomRuntime>().Configure(roomPlan, geometry);
+            roomObject.AddComponent<ProceduralRoomRuntime>().Configure(
+                roomPlan,
+                geometry,
+                materialized.EntryVolumeRects);
             _presentations.Add(roomPlan.Id, new ProceduralRoomPresentation(roomPlan.Id, materialized.FogTilemap));
 
             Vector2 triggerSize = new Vector2(
@@ -229,7 +232,8 @@ namespace Game.GameFlow.ProceduralLevel
             }
 
             Room room = roomObject.AddComponent<Room>();
-            room.ConfigureProceduralBounds(triggerSize);
+            room.UseProceduralEntryRelays();
+            CreateCombatEntryVolumes(room, roomObject.transform, center, materialized.EntryVolumeRects);
             room.ConfigureProceduralDoors(materialized.DoorBlockers.Values.ToArray());
             room.ConfigureProceduralSpawnAnchors(
                 ToLocalAnchors(geometry.InitialSpawnAnchors, center),
@@ -254,6 +258,22 @@ namespace Game.GameFlow.ProceduralLevel
             room.OnCleared += NotifyCombatRoomCleared;
             _battle.RegisterRoom(room);
             _combatRooms.Add(roomPlan.Id, room);
+        }
+
+        private static void CreateCombatEntryVolumes(
+            Room room,
+            Transform roomRoot,
+            Vector2 roomCenter,
+            IReadOnlyList<DungeonCellRect> entryVolumeRects)
+        {
+            for (int index = 0; index < entryVolumeRects.Count; index++)
+            {
+                DungeonWorldRect world = ProceduralGeometryProjection.ToWorldRect(entryVolumeRects[index]);
+                var triggerObject = new GameObject($"EntryVolume_{index:D2}");
+                triggerObject.transform.SetParent(roomRoot, false);
+                triggerObject.transform.localPosition = world.Center - roomCenter;
+                triggerObject.AddComponent<ProceduralRoomEntryTrigger>().Configure(room, world.Size);
+            }
         }
 
         private EnemyController[] BuildInitialEnemies(RoomEncounterPlan encounter)

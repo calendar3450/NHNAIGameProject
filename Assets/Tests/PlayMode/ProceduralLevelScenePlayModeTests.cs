@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Game.Battle;
@@ -58,7 +59,10 @@ namespace Game.Tests.PlayMode
             yield return null;
 
             Assert.That(DungeonPlanValidator.TryValidate(coordinator.CurrentPlan, out string error), Is.True, error);
-            Assert.That(Object.FindObjectsByType<Room>(FindObjectsInactive.Include), Has.Length.EqualTo(13));
+            int expectedCombatRooms = coordinator.CurrentPlan.Rooms.Count(room =>
+                room.Kind != DungeonRoomKind.Start && room.Kind != DungeonRoomKind.SafeChest);
+            Assert.That(Object.FindObjectsByType<Room>(FindObjectsInactive.Include),
+                Has.Length.EqualTo(expectedCombatRooms));
             Assert.That(Object.FindObjectsByType<ProceduralLevelMaterializer>(FindObjectsInactive.Include), Has.Length.EqualTo(1));
             Assert.That(Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include)
                 .Count(map => map.name == "FloorTilemap"), Is.EqualTo(1));
@@ -67,18 +71,40 @@ namespace Game.Tests.PlayMode
             Assert.That(GameObject.Find("TempleTilemapRoot"), Is.Null);
             Assert.That(coordinator.Exploration.CurrentRoomId, Is.EqualTo(coordinator.CurrentPlan.StartRoomId));
             ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            Vector2 expectedStart = ProceduralGeometryProjection.CellCenter(
+                coordinator.CurrentPlan.Geometry.RoomById(coordinator.CurrentPlan.StartRoomId).CenterAnchor);
+            Assert.That((Vector2)battle.Player.transform.position, Is.EqualTo(expectedStart));
 
             Physics2D.SyncTransforms();
             foreach (Room room in Object.FindObjectsByType<Room>(FindObjectsInactive.Include))
             {
                 DungeonRoomGeometryPlan geometry = coordinator.CurrentPlan.Geometry.RoomById(room.name);
-                BoxCollider2D trigger = room.GetComponent<BoxCollider2D>();
-                Assert.That((Vector2)trigger.bounds.center,
-                    Is.EqualTo(ProceduralGeometryProjection.ToWorldRect(geometry.Bounds).Center), room.name);
-                Assert.That((Vector2)trigger.bounds.size,
-                    Is.EqualTo(new Vector2(geometry.Bounds.Width - 4.5f, geometry.Bounds.Height - 4.5f)),
-                    room.name);
+                BoxCollider2D[] entryTriggers = room
+                    .GetComponentsInChildren<ProceduralRoomEntryTrigger>(true)
+                    .Select(trigger => trigger.GetComponent<BoxCollider2D>())
+                    .Where(trigger => trigger.enabled && trigger.isTrigger)
+                    .ToArray();
+                Assert.That(entryTriggers, Is.Not.Empty, room.name);
+                HashSet<DungeonCell> projectedCells = entryTriggers
+                    .SelectMany(trigger => CellsInBounds(trigger.bounds))
+                    .ToHashSet();
+                Assert.That(projectedCells.SetEquals(geometry.WalkableCells), Is.True, room.name);
+                Assert.That(entryTriggers.Sum(trigger => CellsInBounds(trigger.bounds).Count()),
+                    Is.EqualTo(geometry.WalkableCells.Count),
+                    $"{room.name} entry volumes must not overlap.");
             }
+
+            DungeonRoomGeometryPlan concaveRoom = coordinator.CurrentPlan.Geometry.Rooms
+                .First(room => room.ShapeKind != DungeonRoomShapeKind.Rectangle
+                    && room.Bounds.Cells.Any(cell => !room.BaseFloorCells.Contains(cell)));
+            DungeonCell concaveGap = concaveRoom.Bounds.Cells
+                .First(cell => !concaveRoom.BaseFloorCells.Contains(cell));
+            battle.Player.transform.position = ProceduralGeometryProjection.CellCenter(concaveGap);
+            Physics2D.SyncTransforms();
+            yield return new WaitForFixedUpdate();
+            yield return null;
+            Assert.That(battle.ActiveRoom, Is.Null,
+                $"Concave gap in {concaveRoom.RoomId} must not count as room entry.");
 
             foreach (DungeonCorridorPlan corridor in coordinator.CurrentPlan.Geometry.Corridors)
             {
@@ -92,9 +118,8 @@ namespace Game.Tests.PlayMode
                 }
             }
 
-            Vector2 expectedStart = ProceduralGeometryProjection.CellCenter(
-                coordinator.CurrentPlan.Geometry.RoomById(coordinator.CurrentPlan.StartRoomId).CenterAnchor);
-            Assert.That((Vector2)battle.Player.transform.position, Is.EqualTo(expectedStart));
+            battle.Player.transform.position = expectedStart;
+            Physics2D.SyncTransforms();
             Assert.That(Object.FindAnyObjectByType<ProceduralRoomEntryTrigger>(), Is.Not.Null);
 
             HazardPit hazard = Object.FindObjectsByType<HazardPit>(FindObjectsSortMode.None).First();
@@ -102,9 +127,13 @@ namespace Game.Tests.PlayMode
             BoxCollider2D pitArea = hazard.GetComponent<BoxCollider2D>();
             battle.Player.transform.position = (Vector2)pitArea.bounds.center
                 + Vector2.down * (pitArea.bounds.extents.y + 1.5f);
+            Physics2D.SyncTransforms();
+            yield return new WaitForFixedUpdate();
             yield return null;
             int healthBeforeFall = battle.Player.PlayerState.CurrentHealth;
             battle.Player.transform.position = (Vector2)pitArea.bounds.center + Vector2.up * 0.5f;
+            Physics2D.SyncTransforms();
+            yield return new WaitForFixedUpdate();
             yield return null;
             yield return null;
             yield return null;
@@ -114,6 +143,8 @@ namespace Game.Tests.PlayMode
             int healthBeforeDash = battle.Player.PlayerState.CurrentHealth;
             Assert.That(battle.Player.Dash.TryStartDash(Vector2.right), Is.True);
             battle.Player.transform.position = (Vector2)pitArea.bounds.center + Vector2.up * 0.5f;
+            Physics2D.SyncTransforms();
+            yield return new WaitForFixedUpdate();
             yield return null;
             Assert.That(battle.Player.PlayerState.CurrentHealth, Is.EqualTo(healthBeforeDash));
             battle.Player.transform.position = expectedStart;
@@ -169,7 +200,7 @@ namespace Game.Tests.PlayMode
             yield return null;
             ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
             DungeonRoomGeometryPlan room = coordinator.CurrentPlan.Geometry.RoomById("C1");
-            battle.Player.transform.position = ProceduralGeometryProjection.ToWorldRect(room.Bounds).Center;
+            battle.Player.transform.position = ProceduralGeometryProjection.CellCenter(room.CenterAnchor);
             Physics2D.SyncTransforms();
             yield return new WaitForFixedUpdate();
             yield return null;
@@ -197,6 +228,21 @@ namespace Game.Tests.PlayMode
             public FixedPitTimeSource(float deltaTime) => DeltaTime = deltaTime;
 
             public float DeltaTime { get; }
+        }
+
+        private static IEnumerable<DungeonCell> CellsInBounds(Bounds bounds)
+        {
+            int xMin = Mathf.RoundToInt(bounds.min.x);
+            int yMin = Mathf.RoundToInt(bounds.min.y);
+            int xMax = Mathf.RoundToInt(bounds.max.x);
+            int yMax = Mathf.RoundToInt(bounds.max.y);
+            for (int y = yMin; y < yMax; y++)
+            {
+                for (int x = xMin; x < xMax; x++)
+                {
+                    yield return new DungeonCell(x, y);
+                }
+            }
         }
     }
 }

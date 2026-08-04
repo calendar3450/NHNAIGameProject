@@ -56,7 +56,8 @@ namespace Game.Tests.PlayMode
                 ProceduralGeometryProjection.TileCell(sampleFloor));
             Assert.That(floorTransform.m03, Is.EqualTo(0f).Within(0.001f));
             Assert.That(floorTransform.m13, Is.EqualTo(-0.5f).Within(0.001f));
-            Assert.That(result.Hazards, Has.Count.EqualTo(plan.Geometry.Rooms.Sum(room => room.Pits.Count)));
+            Assert.That(result.Hazards, Has.Count.EqualTo(
+                ProceduralGeometryProjection.MergeCellsToRectangles(plan.Geometry.PitCells).Count));
             DungeonCellRect world = plan.Geometry.WorldBounds;
             BoundsInt backdropBounds = result.BackdropTilemap.cellBounds;
             Assert.That(backdropBounds.xMin, Is.LessThanOrEqualTo(world.XMin - 24));
@@ -90,6 +91,15 @@ namespace Game.Tests.PlayMode
                 .ToHashSet();
             CollectionAssert.AreEquivalent(expectedWallBounds, actualWallBounds);
 
+            HashSet<string> expectedPitBounds = ProceduralGeometryProjection
+                .MergeCellsToRectangles(plan.Geometry.PitCells)
+                .Select(RectKey)
+                .ToHashSet();
+            HashSet<string> actualPitBounds = result.Hazards
+                .Select(hazard => WorldRectKey(hazard.GetComponent<BoxCollider2D>().bounds))
+                .ToHashSet();
+            CollectionAssert.AreEquivalent(expectedPitBounds, actualPitBounds);
+
             foreach (DungeonRoomGeometryPlan room in plan.Geometry.Rooms)
             {
                 foreach (DungeonDoorGeometryPlan door in room.Doors)
@@ -105,6 +115,16 @@ namespace Game.Tests.PlayMode
                     Assert.That(doorCollider.size,
                         Is.EqualTo(ProceduralGeometryProjection.ToWorldRect(door.Socket).Size),
                         $"{room.RoomId} {door.DoorId} size");
+                    SpriteRenderer doorRenderer = result.Rooms[room.RoomId]
+                        .DoorBlockers[door.DoorId]
+                        .GetComponentInChildren<SpriteRenderer>(true);
+                    GameObject blocker = result.Rooms[room.RoomId].DoorBlockers[door.DoorId];
+                    blocker.SetActive(true);
+                    Physics2D.SyncTransforms();
+                    Assert.That(Vector2.Distance(doorRenderer.bounds.size, doorCollider.bounds.size),
+                        Is.LessThan(0.001f),
+                        $"{room.RoomId} {door.DoorId} visual size");
+                    blocker.SetActive(false);
                 }
             }
         }

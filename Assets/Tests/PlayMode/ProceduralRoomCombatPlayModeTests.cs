@@ -78,6 +78,43 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator SameWallDoors_LockAndUnlockTogether()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadFloor(42, value => coordinator = value);
+            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            string[] pathToHub = { "C1", "C2", "Branch1", "Branch2" };
+            foreach (string roomId in pathToHub.Take(pathToHub.Length - 1))
+            {
+                yield return EnterRoom(coordinator, battle, roomId);
+                KillEveryEnemy(battle.Context);
+                yield return null;
+            }
+
+            const string hubRoomId = "Branch2";
+            DungeonRoomGeometryPlan hubGeometry = coordinator.CurrentPlan.Geometry.RoomById(hubRoomId);
+            DungeonDoorGeometryPlan[] sameWallDoors = hubGeometry.Doors
+                .GroupBy(door => door.Direction)
+                .Select(group => group.ToArray())
+                .Single(group => group.Length == 2);
+            DoorCloseVisual[] blockers = Object
+                .FindObjectsByType<DoorCloseVisual>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                .Where(blocker => sameWallDoors.Any(door =>
+                    blocker.gameObject.name == $"Door_{hubRoomId}_{door.DoorId}"))
+                .ToArray();
+            Assert.That(blockers, Has.Length.EqualTo(2));
+            Assert.That(blockers.All(blocker => !blocker.gameObject.activeInHierarchy), Is.True);
+
+            yield return EnterRoom(coordinator, battle, hubRoomId);
+            Assert.That(blockers.All(blocker => blocker.gameObject.activeInHierarchy), Is.True);
+            Assert.That(blockers.All(blocker => blocker.GetComponent<BoxCollider2D>().enabled), Is.True);
+
+            KillEveryEnemy(battle.Context);
+            yield return null;
+            Assert.That(blockers.All(blocker => !blocker.gameObject.activeInHierarchy), Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator RegenerateDuringCombat_OldRoomCannotMutateNewFloor()
         {
             ProceduralLevelCoordinator coordinator = null;
@@ -138,7 +175,7 @@ namespace Game.Tests.PlayMode
             string roomId)
         {
             DungeonRoomGeometryPlan geometry = coordinator.CurrentPlan.Geometry.RoomById(roomId);
-            battle.Player.transform.position = ProceduralGeometryProjection.ToWorldRect(geometry.Bounds).Center;
+            battle.Player.transform.position = ProceduralGeometryProjection.CellCenter(geometry.CenterAnchor);
             Physics2D.SyncTransforms();
             yield return new WaitForFixedUpdate();
             yield return null;

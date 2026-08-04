@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Game.GameFlow.ProceduralLevel
@@ -12,8 +14,12 @@ namespace Game.GameFlow.ProceduralLevel
         public string RoomId { get; private set; }
         public DungeonRoomKind Kind { get; private set; }
         public DungeonCellRect Bounds { get; private set; }
+        public IReadOnlyList<DungeonCellRect> EntryVolumeRects { get; private set; }
 
-        public void Configure(DungeonRoomPlan room, DungeonRoomGeometryPlan geometry)
+        public void Configure(
+            DungeonRoomPlan room,
+            DungeonRoomGeometryPlan geometry,
+            IEnumerable<DungeonCellRect> entryVolumeRects)
         {
             if (room == null)
             {
@@ -28,6 +34,8 @@ namespace Game.GameFlow.ProceduralLevel
             RoomId = room.Id;
             Kind = room.Kind;
             Bounds = geometry.Bounds;
+            EntryVolumeRects = entryVolumeRects?.ToArray()
+                ?? throw new ArgumentNullException(nameof(entryVolumeRects));
         }
     }
 }

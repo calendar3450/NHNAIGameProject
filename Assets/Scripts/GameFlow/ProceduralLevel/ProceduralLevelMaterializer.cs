@@ -44,15 +44,18 @@ namespace Game.GameFlow.ProceduralLevel
         internal ProceduralRoomMaterialization(
             string roomId,
             Tilemap fogTilemap,
+            IReadOnlyList<DungeonCellRect> entryVolumeRects,
             IReadOnlyDictionary<string, GameObject> doorBlockers)
         {
             RoomId = roomId;
             FogTilemap = fogTilemap;
+            EntryVolumeRects = entryVolumeRects;
             DoorBlockers = doorBlockers;
         }
 
         public string RoomId { get; }
         public Tilemap FogTilemap { get; }
+        public IReadOnlyList<DungeonCellRect> EntryVolumeRects { get; }
         public IReadOnlyDictionary<string, GameObject> DoorBlockers { get; }
     }
 
@@ -100,7 +103,7 @@ namespace Game.GameFlow.ProceduralLevel
             Transform physicsRoot = new GameObject("Physics").transform;
             physicsRoot.SetParent(_materializedRoot.transform, false);
             var wallColliders = CreateWallColliders(plan.Geometry.WallCells, physicsRoot);
-            var hazards = CreateHazards(plan.Geometry.Rooms, physicsRoot);
+            var hazards = CreateHazards(plan.Geometry.PitCells, physicsRoot);
             var rooms = CreateRoomPresentation(plan, grid.transform);
 
             return new ProceduralLevelMaterialization(
@@ -146,6 +149,8 @@ namespace Game.GameFlow.ProceduralLevel
                 Tilemap fog = CreateTilemap($"Fog_{room.RoomId}", presentationRoot, -5);
                 fog.color = new Color(0.025f, 0.035f, 0.06f, 0.92f);
                 Paint(fog, room.BaseFloorCells, _theme.FloorTiles, 0, 61);
+                IReadOnlyList<DungeonCellRect> entryVolumeRects = ProceduralGeometryProjection
+                    .MergeCellsToRectangles(room.WalkableCells);
 
                 var blockers = new Dictionary<string, GameObject>(StringComparer.Ordinal);
                 DungeonRoomPlan roomPlan = plan.RoomById(room.RoomId);
@@ -159,7 +164,9 @@ namespace Game.GameFlow.ProceduralLevel
                         CreateDoorBlocker(room.RoomId, door.DoorId, door.Direction, door.Socket, bossDoor));
                 }
 
-                result.Add(room.RoomId, new ProceduralRoomMaterialization(room.RoomId, fog, blockers));
+                result.Add(
+                    room.RoomId,
+                    new ProceduralRoomMaterialization(room.RoomId, fog, entryVolumeRects, blockers));
             }
 
             return result;
@@ -189,6 +196,7 @@ namespace Game.GameFlow.ProceduralLevel
             renderer.sprite = _theme.DoorSprite;
             renderer.sortingOrder = bossDoor ? 1 : -3;
             renderer.color = bossDoor ? new Color(1f, 0.3f, 0.18f) : Color.white;
+            FitDoorVisual(visual.transform, renderer.sprite, world.Size, direction);
             door.AddComponent<DoorCloseVisual>().Configure(visual.transform, DirectionVector(direction));
             if (bossDoor)
             {
@@ -203,6 +211,28 @@ namespace Game.GameFlow.ProceduralLevel
             }
             door.SetActive(false);
             return door;
+        }
+
+        private static void FitDoorVisual(
+            Transform visual,
+            Sprite sprite,
+            Vector2 worldSize,
+            CardinalDirection direction)
+        {
+            if (sprite == null)
+            {
+                return;
+            }
+
+            bool rotated = direction == CardinalDirection.North || direction == CardinalDirection.South;
+            Vector2 localTarget = rotated
+                ? new Vector2(worldSize.y, worldSize.x)
+                : worldSize;
+            Vector2 spriteSize = sprite.bounds.size;
+            visual.localScale = new Vector3(
+                spriteSize.x > 0f ? localTarget.x / spriteSize.x : 1f,
+                spriteSize.y > 0f ? localTarget.y / spriteSize.y : 1f,
+                1f);
         }
 
         private static DungeonCellRect OffsetDoorRect(
@@ -255,11 +285,11 @@ namespace Game.GameFlow.ProceduralLevel
         }
 
         private static List<HazardPit> CreateHazards(
-            IEnumerable<DungeonRoomGeometryPlan> rooms,
+            IEnumerable<DungeonCell> pitCells,
             Transform parent)
         {
             var hazards = new List<HazardPit>();
-            foreach (DungeonCellRect rect in rooms.SelectMany(room => room.Pits))
+            foreach (DungeonCellRect rect in ProceduralGeometryProjection.MergeCellsToRectangles(pitCells))
             {
                 DungeonWorldRect world = ProceduralGeometryProjection.ToWorldRect(rect);
                 var go = new GameObject($"HazardPit_{rect}");
