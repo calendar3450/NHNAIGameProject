@@ -55,6 +55,7 @@ namespace Game.ActionMode
 
         /// <summary>대상 선택 중 사격·재장전 입력만 차단한다 (좌클릭이 대상 선택과 겹치므로). 이동·대시는 유지.</summary>
         public bool SuppressCombatInput { get; set; }
+        public bool SuppressAllInput { get; set; }
 
         private void Awake()
         {
@@ -129,6 +130,13 @@ namespace Game.ActionMode
                 return;
             }
 
+            if (SuppressAllInput)
+            {
+                _moveInput = Vector2.zero;
+                _rigidbody.linearVelocity = Vector2.zero;
+                return;
+            }
+
             // 불릿 타임 중에도 스케일된 시간을 쓴다 — 플레이어도 세계와 같은 배율로 느려진다 (전체 균일 슬로우)
             float deltaTime = Time.deltaTime;
             _weapon.Tick(deltaTime);
@@ -167,7 +175,7 @@ namespace Game.ActionMode
 
         private void FixedUpdate()
         {
-            if (_playerState == null || _playerState.IsDead)
+            if (_playerState == null || _playerState.IsDead || SuppressAllInput)
             {
                 _rigidbody.linearVelocity = Vector2.zero;
                 return;

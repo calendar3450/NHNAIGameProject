@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 1.0.0 |
-| 최종 수정일 | 2026-08-02 12:35 KST |
+| 버전 | 1.3.0 |
+| 최종 수정일 | 2026-08-05 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (플레이어 Slow의 액션 투사체 피해 스냅샷) |
@@ -2397,7 +2397,86 @@ Scene, ScriptableObject와 `.meta`는 Unity Editor 결과만 사용한다.
 
 ---
 
-## 36. 변경 이력
+## 36. 절차적 1층 생성 소유권
+
+`DungeonPlanGenerator`와 `DungeonLayoutValidator`는 Unity API·시간·입력에 의존하지
+않는 순수 C# topology·geometry 규칙을 소유한다. 입력 Seed가 같으면 방 역할, 연결,
+그래프 거리, 난이도 계층, room footprint, door socket, corridor, wall·pit·장애물 cell과
+spawn·chest anchor가 같아야 한다. 후보 선택에는 경과 시간을 사용하지 않고 단계별
+시도 횟수를 고정한다. 후보 예산을 소진하면 새 탐색 반복 없이 Seed가 선택하는
+매개변수형 규칙 또는 여러 검증 완료 artifact 중 하나로 fallback한다.
+
+`DungeonFloorPlan`은 그래프와 정수 tile cell geometry의 단일 권위다. 각 Room은
+`BaseFloorCells`, `BlockedCells`, `WalkableCells`, `BoundaryWallCells`, `DoorSockets`,
+`ReservedApproachCells`와 역할·복합방 유형을 소유한다. 이동 가능한 바닥 면적은
+`WalkableCells`의 수로 계산한다. A~E형 복합방도 하나의 Room ID·전투 상태·탐색 상태를
+사용하며, F형 분리 군집은 생성하지 않는다.
+
+각 graph edge는 안정적인 connection ID, 양 끝 room ID·door ID, corridor cell을
+소유한다. Cardinal 방향은 속성일 뿐 식별자가 아니며 한 벽면의 여러 문을 구분할 수
+있어야 한다. validator는 방 수·역할 수·전체 도달성·보스 최단 경로뿐 아니라 전체 던전
+외접 비율, 일반 전투방 복합형 비율, 유형별 최대 수, 역할별 이동 가능 면적, 장애물 점유율,
+문 모서리 여유·문 간격·접근 영역, 내부 neck 폭, corridor 폭·길이·연속 장거리 제한,
+전역 occupancy, 비간선 floor 접촉, room/corridor 교차와 player-footprint flood-fill을
+검사한다.
+
+난이도는 완성된 graph의 시작방 최단 거리 계층을 정렬한 뒤 일반 전투방 수를 약 3:4:3의
+하·중·상 분위수로 나누어 `DungeonFloorPlan`에 불변 room-band map으로 기록한다.
+같은 거리의 방을 서로 다른 계층으로 쪼개지 않으며 목표 비율에서 각 계층 ±1방까지
+허용한다. 이 조건을 만족할 수 없는 graph 후보는 geometry 투영 전에 거절한다.
+
+`ProceduralLevelMaterializer`는 plan을 Temple floor/wall/pit Tilemap과 wall Collider,
+`HazardPit`, Room trigger, corridor, 문턱 blocker와 spawn anchor로 투영한다. Tilemap은
+표현이며 geometry plan이 권위다. wall sprite와 wall Collider, door sprite와 door
+Collider는 동일 cell과 동일 상태 snapshot에서 생성한다. corridor 바닥·측벽은 연결이
+한 번 소유하고, 전투 blocker는 Room이 자기 door ID에 대응하는 인스턴스만 제어한다.
+모든 pit은 기존 발 위치 판정, 보행 낙하·환경 피해·안전 위치 복귀·대시 통과 계약을
+유지한다. 화면에 노출되는 비플레이 영역도 Backdrop wall로 채워 배경 틈을 남기지 않는다.
+바닥 Tilemap의 표현 타일은 `ProceduralLevelTheme`가 타일별 정수 가중치를 함께 소유하고,
+전역 `UnityEngine.Random` 상태를 변경하지 않는 Seed·cell 좌표 해시 선택기로 결정한다.
+같은 Seed와 cell은 같은 타일을 선택하며 wall·pit·Collider와 plan geometry에는 영향을 주지 않는다.
+
+`ProceduralLevelCoordinator`는 `Dev_ProceduralLevel.unity`에서 생성·정리 수명주기와
+기존 전투·보상 서비스 연결과 원자적 활성화만 조정한다. 로딩 중 생성 root와 gameplay
+HUD를 비활성 상태로 구성하고 Tilemap·Collider·trigger·안개·미니맵 참조 검증이 끝난
+뒤 한 번에 활성화한다. fallback도 실패하면 진단 정보를 보존한 재시도 가능 오류를
+표시한다. 권장 2초는 계측값이며 timeout이나 완료 Gate로 사용하지 않는다.
+
+탐색 상태는 일반 C# `RoomExplorationState`가 `current`, `entered/visited`, `cleared`,
+공개 corridor cell/segment와 revision을 소유하고, `AdjacentPreview`는 current graph
+이웃에서 파생한다. room trigger는 목적 방 내부 진입 시에만 current를 변경한다.
+안개 presenter는 정확한 hard cell 공개 집합과 별개로 벽 바깥 3~4타일 alpha fade를
+렌더링한다. 미니맵 presenter는 revision 기반 snapshot을 캐시하고 방문 방 실루엣,
+인접 미확인 표식·전체 연결선, corridor 위 플레이어 위치를 표시한다. 모드 전환 presenter는
+카드 모드에서 미니맵을 숨기되 탐색 상태는 변경하지 않는다. 미니맵은 해상도에 따라
+비례 확대하지 않는 434×314 canvas unit 패널과 407×257 콘텐츠 영역을 사용하고,
+화면 우측·상단에서 각각 20 canvas unit 여백을 유지한다.
+
+안개·조명·미니맵·문 presenter는 같은 plan·탐색 snapshot을 읽으며 전투·보상 상태를
+복제하지 않는다. 문 표현은 열림·전투 잠금·클리어 후 해제를 색 이외의 형태로도
+구분하고 Collider 상태와 같은 프레임에 갱신한다. 보스 door와 미니맵 marker도 색각에
+의존하지 않는 silhouette 또는 icon을 사용한다. 이 Scene은 빈 Scene에서 전용 Editor
+builder로 구성하고 `Dev_Integration.unity` 복사, legacy world 숨김 또는 튜토리얼 전환을
+가정하지 않는다. builder는 반복 실행해도 생성 root·HUD·서비스를 중복 생성하지 않는다.
+
+`ActionBattleController`는 런타임 생성 Room을 중복 없이 등록·해제하고, 현재 방의
+`RoomBattleTracker`에 증원 `EnemyState`를 추가한다. `BattleContext`는 새 적도 기존
+플레이어·카드 모드와 공유하는 단일 전투 상태에 등록한다. Room은 문 잠금·해제와
+증원 스폰 순서만 조정하며, 조우 등급·그래프 거리·보상 테이블 선정 규칙을 직접
+결정하지 않는다.
+
+`RewardFlowController`는 일반 전투 보상과 안전 상자 보상 모두의 completion token을
+정상 종료 경로에서 정확히 한 번만 완료한다. 안전 상자는 기존 보스급 테이블을 재사용하고,
+기술 실패는 token을 완료하지 않으며 재시도를 허용한다. 보스는 기존 고급 보상 완료
+후에만 출구 활성화 신호를 낸다.
+
+절차적 Scene에서도 `PlayerState`, `EnemyState`, `BattleContext`, 상태 이상과 전투 결과는
+기존 공유 런타임이 단일 권위다. Scene 전용 bridge는 이를 복제하지 않는다. 전용 builder는
+`Dev_Integration`을 참조 기준으로 액션 HUD의 체력·탄약·재장전 UI, 화염방사기 투사체
+sprite와 플레이어 sprite·animation, 최신 카드 모드 UI 및 GameOver 흐름을 누락 없이
+연결한다.
+
+## 37. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
@@ -2416,3 +2495,6 @@ Scene, ScriptableObject와 `.meta`는 Unity Editor 결과만 사용한다.
 | 0.9.0 | 2026-08-01 KST | CardDeckProfileData 권위와 방밀·화상 14장 프로필·4슬롯 통합 경계 반영 | 이서영 |
 | 0.9.1 | 2026-08-01 16:07 KST | 더미·보상 UI 계약, 95%·5% 보상 생성, Dev_CardGame 전용 아키타입 선택과 실제 보상 중심 Dev_Integration 경계를 동기화 | 이서영 |
 | 1.0.0 | 2026-08-02 12:35 KST | 카드 전용 패턴·커서, Block registry, 적 행동 transaction/event buffer, forecast와 11종 콘텐츠 Builder 소유권 확정 | 이서영 |
+| 1.1.0 | 2026-08-04 KST | 절차적 1층 topology·geometry 단일 권위, Tilemap·물리 materializer, 탐색 snapshot과 빈 전용 Scene 소유권 확정 | 이서영 |
+| 1.2.0 | 2026-08-04 KST | 복합 cell footprint·다중 문 identity·거리 분위수, 결정론적 fallback, 원자적 로딩과 안개·미니맵·HUD 소유권 확장 | 이서영 |
+| 1.3.0 | 2026-08-05 KST | Seed·cell 기반 바닥 타일 가중 선택과 고정 크기 미니맵 레이아웃 소유권 추가 | 이서영 |

@@ -33,9 +33,11 @@ namespace Game.Battle
 
         private readonly DamageResolver _damageResolver = new DamageResolver();
         private readonly WeaponInventory _weaponInventory = new WeaponInventory();
+        private readonly HashSet<Room> _registeredRooms = new HashSet<Room>();
         private PlayerState _playerState;
         private Room _activeRoom;
         private RoomBattleTracker _tracker;
+        private bool _reinforcementSpawned;
         private SoldierAimVisual _soldierAimVisual;
         private bool _defeatAnnounced;
 
@@ -102,11 +104,6 @@ namespace Game.Battle
             if (_player == null)
             {
                 missingReferences.Add("Player (_player)");
-            }
-
-            if (_rooms == null || _rooms.Length == 0)
-            {
-                missingReferences.Add("Rooms (_rooms)");
             }
 
             if (_weaponData == null)
@@ -193,9 +190,9 @@ namespace Game.Battle
                 _hud.Bind(_playerState, weapon);
             }
 
-            for (int i = 0; i < _rooms.Length; i++)
+            for (int i = 0; _rooms != null && i < _rooms.Length; i++)
             {
-                _rooms[i].OnPlayerEntered += HandleRoomEntered;
+                RegisterRoom(_rooms[i]);
             }
         }
 
@@ -206,18 +203,68 @@ namespace Game.Battle
                 _playerState.OnDied -= HandlePlayerDied;
             }
 
-            if (_rooms != null)
+            foreach (Room room in _registeredRooms)
             {
-                for (int i = 0; i < _rooms.Length; i++)
+                if (room != null)
                 {
-                    if (_rooms[i] != null)
-                    {
-                        _rooms[i].OnPlayerEntered -= HandleRoomEntered;
-                    }
+                    room.OnPlayerEntered -= HandleRoomEntered;
                 }
             }
 
+            _registeredRooms.Clear();
+
             _tracker?.Dispose();
+        }
+
+        /// <summary>
+        /// Registers a room created after this component's serialized scene setup.
+        /// The same room is subscribed at most once.
+        /// </summary>
+        public bool RegisterRoom(Room room)
+        {
+            if (room == null || !_registeredRooms.Add(room))
+            {
+                return false;
+            }
+
+            room.OnPlayerEntered += HandleRoomEntered;
+            return true;
+        }
+
+        /// <summary>Stops receiving entry events from a generated room being removed.</summary>
+        public bool UnregisterRoom(Room room)
+        {
+            if (room == null || !_registeredRooms.Remove(room))
+            {
+                return false;
+            }
+
+            room.OnPlayerEntered -= HandleRoomEntered;
+            return true;
+        }
+
+        /// <summary>
+        /// Discards the active generated-room battle before its runtime objects
+        /// are destroyed for a new floor. This is not a victory and cannot issue
+        /// a reward event.
+        /// </summary>
+        public void AbortActiveRoomForFloorRegeneration()
+        {
+            if (_tracker != null)
+            {
+                _tracker.OnEnemyDied -= HandleTrackedEnemyDied;
+                _tracker.OnAllEnemiesDead -= HandleRoomCleared;
+                _tracker.Dispose();
+                _tracker = null;
+            }
+
+            _activeRoom = null;
+            _reinforcementSpawned = false;
+            Context = null;
+            LastClearedRoom = null;
+            IsTerminalSimulationLatched = false;
+            _playerProjectilePool?.ReleaseAll();
+            _enemyProjectilePool?.ReleaseAll();
         }
 
         private void Update()
@@ -431,14 +478,41 @@ namespace Game.Battle
             Context.GrantCardModeCooldownBypass();
 
             _tracker = new RoomBattleTracker(enemyStates);
+            _reinforcementSpawned = false;
+            _tracker.OnEnemyDied += HandleTrackedEnemyDied;
             _tracker.OnAllEnemiesDead += HandleRoomCleared;
             Debug.Log($"[ActionBattleController] {room.name} 전투 시작 — 문 폐쇄");
+        }
+
+        private void HandleTrackedEnemyDied()
+        {
+            if (_activeRoom == null || _tracker == null || _reinforcementSpawned)
+            {
+                return;
+            }
+
+            IReadOnlyList<EnemyState> reinforcements = _activeRoom.ActivateReinforcements(
+                _player.transform,
+                _enemyProjectilePool,
+                this);
+            if (reinforcements.Count == 0)
+            {
+                return;
+            }
+
+            _reinforcementSpawned = true;
+            for (int i = 0; i < reinforcements.Count; i++)
+            {
+                Context.RegisterEnemy(reinforcements[i]);
+                _tracker.Register(reinforcements[i]);
+            }
         }
 
         private void HandleRoomCleared()
         {
             Context?.EvaluateBattleResult();
             LatchTerminalSimulation(releaseProjectiles: false);
+            _tracker.OnEnemyDied -= HandleTrackedEnemyDied;
             _tracker?.Dispose();
             _tracker = null;
 

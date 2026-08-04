@@ -2,6 +2,22 @@ using UnityEngine;
 
 namespace Game.ActionMode
 {
+    public interface IDoorCloseTimeSource
+    {
+        float DeltaTime { get; }
+    }
+
+    public sealed class UnityDoorCloseTimeSource : IDoorCloseTimeSource
+    {
+        public static UnityDoorCloseTimeSource Instance { get; } = new UnityDoorCloseTimeSource();
+
+        private UnityDoorCloseTimeSource()
+        {
+        }
+
+        public float DeltaTime => Time.deltaTime;
+    }
+
     /// <summary>
     /// 방 잠금 문이 활성화될 때(닫힐 때) 석판이 위에서 미끄러져 내려오는 연출.
     /// 표현 전용 — 콜라이더는 부모(문)에 있어 활성화 즉시 막히고, 이 스크립트는
@@ -10,6 +26,7 @@ namespace Game.ActionMode
     public sealed class DoorCloseVisual : MonoBehaviour
     {
         [SerializeField] private Transform _visual;
+        [SerializeField] private Vector2 _slideDirection = Vector2.up;
 
         [Tooltip("석판이 내려오기 시작하는 월드 높이 (유닛). 벽 뒤에 숨을 만큼 위여야 한다")]
         [Min(0f)]
@@ -19,6 +36,25 @@ namespace Game.ActionMode
         [SerializeField] private float _duration = 0.25f;
 
         private float _elapsed;
+        private IDoorCloseTimeSource _timeSource = UnityDoorCloseTimeSource.Instance;
+
+        public void ConfigureTimeSource(IDoorCloseTimeSource timeSource)
+        {
+            _timeSource = timeSource ?? UnityDoorCloseTimeSource.Instance;
+        }
+
+        public void Configure(Transform visual)
+        {
+            Configure(visual, Vector2.up);
+        }
+
+        public void Configure(Transform visual, Vector2 slideDirection)
+        {
+            _visual = visual;
+            _slideDirection = slideDirection.sqrMagnitude > 0f
+                ? slideDirection.normalized
+                : Vector2.up;
+        }
 
         private void OnEnable()
         {
@@ -33,7 +69,7 @@ namespace Game.ActionMode
                 return;
             }
 
-            _elapsed += Time.deltaTime;
+            _elapsed += _timeSource.DeltaTime;
             Apply();
         }
 
@@ -49,14 +85,17 @@ namespace Game.ActionMode
             // Door parents are scaled to match collision geometry. Convert the authored
             // world-space travel distance into parent-local space so that scale cannot
             // multiply the slide from 6 units to dozens of units.
-            float parentScaleY = _visual.parent != null
-                ? Mathf.Abs(_visual.parent.lossyScale.y)
+            bool horizontal = Mathf.Abs(_slideDirection.x) > Mathf.Abs(_slideDirection.y);
+            float parentScale = _visual.parent != null
+                ? Mathf.Abs(horizontal
+                    ? _visual.parent.lossyScale.x
+                    : _visual.parent.lossyScale.y)
                 : 1f;
-            float localSlideDistance = Mathf.Approximately(parentScaleY, 0f)
+            float localSlideDistance = Mathf.Approximately(parentScale, 0f)
                 ? _slideDistance
-                : _slideDistance / parentScaleY;
+                : _slideDistance / parentScale;
             _visual.localPosition =
-                new Vector3(0f, (1f - eased) * localSlideDistance, 0f);
+                (Vector3)(_slideDirection * ((1f - eased) * localSlideDistance));
         }
     }
 }

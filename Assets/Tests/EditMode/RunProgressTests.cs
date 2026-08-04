@@ -34,6 +34,71 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void BeginDungeonGeneration_RecordsInjectedSeedForDeterministicReplay()
+        {
+            int seed = RunProgress.BeginDungeonGeneration(12345);
+
+            Assert.That(seed, Is.EqualTo(12345));
+            Assert.That(RunProgress.CurrentDungeonSeed, Is.EqualTo(12345));
+        }
+
+        [Test]
+        public void ResetRun_ClearsRecordedDungeonSeed()
+        {
+            RunProgress.BeginDungeonGeneration(12345);
+
+            RunProgress.ResetRun();
+
+            Assert.That(RunProgress.CurrentDungeonSeed, Is.Null);
+        }
+
+        [Test]
+        public void RoomVisitObservation_PreservesPathAndDistinctRoomsUntilRegeneration()
+        {
+            RunProgress.BeginDungeonGeneration(42);
+            RunProgress.RecordRoomVisit("Start");
+            RunProgress.RecordRoomVisit("C1");
+            RunProgress.RecordRoomVisit("Start");
+
+            Assert.That(RunProgress.RoomVisitPath,
+                Is.EqualTo(new[] { "Start", "C1", "Start" }));
+            Assert.That(RunProgress.VisitedRoomIds,
+                Is.EquivalentTo(new[] { "Start", "C1" }));
+
+            RunProgress.BeginDungeonGeneration(43);
+            Assert.That(RunProgress.RoomVisitPath, Is.Empty);
+            Assert.That(RunProgress.VisitedRoomIds, Is.Empty);
+        }
+
+        [Test]
+        public void DungeonObservation_RecordsMonotonicElapsedTimeSeedPathAndDistinctCount()
+        {
+            RunProgress.BeginDungeonGeneration(42);
+            RunProgress.RecordRoomVisit("Start");
+            RunProgress.RecordRoomVisit("C1");
+            RunProgress.RecordRoomVisit("Start");
+            RunProgress.RecordDungeonElapsedTime(12.5f);
+            RunProgress.RecordDungeonElapsedTime(10f);
+
+            DungeonRunObservation observation = RunProgress.CaptureDungeonObservation();
+
+            Assert.That(observation.Seed, Is.EqualTo(42));
+            Assert.That(observation.ElapsedSeconds, Is.EqualTo(12.5f));
+            Assert.That(observation.RoomVisitPath,
+                Is.EqualTo(new[] { "Start", "C1", "Start" }));
+            Assert.That(observation.VisitedRoomCount, Is.EqualTo(2));
+        }
+
+        [TestCase(-0.01f)]
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        public void RecordDungeonElapsedTime_InvalidValue_Throws(float elapsedSeconds)
+        {
+            Assert.Throws<System.ArgumentOutOfRangeException>(
+                () => RunProgress.RecordDungeonElapsedTime(elapsedSeconds));
+        }
+
+        [Test]
         public void NewRun_StartsAtFloorOne_WithNoCarriedDeck()
         {
             Assert.That(RunProgress.CurrentFloor, Is.EqualTo(1));

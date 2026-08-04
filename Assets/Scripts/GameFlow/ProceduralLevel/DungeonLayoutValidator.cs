@@ -1,0 +1,560 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Game.GameFlow.ProceduralLevel
+{
+    public static class DungeonLayoutValidator
+    {
+        private const int MaxWorldAxis = 256;
+        private const float MinimumAspectRatio = 1f / 1.4f;
+        private const float MaximumAspectRatio = 1.4f;
+
+        public static bool TryValidate(DungeonFloorPlan plan, out string error)
+        {
+            if (plan == null)
+            {
+                error = "Dungeon plan is null.";
+                return false;
+            }
+
+            DungeonFloorGeometryPlan geometry = plan.Geometry;
+            if (geometry.Rooms.Count != plan.Rooms.Count
+                || geometry.Rooms.Select(room => room.RoomId).Distinct(StringComparer.Ordinal).Count()
+                != plan.Rooms.Count)
+            {
+                error = "Geometry room identities do not match the dungeon plan.";
+                return false;
+            }
+
+            if (geometry.WorldBounds.Width > MaxWorldAxis || geometry.WorldBounds.Height > MaxWorldAxis)
+            {
+                error = "Dungeon world bounds exceed the supported physics-safe size.";
+                return false;
+            }
+
+            float aspectRatio = geometry.WorldBounds.Width / (float)geometry.WorldBounds.Height;
+            if (aspectRatio < MinimumAspectRatio || aspectRatio > MaximumAspectRatio)
+            {
+                error = $"Dungeon world bounds are not balanced. ratio={aspectRatio:0.###}";
+                return false;
+            }
+
+            if (!ValidateConnectionIdentity(plan, out error)
+                || !ValidateRoomShapeContract(plan, out error)
+                || !ValidateRoomBoundsAndAnchors(plan, out error)
+                || !ValidateCorridors(plan, out error)
+                || !ValidateWallEnvelope(plan, out error)
+                || !ValidateWalkableConnectivity(plan, out error)
+                || !ValidateCornerRoles(plan, out error))
+            {
+                return false;
+            }
+
+            error = null;
+            return true;
+        }
+
+        private static bool ValidateRoomShapeContract(DungeonFloorPlan plan, out string error)
+        {
+            DungeonRoomGeometryPlan[] combatRooms = plan.Geometry.Rooms
+                .Where(room =>
+                {
+                    DungeonRoomKind kind = plan.RoomById(room.RoomId).Kind;
+                    return kind == DungeonRoomKind.DirectCombat || kind == DungeonRoomKind.BranchCombat;
+                })
+                .ToArray();
+            int compositeCount = combatRooms.Count(room => room.ShapeKind != DungeonRoomShapeKind.Rectangle);
+            int requiredCompositeCount = (int)Math.Ceiling(combatRooms.Length * 0.8f);
+            if (compositeCount < requiredCompositeCount)
+            {
+                error = $"Composite-room ratio is below 80%. actual={compositeCount}/{combatRooms.Length}";
+                return false;
+            }
+
+            if (combatRooms.Count(room => room.ShapeKind == DungeonRoomShapeKind.AsymmetricFourRegion) > 3)
+            {
+                error = "E-shaped room count exceeds three.";
+                return false;
+            }
+
+            foreach (DungeonRoomGeometryPlan room in plan.Geometry.Rooms)
+            {
+                DungeonRoomKind kind = plan.RoomById(room.RoomId).Kind;
+                int walkableArea = room.WalkableCells.Count;
+                int minimum;
+                int maximum;
+                if (kind == DungeonRoomKind.Start || kind == DungeonRoomKind.SafeChest)
+                {
+                    minimum = 450;
+                    maximum = 600;
+                }
+                else if (kind == DungeonRoomKind.Boss)
+                {
+                    minimum = 900;
+                    maximum = 1200;
+                }
+                else if (room.ShapeKind == DungeonRoomShapeKind.Rectangle)
+                {
+                    minimum = 550;
+                    maximum = 750;
+                }
+                else
+                {
+                    minimum = 700;
+                    maximum = 1000;
+                }
+
+                if (walkableArea < minimum || walkableArea > maximum)
+                {
+                    error = $"Room {room.RoomId} walkable-area is outside its role contract. area={walkableArea}";
+                    return false;
+                }
+
+                if (!DungeonCellRect.Encapsulate(room.BaseFloorCells).Equals(room.Bounds))
+                {
+                    error = $"Room {room.RoomId} bounds do not encapsulate its footprint exactly.";
+                    return false;
+                }
+
+                if ((kind == DungeonRoomKind.DirectCombat || kind == DungeonRoomKind.BranchCombat)
+                    && room.BaseFloorCells.Count > 0)
+                {
+                    float blockedRatio = room.BlockedCells.Count / (float)room.BaseFloorCells.Count;
+                    if (blockedRatio < 0.08f || blockedRatio > 0.18f)
+                    {
+                        error = $"Room {room.RoomId} obstacle ratio is outside 8-18%. ratio={blockedRatio:0.###}";
+                        return false;
+                    }
+                }
+            }
+
+            error = null;
+            return true;
+        }
+
+        private static bool ValidateConnectionIdentity(DungeonFloorPlan plan, out string error)
+        {
+            if (!plan.HasConsistentConnectionIdentity())
+            {
+                error = "Dungeon connection endpoint identity is inconsistent.";
+                return false;
+            }
+
+            if (plan.Connections.Any(connection =>
+                    string.Equals(connection.FirstRoomId, connection.SecondRoomId, StringComparison.Ordinal)))
+            {
+                error = "Dungeon connection cannot join a room to itself.";
+                return false;
+            }
+
+            error = null;
+            return true;
+        }
+
+        private static bool ValidateRoomBoundsAndAnchors(DungeonFloorPlan plan, out string error)
+        {
+            IReadOnlyList<DungeonRoomGeometryPlan> rooms = plan.Geometry.Rooms;
+            for (int index = 0; index < rooms.Count; index++)
+            {
+                DungeonRoomGeometryPlan room = rooms[index];
+                if (!plan.Rooms.Any(value => string.Equals(value.Id, room.RoomId, StringComparison.Ordinal)))
+                {
+                    error = $"Geometry contains unknown room {room.RoomId}.";
+                    return false;
+                }
+
+                for (int otherIndex = index + 1; otherIndex < rooms.Count; otherIndex++)
+                {
+                    if (room.Bounds.Overlaps(rooms[otherIndex].Bounds))
+                    {
+                        error = $"Room bounds overlap: {room.RoomId}, {rooms[otherIndex].RoomId}.";
+                        return false;
+                    }
+                }
+
+                IEnumerable<DungeonCell> anchors = new[] { room.CenterAnchor }
+                    .Concat(room.InitialSpawnAnchors)
+                    .Concat(room.ReinforcementSpawnAnchors);
+                if (room.ChestAnchor.HasValue)
+                {
+                    anchors = anchors.Concat(new[] { room.ChestAnchor.Value });
+                }
+
+                if (room.BossExitAnchor.HasValue)
+                {
+                    anchors = anchors.Concat(new[] { room.BossExitAnchor.Value });
+                    if (room.InitialSpawnAnchors.Contains(room.BossExitAnchor.Value)
+                        || room.ReinforcementSpawnAnchors.Contains(room.BossExitAnchor.Value)
+                        || (room.ChestAnchor.HasValue
+                            && room.ChestAnchor.Value.Equals(room.BossExitAnchor.Value)))
+                    {
+                        error = $"Room {room.RoomId} boss exit overlaps another reserved anchor.";
+                        return false;
+                    }
+                }
+
+                foreach (DungeonCell anchor in anchors)
+                {
+                    if (!room.Bounds.Contains(anchor) || !plan.Geometry.IsWalkable(anchor))
+                    {
+                        error = $"Room {room.RoomId} has a blocked or out-of-bounds anchor at {anchor}.";
+                        return false;
+                    }
+                }
+
+                DungeonRoomPlan roomPlan = plan.RoomById(room.RoomId);
+                if (room.Doors.Count > 6
+                    || room.Doors.GroupBy(door => door.Direction).Any(group => group.Count() > 2))
+                {
+                    error = $"Room {room.RoomId} exceeds its door-count contract.";
+                    return false;
+                }
+
+                foreach (IGrouping<CardinalDirection, DungeonDoorGeometryPlan> wall in room.Doors
+                             .GroupBy(door => door.Direction))
+                {
+                    bool horizontalDoor = wall.Key == CardinalDirection.North
+                        || wall.Key == CardinalDirection.South;
+                    DungeonDoorGeometryPlan[] ordered = wall.OrderBy(door =>
+                        horizontalDoor ? door.Socket.XMin : door.Socket.YMin).ToArray();
+                    for (int doorIndex = 1; doorIndex < ordered.Length; doorIndex++)
+                    {
+                        int previousEnd = horizontalDoor
+                            ? ordered[doorIndex - 1].Socket.XMax
+                            : ordered[doorIndex - 1].Socket.YMax;
+                        int currentStart = horizontalDoor
+                            ? ordered[doorIndex].Socket.XMin
+                            : ordered[doorIndex].Socket.YMin;
+                        if (currentStart - previousEnd < 2)
+                        {
+                            error = $"Room {room.RoomId} doors on {wall.Key} lack two wall cells of separation.";
+                            return false;
+                        }
+                    }
+                }
+
+                if (room.Doors.Count != roomPlan.Connections.Count)
+                {
+                    error = $"Room {room.RoomId} door sockets do not match graph exits.";
+                    return false;
+                }
+
+                foreach (DungeonDoorGeometryPlan door in room.Doors)
+                {
+                    bool horizontalDoor = door.Direction == CardinalDirection.North
+                        || door.Direction == CardinalDirection.South;
+                    int leadingClearance = horizontalDoor
+                        ? door.Socket.XMin - room.Bounds.XMin
+                        : door.Socket.YMin - room.Bounds.YMin;
+                    int trailingClearance = horizontalDoor
+                        ? room.Bounds.XMax - door.Socket.XMax
+                        : room.Bounds.YMax - door.Socket.YMax;
+                    if (!roomPlan.Connections.Any(endpoint =>
+                            string.Equals(endpoint.ConnectionId, door.ConnectionId, StringComparison.Ordinal)
+                            && string.Equals(endpoint.DoorId, door.DoorId, StringComparison.Ordinal))
+                        || leadingClearance < 3
+                        || trailingClearance < 3
+                        || door.Socket.Cells.Any(cell => !room.Bounds.Contains(cell) || !plan.Geometry.IsWalkable(cell)))
+                    {
+                        error = $"Room {room.RoomId} has an invalid {door.Direction} door socket.";
+                        return false;
+                    }
+                }
+            }
+
+            error = null;
+            return true;
+        }
+
+        private static bool ValidateCorridors(DungeonFloorPlan plan, out string error)
+        {
+            var graphEdges = new HashSet<string>(
+                plan.Connections.Select(connection => connection.Id),
+                StringComparer.Ordinal);
+
+            var corridorEdges = new HashSet<string>(StringComparer.Ordinal);
+            var corridorCellOwners = new Dictionary<DungeonCell, string>();
+            foreach (DungeonCorridorPlan corridor in plan.Geometry.Corridors)
+            {
+                string edge = corridor.ConnectionId;
+                if (!graphEdges.Contains(edge) || !corridorEdges.Add(edge))
+                {
+                    error = $"Corridor {edge} is missing from the graph or duplicated.";
+                    return false;
+                }
+
+                if (corridor.FloorCells.Count == 0
+                    || corridor.FloorCells.Any(cell => !plan.Geometry.IsWalkable(cell)))
+                {
+                    error = $"Corridor {edge} is empty or blocked.";
+                    return false;
+                }
+
+                int corridorWidth = corridor.Width;
+                int corridorLength = corridor.Length;
+                if (corridorWidth < 2 || corridorWidth > 4 || corridorLength < 2 || corridorLength > 20)
+                {
+                    error = $"Corridor {edge} violates width/length bounds. width={corridorWidth}; length={corridorLength}";
+                    return false;
+                }
+
+                HashSet<DungeonCell> corridorCells = corridor.FloorCells.ToHashSet();
+                DungeonConnectionPlan connection = plan.ConnectionById(corridor.ConnectionId);
+                if (!string.Equals(connection.FirstRoomId, corridor.FirstRoomId, StringComparison.Ordinal)
+                    || !string.Equals(connection.SecondRoomId, corridor.SecondRoomId, StringComparison.Ordinal)
+                    || !string.Equals(connection.FirstDoorId, corridor.FirstDoorId, StringComparison.Ordinal)
+                    || !string.Equals(connection.SecondDoorId, corridor.SecondDoorId, StringComparison.Ordinal)
+                    || !TryGetDoorSocket(plan, corridor.FirstRoomId, corridor.FirstDoorId, out DungeonCellRect firstSocket)
+                    || !TryGetDoorSocket(plan, corridor.SecondRoomId, corridor.SecondDoorId, out DungeonCellRect secondSocket)
+                    || !SocketTouchesCorridor(firstSocket, corridorCells)
+                    || !SocketTouchesCorridor(secondSocket, corridorCells))
+                {
+                    error = $"Corridor {edge} is not continuously connected to both door sockets.";
+                    return false;
+                }
+
+                var connectedCells = new HashSet<DungeonCell>(corridorCells);
+                connectedCells.UnionWith(firstSocket.Cells);
+                connectedCells.UnionWith(secondSocket.Cells);
+                if (!IsConnectedWithin(connectedCells, firstSocket.Center, secondSocket.Center))
+                {
+                    error = $"Corridor {edge} has a disconnected path between door sockets.";
+                    return false;
+                }
+
+                foreach (DungeonCell cell in corridorCells)
+                {
+                    if (corridorCellOwners.TryGetValue(cell, out string owner) && owner != edge)
+                    {
+                        error = $"Corridors {owner} and {edge} overlap or merge at {cell}.";
+                        return false;
+                    }
+
+                    corridorCellOwners[cell] = edge;
+                }
+
+                foreach (DungeonRoomGeometryPlan room in plan.Geometry.Rooms)
+                {
+                    if (room.RoomId != corridor.FirstRoomId
+                        && room.RoomId != corridor.SecondRoomId
+                        && corridor.FloorCells.Any(room.Bounds.Contains))
+                    {
+                        error = $"Corridor {edge} crosses unrelated room {room.RoomId}.";
+                        return false;
+                    }
+                }
+            }
+
+            if (!graphEdges.SetEquals(corridorEdges))
+            {
+                error = "Graph edges and geometry corridors are not one-to-one.";
+                return false;
+            }
+
+            int longCorridorCount = plan.Geometry.Corridors.Count(corridor => corridor.Length >= 13);
+            if (longCorridorCount > (int)Math.Floor(plan.Geometry.Corridors.Count * 0.2f))
+            {
+                error = $"Long-corridor ratio exceeds 20%. count={longCorridorCount}";
+                return false;
+            }
+
+            error = null;
+            return true;
+        }
+
+        private static bool ValidateWallEnvelope(DungeonFloorPlan plan, out string error)
+        {
+            foreach (DungeonCell floor in plan.Geometry.FloorCells)
+            {
+                if (IsOpenBoundaryCell(plan.Geometry, floor.Offset(1, 0), out DungeonCell open)
+                    || IsOpenBoundaryCell(plan.Geometry, floor.Offset(-1, 0), out open)
+                    || IsOpenBoundaryCell(plan.Geometry, floor.Offset(0, 1), out open)
+                    || IsOpenBoundaryCell(plan.Geometry, floor.Offset(0, -1), out open))
+                {
+                    error = $"Walkable floor has an open wall-envelope gap at {open}.";
+                    return false;
+                }
+            }
+
+            error = null;
+            return true;
+        }
+
+        private static bool IsOpenBoundaryCell(
+            DungeonFloorGeometryPlan geometry,
+            DungeonCell cell,
+            out DungeonCell open)
+        {
+            open = cell;
+            return !geometry.IsFloorCell(cell)
+                && !geometry.IsPitCell(cell)
+                && !geometry.IsWallCell(cell);
+        }
+
+        private static bool ValidateWalkableConnectivity(DungeonFloorPlan plan, out string error)
+        {
+            DungeonCell start = plan.Geometry.RoomById(plan.StartRoomId).CenterAnchor;
+            if (!HasPlayerFootprintClearance(plan.Geometry, start))
+            {
+                error = "Start anchor lacks player-footprint clearance.";
+                return false;
+            }
+
+            var visited = new HashSet<DungeonCell> { start };
+            var queue = new Queue<DungeonCell>();
+            queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                DungeonCell cell = queue.Dequeue();
+                EnqueueWalkable(cell.Offset(1, 0), plan.Geometry, visited, queue);
+                EnqueueWalkable(cell.Offset(-1, 0), plan.Geometry, visited, queue);
+                EnqueueWalkable(cell.Offset(0, 1), plan.Geometry, visited, queue);
+                EnqueueWalkable(cell.Offset(0, -1), plan.Geometry, visited, queue);
+            }
+
+            foreach (DungeonRoomGeometryPlan room in plan.Geometry.Rooms)
+            {
+                IEnumerable<DungeonCell> required = new[] { room.CenterAnchor }
+                    .Concat(room.Doors.Select(door => door.Socket.Center))
+                    .Concat(room.InitialSpawnAnchors)
+                    .Concat(room.ReinforcementSpawnAnchors);
+                if (room.ChestAnchor.HasValue)
+                {
+                    required = required.Concat(new[] { room.ChestAnchor.Value });
+                }
+
+                if (room.BossExitAnchor.HasValue)
+                {
+                    required = required.Concat(new[] { room.BossExitAnchor.Value });
+                }
+
+                foreach (DungeonCell requiredCell in required)
+                {
+                    if (!visited.Contains(requiredCell))
+                    {
+                        error = $"Room {room.RoomId} has an unreachable required cell at {requiredCell}.";
+                        return false;
+                    }
+                }
+            }
+
+            error = null;
+            return true;
+        }
+
+        private static bool ValidateCornerRoles(DungeonFloorPlan plan, out string error)
+        {
+            DungeonCellRect start = plan.Geometry.RoomById(plan.StartRoomId).Bounds;
+            DungeonCellRect boss = plan.Geometry.RoomById(plan.BossRoomId).Bounds;
+            if (start.XMin != plan.Geometry.Rooms.Min(room => room.Bounds.XMin)
+                || start.YMin != plan.Geometry.Rooms.Min(room => room.Bounds.YMin)
+                || boss.XMax != plan.Geometry.Rooms.Max(room => room.Bounds.XMax)
+                || boss.YMax != plan.Geometry.Rooms.Max(room => room.Bounds.YMax))
+            {
+                error = "Start and boss rooms do not occupy the required opposite corners.";
+                return false;
+            }
+
+            error = null;
+            return true;
+        }
+
+        private static void EnqueueWalkable(
+            DungeonCell cell,
+            DungeonFloorGeometryPlan geometry,
+            ISet<DungeonCell> visited,
+            Queue<DungeonCell> queue)
+        {
+            if (geometry.IsWalkable(cell) && visited.Add(cell))
+            {
+                queue.Enqueue(cell);
+            }
+        }
+
+        private static bool HasPlayerFootprintClearance(
+            DungeonFloorGeometryPlan geometry,
+            DungeonCell cell) =>
+            geometry.IsWalkable(cell)
+            && geometry.IsWalkable(cell.Offset(1, 0))
+            && geometry.IsWalkable(cell.Offset(-1, 0))
+            && geometry.IsWalkable(cell.Offset(0, 1))
+            && geometry.IsWalkable(cell.Offset(0, -1));
+
+        private static bool TryGetDoorSocket(
+            DungeonFloorPlan plan,
+            string roomId,
+            string doorId,
+            out DungeonCellRect socket)
+        {
+            DungeonDoorGeometryPlan door = plan.Geometry.RoomById(roomId).Doors.FirstOrDefault(candidate =>
+                string.Equals(candidate.DoorId, doorId, StringComparison.Ordinal));
+            if (door != null)
+            {
+                socket = door.Socket;
+                return true;
+            }
+
+            socket = default;
+            return false;
+        }
+
+        private static bool IsConnectedWithin(
+            ISet<DungeonCell> cells,
+            DungeonCell start,
+            DungeonCell destination)
+        {
+            var visited = new HashSet<DungeonCell> { start };
+            var queue = new Queue<DungeonCell>();
+            queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                DungeonCell cell = queue.Dequeue();
+                if (cell.Equals(destination))
+                {
+                    return true;
+                }
+
+                EnqueueConnected(cell.Offset(1, 0), cells, visited, queue);
+                EnqueueConnected(cell.Offset(-1, 0), cells, visited, queue);
+                EnqueueConnected(cell.Offset(0, 1), cells, visited, queue);
+                EnqueueConnected(cell.Offset(0, -1), cells, visited, queue);
+            }
+
+            return false;
+        }
+
+        private static void EnqueueConnected(
+            DungeonCell candidate,
+            ISet<DungeonCell> cells,
+            ISet<DungeonCell> visited,
+            Queue<DungeonCell> queue)
+        {
+            if (cells.Contains(candidate) && visited.Add(candidate))
+            {
+                queue.Enqueue(candidate);
+            }
+        }
+
+        private static bool SocketTouchesCorridor(
+            DungeonCellRect socket,
+            ISet<DungeonCell> corridorCells)
+        {
+            foreach (DungeonCell cell in socket.Cells)
+            {
+                if (corridorCells.Contains(cell.Offset(1, 0))
+                    || corridorCells.Contains(cell.Offset(-1, 0))
+                    || corridorCells.Contains(cell.Offset(0, 1))
+                    || corridorCells.Contains(cell.Offset(0, -1)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static string EdgeKey(string first, string second) =>
+            string.CompareOrdinal(first, second) < 0 ? $"{first}|{second}" : $"{second}|{first}";
+    }
+}

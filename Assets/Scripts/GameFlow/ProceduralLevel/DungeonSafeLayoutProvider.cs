@@ -1,0 +1,43 @@
+using System;
+using Game.Infrastructure.Randomness;
+
+namespace Game.GameFlow.ProceduralLevel
+{
+    /// <summary>
+    /// Selects one prevalidated structural variant directly. It does not search or
+    /// retry: a variant that drifts invalid fails with its source seed for diagnosis.
+    /// </summary>
+    public sealed class DungeonSafeLayoutProvider
+    {
+        private static readonly int[] VariantSeeds = { 7, 12, 31, 55, 65, 74, 83, 104 };
+
+        public static int PrevalidatedVariantCount => VariantSeeds.Length;
+
+        public DungeonFloorPlan Create(int requestedSeed)
+        {
+            int variantIndex = (int)((uint)requestedSeed % (uint)VariantSeeds.Length);
+            int variantSeed = VariantSeeds[variantIndex];
+            var generator = new DungeonPlanGenerator(
+                new SessionRandomProvider(variantSeed),
+                variantSeed,
+                new DungeonGenerationSettings(primaryAttemptBudget: 0),
+                safeLayoutProvider: null);
+
+            DungeonFloorPlan plan;
+            try
+            {
+                plan = generator.GenerateValidatedSingleCandidate();
+            }
+            catch (InvalidOperationException exception)
+            {
+                throw new InvalidOperationException(
+                    $"safe-layout-invalid: requestedSeed={requestedSeed}; variantSeed={variantSeed}; "
+                    + $"invariant={exception.Message}",
+                    exception);
+            }
+
+            plan.MarkAsSafeFallback();
+            return plan;
+        }
+    }
+}

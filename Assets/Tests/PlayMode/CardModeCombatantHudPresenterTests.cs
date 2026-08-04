@@ -352,7 +352,22 @@ namespace Game.Tests.PlayMode
                 "Initialize",
                 BindingFlags.Instance | BindingFlags.Public);
             Assert.That(method, Is.Not.Null);
-            method.Invoke(target, arguments);
+            ParameterInfo[] parameters = method.GetParameters();
+            Assert.That(arguments.Length, Is.LessThanOrEqualTo(parameters.Length));
+            var invocationArguments = new object[parameters.Length];
+            for (int index = 0; index < parameters.Length; index++)
+            {
+                if (index < arguments.Length)
+                {
+                    invocationArguments[index] = arguments[index];
+                    continue;
+                }
+
+                Assert.That(parameters[index].HasDefaultValue, Is.True, parameters[index].Name);
+                invocationArguments[index] = parameters[index].DefaultValue;
+            }
+
+            method.Invoke(target, invocationArguments);
         }
 
         private static string ReadText(Component text)

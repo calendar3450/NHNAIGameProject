@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Game.ActionMode
@@ -29,8 +30,30 @@ namespace Game.ActionMode
         private BoxCollider2D _area;
         private PlayerActionController _player;
         private CombatantBinder _playerBinder;
+        private PitFallSequence _fallSequence;
         private Vector2 _lastSafePosition;
         private bool _hasSafePosition;
+        private IHazardPitTimeSource _timeSource = UnityScaledHazardPitTimeSource.Instance;
+
+        public void ConfigureTimeSource(IHazardPitTimeSource timeSource)
+        {
+            _timeSource = timeSource ?? UnityScaledHazardPitTimeSource.Instance;
+        }
+
+        public void ConfigurePlayer(PlayerActionController player)
+        {
+            _player = player != null ? player : throw new ArgumentNullException(nameof(player));
+            if (!_player.TryGetComponent(out _playerBinder))
+            {
+                _player = null;
+                throw new InvalidOperationException("HazardPit player requires a CombatantBinder.");
+            }
+
+            if (!_player.TryGetComponent(out _fallSequence))
+            {
+                _fallSequence = _player.gameObject.AddComponent<PitFallSequence>();
+            }
+        }
 
         private void Awake()
         {
@@ -38,15 +61,34 @@ namespace Game.ActionMode
             _area.isTrigger = true;   // 판정은 폴링이지만, 솔리드 충돌로 이동을 막지 않게 유지한다
         }
 
+        private void Start()
+        {
+            if (_player != null)
+            {
+                return;
+            }
+
+            PlayerActionController scenePlayer = FindAnyObjectByType<PlayerActionController>();
+            if (scenePlayer != null && scenePlayer.TryGetComponent(out CombatantBinder binder))
+            {
+                _player = scenePlayer;
+                _playerBinder = binder;
+                if (!_player.TryGetComponent(out _fallSequence))
+                {
+                    _fallSequence = _player.gameObject.AddComponent<PitFallSequence>();
+                }
+            }
+        }
+
         private void Update()
         {
-            if (!TryResolvePlayer() || _playerBinder.State == null || _playerBinder.State.IsDead)
+            if (_player == null || _playerBinder == null || _playerBinder.State == null || _playerBinder.State.IsDead)
             {
                 return;
             }
 
             // 낙하 연출 중에는 판정·안전 지점 갱신 모두 중단 — 연출 경로가 기록되면 안 된다
-            if (_player.TryGetComponent(out PitFallSequence activeSequence) && activeSequence.IsFalling)
+            if (_fallSequence != null && _fallSequence.IsFalling)
             {
                 return;
             }
@@ -73,12 +115,9 @@ namespace Game.ActionMode
         private void Fall()
         {
             // 연출 컴포넌트는 첫 낙하 때 플레이어에 부착해 재사용한다 (씬 배선 불필요)
-            if (!_player.TryGetComponent(out PitFallSequence sequence))
-            {
-                sequence = _player.gameObject.AddComponent<PitFallSequence>();
-            }
+            _fallSequence.ConfigureTimeSource(_timeSource);
 
-            if (sequence.IsFalling)
+            if (_fallSequence.IsFalling)
             {
                 return;
             }
@@ -89,7 +128,7 @@ namespace Game.ActionMode
                 : (Vector2)transform.position + Vector2.down * (_area.bounds.extents.y + 1f);
 
             Vector2 pitCenter = (Vector2)transform.position + _area.offset;
-            sequence.Play(pitCenter, safePosition, _fallDamage, _playerBinder.State);
+            _fallSequence.Play(pitCenter, safePosition, _fallDamage, _playerBinder.State);
         }
 
         /// <summary>
@@ -114,22 +153,5 @@ namespace Game.ActionMode
         }
 
         /// <summary>씬의 플레이어를 지연 캐싱한다 — 데모 리그 등 플레이어가 없는 씬이면 false.</summary>
-        private bool TryResolvePlayer()
-        {
-            if (_player != null && _playerBinder != null)
-            {
-                return true;
-            }
-
-            _player = FindAnyObjectByType<PlayerActionController>();
-            if (_player == null || !_player.TryGetComponent(out _playerBinder))
-            {
-                _player = null;
-                _playerBinder = null;
-                return false;
-            }
-
-            return true;
-        }
     }
 }

@@ -30,6 +30,15 @@ namespace Game.GameFlow
         [Tooltip("보스 방 여부 — 클리어 시 보스 보상 테이블(CONTENT_DATA 9.2)을 사용한다")]
         [SerializeField] private bool _isBossRoom;
 
+        private EnemyController[] _proceduralInitialEnemyPrefabs;
+        private EnemyController[] _proceduralReinforcementEnemyPrefabs;
+        private bool _proceduralCombatConfigured;
+        private bool _reinforcementsActivated;
+        private int _proceduralSpawnSequence;
+        private bool _hasBeenExplored;
+        private Vector2[] _proceduralInitialSpawnAnchors = Array.Empty<Vector2>();
+        private Vector2[] _proceduralReinforcementSpawnAnchors = Array.Empty<Vector2>();
+
         // Activate 시점에 확정되는 전투 참가 적 목록 (미리 배치 + 스폰). 확정 전에는 null.
         private List<EnemyController> _activeEnemies;
 
@@ -50,6 +59,88 @@ namespace Game.GameFlow
 
         public bool IsActivated { get; private set; }
 
+        public bool HasPlannedReinforcements =>
+            _proceduralReinforcementEnemyPrefabs != null
+            && _proceduralReinforcementEnemyPrefabs.Length > 0
+            && !_reinforcementsActivated;
+
+        public event Action<Room> OnPlayerExplored;
+
+        public event Action<Room> OnPlayerVisited;
+
+        /// <summary>
+        /// Configures a combat room created by the procedural floor coordinator.
+        /// The coordinator supplies existing enemy prefabs; this room remains the
+        /// sole owner of their runtime spawn and initialization lifecycle.
+        /// </summary>
+        public void ConfigureProceduralCombat(
+            EnemyController[] initialEnemyPrefabs,
+            EnemyController[] reinforcementEnemyPrefabs,
+            bool isBossRoom)
+        {
+            if (initialEnemyPrefabs == null || initialEnemyPrefabs.Length == 0)
+            {
+                throw new ArgumentException(
+                    "A procedural combat room requires at least one initial enemy prefab.",
+                    nameof(initialEnemyPrefabs));
+            }
+
+            _proceduralInitialEnemyPrefabs = (EnemyController[])initialEnemyPrefabs.Clone();
+            _proceduralReinforcementEnemyPrefabs = reinforcementEnemyPrefabs != null
+                ? (EnemyController[])reinforcementEnemyPrefabs.Clone()
+                : Array.Empty<EnemyController>();
+            _proceduralCombatConfigured = true;
+            _reinforcementsActivated = false;
+            _proceduralSpawnSequence = 0;
+            _isBossRoom = isBossRoom;
+            IsCleared = false;
+            IsActivated = false;
+            SetDoorsActive(false);
+        }
+
+        /// <summary>
+        /// Supplies the physical blockers created with a runtime room shell. Door
+        /// locking remains controlled only by this room's combat lifecycle.
+        /// </summary>
+        public void ConfigureProceduralDoors(GameObject[] doors)
+        {
+            _doors = doors ?? Array.Empty<GameObject>();
+            SetDoorsActive(false);
+        }
+
+        public void ConfigureProceduralSpawnAnchors(
+            Vector2[] initialSpawnAnchors,
+            Vector2[] reinforcementSpawnAnchors)
+        {
+            _proceduralInitialSpawnAnchors = initialSpawnAnchors != null
+                ? (Vector2[])initialSpawnAnchors.Clone()
+                : Array.Empty<Vector2>();
+            _proceduralReinforcementSpawnAnchors = reinforcementSpawnAnchors != null
+                ? (Vector2[])reinforcementSpawnAnchors.Clone()
+                : Array.Empty<Vector2>();
+        }
+
+        /// <summary>
+        /// Sets the entry trigger to the generated room shell, so crossing any
+        /// unlocked cardinal doorway counts as entering this combat room.
+        /// </summary>
+        public void ConfigureProceduralBounds(Vector2 size)
+        {
+            if (size.x <= 0f || size.y <= 0f)
+            {
+                throw new ArgumentOutOfRangeException(nameof(size));
+            }
+
+            BoxCollider2D trigger = GetComponent<BoxCollider2D>();
+            trigger.isTrigger = true;
+            trigger.size = size;
+        }
+
+        public void UseProceduralEntryRelays()
+        {
+            GetComponent<BoxCollider2D>().enabled = false;
+        }
+
         /// <summary>미클리어 방에 플레이어가 진입했을 때 1회 발생.</summary>
         public event Action<Room> OnPlayerEntered;
 
@@ -61,7 +152,8 @@ namespace Game.GameFlow
             GetComponent<BoxCollider2D>().isTrigger = true;
 
             // 스폰 지점이 있는 방은 Awake 시점에 _enemies가 비어 있어도 클리어 상태가 아니다.
-            if ((_enemies == null || _enemies.Length == 0)
+            if (!_proceduralCombatConfigured
+                && (_enemies == null || _enemies.Length == 0)
                 && (_spawnPoints == null || _spawnPoints.Length == 0))
             {
                 IsCleared = true;
@@ -72,16 +164,29 @@ namespace Game.GameFlow
 
         private void OnTriggerEnter2D(Collider2D other)
         {
-            if (IsCleared || IsActivated)
-            {
-                return;
-            }
+            NotifyProceduralEntry(other);
+        }
 
+        internal void NotifyProceduralEntry(Collider2D other)
+        {
             // State가 null이면 아직 바인딩 전 — 방 안에 서 있는 이동형 적(Rigidbody2D 보유)이
             // 시작 시 자기 방 트리거를 발동시키는 오입장을 막는다. 플레이어는 Start에서 바인딩된다.
             if (!other.TryGetComponent<CombatantBinder>(out CombatantBinder binder) ||
                 binder.State == null ||
                 binder.Team != ProjectileTeam.Player)
+            {
+                return;
+            }
+
+            if (!_hasBeenExplored)
+            {
+                _hasBeenExplored = true;
+                OnPlayerExplored?.Invoke(this);
+            }
+
+            OnPlayerVisited?.Invoke(this);
+
+            if (IsCleared || IsActivated)
             {
                 return;
             }
@@ -136,11 +241,52 @@ namespace Game.GameFlow
         /// 전투 참가 적 목록을 확정한다: 미리 배치된 적 + 스폰 지점에서 소환한 적.
         /// 확정 이후 Enemies는 이 목록을 반환하므로 대상 선택이 소환된 적도 포함한다.
         /// </summary>
+        /// <summary>
+        /// Spawns the single planned reinforcement wave for this active room.
+        /// </summary>
+        public IReadOnlyList<EnemyState> ActivateReinforcements(
+            Transform playerTransform,
+            ProjectilePool enemyProjectilePool,
+            IProjectileHitSink hitSink)
+        {
+            if (!IsActivated || !HasPlannedReinforcements)
+            {
+                return Array.Empty<EnemyState>();
+            }
+
+            _reinforcementsActivated = true;
+            var states = new List<EnemyState>(_proceduralReinforcementEnemyPrefabs.Length);
+            for (int i = 0; i < _proceduralReinforcementEnemyPrefabs.Length; i++)
+            {
+                EnemyController spawned = SpawnProceduralEnemy(
+                    _proceduralReinforcementEnemyPrefabs[i],
+                    reinforcement: true);
+                if (spawned == null)
+                {
+                    continue;
+                }
+
+                _activeEnemies.Add(spawned);
+                states.Add(InitializeEnemy(
+                    spawned,
+                    _activeEnemies.Count - 1,
+                    playerTransform,
+                    enemyProjectilePool,
+                    hitSink));
+            }
+
+            return states;
+        }
+
         private List<EnemyController> BuildCombatants()
         {
             int preplacedCount = _enemies != null ? _enemies.Length : 0;
             int spawnPointCount = _spawnPoints != null ? _spawnPoints.Length : 0;
-            _activeEnemies = new List<EnemyController>(preplacedCount + spawnPointCount);
+            int proceduralInitialCount = _proceduralInitialEnemyPrefabs != null
+                ? _proceduralInitialEnemyPrefabs.Length
+                : 0;
+            _activeEnemies = new List<EnemyController>(
+                preplacedCount + spawnPointCount + proceduralInitialCount);
 
             for (int i = 0; i < preplacedCount; i++)
             {
@@ -164,10 +310,87 @@ namespace Game.GameFlow
                 }
             }
 
+            if (_proceduralCombatConfigured)
+            {
+                for (int i = 0; i < _proceduralInitialEnemyPrefabs.Length; i++)
+                {
+                    EnemyController spawned = SpawnProceduralEnemy(
+                        _proceduralInitialEnemyPrefabs[i],
+                        reinforcement: false);
+                    if (spawned != null)
+                    {
+                        _activeEnemies.Add(spawned);
+                    }
+                }
+            }
+
             return _activeEnemies;
         }
 
         /// <summary>방을 클리어 처리하고 문을 연다. 클리어된 방은 다시 잠기지 않는다.</summary>
+        private EnemyController SpawnProceduralEnemy(EnemyController prefab, bool reinforcement)
+        {
+            if (prefab == null)
+            {
+                Debug.LogError($"[Room] {name} has a null procedural enemy prefab.", this);
+                return null;
+            }
+
+            int spawnIndex = _proceduralSpawnSequence++;
+            Vector2[] anchors = reinforcement
+                ? _proceduralReinforcementSpawnAnchors
+                : _proceduralInitialSpawnAnchors;
+            Vector2 localOffset = anchors.Length > 0
+                ? anchors[spawnIndex % anchors.Length]
+                : GetProceduralSpawnOffset(spawnIndex);
+            Vector3 worldPosition = transform.TransformPoint(localOffset);
+            EnemyController spawned = Instantiate(prefab, worldPosition, Quaternion.identity, transform);
+            spawned.gameObject.SetActive(true);
+            spawned.gameObject.AddComponent<EnemySpawnIntro>();
+            return spawned;
+        }
+
+        private EnemyState InitializeEnemy(
+            EnemyController enemy,
+            int enemyIndex,
+            Transform playerTransform,
+            ProjectilePool enemyProjectilePool,
+            IProjectileHitSink hitSink)
+        {
+            EnemyData data = enemy.Data;
+            string enemyId = $"{name}:{data.Id}#{enemyIndex}";
+            var state = new EnemyState(
+                enemyId,
+                data.Id,
+                RunProgress.ScaleEnemyHealth(data.MaxHealth));
+            enemy.Initialize(
+                state,
+                playerTransform,
+                enemyProjectilePool,
+                hitSink,
+                RunProgress.EnemyDamageMultiplier);
+
+            if (enemy.TryGetComponent<CombatantBinder>(out CombatantBinder binder))
+            {
+                binder.Bind(enemyId, state, ProjectileTeam.Enemy);
+            }
+
+            return state;
+        }
+
+        private static Vector2 GetProceduralSpawnOffset(int spawnIndex)
+        {
+            Vector2[] offsets =
+            {
+                new Vector2(-3f, 1.5f),
+                new Vector2(3f, 1.5f),
+                new Vector2(-2.5f, -1.75f),
+                new Vector2(2.5f, -1.75f),
+                Vector2.zero
+            };
+            return offsets[spawnIndex % offsets.Length];
+        }
+
         public void MarkCleared()
         {
             IsCleared = true;
