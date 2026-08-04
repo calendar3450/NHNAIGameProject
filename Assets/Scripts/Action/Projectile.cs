@@ -182,7 +182,7 @@ namespace Game.ActionMode
 
             if (IsExplosive)
             {
-                Explode();   // 직격 대상도 폭발 반경 안이므로 광역 판정에 포함된다
+                Explode(binder);   // 직격 대상은 확정 히트 후 나머지에 광역 판정
                 return;
             }
 
@@ -193,10 +193,11 @@ namespace Game.ActionMode
         private bool IsExplosive => _explosionRadius > 0f;
 
         /// <summary>
-        /// 현재 위치에서 폭발한다: 반경 내 적군 전원에게 히트를 통지하고(무적 제외),
+        /// 현재 위치에서 폭발한다: 직격 대상이 있으면 오버랩 판정과 무관하게 먼저 확정
+        /// 히트를 통지하고, 반경 내 나머지 적군 전원에게 히트를 통지한다(무적 제외).
         /// 폭발 연출을 재생한 뒤 풀로 돌아간다. 재진입 방지로 정확히 1회만 터진다.
         /// </summary>
-        private void Explode()
+        private void Explode(CombatantBinder directTarget = null)
         {
             if (_exploded)
             {
@@ -206,12 +207,18 @@ namespace Game.ActionMode
             _exploded = true;
             Vector2 center = _rigidbody.position;
 
+            if (directTarget != null)
+            {
+                _hitSink?.HandleHit(this, directTarget);
+            }
+
             var filter = new ContactFilter2D();
             filter.NoFilter();
             int count = Physics2D.OverlapCircle(center, _explosionRadius, filter, ExplosionOverlapBuffer);
             for (int i = 0; i < count; i++)
             {
                 if (!ExplosionOverlapBuffer[i].TryGetComponent(out CombatantBinder binder)
+                    || binder == directTarget
                     || binder.Team == Team
                     || (binder.State != null && binder.State.IsInvincible))
                 {
