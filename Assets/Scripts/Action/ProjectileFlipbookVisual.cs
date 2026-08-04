@@ -14,6 +14,7 @@ namespace Game.ActionMode
         [SerializeField] private SpriteRenderer _renderer;
 
         private ProjectileVisualStyle _style;
+        private Projectile _projectile;
         private float _elapsed;
         private float _startFrameOffset;
         private bool _defaultsCaptured;
@@ -21,6 +22,12 @@ namespace Game.ActionMode
         private Color _defaultColor;
         private Vector3 _defaultScale;
         private Quaternion _defaultRotation;
+        private Vector3 _defaultLocalPosition;
+
+        private void Awake()
+        {
+            _projectile = GetComponent<Projectile>();
+        }
 
         /// <summary>발사 시 호출된다. style이 null이거나 프레임이 없으면 기본 외형으로 복원.</summary>
         public void Apply(ProjectileVisualStyle style, Vector2 direction)
@@ -44,6 +51,7 @@ namespace Game.ActionMode
             _startFrameOffset = Random.value * style.Frames.Length;   // 발사마다 위상 변화 (분사 균일화 방지)
             _renderer.color = Color.white;
             _renderer.transform.rotation = Quaternion.FromToRotation(Vector3.right, direction);
+            _renderer.transform.localPosition = _defaultLocalPosition;   // 풀 재사용 시 이전 포물선 오프셋 제거
             ApplyFrameAndScale();
         }
 
@@ -56,6 +64,42 @@ namespace Game.ActionMode
 
             _elapsed += Time.deltaTime;
             ApplyFrameAndScale();
+            ApplyArcOffset();
+        }
+
+        /// <summary>
+        /// 가짜 높이 포물선 (표현 전용): 자폭 거리 비행 진행률에 맞춰 렌더러만 위로 띄운다.
+        /// 콜라이더·판정은 바닥 평면 그대로라 탄막 회피 규칙에 영향이 없다.
+        /// </summary>
+        private void ApplyArcOffset()
+        {
+            if (_style.ArcHeight <= 0f || _projectile == null)
+            {
+                return;
+            }
+
+            float progress = _projectile.ArcProgress01;
+            if (progress < 0f)
+            {
+                return;
+            }
+
+            float height = _style.ArcHeight * 4f * progress * (1f - progress);
+            _renderer.transform.localPosition = _defaultLocalPosition + Vector3.up * height;
+        }
+
+        /// <summary>폭발 연출을 현재 스타일 프레임으로 1회 재생한다 (투사체가 풀로 돌아가도 계속 재생).</summary>
+        public void PlayExplosionBurst(Vector2 worldPosition)
+        {
+            if (_style == null || !_style.HasExplosionFrames)
+            {
+                return;
+            }
+
+            ExplosionBurstVisual.Spawn(
+                worldPosition,
+                _style,
+                _renderer != null ? _renderer.sortingOrder + 1 : 0);
         }
 
         private void ApplyFrameAndScale()
@@ -81,6 +125,7 @@ namespace Game.ActionMode
             _defaultColor = _renderer.color;
             _defaultScale = _renderer.transform.localScale;
             _defaultRotation = _renderer.transform.rotation;
+            _defaultLocalPosition = _renderer.transform.localPosition;
         }
 
         private void RestoreDefaults()
@@ -89,6 +134,7 @@ namespace Game.ActionMode
             _renderer.color = _defaultColor;
             _renderer.transform.localScale = _defaultScale;
             _renderer.transform.rotation = _defaultRotation;
+            _renderer.transform.localPosition = _defaultLocalPosition;
         }
     }
 }

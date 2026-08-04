@@ -18,6 +18,9 @@ MonoBehaviour:
   FireRate: 1
   ProjectileSpeed: 7
   Spread: 0
+  PelletCount: 1
+  DetonationDistance: 4.5
+  ExplosionRadius: 1.6
   MagazineCapacity: 6
   MaxReserveAmmo: 999
   ReloadTime: 2

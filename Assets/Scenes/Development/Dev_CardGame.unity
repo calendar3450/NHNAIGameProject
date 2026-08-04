@@ -1002,6 +1002,15 @@ MonoBehaviour:
     StartScale: 0.75
     EndScale: 1
     GrowSeconds: 0.15
+    ArcHeight: 0.6
+    ExplosionFrames:
+    - {fileID: 21300000, guid: 3eb58be70ae14b32af8d72dacb266eee, type: 3}
+    - {fileID: 21300000, guid: c6d3b8bd9c6d4944a1e371c9e79bce33, type: 3}
+    - {fileID: 21300000, guid: 09e947a0d4cc4f558e20c493acfd1f9f, type: 3}
+    - {fileID: 21300000, guid: db511b8bd6dc4d6f88de9622aa4aefc3, type: 3}
+    - {fileID: 21300000, guid: 51098e6502b6404e984d690a9f68bd05, type: 3}
+    ExplosionFramesPerSecond: 18
+    ExplosionScale: 2.5
   _playerProjectilePool: {fileID: 1853200307}
   _enemyProjectilePool: {fileID: 1829789042}
   _hud: {fileID: 1189654980}
