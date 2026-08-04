@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Enemies.EnemyData
   Id: enemy.censer
   DisplayName: "\uB0C9\uAE30 \uD5A5\uB85C"
-  MaxHealth: 40
+  MaxHealth: 30
   MoveSpeed: 1.2
   MovePattern: 2
   TerritoryRadius: 5

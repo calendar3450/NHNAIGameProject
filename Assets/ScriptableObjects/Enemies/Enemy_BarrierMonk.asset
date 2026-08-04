@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Enemies.EnemyData
   Id: enemy.monk
   DisplayName: "\uACB0\uACC4 \uC2B9\uB824"
-  MaxHealth: 60
+  MaxHealth: 40
   MoveSpeed: 1
   MovePattern: 2
   TerritoryRadius: 5

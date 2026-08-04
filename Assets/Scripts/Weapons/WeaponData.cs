@@ -1,3 +1,4 @@
+using Game.ActionMode;
 using UnityEngine;
 
 namespace Game.Weapons
@@ -40,6 +41,9 @@ namespace Game.Weapons
         [Min(0.01f)] public float ReloadTime = 1.2f;
 
         public GameObject ProjectilePrefab;
+
+        [Tooltip("탄환 외형 연출 (표현 전용) — 프레임이 비어 있으면 프리팹 기본 탄환 외형을 쓴다")]
+        public ProjectileVisualStyle ProjectileVisual;
 
         public string[] ActionTags;
 
