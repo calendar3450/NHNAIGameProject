@@ -2,64 +2,92 @@
 
 ## 문서 정보
 
-- 문서 상태: 통합·시각 회귀 수정 및 완료 Gate 통과
-- 버전: 1.4.0
+- 문서 상태: 공간 확장 구현 및 완료 Gate 통과
+- 버전: 2.0.0
 - 큰 기능 단위: 절차적 1층 생성
 - 최초 작성일: 2026-08-03
-- 최종 수정 시간: 2026-08-04 KST
+- 최종 수정 시간: 2026-08-05 03:10 KST
 - 담당자: 이서영
-- 관련 브랜치 또는 작업 범위: `feature/procedural-level-generation`
+- 관련 브랜치 또는 작업 범위: `feature/procedural-level-generation`, 절차적 레벨 공간 확장 계획 전체
 
 ## 현재 구현
 
-- `Dev_Integration.unity`를 복사하거나 숨기지 않고 빈 Scene 기반 Editor builder로 `Dev_ProceduralLevel.unity`를 생성했다. Edit 상태 root는 Camera, Light, Systems, BattleRoot, UIRoot, RewardServiceRoot, ProceduralLevelRoot의 7개뿐이며 legacy `WorldRoot`, `Room1`, `TempleTilemapRoot`는 없다.
-- Seed로 재현되는 15방 계획을 구현했다. 구성은 시작 1, 직행 전투 6, 분기 전투 6, 안전 상자 1, 보스 1이며 시작→보스 최단 경로는 7간선이다.
-- 하나의 정수 cell 기하 계획에서 가변 방 bounds, 문 socket, corridor, 바닥·벽·구덩이, 전투 trigger, 초기 적·증원·상자 anchor를 생성한다. Tilemap과 Physics2D Collider는 같은 cell 집합을 사용한다.
-- validator는 그래프와 corridor 일대일 대응, 양쪽 door socket 접속, corridor 연속성·중복/합류 금지, 관계없는 방 관통 금지, wall envelope, player footprint clearance, 필수 anchor 접근성·pit 비중첩, 균형형 크기와 좌하단 시작·우상단 보스를 검사한다.
-- 모든 생성 pit에 실제 `HazardPit`을 붙이고 player를 명시 주입한다. 기존 개발 Scene pit은 `Start`에서 한 번만 player를 캐시해 `Update`의 Find 호출 없이 호환한다.
-- 시작방을 포함한 방 재진입이 current/visited/cleared와 일치한다. 미클리어 전투방은 내부 진입 뒤 문을 잠그고, 거리 1~2/3~4/5 이상에 2/3/4명의 약한 적과 없음/중반/후반 상위 적을 배치하며, 계획된 증원까지 전멸한 뒤에만 문을 연다.
-- 미진입 방 fog는 바닥보다 앞, 외곽 벽과 실제 문보다 뒤에 표시한다. 첫 진입 뒤 fog가 제거되고 클리어 방은 계속 밝다. 미니맵은 current, visited, current의 실제 인접 방만 표시하며 1280×720과 1920×1080 기준 최소 110px cell을 사용한다.
-- Scene에는 권위 `deck.starter.common`의 10장 덱, 일반 보상표, 보스·안전 상자용 5후보 고급 보상표와 5개 UI slot을 연결했다. 안전 상자 기술 실패는 completion으로 집계하지 않고 새 token으로 재시도할 수 있다.
-- 층 재생성은 의존성과 새 plan 후보를 먼저 검증한 뒤 기존 보상·전투·pit 연출을 취소하고 runtime 등록을 교체한다. 이전 Room event와 stale generation callback은 새 층 상태를 변경하지 못한다.
-- 절차적 Scene의 카드 UI를 최신 공용 카드 HUD hierarchy로 교체하고 `BattleModeController`와 `CardDuelRunner`에 같은 HUD를 연결했다. 플레이어는 `SoldierVisual`·`SoldierAimVisual`과 총구 참조를 사용하며, 사망 시 기존 게임오버 흐름과 패널이 표시된다.
-- Temple Tile의 bottom-center pivot을 cell별 transform으로 보정해 sprite bounds 중심과 Physics cell 중심을 맞췄다. 전체 floor bounds 바깥 24 cell까지 collision 없는 wall backdrop을 floor 뒤에 채워 카메라 단색 배경이 노출되지 않게 했다.
-- 문은 방 내부 socket이 아니라 각 방향 외벽선에 놓이고 북·동·남·서 외향 법선에서 닫힌 위치로 이동한다. 보스 문 marker도 같은 외벽선 위치를 사용한다.
-- `ProceduralLevelSceneBuilder`의 private reflection helper 호출을 같은 Editor assembly의 typed `internal` 호출로 교체했다. Scene 직렬화 주입 경로와 생성 결과는 유지했다.
+### 생성 구조와 공간
+
+- 매 실행마다 Seed 기반으로 15~20개 방을 생성한다. 시작방 1개, 보스 직행 일반 전투방 6개, 분기 일반 전투방 6~11개, 안전 상자방 1개, 보스방 1개로 구성되며 모든 방은 시작방에서 도달 가능하고 되돌아갈 수 있다.
+- 시작방은 전체 외접 영역의 좌하단, 보스방은 우상단에 배치한다. 던전 외접 영역의 긴 변과 짧은 변 비율은 최대 1.4:1이다.
+- 일반 전투방은 A~E 복합 실루엣을 우선 생성하며 전체 일반 전투방의 80% 이상을 복합방으로 보장한다. E형은 최대 3개이고, 연결·도달성 검증이 실패한 방만 직사각형으로 대체한다.
+- 이동 가능한 바닥 면적 기준으로 시작방·안전 상자방 450~600타일², 직사각형 일반 전투방 550~750타일², 복합 일반 전투방 700~1,000타일², 보스방 900~1,200타일²를 사용한다. 대부분의 방은 1:1~2:1이고 3:1에 가까운 방은 층당 1~2개다.
+- 문은 벽 중앙에 고정하지 않으며 같은 벽면에 서로 다른 연결을 위한 문을 최대 2개, 방 전체에는 최대 6개까지 배치한다. 통로 폭은 2~4타일, 길이는 2~20타일이고 전투·구덩이·내부 장애물이 없는 안전 이동 구간이다.
+- 하나의 cell footprint를 바닥 Tilemap, 벽, 문, Collider, 전투 진입 영역, 구덩이, 적·증원·상자 anchor가 공유한다. 복합방은 여러 진입 영역을 하나의 Room identity와 전투·탐색 상태로 취급한다.
+- 구덩이와 내부 벽은 방의 이동 가능 면적에 비례해 배치하며, 최종 이동 가능 바닥과 모든 문·필수 anchor 사이의 접근성을 validator로 확인한다.
+
+### 전투, 보상과 진행
+
+- 일반 전투방의 상·중·하 등급은 방문·보상 횟수와 무관하게 시작방으로부터의 그래프 거리 분위수로만 정한다. 전체 일반 전투방에서 하·중·상 비율이 약 3:4:3이 되며 계층별 방 수 오차는 최대 1개다.
+- 미클리어 일반 전투방에 들어가면 해당 방의 모든 문이 닫히고 전투가 시작된다. 최초 적은 방 전체에 분산 배치되며, 상위 계층일수록 상위 적이 등장하고 약한 적·증원 수가 증가한다. 계획된 증원까지 모두 처치한 뒤에만 문이 열린다.
+- 각 일반 전투방은 클리어 시 일반 보상 1회를 제공한다. 15~20방 구성에 따라 보스 전 13~18회의 보상 기회를 제공하고, 안전 상자방 보상과 보스 고급 보상은 별도다.
+- 안전 상자방은 전투가 없는 분기방이다. 보상 선택·건너뛰기는 정확히 한 번만 집계하며 기술 실패는 완료로 집계하지 않고 새 token으로 재시도한다.
+- 보스 직전 일반 전투방을 클리어해 문이 열렸다면 미탐색 분기가 남아 있어도 보스방에 입장할 수 있다. 보스 처치 후 기존 고급 보상 완료 시 출구가 활성화된다.
+- 층 생성·재생성은 기존 유효 floor를 유지한 채 새 plan과 숨김 staging root를 검증하고 원자적으로 교체한다. 실패 시 공유 전투·보상·진행 상태와 기존 floor를 보존하고 실패 Seed, 단계, attempt, 불변조건을 오류 화면에 표시하며 새 Seed로 재시도한다.
+- 생성 중에는 이동·대시·전투 입력을 모두 억제하고 성공 또는 명시적 취소 뒤 이전 억제 상태를 복원한다.
+
+### 전장의 안개와 미니맵
+
+- 아직 입장하지 않은 방, BackdropWallTilemap 배경과 통로는 전장의 안개로 가린다. 방에 입장하면 방 내부와 테두리 벽은 선명하게 공개하고 벽 바깥 Backdrop과 통로 방향으로 3~4타일의 완만한 시각 페이드를 적용한다.
+- 공개 판정은 정확한 cell 집합으로 유지한다. 지나간 통로와 클리어한 방은 영구 공개되며 미방문 방의 내부 형태는 공개하지 않는다.
+- uGUI 미니맵은 방문한 방의 실제 단순화 실루엣, 현재 위치, 공개 통로와 인접 미확인 방 표식을 표시한다. 인접 미확인 방까지의 연결선 전체는 표시하되 그 방의 크기와 형태는 숨긴다.
+- 미니맵 렌더 범위는 전체 숨김 던전이 아니라 현재 공개된 실루엣과 연결선을 기준으로 맞춰 1280×720과 1920×1080에서 판독 가능하게 유지한다. 카드 모드에서는 숨기고 액션 모드 복귀 시 같은 탐색 상태로 다시 표시한다.
+
+### Scene과 UI
+
+- 전용 Scene `Assets/Scenes/Development/Dev_ProceduralLevel.unity`만 사용하며 `Dev_Integration.unity`와 `Assets/Scenes/Game.unity`은 변경하지 않았다.
+- Scene builder는 typed helper를 사용해 최신 카드 HUD, 플레이어 Soldier visual·애니메이션, 게임오버 흐름, 체력·탄약·재장전 HUD, 기본총·라이플·화염방사기 카탈로그와 화염방사기 투사체 시각을 연결한다.
+- 벽·바닥 sprite와 Physics cell 중심을 일치시키고, 카메라에 노출되는 floor 바깥 영역은 충돌 없는 Backdrop wall로 채운다. 일반 문과 붉은 보스 문은 각 socket의 외벽 연장선에 배치한다.
+- Scene builder는 대상 경로와 미저장 Scene을 사전 검사하며 같은 입력으로 연속 두 번 실행해도 7개 root 구조와 직렬화 참조가 중복되지 않는다.
 
 ## 현재 검증
 
-- Unity 컴파일: 성공.
-- 이번 회귀 수정 집중 EditMode: 최신 카드 HUD·Soldier visual·게임오버 직렬화와 기하 규칙을 포함해 15/15 통과.
-- 전체 EditMode: 최종 코드 기준 920/920 통과, 실패·건너뜀 0.
-- 집중 PlayMode: materialization, backdrop bounds, tile pivot 보정, 네 방향 door 시작·종료, 전용 Scene, 실제 카드 모드 5장 hand bind, HP 0→게임오버, 방 전투와 stale Room 격리 10/10 통과.
-- 전체 PlayMode: 최종 코드 기준 155/155 통과. `BlockHudPresenter.Initialize`의 선택 인자를 reflection fixture가 보충하도록 수정해 기존 SetUp 실패 9개도 해소했다.
-- helper API 리팩터링 집중 검증: Scene builder 재생성 성공, 구조 EditMode 2/2, 전용 Scene PlayMode 3/3 통과 후 전체 EditMode 920/920과 PlayMode 155/155를 다시 확인했다.
-- Console: 전체 테스트 로그를 지우고 `Dev_ProceduralLevel`을 다시 연 유휴 상태에서 Error 0을 확인했다.
-- 시각 확인: 1200x675 Game View에서 Soldier 표시, wall backdrop의 화면 채움, 최신 카드 HUD hierarchy, 동쪽 문의 외벽선 정렬을 캡처했다.
-- 사용자 수동 테스트: 실제 플레이에서 이동·문 잠금/해제·카드 모드·플레이어 스프라이트와 애니메이션·wall backdrop·HP 0 게임오버가 정상 동작함을 확인했다.
-- Scene 보호: `Dev_Integration.unity`와 `Game.unity`의 tracked diff는 없다.
-- Web 빌드·브라우저 검증: 미실행. 현재 요청 범위에서 명시되지 않은 선택 검증이다.
+- Unity 연결: `NHNAIGameProject@5b4d8a6ff189e802`, 활성 Scene `Dev_ProceduralLevel`.
+- Unity 컴파일: 성공, 최종 유휴 Console Error 0.
+- Scene builder: 메뉴에서 연속 2회 재생성 성공. 최종 root 7개, Scene validation 누락 script 0, broken prefab 0.
+- 집중 EditMode: 생성기·안전 보상·RunProgress·미니맵 정책 47/47 통과.
+- Seed 보정 검증: 명시적 16개 calibration 테스트 16/16 통과, 총 1,024개 holdout Seed 검증. 마지막 64 Seed batch는 fallback 23개, 총 19,258.078ms, 최장 Seed 1,060.089ms였다. 2초는 완료 차단 기준이 아닌 관찰 지표다.
+- 전체 EditMode: 962개 중 946 통과, 실패 0, calibration explicit 16개 건너뜀. 건너뛴 16개는 위 별도 실행에서 모두 통과했다.
+- 절차적 Scene 집중 PlayMode: 9/9 통과.
+- 테스트 격리 회귀: 절차적 방 전투 뒤 탄환 충돌 픽스처 연속 실행 15/15 통과.
+- 전체 PlayMode: 167/167 통과, 실패·건너뜀 0, 92.624초.
+- 시각 검토: 1280×720 및 1920×1080에서 방 실루엣 미니맵 크기·현재 위치·연결선, 카드 모드 숨김, 방과 벽의 fog 경계, HUD·플레이어·벽·Backdrop, 붉은 보스 문, 화염방사기 HUD·발사 시각을 캡처해 확인했다.
+- 사용자 수동 테스트: 공간 확장 전 기준의 이동·문 잠금/해제·카드 모드·플레이어 시각·게임오버 흐름은 정상 동작 확인 기록이 있다. 이번 공간 확장 결과에 대한 최종 장시간 수동 플레이는 별도 선택 검증이다.
+- Web 빌드·브라우저 검증: 미실행. 현재 요청에 명시되지 않은 선택 검증이므로 완료 차단 조건에 포함하지 않았다.
 
 ## 완료 Gate
 
-- Unity 컴파일, 전체 EditMode 920/920, 전체 PlayMode 155/155, 유휴 Console Error 0을 확인했다.
-- 사용자가 실제 플레이 수동 테스트에서 이번 회귀 수정 범위가 정상 동작함을 확인했다.
-- Web 빌드·브라우저 검증은 이번 요청 범위에 포함되지 않은 선택 검증으로 미실행이다.
+- 승인된 공간 확장 계획의 필수 구현, 공식 명세, 실제 diff, 자동화 테스트와 시각 증거를 대조했다.
+- 코드 리뷰의 중요 미해결 항목은 없다. 생성 transaction, 입력 억제, 오류 진단, 보상 exactly-once, Scene builder 반복 실행과 테스트 상태 격리 문제를 구현 또는 테스트로 보강했다.
+- Unity 컴파일, 관련·전체 EditMode, 관련·전체 PlayMode, Scene validation, Console Error 0을 확인해 완료 Gate는 PASS다.
 
-## 선택 후속 작업
+## 남은 위험과 선택 후속 작업
 
-- Web 빌드·브라우저 검증은 사용자가 명시적으로 요청할 때 실행한다.
-- 실제 Temple asset 기반 sprite bounds/collider 자동 비교와 Soldier 8방향 입력 애니메이션 자동화는 수동 검증을 보완하는 선택 테스트 작업이다.
-- 스테이징·커밋·push·Pull Request는 별도 사용자 승인 전에는 수행하지 않는다.
+- `DungeonFloorPlan.cs`는 생성 단계가 한 파일에 밀집돼 있어 유지보수 관점의 후속 분리가 가능하지만 현재 동작 변경이나 완료 차단 사유는 아니다.
+- Scene builder의 연속 실행은 실제 Editor 메뉴 실행과 구조 테스트로 검증했으나 builder 전체를 독립 실행하는 전용 자동화 fixture는 선택 보강 항목이다.
+- 생성 시간 2초는 권장 관찰값이다. 현재 Editor holdout에서는 최장 Seed가 2초 이내였지만 PC Web 빌드 성능은 측정하지 않았다.
+- 사용자 요청 시 실제 15~20방 장시간 탐색, 보스 직행·분기 파밍, 여러 해상도에서 fog·미니맵을 다시 수동 확인할 수 있다.
+
+## 권장 커밋 메시지
+
+- `feat(procedural-level): 확장형 던전 생성 완료 보강`
+- `docs(progress): 절차적 레벨 생성 완료 검증 갱신`
 
 ## 변경 이력
 
 | 버전 | 수정 시간 | 담당자 | 변경 내용 |
 |---|---|---|---|
-| 0.1.0 | 2026-08-03 KST | 이서영 | 초기 절차 생성 구현 기록 |
+| 0.1.0 | 2026-08-03 KST | 이서영 | 초기 절차적 레벨 생성 구현 기록 |
 | 0.7.0 | 2026-08-04 KST | 이서영 | 과거 Dev_Integration 기반 겹침 회귀 진단 기록 |
-| 1.0.0 | 2026-08-04 KST | 이서영 | 빈 Scene 기반 단일 기하 원본 재구현, 보상·탐색·전투·검증 결과와 남은 Gate 반영 |
-| 1.1.0 | 2026-08-04 KST | 이서영 | 최신 카드·Soldier·게임오버 연결 복구, 타일 피벗·배경 wall·문 외벽선 수정과 회귀 검증 반영 |
+| 1.0.0 | 2026-08-04 KST | 이서영 | 빈 Scene 기반 단일 기하 재구축, 보상·탐색·전투·검증 결과와 임시 Gate 반영 |
+| 1.1.0 | 2026-08-04 KST | 이서영 | 최신 카드·Soldier·게임오버 연결 복구, 타일·벽·배경·문 외벽선 수정과 회귀 검증 반영 |
 | 1.2.0 | 2026-08-04 KST | 이서영 | 사용자 수동 플레이 검증과 완료 Gate PASS 반영 |
 | 1.3.0 | 2026-08-04 KST | 이서영 | 필수 완료 범위와 선택 후속 작업·기술 부채 구분 |
-| 1.4.0 | 2026-08-04 KST | 이서영 | Scene builder private reflection 의존성 제거와 typed internal helper 검증 반영 |
+| 1.4.0 | 2026-08-04 KST | 이서영 | Scene builder private reflection 의존성 제거와 typed helper 검증 반영 |
+| 2.0.0 | 2026-08-05 03:10 KST | 이서영 | 15~20방 공간 확장, 복합방·가변 통로·거리 분위수, fog·실루엣 미니맵, HUD·생성 transaction과 전체 완료 검증 반영 |
