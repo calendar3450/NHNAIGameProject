@@ -284,6 +284,9 @@ namespace Game.Tests.PlayMode
             Assert.That(battle.ActiveRoom, Is.Not.Null);
             Assert.That(battle.ActiveRoom.Enemies, Is.Not.Empty);
 
+            ProceduralMinimapPresenter minimap = Object.FindAnyObjectByType<ProceduralMinimapPresenter>();
+            Assert.That(minimap.IsVisibleForCurrentMode, Is.True);
+
             BattleModeController mode = Object.FindAnyObjectByType<BattleModeController>();
             MethodInfo enterCardMode = typeof(BattleModeController).GetMethod(
                 "EnterCardMode",
@@ -298,6 +301,7 @@ namespace Game.Tests.PlayMode
             Assert.That(mode.HasActiveCardSession, Is.True);
             Assert.That(cardHud.gameObject.activeInHierarchy, Is.True);
             Assert.That(Object.FindObjectsByType<CardView>(FindObjectsInactive.Exclude), Has.Length.EqualTo(5));
+            Assert.That(minimap.IsVisibleForCurrentMode, Is.False);
         }
 
         private sealed class FixedPitTimeSource : IHazardPitTimeSource

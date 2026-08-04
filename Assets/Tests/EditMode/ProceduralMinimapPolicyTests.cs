@@ -52,6 +52,67 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void Snapshot_UsesVisitedSilhouetteAndHidesAdjacentRoomShape()
+        {
+            DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(42), 42).Generate();
+            var state = new RoomExplorationState(plan);
+            string adjacentId = state.AdjacentPreviewRoomIds.First();
+
+            ProceduralMinimapSnapshot snapshot = ProceduralMinimapPolicy.BuildSnapshot(plan, state);
+            DungeonMinimapRoom start = snapshot.Rooms.Single(room => room.RoomId == plan.StartRoomId);
+            DungeonMinimapRoom adjacent = snapshot.Rooms.Single(room => room.RoomId == adjacentId);
+
+            Assert.That(start.IsUnknown, Is.False);
+            Assert.That(start.FootprintCells,
+                Is.EquivalentTo(plan.Geometry.RoomById(plan.StartRoomId).BaseFloorCells));
+            Assert.That(adjacent.IsUnknown, Is.True);
+            Assert.That(adjacent.FootprintCells, Is.Empty);
+            Assert.That(adjacent.IsBoss,
+                Is.EqualTo(plan.RoomById(adjacentId).Kind == DungeonRoomKind.Boss));
+        }
+
+        [Test]
+        public void Snapshot_VisibleConnectionKeepsItsEntireGeneratedCorridor()
+        {
+            DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(42), 42).Generate();
+            var state = new RoomExplorationState(plan);
+
+            ProceduralMinimapSnapshot snapshot = ProceduralMinimapPolicy.BuildSnapshot(plan, state);
+            foreach (DungeonMinimapCorridor corridor in snapshot.Corridors)
+            {
+                Assert.That(corridor.FloorCells,
+                    Is.EquivalentTo(plan.Geometry.Corridors
+                        .Single(candidate => candidate.ConnectionId == corridor.ConnectionId)
+                        .FloorCells));
+            }
+        }
+
+        [Test]
+        public void Presenter_UnchangedRevisionDoesNotRebuildSilhouetteTexture()
+        {
+            DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(42), 42).Generate();
+            var state = new RoomExplorationState(plan);
+            var gameObject = new GameObject("MinimapPresenterTest");
+            try
+            {
+                var presenter = gameObject.AddComponent<ProceduralMinimapPresenter>();
+                presenter.Configure(plan, state);
+                int initialBuilds = presenter.TextureBuildCount;
+
+                Assert.That(presenter.Refresh(), Is.False);
+                Assert.That(presenter.TextureBuildCount, Is.EqualTo(initialBuilds));
+
+                state.MarkCleared(plan.StartRoomId);
+                Assert.That(presenter.Refresh(), Is.True);
+                Assert.That(presenter.TextureBuildCount, Is.EqualTo(initialBuilds + 1));
+            }
+            finally
+            {
+                Object.DestroyImmediate(gameObject);
+            }
+        }
+
+        [Test]
         public void ReturningToStart_ReplacesPreviousRoomAdjacentPreview()
         {
             DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(42), 42).Generate();
@@ -77,7 +138,9 @@ namespace Game.Tests.EditMode
 
             ProceduralMinimapLayout layout = ProceduralMinimapPresenter.CalculateLayout(plan, width, height);
 
-            Assert.That(layout.CellSize, Is.GreaterThanOrEqualTo(110f));
+            Assert.That(layout.CellSize, Is.GreaterThan(0f));
+            Assert.That(layout.Panel.width, Is.GreaterThanOrEqualTo(width * 0.3f));
+            Assert.That(layout.Panel.height, Is.GreaterThanOrEqualTo(height * 0.3f));
             Assert.That(layout.Panel.xMin, Is.GreaterThanOrEqualTo(0f));
             Assert.That(layout.Panel.yMin, Is.GreaterThanOrEqualTo(0f));
             Assert.That(layout.Panel.xMax, Is.LessThanOrEqualTo(width));

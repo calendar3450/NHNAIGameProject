@@ -1,6 +1,6 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
+using Game.Battle;
+using Game.Core.Runtime;
 using UnityEngine;
 
 namespace Game.GameFlow.ProceduralLevel
@@ -23,117 +23,149 @@ namespace Game.GameFlow.ProceduralLevel
 
     public sealed class ProceduralMinimapPresenter : MonoBehaviour
     {
+        private const float Padding = 18f;
+        private const float TitleHeight = 34f;
+
+        private readonly ProceduralMinimapGraphic _graphic = new ProceduralMinimapGraphic();
         private DungeonFloorPlan _plan;
         private RoomExplorationState _exploration;
-        private HashSet<string> _visible = new HashSet<string>(StringComparer.Ordinal);
-        private IReadOnlyList<DungeonMinimapEdge> _edges = Array.Empty<DungeonMinimapEdge>();
+        private ActionBattleController _battle;
+        private ProceduralMinimapSnapshot _snapshot;
         private GUIStyle _panelStyle;
-        private GUIStyle _roomStyle;
+        private GUIStyle _markerStyle;
+        private int _appliedRevision = -1;
 
-        public void Configure(DungeonFloorPlan plan, RoomExplorationState exploration)
+        public bool IsVisibleForCurrentMode => _plan != null
+            && _exploration != null
+            && (_battle == null || _battle.Context == null
+                || _battle.Context.CurrentBattleMode == BattleMode.ActionMode);
+        public int TextureBuildCount => _graphic.BuildCount;
+        public ProceduralMinimapSnapshot Snapshot => _snapshot;
+
+        public void Configure(
+            DungeonFloorPlan plan,
+            RoomExplorationState exploration,
+            ActionBattleController battle = null)
         {
             _plan = plan ?? throw new ArgumentNullException(nameof(plan));
             _exploration = exploration ?? throw new ArgumentNullException(nameof(exploration));
+            _battle = battle;
+            _appliedRevision = -1;
             Refresh();
         }
 
-        public void Refresh()
+        public bool Refresh()
         {
             if (_plan == null || _exploration == null)
             {
-                _visible.Clear();
-                _edges = Array.Empty<DungeonMinimapEdge>();
-                return;
+                _snapshot = null;
+                return false;
             }
 
-            _visible = ProceduralMinimapPolicy.VisibleRoomIds(_exploration);
-            _edges = ProceduralMinimapPolicy.VisibleEdges(_plan, _visible);
+            if (_appliedRevision == _exploration.Revision)
+            {
+                return false;
+            }
+
+            _snapshot = ProceduralMinimapPolicy.BuildSnapshot(_plan, _exploration);
+            _graphic.Rebuild(_snapshot, _plan.Geometry.WorldBounds);
+            _appliedRevision = _exploration.Revision;
+            return true;
         }
 
         public void Clear()
         {
             _plan = null;
             _exploration = null;
-            _visible.Clear();
-            _edges = Array.Empty<DungeonMinimapEdge>();
+            _battle = null;
+            _snapshot = null;
+            _appliedRevision = -1;
+            _graphic.Dispose();
         }
+
+        private void OnDestroy() => _graphic.Dispose();
 
         private void OnGUI()
         {
-            if (_plan == null || _exploration == null)
+            if (!IsVisibleForCurrentMode || _snapshot == null || _graphic.Texture == null)
             {
                 return;
             }
 
-            int minX = _plan.Rooms.Min(room => room.Position.X);
-            int maxX = _plan.Rooms.Max(room => room.Position.X);
-            int minY = _plan.Rooms.Min(room => room.Position.Y);
-            int maxY = _plan.Rooms.Max(room => room.Position.Y);
-            ProceduralMinimapLayout layout = CalculateLayout(_plan, Screen.width, Screen.height);
-            float cell = layout.CellSize;
-            float padding = layout.Padding;
-            float titleHeight = layout.TitleHeight;
-            float width = layout.Panel.width;
-            float height = layout.Panel.height;
-            float panelX = layout.Panel.x;
-            float panelY = layout.Panel.y;
             EnsureStyles();
-            GUI.Box(new Rect(panelX, panelY, width, height), "MINIMAP", _panelStyle);
-
-            GUI.color = new Color(0.75f, 0.78f, 0.84f, 0.9f);
-            foreach (DungeonMinimapEdge edge in _edges)
-            {
-                Vector2 first = Center(_plan.RoomById(edge.FirstRoomId));
-                Vector2 second = Center(_plan.RoomById(edge.SecondRoomId));
-                if (Mathf.Approximately(first.x, second.x))
-                {
-                    GUI.Box(new Rect(first.x - 4f, Mathf.Min(first.y, second.y), 8f, Mathf.Abs(second.y - first.y)), GUIContent.none);
-                }
-                else
-                {
-                    GUI.Box(new Rect(Mathf.Min(first.x, second.x), first.y - 4f, Mathf.Abs(second.x - first.x), 8f), GUIContent.none);
-                }
-            }
-
-            foreach (DungeonRoomPlan room in _plan.Rooms.Where(room => _visible.Contains(room.Id)))
-            {
-                bool current = room.Id == _exploration.CurrentRoomId;
-                bool cleared = _exploration.ClearedRoomIds.Contains(room.Id);
-                GUI.color = current ? Color.white
-                    : room.Kind == DungeonRoomKind.Boss ? new Color(1f, 0.25f, 0.15f)
-                    : cleared ? new Color(0.35f, 0.9f, 0.55f)
-                    : new Color(0.38f, 0.68f, 1f);
-                string label = current ? "@" : room.Kind == DungeonRoomKind.Boss ? "B"
-                    : room.Kind == DungeonRoomKind.Start ? "S"
-                    : room.Kind == DungeonRoomKind.SafeChest ? "C" : string.Empty;
-                Vector2 center = Center(room);
-                float size = cell - 8f;
-                GUI.Box(new Rect(center.x - size * 0.5f, center.y - size * 0.5f, size, size), label, _roomStyle);
-            }
-
+            ProceduralMinimapLayout layout = CalculateLayout(_plan, Screen.width, Screen.height);
             GUI.color = Color.white;
+            GUI.Box(layout.Panel, "MINIMAP", _panelStyle);
+            float contentWidth = _plan.Geometry.WorldBounds.Width * layout.CellSize;
+            float contentHeight = _plan.Geometry.WorldBounds.Height * layout.CellSize;
+            Rect content = new Rect(
+                layout.Panel.x + (layout.Panel.width - contentWidth) * 0.5f,
+                layout.Panel.y + layout.TitleHeight
+                    + (layout.Panel.height - layout.TitleHeight - contentHeight) * 0.5f,
+                contentWidth,
+                contentHeight);
+            GUI.DrawTexture(content, _graphic.Texture, ScaleMode.StretchToFill, true);
 
-            Vector2 Center(DungeonRoomPlan room) => new Vector2(
-                panelX + padding + (room.Position.X - minX) * cell + cell * 0.5f,
-                panelY + titleHeight + padding + (maxY - room.Position.Y) * cell + cell * 0.5f);
+            foreach (DungeonMinimapRoom room in _snapshot.Rooms)
+            {
+                if (!room.IsUnknown)
+                {
+                    continue;
+                }
+
+                Vector2 center = ScreenPoint(room.Anchor, content, layout.CellSize);
+                float size = Mathf.Clamp(layout.CellSize * 5f, 14f, 26f);
+                GUI.color = room.IsBoss
+                    ? new Color(1f, 0.25f, 0.15f)
+                    : new Color(0.38f, 0.68f, 1f);
+                GUI.Box(
+                    new Rect(center.x - size * 0.5f, center.y - size * 0.5f, size, size),
+                    room.IsBoss ? "B" : "?",
+                    _markerStyle);
+            }
+
+            DungeonCell playerCell = PlayerCell();
+            Vector2 player = ScreenPoint(playerCell, content, layout.CellSize);
+            GUI.color = new Color(0.2f, 1f, 0.95f);
+            GUI.Label(new Rect(player.x - 11f, player.y - 14f, 22f, 28f), "●", _markerStyle);
+            GUI.color = Color.white;
+        }
+
+        private DungeonCell PlayerCell()
+        {
+            if (_battle != null && _battle.Player != null)
+            {
+                Vector3 position = _battle.Player.transform.position;
+                return new DungeonCell(Mathf.FloorToInt(position.x), Mathf.FloorToInt(position.y));
+            }
+
+            return _plan.Geometry.RoomById(_exploration.CurrentRoomId).CenterAnchor;
+        }
+
+        private Vector2 ScreenPoint(DungeonCell cell, Rect content, float scale)
+        {
+            DungeonCellRect bounds = _plan.Geometry.WorldBounds;
+            return new Vector2(
+                content.x + (cell.X - bounds.XMin + 0.5f) * scale,
+                content.yMax - (cell.Y - bounds.YMin + 0.5f) * scale);
         }
 
         private void EnsureStyles()
         {
-            if (_panelStyle != null && _roomStyle != null)
+            if (_panelStyle != null && _markerStyle != null)
             {
                 return;
             }
 
             _panelStyle = new GUIStyle(GUI.skin.box)
             {
-                fontSize = 22,
+                fontSize = 20,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.UpperCenter
             };
-            _roomStyle = new GUIStyle(GUI.skin.box)
+            _markerStyle = new GUIStyle(GUI.skin.box)
             {
-                fontSize = 28,
+                fontSize = 18,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter
             };
@@ -149,20 +181,17 @@ namespace Game.GameFlow.ProceduralLevel
                 throw new ArgumentNullException(nameof(plan));
             }
 
-            int minX = plan.Rooms.Min(room => room.Position.X);
-            int maxX = plan.Rooms.Max(room => room.Position.X);
-            int minY = plan.Rooms.Min(room => room.Position.Y);
-            int maxY = plan.Rooms.Max(room => room.Position.Y);
-            float cell = Mathf.Clamp(Mathf.Min(screenWidth, screenHeight) * 0.15f, 110f, 150f);
-            const float padding = 22f;
-            const float titleHeight = 38f;
-            float width = (maxX - minX + 1) * cell + padding * 2f;
-            float height = (maxY - minY + 1) * cell + padding * 2f + titleHeight;
+            float panelWidth = Mathf.Clamp(screenWidth * 0.34f, 384f, 650f);
+            float panelHeight = Mathf.Clamp(screenHeight * 0.42f, 260f, 470f);
+            float availableWidth = panelWidth - Padding * 2f;
+            float availableHeight = panelHeight - Padding * 2f - TitleHeight;
+            DungeonCellRect bounds = plan.Geometry.WorldBounds;
+            float scale = Mathf.Min(availableWidth / bounds.Width, availableHeight / bounds.Height);
             return new ProceduralMinimapLayout(
-                new Rect(screenWidth - width - 20f, 20f, width, height),
-                cell,
-                padding,
-                titleHeight);
+                new Rect(screenWidth - panelWidth - 20f, 20f, panelWidth, panelHeight),
+                scale,
+                Padding,
+                TitleHeight);
         }
     }
 }

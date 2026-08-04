@@ -122,7 +122,7 @@ namespace Game.GameFlow.ProceduralLevel
                 Mathf.FloorToInt(playerPosition.x),
                 Mathf.FloorToInt(playerPosition.y));
             _fogPresenter.Configure(_plan, _exploration, _materialization.FogTilemap);
-            _minimapPresenter.Configure(_plan, _exploration);
+            _minimapPresenter.Configure(_plan, _exploration, _battle);
             ApplyExplorationPresentation();
             Debug.Log($"[ProceduralLevelCoordinator] Generated validated 15-room floor with seed {seed}.", this);
         }

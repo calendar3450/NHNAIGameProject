@@ -52,7 +52,12 @@ namespace Game.GameFlow.ProceduralLevel
 
             CurrentRoomId = roomId;
             _visited.Add(roomId);
+            int revisionBeforeReveal = Revision;
             RevealRoom(roomId);
+            if (Revision == revisionBeforeReveal)
+            {
+                TouchState();
+            }
             return true;
         }
 
@@ -79,8 +84,12 @@ namespace Game.GameFlow.ProceduralLevel
         public void MarkCleared(string roomId)
         {
             _plan.RoomById(roomId);
-            _visited.Add(roomId);
-            _cleared.Add(roomId);
+            bool changed = _visited.Add(roomId);
+            changed |= _cleared.Add(roomId);
+            if (changed)
+            {
+                TouchState();
+            }
         }
 
         private void RevealRoom(string roomId)
@@ -114,6 +123,12 @@ namespace Game.GameFlow.ProceduralLevel
 
             Revision++;
             return true;
+        }
+
+        private void TouchState()
+        {
+            _lastChanged.Clear();
+            Revision++;
         }
 
         private static IEnumerable<DungeonCell> RasterizeLine(DungeonCell from, DungeonCell to)
