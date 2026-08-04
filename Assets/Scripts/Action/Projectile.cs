@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Game.Infrastructure.Pooling;
 using UnityEngine;
 
@@ -35,6 +36,10 @@ namespace Game.ActionMode
         private float _detonationDistance;
         private float _explosionRadius;
         private bool _exploded;
+        private int _pierceRemaining;
+
+        // 관통 탄환이 이미 타격한 대상 — 대상이 탄환 위에서 재진입해도 같은 탄환에 두 번 맞지 않는다
+        private readonly List<CombatantBinder> _piercedTargets = new List<CombatantBinder>(4);
 
         public ProjectileTeam Team { get; private set; }
 
@@ -89,6 +94,8 @@ namespace Game.ActionMode
             _detonationDistance = data.DetonationDistance;
             _explosionRadius = data.ExplosionRadius;
             _exploded = false;
+            _pierceRemaining = data.PierceCount;
+            _piercedTargets.Clear();
             _ownerPool = ownerPool;
             _hitSink = hitSink;
         }
@@ -186,7 +193,20 @@ namespace Game.ActionMode
                 return;
             }
 
+            if (_piercedTargets.Contains(binder))
+            {
+                return;   // 이미 관통하며 타격한 대상 — 같은 탄환에 중복 피격 금지
+            }
+
             _hitSink?.HandleHit(this, binder);
+
+            if (_pierceRemaining > 0)
+            {
+                _pierceRemaining--;
+                _piercedTargets.Add(binder);
+                return;   // 관통 — 소멸하지 않고 계속 비행한다 (저격총)
+            }
+
             ReturnToPool();
         }
 
@@ -257,6 +277,8 @@ namespace Game.ActionMode
             _detonationDistance = 0f;
             _explosionRadius = 0f;
             _exploded = false;
+            _pierceRemaining = 0;
+            _piercedTargets.Clear();   // 풀 재사용 시 이전 대상 참조가 남지 않도록 비운다
         }
 
         private void ReturnToPool()
@@ -291,7 +313,8 @@ namespace Game.ActionMode
             float homingDurationSeconds = 0f,
             int slowTurnsOnHit = 0,
             float detonationDistance = 0f,
-            float explosionRadius = 0f)
+            float explosionRadius = 0f,
+            int pierceCount = 0)
         {
             if (hitIndex < 0)
             {
@@ -299,6 +322,14 @@ namespace Game.ActionMode
                     nameof(hitIndex),
                     hitIndex,
                     "타격 인덱스는 음수일 수 없습니다.");
+            }
+
+            if (pierceCount < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(pierceCount),
+                    pierceCount,
+                    "관통 수는 음수일 수 없습니다.");
             }
 
             Origin = origin;
@@ -317,6 +348,7 @@ namespace Game.ActionMode
             SlowTurnsOnHit = slowTurnsOnHit;
             DetonationDistance = detonationDistance;
             ExplosionRadius = explosionRadius;
+            PierceCount = pierceCount;
         }
 
         public Vector2 Origin { get; }
@@ -351,5 +383,8 @@ namespace Game.ActionMode
 
         /// <summary>폭발 반경 — 0이면 단일 대상 탄환 (기존 동작).</summary>
         public float ExplosionRadius { get; }
+
+        /// <summary>첫 명중 후 추가로 관통할 수 있는 적 수 — 0이면 첫 명중에 소멸.</summary>
+        public int PierceCount { get; }
     }
 }

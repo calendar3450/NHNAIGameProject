@@ -33,6 +33,9 @@ namespace Game.Weapons
         [Tooltip("폭발 반경 — 착탄·자폭 시 반경 내 적군 전원 피해. 0이면 단일 대상 탄환")]
         [Min(0f)] public float ExplosionRadius;
 
+        [Tooltip("첫 명중 후 추가로 관통할 수 있는 적 수 (저격총). 0이면 첫 명중에 소멸")]
+        [Min(0)] public int PierceCount;
+
         [Min(1)] public int MagazineCapacity = 12;
 
         [Tooltip("유한 예비 탄약. 테스트 데이터는 크게 설정한다 (DEVELOPMENT_PLAN 15절)")]
@@ -52,7 +55,7 @@ namespace Game.Weapons
             return new WeaponStats(
                 Damage, FireRate, ProjectileSpeed, Spread,
                 MagazineCapacity, MaxReserveAmmo, ReloadTime, PelletCount,
-                DetonationDistance, ExplosionRadius);
+                DetonationDistance, ExplosionRadius, PierceCount);
         }
     }
 }
