@@ -68,7 +68,7 @@ namespace Game.GameFlow.ProceduralLevel
 
         [SerializeField] private ProceduralLevelTheme _theme = new ProceduralLevelTheme();
 
-        private GameObject _materializedRoot;
+        private ProceduralLevelMaterialization _current;
 
         public Sprite PortalSprite => _theme.DoorSprite;
 
@@ -141,35 +141,74 @@ namespace Game.GameFlow.ProceduralLevel
 
         public void Commit(ProceduralLevelMaterialization prepared)
         {
+            ProceduralLevelMaterialization previous = Swap(prepared);
+            CompleteSwap(previous);
+        }
+
+        public ProceduralLevelMaterialization Swap(ProceduralLevelMaterialization prepared)
+        {
             if (prepared == null)
             {
                 throw new ArgumentNullException(nameof(prepared));
             }
 
-            Clear();
-            _materializedRoot = prepared.Root;
-            _materializedRoot.SetActive(true);
+            ProceduralLevelMaterialization previous = _current;
+            if (previous?.Root != null)
+            {
+                previous.Root.SetActive(false);
+            }
+
+            _current = prepared;
+            prepared.Root.SetActive(true);
+            return previous;
+        }
+
+        public void CompleteSwap(ProceduralLevelMaterialization previous) => Discard(previous);
+
+        public void RollbackSwap(
+            ProceduralLevelMaterialization previous,
+            ProceduralLevelMaterialization failed)
+        {
+            if (ReferenceEquals(_current, failed))
+            {
+                _current = previous;
+            }
+
+            DiscardDetached(failed);
+            if (previous?.Root != null)
+            {
+                previous.Root.SetActive(true);
+            }
         }
 
         public void Clear()
         {
-            if (_materializedRoot == null)
+            if (_current == null)
             {
                 return;
             }
 
-            DestroyRoot(_materializedRoot);
-            _materializedRoot = null;
+            ProceduralLevelMaterialization current = _current;
+            _current = null;
+            DiscardDetached(current);
         }
 
         public void Discard(ProceduralLevelMaterialization prepared)
         {
-            if (prepared == null || prepared.Root == _materializedRoot)
+            if (prepared == null || ReferenceEquals(prepared, _current))
             {
                 return;
             }
 
-            DestroyRoot(prepared.Root);
+            DiscardDetached(prepared);
+        }
+
+        private static void DiscardDetached(ProceduralLevelMaterialization materialization)
+        {
+            if (materialization?.Root != null)
+            {
+                DestroyRoot(materialization.Root);
+            }
         }
 
         private static void DestroyRoot(GameObject root)

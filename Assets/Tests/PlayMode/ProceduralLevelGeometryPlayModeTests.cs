@@ -174,14 +174,16 @@ namespace Game.Tests.PlayMode
                 var visual = new GameObject("DoorVisual");
                 visual.transform.SetParent(root.transform, false);
                 visuals.Add(visual.transform);
-                root.AddComponent<DoorCloseVisual>().Configure(visual.transform, direction);
+                DoorCloseVisual door = root.AddComponent<DoorCloseVisual>();
+                door.Configure(visual.transform, direction);
+                door.ConfigureTimeSource(new FixedDoorTimeSource(0.3f));
 
                 root.SetActive(true);
                 Vector2 worldOffset = visual.transform.position - root.transform.position;
                 Assert.That(Vector2.Distance(worldOffset, direction * 6f), Is.LessThan(0.001f));
             }
 
-            yield return new WaitForSeconds(0.3f);
+            yield return null;
             foreach (Transform visual in visuals)
             {
                 Assert.That(((Vector2)visual.localPosition).sqrMagnitude, Is.LessThan(0.001f));
@@ -208,6 +210,13 @@ namespace Game.Tests.PlayMode
                 new TileBase[] { tile },
                 sprite);
             return materializer;
+        }
+
+        private sealed class FixedDoorTimeSource : IDoorCloseTimeSource
+        {
+            public FixedDoorTimeSource(float deltaTime) => DeltaTime = deltaTime;
+
+            public float DeltaTime { get; }
         }
 
         private static Vector2 DirectionVector(CardinalDirection direction)

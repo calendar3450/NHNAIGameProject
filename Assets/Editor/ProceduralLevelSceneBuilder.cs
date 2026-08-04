@@ -30,6 +30,8 @@ namespace Game.EditorTools
 
         private const string InputPath = "Assets/Settings/Input/GameControls.inputactions";
         private const string WeaponPath = "Assets/ScriptableObjects/Weapons/Weapon_Basic.asset";
+        private const string RiflePath = "Assets/ScriptableObjects/Weapons/Weapon_Rifle.asset";
+        private const string FlamethrowerPath = "Assets/ScriptableObjects/Weapons/Weapon_Flamethrower.asset";
         private const string PlayerProjectilePath = "Assets/Prefabs/Projectiles/PlayerProjectile.prefab";
         private const string EnemyProjectilePath = "Assets/Prefabs/Projectiles/EnemyProjectile.prefab";
         private const string RewardTablePath = "Assets/ScriptableObjects/Rewards/RewardTable_Normal.asset";
@@ -40,9 +42,17 @@ namespace Game.EditorTools
         [MenuItem("Game/Setup/Create Dev_ProceduralLevel Scene")]
         public static void Build()
         {
+            ValidateRequiredAssets();
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            {
+                return;
+            }
+
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             InputActionAsset input = RequireAsset<InputActionAsset>(InputPath);
             WeaponData weapon = RequireAsset<WeaponData>(WeaponPath);
+            WeaponData rifle = RequireAsset<WeaponData>(RiflePath);
+            WeaponData flamethrower = RequireAsset<WeaponData>(FlamethrowerPath);
             Projectile playerProjectile = RequireAsset<GameObject>(PlayerProjectilePath).GetComponent<Projectile>();
             Projectile enemyProjectile = RequireAsset<GameObject>(EnemyProjectilePath).GetComponent<Projectile>();
             RewardTableData rewardTable = RequireAsset<RewardTableData>(RewardTablePath);
@@ -88,6 +98,7 @@ namespace Game.EditorTools
             SetObjectReference(battle, "_player", player);
             SetArray(battle, "_rooms", Array.Empty<UnityEngine.Object>());
             SetObjectReference(battle, "_weaponData", weapon);
+            SetObjectArray(battle, "_weaponCatalog", new[] { weapon, rifle, flamethrower });
             SetObjectReference(battle, "_playerProjectilePool", playerPool);
             SetObjectReference(battle, "_enemyProjectilePool", enemyPool);
             SetObjectReference(battle, "_hud", hud);
@@ -138,6 +149,7 @@ namespace Game.EditorTools
             var materializer = proceduralRoot.AddComponent<ProceduralLevelMaterializer>();
             materializer.ConfigureTheme(floorTiles, wallTiles, pitTiles, doorSprite);
             var minimap = proceduralRoot.AddComponent<ProceduralMinimapPresenter>();
+            CreateMinimapUi(hud.gameObject, minimap);
             var fog = proceduralRoot.AddComponent<ProceduralFogPresenter>();
             var loading = proceduralRoot.AddComponent<ProceduralLevelLoadingPresenter>();
             var coordinator = proceduralRoot.AddComponent<ProceduralLevelCoordinator>();
@@ -245,6 +257,27 @@ namespace Game.EditorTools
             }).ToArray();
         }
 
+        private static void ValidateRequiredAssets()
+        {
+            RequireAsset<InputActionAsset>(InputPath);
+            RequireAsset<WeaponData>(WeaponPath);
+            RequireAsset<WeaponData>(RiflePath);
+            RequireAsset<WeaponData>(FlamethrowerPath);
+            RequireAsset<GameObject>(PlayerProjectilePath);
+            RequireAsset<GameObject>(EnemyProjectilePath);
+            RequireAsset<RewardTableData>(RewardTablePath);
+            RequireAsset<RewardTableData>(BossRewardTablePath);
+            RequireAsset<Sprite>(DoorSpritePath);
+            LoadTiles("temple_floor_");
+            LoadTiles("temple_wall_");
+            LoadTiles("temple_pit_");
+            LoadEnemyPrefabs("Enemy_Normal1", "Enemy_Territory1", "Enemy_Chaser1");
+            LoadEnemyPrefabs("Enemy_Sentinel1", "Enemy_Wisp1", "Enemy_BarrierMonk");
+            LoadEnemyPrefabs("Enemy_BallistaStatue", "Enemy_ChillCenser", "Enemy_BronzeColossus", "Enemy_StoneTortoise");
+            LoadEnemyPrefabs("BossWarlord");
+            RequireAsset<BasicAttackCardCatalog>(WeaponBasicAttackContentBuilder.CatalogPath);
+        }
+
         private static T RequireAsset<T>(string path) where T : UnityEngine.Object
         {
             T asset = AssetDatabase.LoadAssetAtPath<T>(path);
@@ -282,6 +315,101 @@ namespace Game.EditorTools
 
             SetObjectArray(presenter, "_slots", slots);
             return presenter;
+        }
+
+        private static void CreateMinimapUi(
+            GameObject hudRoot,
+            ProceduralMinimapPresenter presenter)
+        {
+            var panelObject = new GameObject(
+                "ProceduralMinimapPanel",
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(Image),
+                typeof(CanvasGroup));
+            panelObject.transform.SetParent(hudRoot.transform, false);
+            RectTransform panel = panelObject.GetComponent<RectTransform>();
+            panel.anchorMin = Vector2.one;
+            panel.anchorMax = Vector2.one;
+            panel.pivot = Vector2.one;
+            panel.anchoredPosition = new Vector2(-20f, -20f);
+            panel.sizeDelta = new Vector2(650f, 470f);
+            Image background = panelObject.GetComponent<Image>();
+            background.color = new Color(0.025f, 0.04f, 0.065f, 0.9f);
+            background.raycastTarget = false;
+            CanvasGroup canvasGroup = panelObject.GetComponent<CanvasGroup>();
+
+            Text title = CreateMinimapText(panel, "Title", "MINIMAP", 22, FontStyle.Bold);
+            RectTransform titleRect = title.rectTransform;
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = Vector2.one;
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.anchoredPosition = Vector2.zero;
+            titleRect.sizeDelta = new Vector2(0f, 40f);
+
+            var mapObject = new GameObject(
+                "SilhouetteMap",
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(RawImage));
+            mapObject.transform.SetParent(panel, false);
+            RectTransform content = mapObject.GetComponent<RectTransform>();
+            content.anchorMin = new Vector2(0.5f, 0.5f);
+            content.anchorMax = new Vector2(0.5f, 0.5f);
+            content.pivot = new Vector2(0.5f, 0.5f);
+            content.anchoredPosition = new Vector2(0f, -15f);
+            content.sizeDelta = new Vector2(610f, 385f);
+            RawImage mapImage = mapObject.GetComponent<RawImage>();
+            mapImage.raycastTarget = false;
+
+            var markerRootObject = new GameObject("Markers", typeof(RectTransform));
+            markerRootObject.transform.SetParent(content, false);
+            RectTransform markerRoot = markerRootObject.GetComponent<RectTransform>();
+            markerRoot.anchorMin = Vector2.zero;
+            markerRoot.anchorMax = Vector2.one;
+            markerRoot.offsetMin = Vector2.zero;
+            markerRoot.offsetMax = Vector2.zero;
+
+            Text markerTemplate = CreateMinimapText(
+                markerRoot, "UnknownRoomMarkerTemplate", "?", 20, FontStyle.Bold);
+            markerTemplate.rectTransform.sizeDelta = new Vector2(28f, 28f);
+            markerTemplate.gameObject.SetActive(false);
+            Text playerMarker = CreateMinimapText(
+                markerRoot, "PlayerMarker", "P", 20, FontStyle.Bold);
+            playerMarker.rectTransform.sizeDelta = new Vector2(28f, 28f);
+            playerMarker.color = new Color(0.2f, 1f, 0.95f);
+
+            presenter.ConfigureUi(
+                canvasGroup,
+                mapImage,
+                content,
+                markerRoot,
+                markerTemplate,
+                playerMarker);
+        }
+
+        private static Text CreateMinimapText(
+            Transform parent,
+            string name,
+            string value,
+            int fontSize,
+            FontStyle fontStyle)
+        {
+            var textObject = new GameObject(
+                name,
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(Text));
+            textObject.transform.SetParent(parent, false);
+            Text text = textObject.GetComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.text = value;
+            text.fontSize = fontSize;
+            text.fontStyle = fontStyle;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            return text;
         }
 
         private static void SetObjectReference(UnityEngine.Object target, string propertyName, UnityEngine.Object value)

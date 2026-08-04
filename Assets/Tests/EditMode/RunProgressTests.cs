@@ -71,6 +71,34 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void DungeonObservation_RecordsMonotonicElapsedTimeSeedPathAndDistinctCount()
+        {
+            RunProgress.BeginDungeonGeneration(42);
+            RunProgress.RecordRoomVisit("Start");
+            RunProgress.RecordRoomVisit("C1");
+            RunProgress.RecordRoomVisit("Start");
+            RunProgress.RecordDungeonElapsedTime(12.5f);
+            RunProgress.RecordDungeonElapsedTime(10f);
+
+            DungeonRunObservation observation = RunProgress.CaptureDungeonObservation();
+
+            Assert.That(observation.Seed, Is.EqualTo(42));
+            Assert.That(observation.ElapsedSeconds, Is.EqualTo(12.5f));
+            Assert.That(observation.RoomVisitPath,
+                Is.EqualTo(new[] { "Start", "C1", "Start" }));
+            Assert.That(observation.VisitedRoomCount, Is.EqualTo(2));
+        }
+
+        [TestCase(-0.01f)]
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        public void RecordDungeonElapsedTime_InvalidValue_Throws(float elapsedSeconds)
+        {
+            Assert.Throws<System.ArgumentOutOfRangeException>(
+                () => RunProgress.RecordDungeonElapsedTime(elapsedSeconds));
+        }
+
+        [Test]
         public void NewRun_StartsAtFloorOne_WithNoCarriedDeck()
         {
             Assert.That(RunProgress.CurrentFloor, Is.EqualTo(1));

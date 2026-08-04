@@ -32,12 +32,18 @@ namespace Game.Tests.EditMode
             const int seedOffset = 100000;
             var attemptHistogram = new int[DungeonPlanGenerator.MaxCandidateAttempts + 1];
             int fallbackCount = 0;
+            double elapsedMilliseconds = 0d;
+            double slowestMilliseconds = 0d;
 
             for (int index = 0; index < 64; index++)
             {
                 int seed = seedOffset + batchIndex * 64 + index;
                 var generator = new DungeonPlanGenerator(new SessionRandomProvider(seed), seed);
                 generator.Generate();
+                elapsedMilliseconds += generator.LastElapsedMilliseconds;
+                slowestMilliseconds = System.Math.Max(
+                    slowestMilliseconds,
+                    generator.LastElapsedMilliseconds);
 
                 Assert.That(generator.LastAttemptCount, Is.InRange(1, DungeonPlanGenerator.MaxCandidateAttempts));
                 attemptHistogram[generator.LastAttemptCount]++;
@@ -51,7 +57,8 @@ namespace Game.Tests.EditMode
                 + string.Join(",", attemptHistogram
                     .Select((count, attempts) => new { count, attempts })
                     .Where(entry => entry.count > 0)
-                    .Select(entry => $"{entry.attempts}:{entry.count}"));
+                    .Select(entry => $"{entry.attempts}:{entry.count}"))
+                + $"; elapsedMs={elapsedMilliseconds:0.###}; slowestMs={slowestMilliseconds:0.###}";
             TestContext.Progress.WriteLine(LastReport);
         }
     }

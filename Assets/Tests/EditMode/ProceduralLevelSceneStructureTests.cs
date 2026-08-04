@@ -60,6 +60,8 @@ namespace Game.Tests.EditMode
             Assert.That(battleObject.FindProperty("_rooms").arraySize, Is.Zero);
             AssertReference(battleObject, "_player");
             AssertReference(battleObject, "_weaponData");
+            AssertArrayReferences(battleObject, "_weaponCatalog");
+            Assert.That(battleObject.FindProperty("_weaponCatalog").arraySize, Is.EqualTo(3));
             AssertReference(battleObject, "_playerProjectilePool");
             AssertReference(battleObject, "_enemyProjectilePool");
 
@@ -75,6 +77,17 @@ namespace Game.Tests.EditMode
             AssertArrayReferences(coordinatorObject, "_earlyEnemyPrefabs");
             AssertArrayReferences(coordinatorObject, "_midEnemyPrefabs");
             AssertArrayReferences(coordinatorObject, "_lateEnemyPrefabs");
+
+            var minimapObject = new SerializedObject(
+                FindComponents<ProceduralMinimapPresenter>(scene).Single());
+            AssertReference(minimapObject, "_canvasGroup");
+            AssertReference(minimapObject, "_mapImage");
+            AssertReference(minimapObject, "_content");
+            AssertReference(minimapObject, "_markerRoot");
+            AssertReference(minimapObject, "_markerTemplate");
+            AssertReference(minimapObject, "_playerMarker");
+            Assert.That(FindByName(scene, "ProceduralMinimapPanel"), Is.Not.Null);
+            Assert.That(FindByName(scene, "SilhouetteMap"), Is.Not.Null);
 
             var materializerObject = new SerializedObject(materializer);
             AssertArrayReferences(materializerObject, "_theme._floorTiles");

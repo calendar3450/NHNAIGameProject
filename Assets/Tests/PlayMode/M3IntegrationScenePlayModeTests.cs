@@ -1650,16 +1650,27 @@ namespace Game.Tests.PlayMode
                 "An all-empty roll must auto-complete exactly once.");
 
             testTable.CardProbability = 1f;
+            BattleContext technicalFailureContext = CreateRewardContext("reward-technical-failure");
             spawnChest.Invoke(
                 rewardFlow,
-                new object[] { CreateRewardContext("reward-technical-failure") });
+                new object[] { technicalFailureContext });
             handleChestOpened.Invoke(rewardFlow, null);
-            handleSelected.Invoke(rewardFlow, new object[] { default(RewardCandidate) });
             handleSelected.Invoke(rewardFlow, new object[] { default(RewardCandidate) });
             Assert.That(
                 RunProgress.CompletedRewardOpportunityCount,
                 Is.EqualTo(2),
-                "A technical application failure and duplicate callback must not count.");
+                "A technical application failure must not count as a resolved reward.");
+            Assert.That(technicalFailureContext.RewardGranted, Is.False);
+            RewardChest retryChest = ReadPrivateField<RewardChest>(rewardFlow, "_chest");
+            Assert.That(retryChest.GetComponent<SpriteRenderer>().enabled, Is.True);
+            Assert.That(retryChest.GetComponent<CircleCollider2D>().enabled, Is.True);
+
+            handleChestOpened.Invoke(rewardFlow, null);
+            Assert.That(rewardFlow.TrySkipCurrentReward(), Is.True);
+            Assert.That(technicalFailureContext.RewardGranted, Is.True);
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(3));
+            Assert.That(rewardFlow.TrySkipCurrentReward(), Is.False,
+                "The resolved retry must not accept a duplicate callback.");
 
             SetPrivateField(rewardFlow, "_rewardTable", originalTable);
             Object.DestroyImmediate(testTable);

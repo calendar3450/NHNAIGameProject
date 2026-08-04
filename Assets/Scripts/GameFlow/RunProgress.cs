@@ -78,6 +78,26 @@ namespace Game.GameFlow
         public int RequiredBasicAttackSlotCount { get; }
     }
 
+    public readonly struct DungeonRunObservation
+    {
+        internal DungeonRunObservation(
+            int? seed,
+            float elapsedSeconds,
+            List<string> roomVisitPath,
+            int visitedRoomCount)
+        {
+            Seed = seed;
+            ElapsedSeconds = elapsedSeconds;
+            RoomVisitPath = new ReadOnlyCollection<string>(roomVisitPath);
+            VisitedRoomCount = visitedRoomCount;
+        }
+
+        public int? Seed { get; }
+        public float ElapsedSeconds { get; }
+        public IReadOnlyList<string> RoomVisitPath { get; }
+        public int VisitedRoomCount { get; }
+    }
+
     /// <summary>
     /// 런(1회 플레이) 진행 상태 — 씬 재로드로 층을 전환해도 유지되어야 하는 값만 담는다
     /// (GAME_STATE_FLOW 22: FloorCompleted → NextFloor → RoomEntering).
@@ -113,6 +133,7 @@ namespace Game.GameFlow
         /// development diagnostics and deterministic tests, never as player-facing input.
         /// </summary>
         public static int? CurrentDungeonSeed { get; private set; }
+        public static float CurrentDungeonElapsedSeconds { get; private set; }
         public static IReadOnlyList<string> RoomVisitPath => _roomVisitPath;
         public static IReadOnlyCollection<string> VisitedRoomIds => _visitedRoomIds;
 
@@ -120,9 +141,31 @@ namespace Game.GameFlow
         {
             int seed = seedOverride ?? new SessionRandomProvider().Seed;
             CurrentDungeonSeed = seed;
+            CurrentDungeonElapsedSeconds = 0f;
             _roomVisitPath.Clear();
             _visitedRoomIds.Clear();
             return seed;
+        }
+
+        public static void RecordDungeonElapsedTime(float elapsedSeconds)
+        {
+            if (float.IsNaN(elapsedSeconds) || float.IsInfinity(elapsedSeconds) || elapsedSeconds < 0f)
+            {
+                throw new System.ArgumentOutOfRangeException(
+                    nameof(elapsedSeconds),
+                    "Dungeon elapsed time must be finite and non-negative.");
+            }
+
+            CurrentDungeonElapsedSeconds = Mathf.Max(CurrentDungeonElapsedSeconds, elapsedSeconds);
+        }
+
+        public static DungeonRunObservation CaptureDungeonObservation()
+        {
+            return new DungeonRunObservation(
+                CurrentDungeonSeed,
+                CurrentDungeonElapsedSeconds,
+                new List<string>(_roomVisitPath),
+                _visitedRoomIds.Count);
         }
 
         public static void RecordRoomVisit(string roomId)
@@ -296,6 +339,7 @@ namespace Game.GameFlow
             CurrentFloor = 1;
             CompletedRewardOpportunityCount = 0;
             CurrentDungeonSeed = null;
+            CurrentDungeonElapsedSeconds = 0f;
             _roomVisitPath.Clear();
             _visitedRoomIds.Clear();
             _activeRewardOpportunityId = 0;

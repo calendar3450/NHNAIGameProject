@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Game.Battle;
 using Game.ActionMode;
 using Game.Core.Runtime;
@@ -10,6 +11,7 @@ using Game.GameFlow.ProceduralLevel;
 using Game.Infrastructure;
 using Game.UI;
 using Game.UI.Cards;
+using Game.Weapons;
 using NUnit.Framework;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -54,12 +56,15 @@ namespace Game.Tests.PlayMode
             }
 
             Assert.That(coordinator, Is.Not.Null);
+            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
             Coroutine generation = coordinator.GenerateNewFloor(42);
             Assert.That(Object.FindAnyObjectByType<ProceduralLevelLoadingPresenter>().IsVisible, Is.True);
+            Assert.That(battle.Player.SuppressCombatInput, Is.True);
             yield return generation;
             yield return null;
 
             Assert.That(Object.FindAnyObjectByType<ProceduralLevelLoadingPresenter>().IsVisible, Is.False);
+            Assert.That(battle.Player.SuppressCombatInput, Is.False);
             FloorPortal portal = Object.FindAnyObjectByType<FloorPortal>();
             DungeonCell bossExit = coordinator.CurrentPlan.Geometry
                 .RoomById(coordinator.CurrentPlan.BossRoomId).BossExitAnchor.Value;
@@ -96,7 +101,6 @@ namespace Game.Tests.PlayMode
             Assert.That(GameObject.Find("Room1"), Is.Null);
             Assert.That(GameObject.Find("TempleTilemapRoot"), Is.Null);
             Assert.That(coordinator.Exploration.CurrentRoomId, Is.EqualTo(coordinator.CurrentPlan.StartRoomId));
-            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
             Vector2 expectedStart = ProceduralGeometryProjection.CellCenter(
                 coordinator.CurrentPlan.Geometry.RoomById(coordinator.CurrentPlan.StartRoomId).CenterAnchor);
             Assert.That((Vector2)battle.Player.transform.position, Is.EqualTo(expectedStart));
@@ -217,6 +221,8 @@ namespace Game.Tests.PlayMode
                 : corridor.FirstRoomId;
 
             ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            ProceduralMinimapPresenter minimap = Object.FindAnyObjectByType<ProceduralMinimapPresenter>();
+            int minimapBuilds = minimap.TextureBuildCount;
             battle.Player.transform.position = ProceduralGeometryProjection.CellCenter(traversed);
             Physics2D.SyncTransforms();
             yield return null;
@@ -229,12 +235,127 @@ namespace Game.Tests.PlayMode
             Tilemap fog = Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include)
                 .Single(map => map.name == "FogTilemap");
             Assert.That(fog.GetColor(ProceduralGeometryProjection.TileCell(traversed)).a, Is.Zero);
+            Assert.That(minimap.TextureBuildCount, Is.EqualTo(minimapBuilds),
+                "Corridor fog updates must not rebuild the unchanged minimap silhouette.");
 
             battle.Player.transform.position = ProceduralGeometryProjection.CellCenter(start);
             Physics2D.SyncTransforms();
             yield return null;
 
             Assert.That(coordinator.Exploration.HardRevealedCells, Contains.Item(traversed));
+        }
+
+        [UnityTest]
+        public IEnumerator DedicatedScene_CommitFailureRestoresLastValidFloor()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadCoordinator(42, value => coordinator = value);
+            DungeonFloorPlan previousPlan = coordinator.CurrentPlan;
+            int previousVersion = coordinator.GenerationVersion;
+            int? previousSeed = coordinator.CurrentSeed;
+            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            Vector3 previousPosition = battle.Player.transform.position;
+            GameObject previousGeometry = Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None)
+                .Single(item => item.name == "GeneratedFloorGeometry" && item.gameObject.activeInHierarchy)
+                .gameObject;
+
+            coordinator.ConfigureCommitValidationForTests(_ =>
+                throw new System.InvalidOperationException("Injected commit validation failure."));
+            LogAssert.Expect(LogType.Error, new Regex("Floor commit failed:.*Injected commit validation failure"));
+            yield return coordinator.GenerateNewFloor(43);
+            yield return null;
+            coordinator.ConfigureCommitValidationForTests(null);
+
+            Assert.That(coordinator.CurrentPlan, Is.SameAs(previousPlan));
+            Assert.That(coordinator.GenerationVersion, Is.EqualTo(previousVersion));
+            Assert.That(coordinator.CurrentSeed, Is.EqualTo(previousSeed));
+            Assert.That(previousGeometry.activeInHierarchy, Is.True);
+            Assert.That(battle.Player.transform.position, Is.EqualTo(previousPosition));
+            Assert.That(Object.FindObjectsByType<Transform>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None)
+                .Count(item => item.name == "GeneratedFloorGeometry" && item.gameObject.activeInHierarchy),
+                Is.EqualTo(1));
+        }
+
+        [UnityTest]
+        public IEnumerator DedicatedScene_CommitFailureRetryUsesNewSeedAndClearsErrorState()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadCoordinator(42, value => coordinator = value);
+            ProceduralLevelLoadingPresenter loading =
+                Object.FindAnyObjectByType<ProceduralLevelLoadingPresenter>();
+            coordinator.ConfigureCommitValidationForTests(_ =>
+                throw new System.InvalidOperationException("Injected retry validation failure."));
+            LogAssert.Expect(LogType.Error, new Regex("Floor commit failed:.*Injected retry validation failure"));
+
+            yield return coordinator.GenerateNewFloor(43);
+
+            Assert.That(coordinator.LastFailedSeed, Is.EqualTo(43));
+            Assert.That(coordinator.LastGenerationError,
+                Does.Contain("Injected retry validation failure"));
+            Assert.That(loading.IsErrorVisible, Is.True);
+            Assert.That(Object.FindAnyObjectByType<ActionBattleController>().Player.SuppressAllInput, Is.True);
+            coordinator.ConfigureCommitValidationForTests(null);
+            coordinator.RetryFailedGeneration();
+            for (int frame = 0; frame < 180 && loading.IsVisible; frame++)
+            {
+                yield return null;
+            }
+
+            Assert.That(coordinator.CurrentSeed, Is.Not.EqualTo(43));
+            Assert.That(coordinator.LastFailedSeed, Is.Null);
+            Assert.That(coordinator.LastGenerationError, Is.Null);
+            Assert.That(loading.IsVisible, Is.False);
+            Assert.That(Object.FindAnyObjectByType<ActionBattleController>().Player.SuppressAllInput, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator DedicatedScene_OverlappingGenerationRequestsCommitOnlyFirstRequest()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadCoordinator(7, value => coordinator = value);
+            int previousVersion = coordinator.GenerationVersion;
+            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            ProceduralLevelLoadingPresenter loading = Object.FindAnyObjectByType<ProceduralLevelLoadingPresenter>();
+
+            Coroutine first = coordinator.GenerateNewFloor(42);
+            Coroutine second = coordinator.GenerateNewFloor(43);
+            Assert.That(second, Is.SameAs(first));
+            Assert.That(loading.IsVisible, Is.True);
+            Assert.That(battle.Player.SuppressCombatInput, Is.True);
+            Assert.That(battle.Player.SuppressAllInput, Is.True);
+            yield return first;
+            yield return null;
+
+            Assert.That(coordinator.GenerationVersion, Is.EqualTo(previousVersion + 1));
+            Assert.That(coordinator.CurrentSeed, Is.EqualTo(42));
+            Assert.That(loading.IsVisible, Is.False);
+            Assert.That(battle.Player.SuppressCombatInput, Is.False);
+            Assert.That(battle.Player.SuppressAllInput, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator DedicatedScene_DisablingDuringLoadingRestoresOwnedInputState()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadCoordinator(7, value => coordinator = value);
+            int previousVersion = coordinator.GenerationVersion;
+            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            ProceduralLevelLoadingPresenter loading = Object.FindAnyObjectByType<ProceduralLevelLoadingPresenter>();
+
+            coordinator.GenerateNewFloor(42);
+            Assert.That(loading.IsVisible, Is.True);
+            Assert.That(battle.Player.SuppressCombatInput, Is.True);
+            Assert.That(battle.Player.SuppressAllInput, Is.True);
+            coordinator.gameObject.SetActive(false);
+            yield return null;
+
+            Assert.That(loading.IsVisible, Is.False);
+            Assert.That(battle.Player.SuppressCombatInput, Is.False);
+            Assert.That(battle.Player.SuppressAllInput, Is.False);
+            Assert.That(coordinator.GenerationVersion, Is.EqualTo(previousVersion));
+            coordinator.gameObject.SetActive(true);
         }
 
         [UnityTest]
@@ -296,6 +417,9 @@ namespace Game.Tests.PlayMode
 
             ProceduralMinimapPresenter minimap = Object.FindAnyObjectByType<ProceduralMinimapPresenter>();
             Assert.That(minimap.IsVisibleForCurrentMode, Is.True);
+            CanvasGroup minimapCanvas = GameObject.Find("ProceduralMinimapPanel")
+                .GetComponent<CanvasGroup>();
+            Assert.That(minimapCanvas.alpha, Is.EqualTo(1f));
 
             BattleModeController mode = Object.FindAnyObjectByType<BattleModeController>();
             MethodInfo enterCardMode = typeof(BattleModeController).GetMethod(
@@ -312,6 +436,48 @@ namespace Game.Tests.PlayMode
             Assert.That(cardHud.gameObject.activeInHierarchy, Is.True);
             Assert.That(Object.FindObjectsByType<CardView>(FindObjectsInactive.Exclude), Has.Length.EqualTo(5));
             Assert.That(minimap.IsVisibleForCurrentMode, Is.False);
+            Assert.That(minimapCanvas.alpha, Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator DedicatedScene_RestoresCarriedNonBasicWeaponsAndAmmo()
+        {
+            string[] weaponIds =
+            {
+                StandardWeaponIds.Rifle,
+                StandardWeaponIds.Flamethrower
+            };
+            foreach (string weaponId in weaponIds)
+            {
+                RunProgress.ResetRun();
+                RunProgress.AdvanceFloor(
+                    deckCards: null,
+                    weaponIds: new[] { StandardWeaponIds.Pistol, weaponId },
+                    equippedWeaponId: weaponId,
+                    magazineAmmo: 3,
+                    reserveAmmo: 7);
+                Scene scene = EditorSceneManager.LoadSceneInPlayMode(
+                    ScenePath,
+                    new LoadSceneParameters(LoadSceneMode.Single));
+                ActionBattleController battle = null;
+                for (int frame = 0; frame < 120; frame++)
+                {
+                    battle = Object.FindObjectsByType<ActionBattleController>(
+                            FindObjectsInactive.Exclude)
+                        .FirstOrDefault(candidate => candidate.gameObject.scene == scene);
+                    if (battle != null && battle.Player != null && battle.Player.Weapon != null)
+                    {
+                        break;
+                    }
+
+                    yield return null;
+                }
+
+                Assert.That(battle, Is.Not.Null, weaponId);
+                Assert.That(battle.WeaponInventory.EquippedWeaponId, Is.EqualTo(weaponId));
+                Assert.That(battle.Player.Weapon.CurrentMagazineAmmo, Is.EqualTo(3));
+                Assert.That(battle.Player.Weapon.CurrentReserveAmmo, Is.EqualTo(7));
+            }
         }
 
         private sealed class FixedPitTimeSource : IHazardPitTimeSource
@@ -319,6 +485,33 @@ namespace Game.Tests.PlayMode
             public FixedPitTimeSource(float deltaTime) => DeltaTime = deltaTime;
 
             public float DeltaTime { get; }
+        }
+
+        private static IEnumerator LoadCoordinator(
+            int seed,
+            System.Action<ProceduralLevelCoordinator> completed)
+        {
+            Scene scene = EditorSceneManager.LoadSceneInPlayMode(
+                ScenePath,
+                new LoadSceneParameters(LoadSceneMode.Single));
+            ProceduralLevelCoordinator coordinator = null;
+            for (int frame = 0; frame < 120; frame++)
+            {
+                coordinator = Object.FindObjectsByType<ProceduralLevelCoordinator>(
+                        FindObjectsInactive.Exclude)
+                    .FirstOrDefault(candidate => candidate.gameObject.scene == scene);
+                if (coordinator != null && coordinator.CurrentPlan != null)
+                {
+                    break;
+                }
+
+                yield return null;
+            }
+
+            Assert.That(coordinator, Is.Not.Null);
+            yield return coordinator.GenerateNewFloor(seed);
+            yield return null;
+            completed(coordinator);
         }
 
         private static IEnumerable<DungeonCell> CellsInBounds(Bounds bounds)

@@ -147,6 +147,24 @@ namespace Game.Tests.EditMode
             Assert.That(layout.Panel.yMax, Is.LessThanOrEqualTo(height));
         }
 
+        [Test]
+        public void RenderBounds_FitVisibleSilhouettesAndConnectionsInsteadOfEntireHiddenDungeon()
+        {
+            DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(42), 42).Generate();
+            var state = new RoomExplorationState(plan);
+            ProceduralMinimapSnapshot snapshot = ProceduralMinimapPolicy.BuildSnapshot(plan, state);
+
+            DungeonCellRect bounds = ProceduralMinimapPresenter.CalculateRenderBounds(
+                snapshot,
+                plan.Geometry.WorldBounds);
+
+            Assert.That(bounds.Width, Is.LessThan(plan.Geometry.WorldBounds.Width));
+            Assert.That(bounds.Height, Is.LessThan(plan.Geometry.WorldBounds.Height));
+            Assert.That(snapshot.Rooms.All(room => bounds.Contains(room.Anchor)), Is.True);
+            Assert.That(snapshot.Corridors.SelectMany(corridor => corridor.FloorCells)
+                .All(bounds.Contains), Is.True);
+        }
+
         private static string EdgeKey(string first, string second) =>
             string.CompareOrdinal(first, second) < 0 ? $"{first}|{second}" : $"{second}|{first}";
     }

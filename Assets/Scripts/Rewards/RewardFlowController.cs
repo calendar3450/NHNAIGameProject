@@ -41,6 +41,8 @@ namespace Game.Rewards
         private InputActionMap _actionMap;
         private BattleContext _pendingContext;
         private BattleContext _armedContext;
+        private BattleContext _panelContext;
+        private Vector3 _armedChestPosition;
         private bool _pendingIsBossRoom;
         private int _pendingReadyFrames;
         private bool _isPanelOpen;
@@ -147,6 +149,22 @@ namespace Game.Rewards
         }
 
         /// <summary>
+        /// Resolves the currently visible reward as an explicit skip. This is the
+        /// same boundary used by the panel callback and keeps callers out of the
+        /// controller's private UI implementation details.
+        /// </summary>
+        public bool TrySkipCurrentReward()
+        {
+            if (!_isPanelOpen || !_rewardOpportunityToken.IsValid)
+            {
+                return false;
+            }
+
+            HandleSkipped();
+            return true;
+        }
+
+        /// <summary>
         /// Lets generated-room navigation abandon an unopened combat reward chest
         /// when the player leaves that room through a non-combat transition.
         /// </summary>
@@ -171,6 +189,7 @@ namespace Game.Rewards
 
             _pendingContext = null;
             _armedContext = null;
+            _panelContext = null;
             _pendingReadyFrames = 0;
             _armedSafeChestRoomId = null;
             _armedSafeChestPosition = default;
@@ -268,6 +287,7 @@ namespace Game.Rewards
                     : cleared != null
                         ? cleared.transform.position
                         : _battle.Player.transform.position;
+            _armedChestPosition = position;
             _chest.AppearAt(position);
 
             // 상자까지 걸어가야 하므로 종결 정리가 걸어 둔 이동·사격 잠금을 즉시 푼다.
@@ -322,6 +342,7 @@ namespace Game.Rewards
             {
                 context.RewardGranted = true;
             }
+            _panelContext = context;
 
             // 보스 방은 보스 테이블(5칸, 총기 1 확정 — CONTENT_DATA 9.2)을 사용한다.
             RewardTableData table = _pendingIsBossRoom && _bossRewardTable != null
@@ -488,7 +509,8 @@ namespace Game.Rewards
         {
             _panel.Hide();
             _isPanelOpen = false;
-            if (string.IsNullOrEmpty(_armedSafeChestRoomId))
+            _panelContext = null;
+            if (string.IsNullOrEmpty(_armedSafeChestRoomId) && _armedContext == null)
             {
                 _rewardOpportunityToken = default;
             }
@@ -499,11 +521,20 @@ namespace Game.Rewards
         {
             RunProgress.TryCancelRewardOpportunity(_rewardOpportunityToken);
             _rewardOpportunityToken = default;
-            if (!string.IsNullOrEmpty(_armedSafeChestRoomId))
+            if (_panelContext != null)
+            {
+                _panelContext.RewardGranted = false;
+                _armedContext = _panelContext;
+                _rewardOpportunityToken = RunProgress.BeginRewardOpportunity();
+                _chest.AppearAt(_armedChestPosition);
+            }
+            else if (!string.IsNullOrEmpty(_armedSafeChestRoomId))
             {
                 _rewardOpportunityToken = RunProgress.BeginRewardOpportunity();
                 _chest.AppearAt(_armedSafeChestPosition);
             }
+
+            _panelContext = null;
         }
 
         private bool CompleteOpportunity(RewardOpportunityCompletionKind completionKind)

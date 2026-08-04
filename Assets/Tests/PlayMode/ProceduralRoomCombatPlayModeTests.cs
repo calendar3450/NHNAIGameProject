@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Game.ActionMode;
@@ -8,11 +9,13 @@ using Game.Core.Runtime;
 using Game.GameFlow;
 using Game.GameFlow.ProceduralLevel;
 using Game.Rewards;
+using Game.UI.Rewards;
 using NUnit.Framework;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace Game.Tests.PlayMode
@@ -20,6 +23,24 @@ namespace Game.Tests.PlayMode
     public sealed class ProceduralRoomCombatPlayModeTests
     {
         private const string ScenePath = "Assets/Scenes/Development/Dev_ProceduralLevel.unity";
+
+        [UnityTearDown]
+        public IEnumerator RestoreSharedPlayModeState()
+        {
+            Time.timeScale = 1f;
+            RunProgress.ResetRun();
+
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (activeScene.IsValid() && activeScene.isLoaded && activeScene.path == ScenePath)
+            {
+                Scene cleanupScene = SceneManager.CreateScene(
+                    $"ProceduralRoomCombatCleanup_{Time.frameCount}");
+                SceneManager.SetActiveScene(cleanupScene);
+                yield return SceneManager.UnloadSceneAsync(activeScene);
+            }
+
+            yield return null;
+        }
 
         [UnityTest]
         public IEnumerator DirectRooms_LockAndAssignedBandRoomReinforcesFromOwningGeometry()
@@ -183,15 +204,127 @@ namespace Game.Tests.PlayMode
             if (!portal.IsOpen)
             {
                 RewardFlowController rewards = Object.FindAnyObjectByType<RewardFlowController>();
-                typeof(RewardFlowController).GetMethod(
-                        "HandleSkipped",
-                        BindingFlags.Instance | BindingFlags.NonPublic)
-                    .Invoke(rewards, null);
+                Assert.That(rewards.TrySkipCurrentReward(), Is.True);
                 yield return null;
             }
 
             Assert.That(portal.IsOpen, Is.True);
             Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(7));
+        }
+
+        [UnityTest]
+        public IEnumerator SafeChest_SkipCompletesOnceAndCannotRearmConsumedRoom()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadFloor(42, value => coordinator = value);
+            DungeonRoomPlan safeRoom = coordinator.CurrentPlan.Rooms
+                .Single(room => room.Kind == DungeonRoomKind.SafeChest);
+            string[] path = ShortestPath(
+                coordinator.CurrentPlan,
+                coordinator.CurrentPlan.StartRoomId,
+                safeRoom.Id);
+            for (int index = 1; index < path.Length - 1; index++)
+            {
+                coordinator.EnterPassiveRoom(path[index], coordinator.GenerationVersion);
+            }
+
+            Vector3 chestPosition = ProceduralGeometryProjection.CellCenter(
+                coordinator.CurrentPlan.Geometry.RoomById(safeRoom.Id).CenterAnchor);
+            coordinator.EnterSafeChestRoom(safeRoom.Id, chestPosition, coordinator.GenerationVersion);
+            RewardChest chest = Object.FindAnyObjectByType<RewardChest>(FindObjectsInactive.Include);
+            RewardFlowController rewards = Object.FindAnyObjectByType<RewardFlowController>();
+            Assert.That(chest.GetComponent<SpriteRenderer>().enabled, Is.True);
+            int completedBefore = RunProgress.CompletedRewardOpportunityCount;
+
+            typeof(RewardFlowController).GetMethod(
+                    "HandleChestOpened",
+                    BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(rewards, null);
+            Assert.That(rewards.TrySkipCurrentReward(), Is.True);
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(completedBefore + 1));
+            Assert.That(coordinator.Exploration.ClearedRoomIds, Contains.Item(safeRoom.Id));
+
+            string neighbour = coordinator.CurrentPlan.NeighbourRoomIds(safeRoom.Id).First();
+            coordinator.EnterPassiveRoom(neighbour, coordinator.GenerationVersion);
+            coordinator.EnterSafeChestRoom(safeRoom.Id, chestPosition, coordinator.GenerationVersion);
+            Assert.That(chest.GetComponent<SpriteRenderer>().enabled, Is.False);
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(completedBefore + 1));
+        }
+
+        [UnityTest]
+        public IEnumerator SafeChest_LeavingUnopenedCountsOnceAndStaleGenerationCannotRearm()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadFloor(43, value => coordinator = value);
+            DungeonRoomPlan safeRoom = coordinator.CurrentPlan.Rooms
+                .Single(room => room.Kind == DungeonRoomKind.SafeChest);
+            string[] path = ShortestPath(
+                coordinator.CurrentPlan,
+                coordinator.CurrentPlan.StartRoomId,
+                safeRoom.Id);
+            for (int index = 1; index < path.Length - 1; index++)
+            {
+                coordinator.EnterPassiveRoom(path[index], coordinator.GenerationVersion);
+            }
+
+            int staleVersion = coordinator.GenerationVersion;
+            Vector3 chestPosition = ProceduralGeometryProjection.CellCenter(
+                coordinator.CurrentPlan.Geometry.RoomById(safeRoom.Id).CenterAnchor);
+            coordinator.EnterSafeChestRoom(safeRoom.Id, chestPosition, staleVersion);
+            int completedBefore = RunProgress.CompletedRewardOpportunityCount;
+            string neighbour = coordinator.CurrentPlan.NeighbourRoomIds(safeRoom.Id).First();
+            coordinator.EnterPassiveRoom(neighbour, staleVersion);
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(completedBefore + 1));
+            Assert.That(coordinator.Exploration.ClearedRoomIds, Contains.Item(safeRoom.Id));
+
+            yield return coordinator.GenerateNewFloor(44);
+            yield return null;
+            RewardChest chest = Object.FindAnyObjectByType<RewardChest>(FindObjectsInactive.Include);
+            coordinator.EnterSafeChestRoom(safeRoom.Id, chestPosition, staleVersion);
+            Assert.That(chest.GetComponent<SpriteRenderer>().enabled, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator SafeChest_SelectionCompletesExactlyOnce()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadFloor(45, value => coordinator = value);
+            DungeonRoomPlan safeRoom = coordinator.CurrentPlan.Rooms
+                .Single(room => room.Kind == DungeonRoomKind.SafeChest);
+            string[] path = ShortestPath(
+                coordinator.CurrentPlan,
+                coordinator.CurrentPlan.StartRoomId,
+                safeRoom.Id);
+            for (int index = 1; index < path.Length - 1; index++)
+            {
+                coordinator.EnterPassiveRoom(path[index], coordinator.GenerationVersion);
+            }
+
+            Vector3 chestPosition = ProceduralGeometryProjection.CellCenter(
+                coordinator.CurrentPlan.Geometry.RoomById(safeRoom.Id).CenterAnchor);
+            coordinator.EnterSafeChestRoom(safeRoom.Id, chestPosition, coordinator.GenerationVersion);
+            RewardFlowController rewards = Object.FindAnyObjectByType<RewardFlowController>();
+            typeof(RewardFlowController).GetMethod(
+                    "HandleChestOpened",
+                    BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(rewards, null);
+            RewardPanelPresenter panel = Object.FindAnyObjectByType<RewardPanelPresenter>(
+                FindObjectsInactive.Include);
+            RewardSlotView[] slots = (RewardSlotView[])typeof(RewardPanelPresenter)
+                .GetField("_slots", BindingFlags.Instance | BindingFlags.NonPublic)
+                .GetValue(panel);
+            Button select = slots
+                .Select(slot => (Button)typeof(RewardSlotView)
+                    .GetField("_selectButton", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .GetValue(slot))
+                .First(button => button.interactable);
+            int completedBefore = RunProgress.CompletedRewardOpportunityCount;
+
+            select.onClick.Invoke();
+
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(completedBefore + 1));
+            Assert.That(coordinator.Exploration.ClearedRoomIds, Contains.Item(safeRoom.Id));
+            Assert.That(rewards.TrySkipCurrentReward(), Is.False);
         }
 
         private static IEnumerator LoadFloor(int seed, Action<ProceduralLevelCoordinator> completed)
@@ -247,5 +380,41 @@ namespace Game.Tests.PlayMode
         private static int ActiveDoorCount() => Object
             .FindObjectsByType<DoorCloseVisual>(FindObjectsInactive.Include, FindObjectsSortMode.None)
             .Count(door => door.gameObject.activeInHierarchy);
+
+        private static string[] ShortestPath(DungeonFloorPlan plan, string start, string target)
+        {
+            var queue = new Queue<string>();
+            var previous = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [start] = null
+            };
+            queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                string current = queue.Dequeue();
+                if (current == target)
+                {
+                    break;
+                }
+
+                foreach (string neighbour in plan.NeighbourRoomIds(current))
+                {
+                    if (!previous.ContainsKey(neighbour))
+                    {
+                        previous.Add(neighbour, current);
+                        queue.Enqueue(neighbour);
+                    }
+                }
+            }
+
+            var result = new List<string>();
+            for (string current = target; current != null; current = previous[current])
+            {
+                result.Add(current);
+            }
+
+            result.Reverse();
+            return result.ToArray();
+        }
     }
 }

@@ -2,6 +2,22 @@ using UnityEngine;
 
 namespace Game.ActionMode
 {
+    public interface IDoorCloseTimeSource
+    {
+        float DeltaTime { get; }
+    }
+
+    public sealed class UnityDoorCloseTimeSource : IDoorCloseTimeSource
+    {
+        public static UnityDoorCloseTimeSource Instance { get; } = new UnityDoorCloseTimeSource();
+
+        private UnityDoorCloseTimeSource()
+        {
+        }
+
+        public float DeltaTime => Time.deltaTime;
+    }
+
     /// <summary>
     /// 방 잠금 문이 활성화될 때(닫힐 때) 석판이 위에서 미끄러져 내려오는 연출.
     /// 표현 전용 — 콜라이더는 부모(문)에 있어 활성화 즉시 막히고, 이 스크립트는
@@ -20,6 +36,12 @@ namespace Game.ActionMode
         [SerializeField] private float _duration = 0.25f;
 
         private float _elapsed;
+        private IDoorCloseTimeSource _timeSource = UnityDoorCloseTimeSource.Instance;
+
+        public void ConfigureTimeSource(IDoorCloseTimeSource timeSource)
+        {
+            _timeSource = timeSource ?? UnityDoorCloseTimeSource.Instance;
+        }
 
         public void Configure(Transform visual)
         {
@@ -47,7 +69,7 @@ namespace Game.ActionMode
                 return;
             }
 
-            _elapsed += Time.deltaTime;
+            _elapsed += _timeSource.DeltaTime;
             Apply();
         }
 

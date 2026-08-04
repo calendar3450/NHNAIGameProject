@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using Game.Infrastructure.Randomness;
@@ -514,7 +515,7 @@ namespace Game.GameFlow.ProceduralLevel
 
     public sealed class DungeonPlanGenerator
     {
-        public const int MaxCandidateAttempts = 32;
+        public const int MaxCandidateAttempts = 16;
         private const int GridWidth = 5;
         private const int GridHeight = 4;
         private const int HorizontalStep = 42;
@@ -550,42 +551,52 @@ namespace Game.GameFlow.ProceduralLevel
         public int LastAttemptCount { get; private set; }
         public bool UsedFallback { get; private set; }
         public string LastFailure { get; private set; }
+        public double LastElapsedMilliseconds { get; private set; }
 
         public DungeonFloorPlan Generate()
         {
-            string lastError = null;
-            LastAttemptCount = 0;
-            UsedFallback = false;
-            LastFailure = null;
-            for (int candidateIndex = 0; candidateIndex < _settings.PrimaryAttemptBudget; candidateIndex++)
+            var stopwatch = Stopwatch.StartNew();
+            try
             {
-                LastAttemptCount++;
-                try
+                string lastError = null;
+                LastAttemptCount = 0;
+                UsedFallback = false;
+                LastFailure = null;
+                for (int candidateIndex = 0; candidateIndex < _settings.PrimaryAttemptBudget; candidateIndex++)
                 {
-                    DungeonFloorPlan plan = GenerateCandidate();
-                    if (DungeonPlanValidator.TryValidate(plan, out string error))
+                    LastAttemptCount++;
+                    try
                     {
-                        return plan;
+                        DungeonFloorPlan plan = GenerateCandidate();
+                        if (DungeonPlanValidator.TryValidate(plan, out string error))
+                        {
+                            return plan;
+                        }
+
+                        lastError = $"stage=validation; attempt={candidateIndex + 1}; invariant={error}";
                     }
-
-                    lastError = error;
+                    catch (InvalidOperationException exception)
+                    {
+                        lastError = $"stage=candidate; attempt={candidateIndex + 1}; invariant={exception.Message}";
+                    }
                 }
-                catch (InvalidOperationException exception)
+
+                LastFailure = lastError;
+                if (_safeLayoutProvider != null)
                 {
-                    lastError = exception.Message;
+                    UsedFallback = true;
+                    return _safeLayoutProvider.Create(_seed);
                 }
-            }
 
-            LastFailure = lastError;
-            if (_safeLayoutProvider != null)
+                throw new InvalidOperationException(
+                    $"Dungeon generation exhausted {_settings.PrimaryAttemptBudget} candidates. "
+                    + $"seed={_seed}; stage=layout; invariant={lastError ?? "unknown"}");
+            }
+            finally
             {
-                UsedFallback = true;
-                return _safeLayoutProvider.Create(_seed);
+                stopwatch.Stop();
+                LastElapsedMilliseconds = stopwatch.Elapsed.TotalMilliseconds;
             }
-
-            throw new InvalidOperationException(
-                $"Dungeon generation exhausted {_settings.PrimaryAttemptBudget} candidates. "
-                + $"seed={_seed}; stage=layout; invariant={lastError ?? "unknown"}");
         }
 
         internal DungeonFloorPlan GenerateValidatedSingleCandidate()

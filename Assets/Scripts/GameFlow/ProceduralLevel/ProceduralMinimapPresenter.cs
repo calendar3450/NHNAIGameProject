@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Game.Battle;
 using Game.Core.Runtime;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Game.GameFlow.ProceduralLevel
 {
@@ -25,14 +28,23 @@ namespace Game.GameFlow.ProceduralLevel
     {
         private const float Padding = 18f;
         private const float TitleHeight = 34f;
+        private const float ContentMaxWidth = 610f;
+        private const float ContentMaxHeight = 385f;
+
+        [SerializeField] private CanvasGroup _canvasGroup;
+        [SerializeField] private RawImage _mapImage;
+        [SerializeField] private RectTransform _content;
+        [SerializeField] private RectTransform _markerRoot;
+        [SerializeField] private Text _markerTemplate;
+        [SerializeField] private Text _playerMarker;
 
         private readonly ProceduralMinimapGraphic _graphic = new ProceduralMinimapGraphic();
+        private readonly List<Text> _roomMarkers = new List<Text>();
         private DungeonFloorPlan _plan;
         private RoomExplorationState _exploration;
         private ActionBattleController _battle;
         private ProceduralMinimapSnapshot _snapshot;
-        private GUIStyle _panelStyle;
-        private GUIStyle _markerStyle;
+        private DungeonCellRect _renderBounds;
         private int _appliedRevision = -1;
 
         public bool IsVisibleForCurrentMode => _plan != null
@@ -41,6 +53,23 @@ namespace Game.GameFlow.ProceduralLevel
                 || _battle.Context.CurrentBattleMode == BattleMode.ActionMode);
         public int TextureBuildCount => _graphic.BuildCount;
         public ProceduralMinimapSnapshot Snapshot => _snapshot;
+
+        public void ConfigureUi(
+            CanvasGroup canvasGroup,
+            RawImage mapImage,
+            RectTransform content,
+            RectTransform markerRoot,
+            Text markerTemplate,
+            Text playerMarker)
+        {
+            _canvasGroup = canvasGroup;
+            _mapImage = mapImage;
+            _content = content;
+            _markerRoot = markerRoot;
+            _markerTemplate = markerTemplate;
+            _playerMarker = playerMarker;
+            ApplyVisibility();
+        }
 
         public void Configure(
             DungeonFloorPlan plan,
@@ -68,8 +97,10 @@ namespace Game.GameFlow.ProceduralLevel
             }
 
             _snapshot = ProceduralMinimapPolicy.BuildSnapshot(_plan, _exploration);
-            _graphic.Rebuild(_snapshot, _plan.Geometry.WorldBounds);
+            _renderBounds = CalculateRenderBounds(_snapshot, _plan.Geometry.WorldBounds);
+            _graphic.Rebuild(_snapshot, _renderBounds);
             _appliedRevision = _exploration.Revision;
+            ApplyGraphic();
             return true;
         }
 
@@ -81,54 +112,24 @@ namespace Game.GameFlow.ProceduralLevel
             _snapshot = null;
             _appliedRevision = -1;
             _graphic.Dispose();
+            if (_mapImage != null)
+            {
+                _mapImage.texture = null;
+            }
+
+            SetRoomMarkerCount(0);
+            ApplyVisibility();
         }
 
         private void OnDestroy() => _graphic.Dispose();
 
-        private void OnGUI()
+        private void Update()
         {
-            if (!IsVisibleForCurrentMode || _snapshot == null || _graphic.Texture == null)
+            ApplyVisibility();
+            if (IsVisibleForCurrentMode && _snapshot != null && _playerMarker != null)
             {
-                return;
+                SetMarkerPosition(_playerMarker.rectTransform, PlayerCell());
             }
-
-            EnsureStyles();
-            ProceduralMinimapLayout layout = CalculateLayout(_plan, Screen.width, Screen.height);
-            GUI.color = Color.white;
-            GUI.Box(layout.Panel, "MINIMAP", _panelStyle);
-            float contentWidth = _plan.Geometry.WorldBounds.Width * layout.CellSize;
-            float contentHeight = _plan.Geometry.WorldBounds.Height * layout.CellSize;
-            Rect content = new Rect(
-                layout.Panel.x + (layout.Panel.width - contentWidth) * 0.5f,
-                layout.Panel.y + layout.TitleHeight
-                    + (layout.Panel.height - layout.TitleHeight - contentHeight) * 0.5f,
-                contentWidth,
-                contentHeight);
-            GUI.DrawTexture(content, _graphic.Texture, ScaleMode.StretchToFill, true);
-
-            foreach (DungeonMinimapRoom room in _snapshot.Rooms)
-            {
-                if (!room.IsUnknown)
-                {
-                    continue;
-                }
-
-                Vector2 center = ScreenPoint(room.Anchor, content, layout.CellSize);
-                float size = Mathf.Clamp(layout.CellSize * 5f, 14f, 26f);
-                GUI.color = room.IsBoss
-                    ? new Color(1f, 0.25f, 0.15f)
-                    : new Color(0.38f, 0.68f, 1f);
-                GUI.Box(
-                    new Rect(center.x - size * 0.5f, center.y - size * 0.5f, size, size),
-                    room.IsBoss ? "B" : "?",
-                    _markerStyle);
-            }
-
-            DungeonCell playerCell = PlayerCell();
-            Vector2 player = ScreenPoint(playerCell, content, layout.CellSize);
-            GUI.color = new Color(0.2f, 1f, 0.95f);
-            GUI.Label(new Rect(player.x - 11f, player.y - 14f, 22f, 28f), "●", _markerStyle);
-            GUI.color = Color.white;
         }
 
         private DungeonCell PlayerCell()
@@ -142,33 +143,81 @@ namespace Game.GameFlow.ProceduralLevel
             return _plan.Geometry.RoomById(_exploration.CurrentRoomId).CenterAnchor;
         }
 
-        private Vector2 ScreenPoint(DungeonCell cell, Rect content, float scale)
+        private void ApplyGraphic()
         {
-            DungeonCellRect bounds = _plan.Geometry.WorldBounds;
-            return new Vector2(
-                content.x + (cell.X - bounds.XMin + 0.5f) * scale,
-                content.yMax - (cell.Y - bounds.YMin + 0.5f) * scale);
-        }
-
-        private void EnsureStyles()
-        {
-            if (_panelStyle != null && _markerStyle != null)
+            if (_mapImage == null || _content == null || _markerRoot == null
+                || _markerTemplate == null || _playerMarker == null)
             {
                 return;
             }
 
-            _panelStyle = new GUIStyle(GUI.skin.box)
+            DungeonCellRect bounds = _renderBounds;
+            float scale = Mathf.Min(ContentMaxWidth / bounds.Width, ContentMaxHeight / bounds.Height);
+            _content.sizeDelta = new Vector2(bounds.Width * scale, bounds.Height * scale);
+            _mapImage.texture = _graphic.Texture;
+            _mapImage.uvRect = new Rect(0f, 0f, 1f, 1f);
+
+            DungeonMinimapRoom[] unknownRooms = _snapshot.Rooms.Where(room => room.IsUnknown).ToArray();
+            SetRoomMarkerCount(unknownRooms.Length);
+            for (int index = 0; index < unknownRooms.Length; index++)
             {
-                fontSize = 20,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.UpperCenter
-            };
-            _markerStyle = new GUIStyle(GUI.skin.box)
+                DungeonMinimapRoom room = unknownRooms[index];
+                Text marker = _roomMarkers[index];
+                marker.text = room.IsBoss ? "B" : "?";
+                marker.color = room.IsBoss
+                    ? new Color(1f, 0.25f, 0.15f)
+                    : new Color(0.38f, 0.68f, 1f);
+                SetMarkerPosition(marker.rectTransform, room.Anchor);
+            }
+
+            SetMarkerPosition(_playerMarker.rectTransform, PlayerCell());
+            ApplyVisibility();
+        }
+
+        private void SetRoomMarkerCount(int count)
+        {
+            if (_markerTemplate == null || _markerRoot == null)
             {
-                fontSize = 18,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter
-            };
+                return;
+            }
+
+            while (_roomMarkers.Count < count)
+            {
+                Text marker = Instantiate(_markerTemplate, _markerRoot);
+                marker.name = $"UnknownRoomMarker_{_roomMarkers.Count}";
+                _roomMarkers.Add(marker);
+            }
+
+            for (int index = 0; index < _roomMarkers.Count; index++)
+            {
+                _roomMarkers[index].gameObject.SetActive(index < count);
+            }
+        }
+
+        private void SetMarkerPosition(RectTransform marker, DungeonCell cell)
+        {
+            if (marker == null || _content == null || _plan == null)
+            {
+                return;
+            }
+
+            DungeonCellRect bounds = _renderBounds;
+            float scale = Mathf.Min(_content.rect.width / bounds.Width, _content.rect.height / bounds.Height);
+            marker.anchoredPosition = new Vector2(
+                -_content.rect.width * 0.5f + (cell.X - bounds.XMin + 0.5f) * scale,
+                -_content.rect.height * 0.5f + (cell.Y - bounds.YMin + 0.5f) * scale);
+        }
+
+        private void ApplyVisibility()
+        {
+            if (_canvasGroup == null)
+            {
+                return;
+            }
+
+            _canvasGroup.alpha = IsVisibleForCurrentMode ? 1f : 0f;
+            _canvasGroup.interactable = false;
+            _canvasGroup.blocksRaycasts = false;
         }
 
         public static ProceduralMinimapLayout CalculateLayout(
@@ -192,6 +241,47 @@ namespace Game.GameFlow.ProceduralLevel
                 scale,
                 Padding,
                 TitleHeight);
+        }
+
+        public static DungeonCellRect CalculateRenderBounds(
+            ProceduralMinimapSnapshot snapshot,
+            DungeonCellRect worldBounds)
+        {
+            if (snapshot == null)
+            {
+                throw new ArgumentNullException(nameof(snapshot));
+            }
+
+            var cells = new List<DungeonCell>();
+            foreach (DungeonMinimapRoom room in snapshot.Rooms)
+            {
+                if (room.IsUnknown)
+                {
+                    cells.Add(room.Anchor);
+                }
+                else
+                {
+                    cells.AddRange(room.FootprintCells);
+                }
+            }
+
+            foreach (DungeonMinimapCorridor corridor in snapshot.Corridors)
+            {
+                cells.AddRange(corridor.FloorCells);
+            }
+
+            if (cells.Count == 0)
+            {
+                return worldBounds;
+            }
+
+            const int padding = 4;
+            DungeonCellRect visible = DungeonCellRect.Encapsulate(cells);
+            int xMin = Mathf.Max(worldBounds.XMin, visible.XMin - padding);
+            int yMin = Mathf.Max(worldBounds.YMin, visible.YMin - padding);
+            int xMax = Mathf.Min(worldBounds.XMax, visible.XMax + padding);
+            int yMax = Mathf.Min(worldBounds.YMax, visible.YMax + padding);
+            return new DungeonCellRect(xMin, yMin, xMax - xMin, yMax - yMin);
         }
     }
 }
