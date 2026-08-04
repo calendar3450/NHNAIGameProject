@@ -104,6 +104,7 @@ GameObject:
   - component: {fileID: 7471078319216331523}
   - component: {fileID: 8240854939333865466}
   - component: {fileID: 6586650234413201408}
+  - component: {fileID: 3157864029558214881}
   m_Layer: 0
   m_Name: EnemyProjectile
   m_TagString: Untagged
@@ -202,4 +203,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: da1dc387c080e2749a8c3fece436f69e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Game::Game.ActionMode.Projectile
-  _boundsExtent: 30
+  _maxTravelDistance: 60
+--- !u!114 &3157864029558214881
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4750075189641768398}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 70e9932e1db06ea468cfacb1ab434c43, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Game::Game.ActionMode.ProjectileFlipbookVisual
+  _renderer: {fileID: 3884403955789014654}
+  _defaultStyle: {fileID: 11400000, guid: cd213d1096af4dc6b0150a4ae738f443, type: 2}

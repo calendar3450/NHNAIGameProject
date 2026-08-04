@@ -13,6 +13,9 @@ namespace Game.ActionMode
         [Tooltip("프리팹의 자식 View 렌더러 (기본 탄환 스프라이트 소유)")]
         [SerializeField] private SpriteRenderer _renderer;
 
+        [Tooltip("스타일 없이 발사될 때 쓰는 공통 기본 스타일 — 비어 있으면 프리팹 기본 외형 유지")]
+        [SerializeField] private ProjectileVisualStyleData _defaultStyle;
+
         private ProjectileVisualStyle _style;
         private Projectile _projectile;
         private float _elapsed;
@@ -29,7 +32,10 @@ namespace Game.ActionMode
             _projectile = GetComponent<Projectile>();
         }
 
-        /// <summary>발사 시 호출된다. style이 null이거나 프레임이 없으면 기본 외형으로 복원.</summary>
+        /// <summary>
+        /// 발사 시 호출된다. style이 null이면 기본 스타일(_defaultStyle)로 폴백하고,
+        /// 그마저 없거나 프레임이 비어 있으면 프리팹 기본 외형으로 복원한다.
+        /// </summary>
         public void Apply(ProjectileVisualStyle style, Vector2 direction)
         {
             if (_renderer == null)
@@ -38,6 +44,11 @@ namespace Game.ActionMode
             }
 
             CaptureDefaultsOnce();
+
+            if (style == null && _defaultStyle != null)
+            {
+                style = _defaultStyle.Style;
+            }
 
             if (style == null || !style.HasFrames)
             {

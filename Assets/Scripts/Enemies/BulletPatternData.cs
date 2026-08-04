@@ -1,3 +1,4 @@
+using Game.ActionMode;
 using UnityEngine;
 
 namespace Game.Enemies
@@ -51,5 +52,8 @@ namespace Game.Enemies
 
         [Tooltip("탄환 수명 오버라이드 초 — 0이면 EnemyController 기본 수명을 쓴다. 유도탄을 일정 시간 뒤 삭제할 때 사용한다")]
         [Min(0f)] public float ProjectileLifetimeSecondsOverride;
+
+        [Tooltip("탄환 외형 오버라이드 — 비어 있으면 탄환 프리팹의 공통 기본 스타일을 쓴다")]
+        public ProjectileVisualStyleData VisualOverride;
     }
 }
