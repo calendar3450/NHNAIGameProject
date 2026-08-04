@@ -765,7 +765,7 @@ namespace Game.Editor.Core005
             SetRect(textObject.GetComponent<RectTransform>(), anchoredPosition, size);
 
             Text text = textObject.GetComponent<Text>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.font = KoreanFontUtility.LoadLegacyKoreanFont();
             text.text = value;
             text.alignment = alignment;
             text.color = Color.white;

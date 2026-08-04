@@ -268,7 +268,7 @@ namespace Game.EditorTools
                     .objectReferenceValue as Text;
                 status.font = resultText != null
                     ? resultText.font
-                    : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                    : KoreanFontUtility.LoadLegacyKoreanFont();
                 serializedHud.FindProperty("endTurnStatusText")
                     .objectReferenceValue = status;
             }
