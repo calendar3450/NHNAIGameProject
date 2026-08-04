@@ -71,6 +71,8 @@ namespace Game.Tests.EditMode
         {
             var observedRoomCounts = new HashSet<int>();
             var observedCompositeShapes = new HashSet<DungeonRoomShapeKind>();
+            var observedCompositeSizes = new HashSet<string>();
+            bool observedTwoDoorsOnSameWall = false;
 
             for (int seed = 0; seed < 64; seed++)
             {
@@ -91,6 +93,8 @@ namespace Game.Tests.EditMode
                     })
                     .ToArray();
                 observedCompositeShapes.UnionWith(combatRooms.Select(room => room.ShapeKind));
+                observedCompositeSizes.UnionWith(combatRooms.Select(room =>
+                    $"{room.Bounds.Width}x{room.Bounds.Height}"));
                 Assert.That(
                     combatRooms.Count(room => room.ShapeKind != DungeonRoomShapeKind.Rectangle),
                     Is.GreaterThanOrEqualTo((int)System.Math.Ceiling(combatRooms.Length * 0.8f)),
@@ -100,18 +104,32 @@ namespace Game.Tests.EditMode
                     Is.LessThanOrEqualTo(3),
                     $"seed={seed}");
 
+                foreach (DungeonRoomGeometryPlan room in plan.Geometry.Rooms)
+                {
+                    Assert.That(room.Doors.Count, Is.LessThanOrEqualTo(6), $"seed={seed}; room={room.RoomId}");
+                    foreach (IGrouping<CardinalDirection, DungeonDoorGeometryPlan> wall in room.Doors
+                                 .GroupBy(door => door.Direction))
+                    {
+                        Assert.That(wall.Count(), Is.LessThanOrEqualTo(2),
+                            $"seed={seed}; room={room.RoomId}; wall={wall.Key}");
+                        observedTwoDoorsOnSameWall |= wall.Count() == 2;
+                        if (wall.Count() == 2)
+                        {
+                            Assert.That(
+                                wall.Select(door => plan.ConnectionById(door.ConnectionId).OtherRoomId(room.RoomId))
+                                    .Distinct().Count(),
+                                Is.EqualTo(2),
+                                $"seed={seed}; room={room.RoomId}; wall={wall.Key}");
+                        }
+                    }
+                }
+
                 foreach (DungeonCorridorPlan corridor in plan.Geometry.Corridors)
                 {
-                    bool horizontal = corridor.DirectionFromFirst == CardinalDirection.East
-                        || corridor.DirectionFromFirst == CardinalDirection.West;
-                    int width = horizontal
-                        ? corridor.FloorCells.Select(cell => cell.Y).Distinct().Count()
-                        : corridor.FloorCells.Select(cell => cell.X).Distinct().Count();
-                    int length = horizontal
-                        ? corridor.FloorCells.Select(cell => cell.X).Distinct().Count()
-                        : corridor.FloorCells.Select(cell => cell.Y).Distinct().Count();
-                    Assert.That(width, Is.InRange(2, 4), $"seed={seed}; connection={corridor.ConnectionId}");
-                    Assert.That(length, Is.InRange(2, 20), $"seed={seed}; connection={corridor.ConnectionId}");
+                    Assert.That(corridor.Width, Is.InRange(2, 4),
+                        $"seed={seed}; connection={corridor.ConnectionId}");
+                    Assert.That(corridor.Length, Is.InRange(2, 20),
+                        $"seed={seed}; connection={corridor.ConnectionId}");
                 }
             }
 
@@ -126,6 +144,8 @@ namespace Game.Tests.EditMode
                     DungeonRoomShapeKind.CShaped,
                     DungeonRoomShapeKind.AsymmetricFourRegion
                 }));
+            Assert.That(observedTwoDoorsOnSameWall, Is.True);
+            Assert.That(observedCompositeSizes.Count, Is.GreaterThanOrEqualTo(8));
         }
 
         [Test]

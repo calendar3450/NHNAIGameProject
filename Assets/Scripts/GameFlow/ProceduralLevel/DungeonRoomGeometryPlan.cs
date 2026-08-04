@@ -182,7 +182,9 @@ namespace Game.GameFlow.ProceduralLevel
             string secondRoomId,
             string secondDoorId,
             CardinalDirection directionFromFirst,
-            IEnumerable<DungeonCell> floorCells)
+            IEnumerable<DungeonCell> floorCells,
+            int width = 0,
+            int length = 0)
         {
             ConnectionId = connectionId ?? throw new ArgumentNullException(nameof(connectionId));
             FirstRoomId = firstRoomId ?? throw new ArgumentNullException(nameof(firstRoomId));
@@ -192,6 +194,8 @@ namespace Game.GameFlow.ProceduralLevel
             DirectionFromFirst = directionFromFirst;
             _floorCells = floorCells?.Distinct().OrderBy(cell => cell).ToList()
                 ?? throw new ArgumentNullException(nameof(floorCells));
+            Width = width > 0 ? width : InferWidth(_floorCells, directionFromFirst);
+            Length = length > 0 ? length : InferLength(_floorCells, directionFromFirst);
         }
 
         public string ConnectionId { get; }
@@ -200,7 +204,23 @@ namespace Game.GameFlow.ProceduralLevel
         public string SecondRoomId { get; }
         public string SecondDoorId { get; }
         public CardinalDirection DirectionFromFirst { get; }
+        public int Width { get; }
+        public int Length { get; }
         public IReadOnlyList<DungeonCell> FloorCells => _floorCells;
+
+        private static int InferWidth(
+            IEnumerable<DungeonCell> cells,
+            CardinalDirection direction) =>
+            direction == CardinalDirection.East || direction == CardinalDirection.West
+                ? cells.Select(cell => cell.Y).Distinct().Count()
+                : cells.Select(cell => cell.X).Distinct().Count();
+
+        private static int InferLength(
+            IEnumerable<DungeonCell> cells,
+            CardinalDirection direction) =>
+            direction == CardinalDirection.East || direction == CardinalDirection.West
+                ? cells.Select(cell => cell.X).Distinct().Count()
+                : cells.Select(cell => cell.Y).Distinct().Count();
     }
 
     public sealed class DungeonFloorGeometryPlan

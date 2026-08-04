@@ -111,6 +111,12 @@ namespace Game.GameFlow.ProceduralLevel
                     return false;
                 }
 
+                if (!DungeonCellRect.Encapsulate(room.BaseFloorCells).Equals(room.Bounds))
+                {
+                    error = $"Room {room.RoomId} bounds do not encapsulate its footprint exactly.";
+                    return false;
+                }
+
                 if ((kind == DungeonRoomKind.DirectCombat || kind == DungeonRoomKind.BranchCombat)
                     && room.BaseFloorCells.Count > 0)
                 {
@@ -178,6 +184,14 @@ namespace Game.GameFlow.ProceduralLevel
                 if (room.BossExitAnchor.HasValue)
                 {
                     anchors = anchors.Concat(new[] { room.BossExitAnchor.Value });
+                    if (room.InitialSpawnAnchors.Contains(room.BossExitAnchor.Value)
+                        || room.ReinforcementSpawnAnchors.Contains(room.BossExitAnchor.Value)
+                        || (room.ChestAnchor.HasValue
+                            && room.ChestAnchor.Value.Equals(room.BossExitAnchor.Value)))
+                    {
+                        error = $"Room {room.RoomId} boss exit overlaps another reserved anchor.";
+                        return false;
+                    }
                 }
 
                 foreach (DungeonCell anchor in anchors)
@@ -195,6 +209,29 @@ namespace Game.GameFlow.ProceduralLevel
                 {
                     error = $"Room {room.RoomId} exceeds its door-count contract.";
                     return false;
+                }
+
+                foreach (IGrouping<CardinalDirection, DungeonDoorGeometryPlan> wall in room.Doors
+                             .GroupBy(door => door.Direction))
+                {
+                    bool horizontalDoor = wall.Key == CardinalDirection.North
+                        || wall.Key == CardinalDirection.South;
+                    DungeonDoorGeometryPlan[] ordered = wall.OrderBy(door =>
+                        horizontalDoor ? door.Socket.XMin : door.Socket.YMin).ToArray();
+                    for (int doorIndex = 1; doorIndex < ordered.Length; doorIndex++)
+                    {
+                        int previousEnd = horizontalDoor
+                            ? ordered[doorIndex - 1].Socket.XMax
+                            : ordered[doorIndex - 1].Socket.YMax;
+                        int currentStart = horizontalDoor
+                            ? ordered[doorIndex].Socket.XMin
+                            : ordered[doorIndex].Socket.YMin;
+                        if (currentStart - previousEnd < 2)
+                        {
+                            error = $"Room {room.RoomId} doors on {wall.Key} lack two wall cells of separation.";
+                            return false;
+                        }
+                    }
                 }
 
                 if (room.Doors.Count != roomPlan.Connections.Count)
@@ -254,14 +291,8 @@ namespace Game.GameFlow.ProceduralLevel
                     return false;
                 }
 
-                int corridorWidth = corridor.DirectionFromFirst == CardinalDirection.East
-                    || corridor.DirectionFromFirst == CardinalDirection.West
-                    ? corridor.FloorCells.Select(cell => cell.Y).Distinct().Count()
-                    : corridor.FloorCells.Select(cell => cell.X).Distinct().Count();
-                int corridorLength = corridor.DirectionFromFirst == CardinalDirection.East
-                    || corridor.DirectionFromFirst == CardinalDirection.West
-                    ? corridor.FloorCells.Select(cell => cell.X).Distinct().Count()
-                    : corridor.FloorCells.Select(cell => cell.Y).Distinct().Count();
+                int corridorWidth = corridor.Width;
+                int corridorLength = corridor.Length;
                 if (corridorWidth < 2 || corridorWidth > 4 || corridorLength < 2 || corridorLength > 20)
                 {
                     error = $"Corridor {edge} violates width/length bounds. width={corridorWidth}; length={corridorLength}";
@@ -318,6 +349,13 @@ namespace Game.GameFlow.ProceduralLevel
             if (!graphEdges.SetEquals(corridorEdges))
             {
                 error = "Graph edges and geometry corridors are not one-to-one.";
+                return false;
+            }
+
+            int longCorridorCount = plan.Geometry.Corridors.Count(corridor => corridor.Length >= 13);
+            if (longCorridorCount > (int)Math.Floor(plan.Geometry.Corridors.Count * 0.2f))
+            {
+                error = $"Long-corridor ratio exceeds 20%. count={longCorridorCount}";
                 return false;
             }
 
