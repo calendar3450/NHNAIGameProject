@@ -74,6 +74,7 @@ namespace Game.EditorTools
             SoldierVisualSceneSetup.Attach();
 
             ActionHudPresenter hud = DevActionEnemySceneSetup.CreateHud(uiRoot);
+            ActionHudSceneBuilder.BuildHud(hud);
             GameObject cardModePanel = CreateModernCardModePanel(hud.gameObject, out CardBattleHudPresenter cardHud);
             TMP_Text hint = DevActionEnemySceneSetup.CreateHudText(
                 hud.gameObject,
@@ -90,6 +91,7 @@ namespace Game.EditorTools
             SetObjectReference(battle, "_playerProjectilePool", playerPool);
             SetObjectReference(battle, "_enemyProjectilePool", enemyPool);
             SetObjectReference(battle, "_hud", hud);
+            FlamethrowerVisualBuilder.ApplyExistingVisuals(battle);
 
             var timeScale = Child(systems, "TimeScaleController").AddComponent<TimeScaleController>();
             var cardDuel = Child(systems, "CardDuelRunner").AddComponent<CardDuelRunner>();
@@ -136,11 +138,16 @@ namespace Game.EditorTools
             var materializer = proceduralRoot.AddComponent<ProceduralLevelMaterializer>();
             materializer.ConfigureTheme(floorTiles, wallTiles, pitTiles, doorSprite);
             var minimap = proceduralRoot.AddComponent<ProceduralMinimapPresenter>();
+            var fog = proceduralRoot.AddComponent<ProceduralFogPresenter>();
+            var loading = proceduralRoot.AddComponent<ProceduralLevelLoadingPresenter>();
             var coordinator = proceduralRoot.AddComponent<ProceduralLevelCoordinator>();
             SetObjectReference(coordinator, "_battle", battle);
+            SetObjectReference(coordinator, "_cardDuel", cardDuel);
             SetObjectReference(coordinator, "_rewardFlow", rewardFlow);
             SetObjectReference(coordinator, "_materializer", materializer);
             SetObjectReference(coordinator, "_minimapPresenter", minimap);
+            SetObjectReference(coordinator, "_fogPresenter", fog);
+            SetObjectReference(coordinator, "_loadingPresenter", loading);
             SetObjectArray(coordinator, "_earlyEnemyPrefabs", early);
             SetObjectArray(coordinator, "_midEnemyPrefabs", mid);
             SetObjectArray(coordinator, "_lateEnemyPrefabs", late);

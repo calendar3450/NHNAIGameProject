@@ -91,6 +91,35 @@ namespace Game.EditorTools
         /// 진행 방향(+X) 기준의 불꽃 한 프레임: 꼬리(왼쪽)에서 머리(오른쪽)로 커지는 물방울형,
         /// 프레임마다 꼬리 길이·흔들림 위상을 바꿔 깜빡임을 만든다.
         /// </summary>
+        internal static void ApplyExistingVisuals(ActionBattleController battle)
+        {
+            if (battle == null)
+            {
+                throw new ArgumentNullException(nameof(battle));
+            }
+
+            var frames = new Sprite[FrameCount];
+            for (int index = 0; index < frames.Length; index++)
+            {
+                string path = $"{EffectsRoot}/flame_spray_{index}.png";
+                frames[index] = AssetDatabase.LoadAssetAtPath<Sprite>(path)
+                    ?? throw new InvalidOperationException($"Missing flamethrower frame: {path}");
+            }
+
+            if (!EnsurePrefabFlipbook())
+            {
+                throw new InvalidOperationException("Player projectile flipbook setup failed.");
+            }
+
+            WireStyle(battle, frames);
+            SerializedProperty wiredFrames = new SerializedObject(battle)
+                .FindProperty("_flamethrowerProjectileStyle.Frames");
+            if (wiredFrames == null || wiredFrames.arraySize != FrameCount)
+            {
+                throw new InvalidOperationException("Flamethrower style wiring failed.");
+            }
+        }
+
         private static void WriteFlameFrame(string path, int frameIndex)
         {
             var pixels = new Color32[FrameSize * FrameSize];

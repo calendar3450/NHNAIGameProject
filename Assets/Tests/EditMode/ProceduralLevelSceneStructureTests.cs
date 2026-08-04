@@ -35,6 +35,8 @@ namespace Game.Tests.EditMode
             Assert.That(FindComponents<ProceduralLevelCoordinator>(scene).Length, Is.EqualTo(1));
             Assert.That(FindComponents<ProceduralLevelMaterializer>(scene).Length, Is.EqualTo(1));
             Assert.That(FindComponents<ProceduralMinimapPresenter>(scene).Length, Is.EqualTo(1));
+            Assert.That(FindComponents<ProceduralFogPresenter>(scene).Length, Is.EqualTo(1));
+            Assert.That(FindComponents<ProceduralLevelLoadingPresenter>(scene).Length, Is.EqualTo(1));
             Assert.That(FindByName(scene, "WorldRoot"), Is.Null);
             Assert.That(FindByName(scene, "TempleTilemapRoot"), Is.Null);
             Assert.That(FindByName(scene, "Room1"), Is.Null);
@@ -63,9 +65,12 @@ namespace Game.Tests.EditMode
 
             var coordinatorObject = new SerializedObject(coordinator);
             AssertReference(coordinatorObject, "_battle");
+            AssertReference(coordinatorObject, "_cardDuel");
             AssertReference(coordinatorObject, "_rewardFlow");
             AssertReference(coordinatorObject, "_materializer");
             AssertReference(coordinatorObject, "_minimapPresenter");
+            AssertReference(coordinatorObject, "_fogPresenter");
+            AssertReference(coordinatorObject, "_loadingPresenter");
             AssertReference(coordinatorObject, "_bossEnemyPrefab");
             AssertArrayReferences(coordinatorObject, "_earlyEnemyPrefabs");
             AssertArrayReferences(coordinatorObject, "_midEnemyPrefabs");
@@ -76,6 +81,43 @@ namespace Game.Tests.EditMode
             AssertArrayReferences(materializerObject, "_theme._wallTiles");
             AssertArrayReferences(materializerObject, "_theme._pitTiles");
             AssertReference(materializerObject, "_theme._doorSprite");
+
+            ActionHudPresenter actionHud = FindComponents<ActionHudPresenter>(scene).Single();
+            var actionHudObject = new SerializedObject(actionHud);
+            AssertReference(actionHudObject, "_healthPanel");
+            AssertReference(actionHudObject, "_ammoPanel");
+            AssertReference(actionHudObject, "_healthFill");
+            SerializedProperty ammoProfiles = actionHudObject.FindProperty("_ammoProfiles");
+            Assert.That(ammoProfiles, Is.Not.Null);
+            Assert.That(ammoProfiles.arraySize, Is.EqualTo(3));
+            for (int index = 0; index < ammoProfiles.arraySize; index++)
+            {
+                SerializedProperty profile = ammoProfiles.GetArrayElementAtIndex(index);
+                Assert.That(profile.FindPropertyRelative("WeaponId").stringValue, Is.Not.Empty);
+                Assert.That(profile.FindPropertyRelative("Root").objectReferenceValue, Is.Not.Null);
+                Assert.That(profile.FindPropertyRelative("Group").objectReferenceValue, Is.Not.Null);
+            }
+            AssertReference(actionHudObject, "_reloadGroup");
+            AssertReference(actionHudObject, "_reloadFill");
+            Assert.That(FindByName(scene, "HealthPanel"), Is.Not.Null);
+            Assert.That(FindByName(scene, "AmmoPanel"), Is.Not.Null);
+            Assert.That(FindByName(scene, "AmmoDisplay_Fuel"), Is.Not.Null);
+            Assert.That(FindByName(scene, "ReloadGroup"), Is.Not.Null);
+
+            SerializedProperty flameFrames = battleObject.FindProperty("_flamethrowerProjectileStyle.Frames");
+            Assert.That(flameFrames, Is.Not.Null);
+            Assert.That(flameFrames.arraySize, Is.EqualTo(4));
+            for (int index = 0; index < flameFrames.arraySize; index++)
+            {
+                Assert.That(flameFrames.GetArrayElementAtIndex(index).objectReferenceValue,
+                    Is.Not.Null, $"flamethrower frame {index}");
+            }
+            GameObject projectilePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Prefabs/Projectiles/PlayerProjectile.prefab");
+            Assert.That(projectilePrefab, Is.Not.Null);
+            ProjectileFlipbookVisual flipbook = projectilePrefab.GetComponent<ProjectileFlipbookVisual>();
+            Assert.That(flipbook, Is.Not.Null);
+            AssertReference(new SerializedObject(flipbook), "_renderer");
 
             var rewardObject = new SerializedObject(rewardFlow);
             AssertReference(rewardObject, "_rewardTable");

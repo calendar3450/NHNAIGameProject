@@ -69,7 +69,7 @@ namespace Game.EditorTools
             AssetDatabase.SaveAssets();
         }
 
-        private static void BuildHud(ActionHudPresenter presenter)
+        internal static void BuildHud(ActionHudPresenter presenter)
         {
             GameObject canvasGo = presenter.gameObject;
 
