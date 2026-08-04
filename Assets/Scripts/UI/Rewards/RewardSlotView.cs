@@ -188,8 +188,9 @@ namespace Game.UI.Rewards
                     ? $"피해 {gun.Weapon.Damage} · 연사 {gun.Weapon.FireRate:0.#}/초 · 탄창 {gun.Weapon.MagazineCapacity}"
                     : string.Empty;
                 _typeText.text = "총기";
-                _artworkImage.sprite = null;
-                _artworkImage.enabled = false;
+                Sprite gunArtwork = WeaponRewardArtLibrary.Resolve(_candidate.Item.Id);
+                _artworkImage.sprite = gunArtwork;
+                _artworkImage.enabled = gunArtwork != null;
                 return;
             }
 
