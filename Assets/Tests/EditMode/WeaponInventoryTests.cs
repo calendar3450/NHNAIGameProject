@@ -9,18 +9,18 @@ namespace Game.Tests.EditMode
     public sealed class WeaponInventoryTests
     {
         [Test]
-        public void RegisterPistol_EquipsDefaultAndRaisesOneChange()
+        public void RegisterSniper_EquipsDefaultAndRaisesOneChange()
         {
             var inventory = new WeaponInventory();
             var changes = new List<string>();
             inventory.OnEquippedWeaponChanged += changes.Add;
 
-            bool registered = inventory.TryRegister(StandardWeaponIds.Pistol);
+            bool registered = inventory.TryRegister(StandardWeaponIds.Sniper);
 
             Assert.That(registered, Is.True);
-            Assert.That(inventory.IsRegistered(StandardWeaponIds.Pistol), Is.True);
-            Assert.That(inventory.EquippedWeaponId, Is.EqualTo(StandardWeaponIds.Pistol));
-            Assert.That(changes, Is.EqualTo(new[] { StandardWeaponIds.Pistol }));
+            Assert.That(inventory.IsRegistered(StandardWeaponIds.Sniper), Is.True);
+            Assert.That(inventory.EquippedWeaponId, Is.EqualTo(StandardWeaponIds.Sniper));
+            Assert.That(changes, Is.EqualTo(new[] { StandardWeaponIds.Sniper }));
         }
 
         [Test]
@@ -65,7 +65,7 @@ namespace Game.Tests.EditMode
             bool equipped = inventory.TryEquip(weaponId);
 
             Assert.That(equipped, Is.False);
-            Assert.That(inventory.EquippedWeaponId, Is.EqualTo(StandardWeaponIds.Pistol));
+            Assert.That(inventory.EquippedWeaponId, Is.EqualTo(StandardWeaponIds.Sniper));
             Assert.That(eventCount, Is.Zero);
         }
 
@@ -76,29 +76,29 @@ namespace Game.Tests.EditMode
             int eventCount = 0;
             inventory.OnEquippedWeaponChanged += _ => eventCount++;
 
-            bool first = inventory.TryRegister(StandardWeaponIds.Pistol);
-            bool duplicate = inventory.TryRegister(StandardWeaponIds.Pistol);
+            bool first = inventory.TryRegister(StandardWeaponIds.Sniper);
+            bool duplicate = inventory.TryRegister(StandardWeaponIds.Sniper);
 
             Assert.That(first, Is.True);
             Assert.That(duplicate, Is.False);
             Assert.That(inventory.RegisteredWeaponCount, Is.EqualTo(1));
-            Assert.That(inventory.EquippedWeaponId, Is.EqualTo(StandardWeaponIds.Pistol));
+            Assert.That(inventory.EquippedWeaponId, Is.EqualTo(StandardWeaponIds.Sniper));
             Assert.That(eventCount, Is.EqualTo(1));
         }
 
         [Test]
-        public void RegisterAndEquip_PreRegisteredPistol_SucceedsWithoutDuplicateEvent()
+        public void RegisterAndEquip_PreRegisteredSniper_SucceedsWithoutDuplicateEvent()
         {
             var inventory = new WeaponInventory();
-            Assert.That(inventory.TryRegister(StandardWeaponIds.Pistol), Is.True);
+            Assert.That(inventory.TryRegister(StandardWeaponIds.Sniper), Is.True);
             int eventCount = 0;
             inventory.OnEquippedWeaponChanged += _ => eventCount++;
 
-            bool initialized = inventory.TryRegisterAndEquip(StandardWeaponIds.Pistol);
+            bool initialized = inventory.TryRegisterAndEquip(StandardWeaponIds.Sniper);
 
             Assert.That(initialized, Is.True);
             Assert.That(inventory.RegisteredWeaponCount, Is.EqualTo(1));
-            Assert.That(inventory.EquippedWeaponId, Is.EqualTo(StandardWeaponIds.Pistol));
+            Assert.That(inventory.EquippedWeaponId, Is.EqualTo(StandardWeaponIds.Sniper));
             Assert.That(eventCount, Is.Zero);
         }
 
@@ -120,7 +120,7 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void NonPistolRegistration_DoesNotCreateAnImplicitEquipment()
+        public void NonSniperRegistration_DoesNotCreateAnImplicitEquipment()
         {
             var inventory = new WeaponInventory();
 
@@ -150,7 +150,7 @@ namespace Game.Tests.EditMode
         private static WeaponInventory CreateInventoryWithStandardWeapons()
         {
             var inventory = new WeaponInventory();
-            Assert.That(inventory.TryRegister(StandardWeaponIds.Pistol), Is.True);
+            Assert.That(inventory.TryRegister(StandardWeaponIds.Sniper), Is.True);
             Assert.That(inventory.TryRegister(StandardWeaponIds.Rifle), Is.True);
             Assert.That(inventory.TryRegister(StandardWeaponIds.Flamethrower), Is.True);
             return inventory;

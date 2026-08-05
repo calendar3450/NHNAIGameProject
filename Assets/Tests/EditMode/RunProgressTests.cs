@@ -219,11 +219,11 @@ namespace Game.Tests.EditMode
             RunProgress.AdvanceFloor(
                 null,
                 playerHealth: null,
-                weaponIds: new[] { "weapon.pistol", "weapon.rifle" },
+                weaponIds: new[] { "weapon.sniper", "weapon.rifle" },
                 equippedWeaponId: "weapon.rifle");
 
             IReadOnlyList<string> carriedIds = RunProgress.ConsumeCarriedWeaponIds();
-            Assert.That(carriedIds, Is.EqualTo(new[] { "weapon.pistol", "weapon.rifle" }));
+            Assert.That(carriedIds, Is.EqualTo(new[] { "weapon.sniper", "weapon.rifle" }));
             Assert.That(RunProgress.ConsumeCarriedWeaponIds(), Is.Null);
 
             Assert.That(RunProgress.ConsumeCarriedEquippedWeaponId(), Is.EqualTo("weapon.rifle"));

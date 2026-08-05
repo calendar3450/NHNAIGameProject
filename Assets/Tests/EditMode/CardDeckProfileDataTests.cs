@@ -95,7 +95,7 @@ namespace Game.Tests.EditMode
             Assert.That(depthError, Does.Contain("base").IgnoreCase);
 
             CardDeckProfileData concrete = CreateProfile("deck.concrete", 1, null,
-                Entry(CreateCard(BasicAttackCardCatalog.PistolCardId, CardType.Attack), 1));
+                Entry(CreateCard(BasicAttackCardCatalog.SniperCardId, CardType.Attack), 1));
             Assert.That(
                 CardDeckProfileSnapshotFactory.TryCreate(
                     concrete,

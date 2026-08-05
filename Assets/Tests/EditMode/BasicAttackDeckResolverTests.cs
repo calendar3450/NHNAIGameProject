@@ -71,7 +71,7 @@ namespace Game.Tests.EditMode
             Assert.That(populatedError, Does.Contain("effects").IgnoreCase);
         }
 
-        [TestCase(StandardWeaponIds.Pistol, BasicAttackCardCatalog.PistolCardId)]
+        [TestCase(StandardWeaponIds.Sniper, BasicAttackCardCatalog.SniperCardId)]
         [TestCase(StandardWeaponIds.Rifle, BasicAttackCardCatalog.RifleCardId)]
         [TestCase(
             StandardWeaponIds.Flamethrower,
@@ -104,7 +104,7 @@ namespace Game.Tests.EditMode
 
             Assert.That(succeeded, Is.True, error);
             Assert.That(resolution.EffectiveWeaponId, Is.EqualTo(weaponId));
-            Assert.That(resolution.RequiresPistolRecovery, Is.False);
+            Assert.That(resolution.RequiresSniperRecovery, Is.False);
             Assert.That(resolution.Cards, Has.Count.EqualTo(permanentDeck.Count));
             Assert.That(resolution.Cards[0], Is.SameAs(first));
             Assert.That(resolution.Cards[3], Is.SameAs(permanentDeck[3]));
@@ -134,7 +134,7 @@ namespace Game.Tests.EditMode
             bool succeeded = resolver.TryResolve(
                 permanentDeck,
                 4,
-                CreateStandardInventorySnapshot(StandardWeaponIds.Pistol),
+                CreateStandardInventorySnapshot(StandardWeaponIds.Sniper),
                 catalog,
                 out BasicAttackDeckResolution resolution,
                 out string error);
@@ -155,7 +155,7 @@ namespace Game.Tests.EditMode
             bool succeeded = resolver.TryResolve(
                 permanentDeck,
                 4,
-                CreateStandardInventorySnapshot(StandardWeaponIds.Pistol),
+                CreateStandardInventorySnapshot(StandardWeaponIds.Sniper),
                 catalog,
                 out BasicAttackDeckResolution resolution,
                 out string error);
@@ -180,7 +180,7 @@ namespace Game.Tests.EditMode
             bool succeeded = resolver.TryResolve(
                 permanentDeck,
                 slotCount,
-                CreateStandardInventorySnapshot(StandardWeaponIds.Pistol),
+                CreateStandardInventorySnapshot(StandardWeaponIds.Sniper),
                 catalog,
                 out BasicAttackDeckResolution resolution,
                 out string error);
@@ -190,7 +190,7 @@ namespace Game.Tests.EditMode
             Assert.That(
                 resolution.Cards,
                 Has.All.Matches<CardData>(card =>
-                    card.Id == BasicAttackCardCatalog.PistolCardId));
+                    card.Id == BasicAttackCardCatalog.SniperCardId));
         }
 
         [Test]
@@ -200,12 +200,12 @@ namespace Game.Tests.EditMode
             List<CardData> permanentDeck = CreateThreeSlotDeck(catalog);
             permanentDeck.Insert(2, null);
 
-            AssertResolutionFails(permanentDeck, StandardWeaponIds.Pistol, catalog, "null");
+            AssertResolutionFails(permanentDeck, StandardWeaponIds.Sniper, catalog, "null");
         }
 
         [TestCase("card.basic_attack")]
         [TestCase("card-basicattack")]
-        [TestCase(BasicAttackCardCatalog.PistolCardId)]
+        [TestCase(BasicAttackCardCatalog.SniperCardId)]
         [TestCase(BasicAttackCardCatalog.RifleCardId)]
         [TestCase(BasicAttackCardCatalog.FlamethrowerCardId)]
         public void Resolve_ConcreteOrLegacyBasicAttackInPermanentDeck_FailsAtomically(
@@ -217,7 +217,7 @@ namespace Game.Tests.EditMode
 
             AssertResolutionFails(
                 permanentDeck,
-                StandardWeaponIds.Pistol,
+                StandardWeaponIds.Sniper,
                 catalog,
                 "basic attack");
         }
@@ -233,7 +233,7 @@ namespace Game.Tests.EditMode
             Assert.That(
                 resolver.TryResolve(
                     permanentDeck,
-                    CreateStandardInventorySnapshot(StandardWeaponIds.Pistol),
+                    CreateStandardInventorySnapshot(StandardWeaponIds.Sniper),
                     catalog,
                     out BasicAttackDeckResolution resolution,
                     out string error),
@@ -241,14 +241,14 @@ namespace Game.Tests.EditMode
                 error);
             Assert.That(
                 resolution.Cards[1].Id,
-                Is.EqualTo(BasicAttackCardCatalog.PistolCardId));
+                Is.EqualTo(BasicAttackCardCatalog.SniperCardId));
         }
 
         [Test]
         public void Catalog_DuplicateWeaponMapping_Fails()
         {
             BasicAttackCardCatalog catalog = CreateValidCatalog();
-            catalog.WeaponMappings[1].WeaponId = StandardWeaponIds.Pistol;
+            catalog.WeaponMappings[1].WeaponId = StandardWeaponIds.Sniper;
 
             Assert.That(catalog.TryValidate(out string error), Is.False);
             Assert.That(error, Does.Contain("duplicate"));
@@ -295,13 +295,13 @@ namespace Game.Tests.EditMode
         [TestCase(null)]
         [TestCase("")]
         [TestCase("   ")]
-        public void Resolve_BlankEquipment_ReportsPistolRecoveryWithoutMutation(
+        public void Resolve_BlankEquipment_ReportsSniperRecoveryWithoutMutation(
             string equippedWeaponId)
         {
             BasicAttackCardCatalog catalog = CreateValidCatalog();
             var resolver = new BasicAttackDeckResolver();
             var inventory = new WeaponInventory();
-            Assert.That(inventory.TryRegister(StandardWeaponIds.Pistol), Is.True);
+            Assert.That(inventory.TryRegister(StandardWeaponIds.Sniper), Is.True);
             string inventoryBefore = inventory.EquippedWeaponId;
 
             bool succeeded = resolver.TryResolve(
@@ -314,13 +314,13 @@ namespace Game.Tests.EditMode
                 out string error);
 
             Assert.That(succeeded, Is.True, error);
-            Assert.That(resolution.EffectiveWeaponId, Is.EqualTo(StandardWeaponIds.Pistol));
-            Assert.That(resolution.RequiresPistolRecovery, Is.True);
+            Assert.That(resolution.EffectiveWeaponId, Is.EqualTo(StandardWeaponIds.Sniper));
+            Assert.That(resolution.RequiresSniperRecovery, Is.True);
             Assert.That(inventory.EquippedWeaponId, Is.EqualTo(inventoryBefore));
         }
 
         [Test]
-        public void Resolve_BlankEquipmentWithoutRegisteredPistol_Fails()
+        public void Resolve_BlankEquipmentWithoutRegisteredSniper_Fails()
         {
             BasicAttackCardCatalog catalog = CreateValidCatalog();
             var resolver = new BasicAttackDeckResolver();
@@ -344,7 +344,7 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void Resolve_BlankEquipmentWithMissingPistolMapping_Fails()
+        public void Resolve_BlankEquipmentWithMissingSniperMapping_Fails()
         {
             BasicAttackCardCatalog catalog = CreateValidCatalog();
             catalog.WeaponMappings = new[]
@@ -372,7 +372,7 @@ namespace Game.Tests.EditMode
                 CreateThreeSlotDeck(catalog),
                 new WeaponInventorySnapshot(
                     equippedWeaponId,
-                    new[] { StandardWeaponIds.Pistol }),
+                    new[] { StandardWeaponIds.Sniper }),
                 catalog,
                 out BasicAttackDeckResolution resolution,
                 out string error);
@@ -387,14 +387,14 @@ namespace Game.Tests.EditMode
         {
             Assert.That(
                 () => new WeaponInventorySnapshot(
-                    StandardWeaponIds.Pistol,
-                    new[] { StandardWeaponIds.Pistol, StandardWeaponIds.Pistol }),
+                    StandardWeaponIds.Sniper,
+                    new[] { StandardWeaponIds.Sniper, StandardWeaponIds.Sniper }),
                 Throws.TypeOf<ArgumentException>().With.Message.Contains("duplicate"));
 
             Assert.That(
                 () => new WeaponInventorySnapshot(
-                    StandardWeaponIds.Pistol,
-                    new[] { StandardWeaponIds.Pistol, null }),
+                    StandardWeaponIds.Sniper,
+                    new[] { StandardWeaponIds.Sniper, null }),
                 Throws.TypeOf<ArgumentException>().With.Message.Contains("blank"));
         }
 
@@ -433,11 +433,11 @@ namespace Game.Tests.EditMode
         {
             var source = new List<string>
             {
-                StandardWeaponIds.Pistol,
+                StandardWeaponIds.Sniper,
                 StandardWeaponIds.Rifle
             };
             var directSnapshot =
-                new WeaponInventorySnapshot(StandardWeaponIds.Pistol, source);
+                new WeaponInventorySnapshot(StandardWeaponIds.Sniper, source);
             source.Clear();
 
             Assert.That(directSnapshot.RegisteredWeaponIds, Has.Count.EqualTo(2));
@@ -448,14 +448,14 @@ namespace Game.Tests.EditMode
                 Throws.TypeOf<NotSupportedException>());
 
             var inventory = new WeaponInventory();
-            Assert.That(inventory.TryRegister(StandardWeaponIds.Pistol), Is.True);
+            Assert.That(inventory.TryRegister(StandardWeaponIds.Sniper), Is.True);
             Assert.That(inventory.TryRegister(StandardWeaponIds.Rifle), Is.True);
             WeaponInventorySnapshot inventorySnapshot = inventory.CreateSnapshot();
 
             Assert.That(inventory.TryEquip(StandardWeaponIds.Rifle), Is.True);
             Assert.That(
                 inventorySnapshot.EquippedWeaponId,
-                Is.EqualTo(StandardWeaponIds.Pistol));
+                Is.EqualTo(StandardWeaponIds.Sniper));
             Assert.That(inventory.EquippedWeaponId, Is.EqualTo(StandardWeaponIds.Rifle));
         }
 
@@ -490,8 +490,8 @@ namespace Game.Tests.EditMode
             catalog.WeaponMappings = new[]
             {
                 CreateMapping(
-                    StandardWeaponIds.Pistol,
-                    BasicAttackCardCatalog.PistolCardId),
+                    StandardWeaponIds.Sniper,
+                    BasicAttackCardCatalog.SniperCardId),
                 CreateMapping(
                     StandardWeaponIds.Rifle,
                     BasicAttackCardCatalog.RifleCardId),
@@ -581,7 +581,7 @@ namespace Game.Tests.EditMode
             string equippedWeaponId)
         {
             var inventory = new WeaponInventory();
-            Assert.That(inventory.TryRegister(StandardWeaponIds.Pistol), Is.True);
+            Assert.That(inventory.TryRegister(StandardWeaponIds.Sniper), Is.True);
             Assert.That(inventory.TryRegister(StandardWeaponIds.Rifle), Is.True);
             Assert.That(inventory.TryRegister(StandardWeaponIds.Flamethrower), Is.True);
             Assert.That(inventory.TryEquip(equippedWeaponId), Is.True);
@@ -592,7 +592,7 @@ namespace Game.Tests.EditMode
         {
             return new[]
             {
-                StandardWeaponIds.Pistol,
+                StandardWeaponIds.Sniper,
                 StandardWeaponIds.Rifle,
                 StandardWeaponIds.Flamethrower
             };

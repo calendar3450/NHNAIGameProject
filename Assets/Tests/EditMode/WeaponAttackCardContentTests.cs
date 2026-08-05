@@ -20,8 +20,8 @@ namespace Game.Tests.EditMode
         [Test]
         public void PersistentWeaponAttackCards_MatchApprovedContentContract()
         {
-            CardData pistol = Load<CardData>(
-                CardsFolder + "card.basic_attack.pistol.asset");
+            CardData sniper = Load<CardData>(
+                CardsFolder + "card.basic_attack.sniper.asset");
             CardData rifle = Load<CardData>(
                 CardsFolder + "card.basic_attack.rifle.asset");
             CardData flamethrower = Load<CardData>(
@@ -30,8 +30,8 @@ namespace Game.Tests.EditMode
                 CardsFolder + "card.basic_attack.shotgun.asset");
             CardData grenadeLauncher = Load<CardData>(
                 CardsFolder + "card.basic_attack.grenade_launcher.asset");
-            CardEffectData pistolDamage = Load<CardEffectData>(
-                EffectsFolder + "card.basic_attack.pistol.damage.asset");
+            CardEffectData sniperDamage = Load<CardEffectData>(
+                EffectsFolder + "card.basic_attack.sniper.damage.asset");
             CardEffectData rifleDamage = Load<CardEffectData>(
                 EffectsFolder + "card.basic_attack.rifle.damage.asset");
             CardEffectData flamethrowerDamage = Load<CardEffectData>(
@@ -44,8 +44,8 @@ namespace Game.Tests.EditMode
                 EffectsFolder + "card.basic_attack.grenade_launcher.damage.asset");
 
             AssertBaseCard(
-                pistol,
-                "card.basic_attack.pistol",
+                sniper,
+                "card.basic_attack.sniper",
                 "저격 사격",
                 expectedEffectCount: 1);
             AssertBaseCard(
@@ -69,14 +69,14 @@ namespace Game.Tests.EditMode
                 "유탄 사격",
                 expectedEffectCount: 1);
 
-            AssertDamageEffect(pistolDamage, expectedDamage: 4);
+            AssertDamageEffect(sniperDamage, expectedDamage: 4);
             AssertDamageEffect(rifleDamage, expectedDamage: 7);
             AssertDamageEffect(flamethrowerDamage, expectedDamage: 2);
             AssertDamageEffect(shotgunDamage, expectedDamage: 6);
             AssertDamageEffect(grenadeLauncherDamage, expectedDamage: 5);
             AssertBurnEffect(flamethrowerBurn);
 
-            Assert.That(pistol.Effects[0], Is.SameAs(pistolDamage));
+            Assert.That(sniper.Effects[0], Is.SameAs(sniperDamage));
             Assert.That(rifle.Effects[0], Is.SameAs(rifleDamage));
             Assert.That(flamethrower.Effects[0], Is.SameAs(flamethrowerDamage),
                 "Flamethrower must resolve immediate damage first.");
@@ -87,12 +87,12 @@ namespace Game.Tests.EditMode
 
             var distinctAssets = new HashSet<Object>
             {
-                pistol,
+                sniper,
                 rifle,
                 flamethrower,
                 shotgun,
                 grenadeLauncher,
-                pistolDamage,
+                sniperDamage,
                 rifleDamage,
                 flamethrowerDamage,
                 flamethrowerBurn,

@@ -25,8 +25,8 @@ namespace Game.EditorTools
             EnsureFolder(EffectsFolder);
 
             CardData slot = EnsureSlotCard();
-            CardData pistol = EnsureDamageCard(
-                BasicAttackCardCatalog.PistolCardId,
+            CardData sniper = EnsureDamageCard(
+                BasicAttackCardCatalog.SniperCardId,
                 "권총 사격",
                 "적에게 피해 4를 줍니다.",
                 4);
@@ -42,7 +42,7 @@ namespace Game.EditorTools
             catalog.BasicAttackSlotCard = slot;
             catalog.WeaponMappings = new[]
             {
-                Mapping(StandardWeaponIds.Pistol, pistol),
+                Mapping(StandardWeaponIds.Sniper, sniper),
                 Mapping(StandardWeaponIds.Rifle, rifle),
                 Mapping(StandardWeaponIds.Flamethrower, flamethrower)
             };
@@ -201,9 +201,9 @@ namespace Game.EditorTools
 
         private static string ResolveWeaponTag(string cardId)
         {
-            if (cardId == BasicAttackCardCatalog.PistolCardId)
+            if (cardId == BasicAttackCardCatalog.SniperCardId)
             {
-                return StandardWeaponIds.Pistol;
+                return StandardWeaponIds.Sniper;
             }
 
             if (cardId == BasicAttackCardCatalog.RifleCardId)

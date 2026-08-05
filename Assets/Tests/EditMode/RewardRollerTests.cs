@@ -163,7 +163,7 @@ namespace Game.Tests.EditMode
         [TestCase(BasicAttackCardCatalog.SlotCardId)]
         [TestCase("card.basic_attack")]
         [TestCase("card-basicattack")]
-        [TestCase(BasicAttackCardCatalog.PistolCardId)]
+        [TestCase(BasicAttackCardCatalog.SniperCardId)]
         [TestCase(BasicAttackCardCatalog.RifleCardId)]
         [TestCase(BasicAttackCardCatalog.FlamethrowerCardId)]
         public void Constructor_ForbiddenBasicAttackContent_Throws(string cardId)

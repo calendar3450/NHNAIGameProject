@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Cards.BasicAttackCardCatalog
   BasicAttackSlotCard: {fileID: 11400000, guid: b6086463baf35fe408058170312a2d63, type: 2}
   WeaponMappings:
-  - WeaponId: weapon.pistol
+  - WeaponId: weapon.sniper
     AttackCard: {fileID: 11400000, guid: 742e32b40a184c14b8c13a9b8d6619e5, type: 2}
   - WeaponId: weapon.rifle
     AttackCard: {fileID: 11400000, guid: ce3b2eb4bbdb23640b75e2681837dc71, type: 2}

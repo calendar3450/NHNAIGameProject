@@ -6,7 +6,7 @@ namespace Game.Weapons
     /// </summary>
     public static class StandardWeaponIds
     {
-        public const string Pistol = "weapon.pistol";
+        public const string Sniper = "weapon.sniper";
         public const string Rifle = "weapon.rifle";
         public const string Flamethrower = "weapon.flamethrower";
 
@@ -16,7 +16,7 @@ namespace Game.Weapons
         public const string GrenadeLauncher = "weapon.grenade_launcher";
 
         // 튜토리얼 시작 무기 — 보상 풀에는 편입하지 않는다.
-        // (weapon.pistol은 저격총으로 전용된 역사적 ID라 권총은 별도 ID를 쓴다)
+        // (weapon.sniper은 저격총으로 전용된 역사적 ID라 권총은 별도 ID를 쓴다)
         public const string Handgun = "weapon.handgun";
     }
 }

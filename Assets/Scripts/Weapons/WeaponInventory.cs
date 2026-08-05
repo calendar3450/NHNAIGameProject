@@ -14,7 +14,7 @@ namespace Game.Weapons
 
         /// <summary>
         /// The single authoritative equipped weapon ID. It is null until a registered
-        /// weapon is equipped; registering the standard pistol supplies the default.
+        /// weapon is equipped; registering the standard sniper supplies the default.
         /// </summary>
         public string EquippedWeaponId { get; private set; }
 
@@ -35,12 +35,12 @@ namespace Game.Weapons
                 return false;
             }
 
-            // The pistol is the only implicit default. Other registered weapons remain
+            // The sniper is the only implicit default. Other registered weapons remain
             // unequipped until the composition root explicitly selects them.
             if (EquippedWeaponId == null
-                && string.Equals(weaponId, StandardWeaponIds.Pistol, StringComparison.Ordinal))
+                && string.Equals(weaponId, StandardWeaponIds.Sniper, StringComparison.Ordinal))
             {
-                SetEquippedWeapon(StandardWeaponIds.Pistol);
+                SetEquippedWeapon(StandardWeaponIds.Sniper);
             }
 
             return true;

@@ -262,7 +262,7 @@ namespace Game.EditorTools
         {
             var mappings = new Dictionary<string, CardArtworkMapping>
             {
-                ["card.basic_attack.pistol"] =
+                ["card.basic_attack.sniper"] =
                     new CardArtworkMapping("art_card_basic_attack_pistol.png", "권총 사격"),
                 ["card.basic_attack.rifle"] =
                     new CardArtworkMapping("art_card_basic_attack_rifle.png", "소총 사격"),

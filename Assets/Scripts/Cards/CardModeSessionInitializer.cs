@@ -391,7 +391,7 @@ namespace Game.Cards
                     weaponInventory,
                     weaponSnapshot,
                     deckResolution.EffectiveWeaponId,
-                    deckResolution.RequiresPistolRecovery);
+                    deckResolution.RequiresSniperRecovery);
                 battleContext.CardModeCompletedTurns = 0;
                 battleContext.IsCardTurnResolving = false;
 

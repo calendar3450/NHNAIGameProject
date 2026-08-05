@@ -301,7 +301,7 @@ namespace Game.Battle
             string weaponId = null;
             if (keyboard.digit1Key.wasPressedThisFrame)
             {
-                weaponId = StandardWeaponIds.Pistol;
+                weaponId = StandardWeaponIds.Sniper;
             }
             else if (keyboard.digit2Key.wasPressedThisFrame)
             {

@@ -529,7 +529,7 @@ namespace Game.ActionMode
         public bool TryApplyDebugWeapon(string weaponId)
         {
             int index;
-            if (string.Equals(weaponId, StandardWeaponIds.Pistol, StringComparison.Ordinal))
+            if (string.Equals(weaponId, StandardWeaponIds.Sniper, StringComparison.Ordinal))
             {
                 index = 0;
             }

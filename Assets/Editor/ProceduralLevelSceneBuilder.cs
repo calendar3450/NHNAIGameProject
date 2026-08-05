@@ -29,7 +29,7 @@ namespace Game.EditorTools
         public const string ScenePath = "Assets/Scenes/Development/Dev_ProceduralLevel.unity";
 
         private const string InputPath = "Assets/Settings/Input/GameControls.inputactions";
-        private const string WeaponPath = "Assets/ScriptableObjects/Weapons/Weapon_Basic.asset";
+        private const string WeaponPath = "Assets/ScriptableObjects/Weapons/Weapon_Sniper.asset";
         private const string RiflePath = "Assets/ScriptableObjects/Weapons/Weapon_Rifle.asset";
         private const string FlamethrowerPath = "Assets/ScriptableObjects/Weapons/Weapon_Flamethrower.asset";
         private const string ShotgunPath = "Assets/ScriptableObjects/Weapons/Weapon_Shotgun.asset";
