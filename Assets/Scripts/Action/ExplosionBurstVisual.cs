@@ -33,6 +33,15 @@ namespace Game.ActionMode
             burst._frames = style.ExplosionFrames;
             burst._framesPerSecond = style.ExplosionFramesPerSecond;
             burst._renderer.sprite = style.ExplosionFrames[0];
+
+            // 폭발 섬광: 주황 라이트가 플립북 수명 동안 잦아든다 (라이팅 패스)
+            LightPulse.Spawn(
+                worldPosition,
+                new Color(1f, 0.62f, 0.3f),
+                peakIntensity: 2.2f,
+                outerRadius: 3.5f * style.ExplosionScale,
+                lifetimeSeconds: style.ExplosionFrames.Length
+                    / Mathf.Max(1f, style.ExplosionFramesPerSecond));
         }
 
         private void Update()

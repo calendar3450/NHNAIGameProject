@@ -36,6 +36,14 @@ namespace Game.ActionMode
             burstObject.transform.position = worldPosition;
             var burst = burstObject.AddComponent<DeathBurstVisual>();
             burst.Build(silhouette, flipX, lossyScale, sortingOrder);
+
+            // 사망 펄스: 흰 라이트가 실루엣 팝과 함께 확 켜졌다 꺼진다 (라이팅 패스)
+            LightPulse.Spawn(
+                worldPosition,
+                new Color(1f, 0.95f, 0.85f),
+                peakIntensity: 1.3f,
+                outerRadius: 2.2f,
+                lifetimeSeconds: SilhouetteSeconds);
         }
 
         private void Build(Sprite silhouette, bool flipX, Vector3 lossyScale, int sortingOrder)

@@ -468,6 +468,12 @@ namespace Game.ActionMode
             return _magazineDebrisSprite;
         }
 
+        private const float MuzzleLightPeakIntensity = 1.5f;
+        private const float MuzzleLightOuterRadius = 2.6f;
+        private static readonly Color MuzzleLightColor = new Color(1f, 0.77f, 0.42f);   // 따뜻한 화염색
+
+        private UnityEngine.Rendering.Universal.Light2D _muzzleLight;
+
         private void UpdateMuzzleFlash()
         {
             if (_muzzleFlashRenderer == null || _muzzleFlashFrames == null || _muzzleFlashFrames.Length == 0)
@@ -485,9 +491,15 @@ namespace Game.ActionMode
                 }
             }
 
-            if (_flashElapsed >= _muzzleFlashFrames.Length * _muzzleFlashFrameSeconds)
+            float flashDuration = _muzzleFlashFrames.Length * _muzzleFlashFrameSeconds;
+            if (_flashElapsed >= flashDuration)
             {
                 _muzzleFlashRenderer.enabled = false;
+                if (_muzzleLight != null)
+                {
+                    _muzzleLight.intensity = 0f;
+                }
+
                 return;
             }
 
@@ -495,6 +507,18 @@ namespace Game.ActionMode
             _muzzleFlashRenderer.sprite = _muzzleFlashFrames[frame];
             _muzzleFlashRenderer.sortingOrder = _gunSortingOrder + 1;
             _muzzleFlashRenderer.enabled = true;
+
+            // 총구 발광: 화염 렌더러 위치에 붙어 화염과 함께 감쇠한다 (라이팅 패스)
+            if (_muzzleLight == null)
+            {
+                _muzzleLight = DynamicLight2D.CreatePoint(
+                    _muzzleFlashRenderer.transform, "MuzzleLight",
+                    MuzzleLightColor, MuzzleLightOuterRadius);
+            }
+
+            _muzzleLight.intensity =
+                MuzzleLightPeakIntensity * (1f - _flashElapsed / flashDuration);
+
             _flashElapsed += Time.deltaTime;
         }
 
