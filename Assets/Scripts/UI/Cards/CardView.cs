@@ -36,6 +36,16 @@ namespace Game.UI.Cards
         [SerializeField, Min(0f)] private float hoverRise = 28f;
         [SerializeField, Min(1f)] private float hoverScale = 1.15f;
 
+        // 자체 트윈 타이밍 (외부 라이브러리 불사용). 카드 모드는 timeScale 0이라
+        // CardPoseTween이 unscaled 시간으로 진행한다.
+        private const float DealSlideDistanceUnits = 140f;   // 드로우 시 아래에서 날아드는 거리
+        private const float DealStartScale = 0.7f;
+        private const float DealDurationSeconds = 0.28f;
+        private const float DealStaggerSeconds = 0.05f;      // 손패 인덱스당 지연 — 순차 드로우 느낌
+        private const float ReflowDurationSeconds = 0.18f;   // 손패 재배치 슬라이드
+        private const float HoverInDurationSeconds = 0.12f;  // OutBack 팝
+        private const float HoverOutDurationSeconds = 0.15f;
+
         private Action<CardRuntime> clickHandler;
         private bool isClickListenerRegistered;
         private bool requestedInteractable = true;
@@ -45,6 +55,10 @@ namespace Game.UI.Cards
         private Vector3 layoutScale = Vector3.one;
         private int layoutSiblingIndex;
         private bool hasLayoutPose;
+        private float layoutRotationDegrees;
+        private float layoutScaleValue = 1f;
+        private CardPoseTween poseTween;
+        private bool pendingDealIn;
         private PlayerState previewPlayer;
         private EnemyState previewTarget;
         private TooltipPresenter combatPreviewTooltip;
@@ -169,7 +183,7 @@ namespace Game.UI.Cards
         public void Unbind()
         {
             combatPreviewTooltip?.Hide();
-            RestoreLayoutPose();
+            RestoreLayoutPose(instant: true);
             UnregisterClickListener();
             BoundCard = null;
             clickHandler = null;
@@ -219,11 +233,44 @@ namespace Game.UI.Cards
         {
             RectTransform rect = GetRectTransform();
             layoutPosition = anchoredPosition;
+            layoutRotationDegrees = rotationDegrees;
             layoutRotation = Quaternion.Euler(0f, 0f, rotationDegrees);
-            layoutScale = Vector3.one * Mathf.Max(0f, scale);
+            layoutScaleValue = Mathf.Max(0f, scale);
+            layoutScale = Vector3.one * layoutScaleValue;
             layoutSiblingIndex = Mathf.Max(0, siblingIndex);
             hasLayoutPose = true;
-            ApplyLayoutPose(rect);
+
+            // 비활성 상태(풀 대기)는 즉시 적용 — 트윈은 활성 카드에서만 돈다
+            if (!gameObject.activeInHierarchy)
+            {
+                ApplyLayoutPose(rect);
+                return;
+            }
+
+            ApplySiblingIndex(rect);
+            var target = new CardPoseTween.RectPose(
+                layoutPosition, layoutRotationDegrees, layoutScaleValue);
+            if (pendingDealIn)
+            {
+                // 새로 활성화된 카드(드로우): 아래에서 작게 시작해 손패 자리로 날아든다.
+                // 손패 인덱스만큼 지연을 줘 여러 장이 순차적으로 깔린다.
+                pendingDealIn = false;
+                GetPoseTween().Snap(new CardPoseTween.RectPose(
+                    layoutPosition + Vector2.down * DealSlideDistanceUnits,
+                    0f,
+                    layoutScaleValue * DealStartScale));
+                GetPoseTween().AnimateTo(
+                    target,
+                    DealDurationSeconds,
+                    layoutSiblingIndex * DealStaggerSeconds,
+                    UiEase.OutCubic);
+            }
+            else
+            {
+                // 기존 카드의 재배치(카드 사용 후 부채꼴 재계산): 짧게 미끄러진다
+                GetPoseTween().AnimateTo(
+                    target, ReflowDurationSeconds, 0f, UiEase.OutCubic);
+            }
         }
 
         public void OnPointerEnter(PointerEventData eventData)
@@ -236,10 +283,17 @@ namespace Game.UI.Cards
             RectTransform rect = GetRectTransform();
             EnsureLayoutPose(rect);
             IsHovered = true;
-            rect.anchoredPosition = layoutPosition + Vector2.up * hoverRise;
-            rect.localRotation = layoutRotation;
-            rect.localScale = layoutScale * hoverScale;
             rect.SetAsLastSibling();
+
+            // 오버슛 팝: 카드가 살짝 커지며 튀어오르고, 부채꼴 기울기를 똑바로 편다 — 읽기 좋게
+            GetPoseTween().AnimateTo(
+                new CardPoseTween.RectPose(
+                    layoutPosition + Vector2.up * hoverRise,
+                    0f,
+                    layoutScaleValue * hoverScale),
+                HoverInDurationSeconds,
+                0f,
+                UiEase.OutBack);
             if (!string.IsNullOrWhiteSpace(CombatPreviewTooltip))
             {
                 combatPreviewTooltip?.Schedule(CombatPreviewTooltip, rect);
@@ -249,11 +303,12 @@ namespace Game.UI.Cards
         public void OnPointerExit(PointerEventData eventData)
         {
             combatPreviewTooltip?.Hide();
-            RestoreLayoutPose();
+            RestoreLayoutPose(instant: false);
         }
 
         private void OnEnable()
         {
+            pendingDealIn = true;   // 다음 레이아웃 배치 때 드로우 연출로 등장한다
             RegisterClickListener();
             RefreshInteractable();
         }
@@ -261,7 +316,7 @@ namespace Game.UI.Cards
         private void OnDisable()
         {
             combatPreviewTooltip?.Hide();
-            RestoreLayoutPose();
+            RestoreLayoutPose(instant: true);
             UnregisterClickListener();
         }
 
@@ -466,11 +521,18 @@ namespace Game.UI.Cards
             layoutPosition = rect.anchoredPosition;
             layoutRotation = rect.localRotation;
             layoutScale = rect.localScale;
+            float degrees = rect.localEulerAngles.z;
+            layoutRotationDegrees = degrees > 180f ? degrees - 360f : degrees;
+            layoutScaleValue = rect.localScale.x;
             layoutSiblingIndex = rect.GetSiblingIndex();
             hasLayoutPose = true;
         }
 
-        private void RestoreLayoutPose()
+        /// <summary>
+        /// 호버 해제 시 레이아웃 포즈로 복귀한다. instant는 풀 재사용·비활성 경로
+        /// (Unbind·OnDisable)용 — 트윈 없이 즉시 적용해 다음 바인딩이 깨끗하게 시작한다.
+        /// </summary>
+        private void RestoreLayoutPose(bool instant)
         {
             if (!hasLayoutPose)
             {
@@ -479,7 +541,21 @@ namespace Game.UI.Cards
             }
 
             RectTransform rect = GetRectTransform();
-            ApplyLayoutPose(rect);
+            if (instant || !gameObject.activeInHierarchy)
+            {
+                ApplyLayoutPose(rect);
+            }
+            else
+            {
+                ApplySiblingIndex(rect);
+                GetPoseTween().AnimateTo(
+                    new CardPoseTween.RectPose(
+                        layoutPosition, layoutRotationDegrees, layoutScaleValue),
+                    HoverOutDurationSeconds,
+                    0f,
+                    UiEase.OutCubic);
+            }
+
             IsHovered = false;
         }
 
@@ -490,9 +566,17 @@ namespace Game.UI.Cards
                 return;
             }
 
+            // 즉시 적용 경로: 진행 중 트윈이 다음 프레임에 덮어쓰지 않도록 반드시 취소한다.
+            // OnDisable 중에는 AddComponent가 불가하므로 이미 있을 때만 취소한다.
+            poseTween?.Cancel();
             rect.anchoredPosition = layoutPosition;
             rect.localRotation = layoutRotation;
             rect.localScale = layoutScale;
+            ApplySiblingIndex(rect);
+        }
+
+        private void ApplySiblingIndex(RectTransform rect)
+        {
             if (rect.parent != null
                 && gameObject.activeInHierarchy
                 && rect.parent.gameObject.activeInHierarchy)
@@ -500,6 +584,16 @@ namespace Game.UI.Cards
                 rect.SetSiblingIndex(
                     Mathf.Min(layoutSiblingIndex, rect.parent.childCount - 1));
             }
+        }
+
+        private CardPoseTween GetPoseTween()
+        {
+            if (poseTween == null)
+            {
+                poseTween = CardPoseTween.Attach(GetRectTransform());
+            }
+
+            return poseTween;
         }
 
         private bool HasValidReferences()
