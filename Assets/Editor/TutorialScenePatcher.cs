@@ -1,28 +1,44 @@
 using System;
 using System.Collections.Generic;
+using Game.ActionMode;
 using Game.Battle;
 using Game.GameFlow;
+using Game.Infrastructure;
 using Game.UI;
+using Game.Weapons;
 using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace Game.EditorTools
 {
     /// <summary>
-    /// 1층 튜토리얼 배너와 진행 컨트롤러를 통합 씬에 추가한다.
-    /// CardModeUiScenePatcher와 같은 델타 전용 패처 — 액션 모드·보상 흐름
-    /// 오브젝트는 재생성하지 않으며, 반복 실행해도 안전하다(멱등).
+    /// 1층 튜토리얼 배선 패처 — 배너·인터랙티브 프롬프트 UI·진행 컨트롤러를 추가하고,
+    /// 시작 무기를 권총(Weapon_Pistol)으로 교체하며, 권총·샷건·유탄 탄약 HUD 프로필과
+    /// 손 비주얼 권총 엔트리를 보강한다. CardModeUiScenePatcher와 같은 델타 전용
+    /// 패처 — 액션 모드·보상 흐름 오브젝트는 재생성하지 않으며, 반복 실행해도 안전하다(멱등).
+    /// 개발 원본(Dev_Integration)과 배포 씬(Tutorial) 모두 패치할 수 있고,
+    /// Game 씬에는 권총 이월 복원에 필요한 최소 배선(카탈로그·HUD·비주얼)만 추가한다.
     /// </summary>
     public static class TutorialScenePatcher
     {
         public const string IntegrationScenePath =
             "Assets/Scenes/Development/Dev_Integration.unity";
+        public const string DeployedTutorialScenePath = "Assets/Scenes/Tutorial.unity";
+        public const string GameScenePath = "Assets/Scenes/Game.unity";
+
         private const string KoreanFontAssetPath = "Assets/Art/Fonts/NanumGothic SDF.asset";
+        private const string PistolWeaponAssetPath =
+            "Assets/ScriptableObjects/Weapons/Weapon_Pistol.asset";
+        private const string PistolHandSpritePath = "Assets/Art/Sprites/Weapons/pistol.png";
+        private const string ActionHudArtRoot = "Assets/Art/UI/ActionHud";
         private const string BannerObjectName = "TutorialBannerText";
         private const string FlowObjectName = "TutorialFlow";
+        private const string PromptPanelName = "TutorialPromptPanel";
+        private const string PromptTextName = "PromptText";
 
         /// <summary>
         /// 튜토리얼 1회 완료(또는 T 스킵) 기록을 지운다 — 다음 플레이에서 배너가 다시 나온다.
@@ -36,27 +52,49 @@ namespace Game.EditorTools
             Debug.Log("[TutorialScenePatcher] 튜토리얼 완료 기록 초기화 — 다음 1층부터 배너가 다시 표시됩니다");
         }
 
-        /// <summary>배치 실행용 진입점 (-executeMethod): 통합 씬을 직접 열고 패치한다.</summary>
+        /// <summary>배치 실행용 진입점 (-executeMethod): 개발 원본·배포 튜토리얼·본 게임 씬을 한 번에 패치한다.</summary>
+        public static void PatchAllScenesBatch()
+        {
+            PatchTutorialScene(IntegrationScenePath);
+            PatchTutorialScene(DeployedTutorialScenePath);
+            PatchGameSceneForHandgunCarryOver();
+        }
+
+        /// <summary>배치 실행용 진입점 (-executeMethod): 통합 씬만 패치한다 (기존 파이프라인 호환).</summary>
         public static void PatchIntegrationSceneBatch()
         {
-            EditorSceneManager.OpenScene(IntegrationScenePath, OpenSceneMode.Single);
-            PatchIntegrationScene();
+            PatchTutorialScene(IntegrationScenePath);
         }
 
         [MenuItem("Game/Setup/16. Patch Tutorial into Integration Scene")]
         public static void PatchIntegrationScene()
         {
-            Scene scene = SceneManager.GetActiveScene();
-            if (!scene.IsValid() || scene.path != IntegrationScenePath)
-            {
-                throw new InvalidOperationException(
-                    "Open Dev_Integration before applying the tutorial patch.");
-            }
+            PatchTutorialScene(IntegrationScenePath);
+        }
+
+        [MenuItem("Game/Setup/16b. Patch Deployed Tutorial + Game Scenes")]
+        public static void PatchDeployedScenes()
+        {
+            PatchTutorialScene(DeployedTutorialScenePath);
+            PatchGameSceneForHandgunCarryOver();
+        }
+
+        /// <summary>
+        /// 튜토리얼 씬 하나를 패치한다: 배너·프롬프트 UI·플로 컨트롤러 배선,
+        /// 시작 무기 권총 교체, 탄약 HUD 프로필·손 비주얼 보강.
+        /// </summary>
+        private static void PatchTutorialScene(string scenePath)
+        {
+            Scene scene = OpenScene(scenePath);
 
             ActionBattleController battle = FindSingle<ActionBattleController>(scene);
             Room[] rooms = ReadBattleRooms(battle);
             ActionHudPresenter hud = FindSingle<ActionHudPresenter>(scene);
-            TMP_Text banner = EnsureBanner(hud.gameObject);
+            TimeScaleController timeScale = FindSingle<TimeScaleController>(scene);
+            TMP_FontAsset koreanFont = LoadKoreanFont();
+            TMP_Text banner = EnsureBanner(hud.gameObject, koreanFont);
+            EnsurePromptPanel(hud.gameObject, koreanFont,
+                out GameObject promptRoot, out TMP_Text promptText);
             TutorialFlowController flow = EnsureFlowController(scene);
 
             var serialized = new SerializedObject(flow);
@@ -69,18 +107,38 @@ namespace Game.EditorTools
             }
 
             serialized.FindProperty("_bannerText").objectReferenceValue = banner;
+            serialized.FindProperty("_timeScale").objectReferenceValue = timeScale;
+            serialized.FindProperty("_promptRoot").objectReferenceValue = promptRoot;
+            serialized.FindProperty("_promptText").objectReferenceValue = promptText;
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
-            EditorSceneManager.MarkSceneDirty(scene);
-            if (!EditorSceneManager.SaveScene(scene, IntegrationScenePath, false))
-            {
-                throw new InvalidOperationException(
-                    "Could not save the patched Dev_Integration scene.");
-            }
+            WeaponData pistol = LoadPistolWeapon();
+            ApplyStartingWeapon(battle, pistol);
+            EnsureWeaponInCatalog(battle, pistol);
+            EnsureAmmoProfiles(hud);
+            EnsureHandVisualEntry(scene);
 
+            SaveScene(scene, scenePath);
             Debug.Log(
-                $"[TutorialScenePatcher] 튜토리얼 배너·컨트롤러 배선 완료 — 방 {rooms.Length}개 "
-                + "(1층에서만 동작, 2층부터는 자동 비활성)");
+                $"[TutorialScenePatcher] {scenePath} 패치 완료 — 방 {rooms.Length}개, "
+                + "시작 무기 권총, 프롬프트 UI·탄약 HUD·손 비주얼 배선 (1층에서만 동작)");
+        }
+
+        /// <summary>
+        /// Game 씬에는 튜토리얼에서 권총을 든 채 2층으로 넘어와도 이월 복원이 되도록
+        /// 카탈로그·탄약 HUD·손 비주얼만 보강한다. 시작 무기는 바꾸지 않는다.
+        /// </summary>
+        private static void PatchGameSceneForHandgunCarryOver()
+        {
+            Scene scene = OpenScene(GameScenePath);
+
+            ActionBattleController battle = FindSingle<ActionBattleController>(scene);
+            EnsureWeaponInCatalog(battle, LoadPistolWeapon());
+            EnsureAmmoProfiles(FindSingle<ActionHudPresenter>(scene));
+            EnsureHandVisualEntry(scene);
+
+            SaveScene(scene, GameScenePath);
+            Debug.Log("[TutorialScenePatcher] Game 씬 권총 이월 배선 완료 (카탈로그·HUD·비주얼)");
         }
 
         /// <summary>
@@ -118,15 +176,199 @@ namespace Game.EditorTools
             return rooms;
         }
 
-        private static TMP_Text EnsureBanner(GameObject hudCanvas)
+        private static void ApplyStartingWeapon(ActionBattleController battle, WeaponData weapon)
         {
-            var koreanFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(KoreanFontAssetPath);
-            if (koreanFont == null)
+            var serialized = new SerializedObject(battle);
+            SerializedProperty property = serialized.FindProperty("_weaponData");
+            if (property == null)
             {
                 throw new InvalidOperationException(
-                    "Missing Korean TMP font: " + KoreanFontAssetPath);
+                    "ActionBattleController에 '_weaponData' 필드가 없습니다.");
             }
 
+            property.objectReferenceValue = weapon;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void EnsureWeaponInCatalog(ActionBattleController battle, WeaponData weapon)
+        {
+            var serialized = new SerializedObject(battle);
+            SerializedProperty catalog = serialized.FindProperty("_weaponCatalog");
+            if (catalog == null || !catalog.isArray)
+            {
+                throw new InvalidOperationException(
+                    "ActionBattleController에 '_weaponCatalog' 배열이 없습니다.");
+            }
+
+            for (int i = 0; i < catalog.arraySize; i++)
+            {
+                if (ReferenceEquals(
+                        catalog.GetArrayElementAtIndex(i).objectReferenceValue, weapon))
+                {
+                    return;
+                }
+            }
+
+            catalog.arraySize += 1;
+            catalog.GetArrayElementAtIndex(catalog.arraySize - 1).objectReferenceValue = weapon;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// 누락된 탄약 HUD 프로필을 보강한다 — 권총(핍 12), 샷건(셸 2), 유탄(6).
+        /// 그룹 규격은 ActionHudSceneBuilder의 5종 배선과 동일하게 맞춘다.
+        /// </summary>
+        private static void EnsureAmmoProfiles(ActionHudPresenter presenter)
+        {
+            var serialized = new SerializedObject(presenter);
+            SerializedProperty profiles = serialized.FindProperty("_ammoProfiles");
+            if (profiles == null || !profiles.isArray || profiles.arraySize == 0)
+            {
+                throw new InvalidOperationException(
+                    "ActionHudPresenter._ammoProfiles가 비어 있습니다 — 먼저 'Game/Setup/7. Build Action HUD UI'를 실행하세요.");
+            }
+
+            var existingWeaponIds = new HashSet<string>(StringComparer.Ordinal);
+            Transform ammoPanel = null;
+            for (int i = 0; i < profiles.arraySize; i++)
+            {
+                SerializedProperty element = profiles.GetArrayElementAtIndex(i);
+                existingWeaponIds.Add(element.FindPropertyRelative("WeaponId").stringValue);
+                if (ammoPanel == null
+                    && element.FindPropertyRelative("Root").objectReferenceValue
+                        is GameObject root)
+                {
+                    ammoPanel = root.transform.parent;
+                }
+            }
+
+            if (ammoPanel == null)
+            {
+                throw new InvalidOperationException(
+                    "기존 탄약 프로필에서 AmmoPanel을 찾을 수 없습니다.");
+            }
+
+            TryAddPipProfile(profiles, ammoPanel, existingWeaponIds,
+                StandardWeaponIds.Handgun, "AmmoDisplay_Handgun",
+                "icon_actionhud_bullet_full.png", "icon_actionhud_bullet_empty.png",
+                count: 12, perRow: 12, pipSize: new Vector2(24f, 48f),
+                spacing: new Vector2(28f, 0f));
+            TryAddPipProfile(profiles, ammoPanel, existingWeaponIds,
+                StandardWeaponIds.Shotgun, "AmmoDisplay_Shotgun",
+                "icon_actionhud_shell_full.png", "icon_actionhud_shell_empty.png",
+                count: 2, perRow: 2, pipSize: new Vector2(30f, 48f),
+                spacing: new Vector2(40f, 0f));
+            TryAddPipProfile(profiles, ammoPanel, existingWeaponIds,
+                StandardWeaponIds.GrenadeLauncher, "AmmoDisplay_GrenadeLauncher",
+                "icon_actionhud_grenade_full.png", "icon_actionhud_grenade_empty.png",
+                count: 6, perRow: 6, pipSize: new Vector2(36f, 42f),
+                spacing: new Vector2(44f, 0f));
+
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void TryAddPipProfile(
+            SerializedProperty profiles,
+            Transform ammoPanel,
+            HashSet<string> existingWeaponIds,
+            string weaponId,
+            string groupName,
+            string fullSpriteFile,
+            string emptySpriteFile,
+            int count,
+            int perRow,
+            Vector2 pipSize,
+            Vector2 spacing)
+        {
+            if (existingWeaponIds.Contains(weaponId))
+            {
+                return;
+            }
+
+            Sprite fullSprite = LoadHudSprite(fullSpriteFile);
+            Sprite emptySprite = LoadHudSprite(emptySpriteFile);
+
+            // 재실행 대비: 프로필 없이 그룹만 남아 있으면 지우고 다시 만든다.
+            Transform stale = ammoPanel.Find(groupName);
+            if (stale != null)
+            {
+                UnityEngine.Object.DestroyImmediate(stale.gameObject);
+            }
+
+            GameObject root = CreateUiObject(groupName, ammoPanel);
+            SetRect(root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(20f, -14f), new Vector2(344f, 48f));
+            var group = root.AddComponent<CanvasGroup>();
+            group.interactable = false;
+            group.blocksRaycasts = false;
+
+            var pips = new Image[count];
+            for (int i = 0; i < count; i++)
+            {
+                int row = i / perRow;
+                int column = i % perRow;
+                GameObject pip = CreateUiObject($"Pip_{i}", root.transform);
+                SetRect(pip, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                    new Vector2(column * spacing.x, -row * spacing.y), pipSize);
+                var image = pip.AddComponent<Image>();
+                image.sprite = fullSprite;
+                image.raycastTarget = false;
+                pips[i] = image;
+            }
+
+            root.SetActive(false);   // ActionHudPresenter.SetAmmoProfile이 장착 무기에 맞춰 켠다
+
+            profiles.arraySize += 1;
+            SerializedProperty element =
+                profiles.GetArrayElementAtIndex(profiles.arraySize - 1);
+            element.FindPropertyRelative("WeaponId").stringValue = weaponId;
+            element.FindPropertyRelative("Root").objectReferenceValue = root;
+            element.FindPropertyRelative("Group").objectReferenceValue = group;
+            element.FindPropertyRelative("PipFullSprite").objectReferenceValue = fullSprite;
+            element.FindPropertyRelative("PipEmptySprite").objectReferenceValue = emptySprite;
+            element.FindPropertyRelative("GaugeFill").objectReferenceValue = null;
+
+            SerializedProperty pipsProperty = element.FindPropertyRelative("Pips");
+            pipsProperty.arraySize = pips.Length;
+            for (int i = 0; i < pips.Length; i++)
+            {
+                pipsProperty.GetArrayElementAtIndex(i).objectReferenceValue = pips[i];
+            }
+
+            existingWeaponIds.Add(weaponId);
+        }
+
+        /// <summary>
+        /// SoldierAimVisual._weapons에 권총(인덱스 5) 엔트리를 보강한다 —
+        /// SoldierAimVisual.TryApplyDebugWeapon의 weapon.handgun 매핑과 짝.
+        /// </summary>
+        private static void EnsureHandVisualEntry(Scene scene)
+        {
+            SoldierAimVisual visual = FindSingle<SoldierAimVisual>(scene);
+            var serialized = new SerializedObject(visual);
+            SerializedProperty weapons = serialized.FindProperty("_weapons");
+            if (weapons == null || !weapons.isArray || weapons.arraySize < 5)
+            {
+                throw new InvalidOperationException(
+                    "SoldierAimVisual._weapons가 기존 5종보다 적습니다 — 먼저 군인 비주얼 셋업 메뉴를 실행하세요.");
+            }
+
+            Sprite pistolSprite = LoadFirstSprite(PistolHandSpritePath);
+            if (weapons.arraySize < 6)
+            {
+                weapons.arraySize = 6;
+            }
+
+            SerializedProperty entry = weapons.GetArrayElementAtIndex(5);
+            entry.FindPropertyRelative("Name").stringValue = "권총";
+            entry.FindPropertyRelative("Sprite").objectReferenceValue = pistolSprite;
+            entry.FindPropertyRelative("GripOffset").vector2Value = new Vector2(0.1f, 0.025f);
+            entry.FindPropertyRelative("MuzzleOffset").vector2Value = new Vector2(0.45f, 0.1f);
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static TMP_Text EnsureBanner(GameObject hudCanvas, TMP_FontAsset koreanFont)
+        {
             Transform existing = hudCanvas.transform.Find(BannerObjectName);
             GameObject target = existing != null
                 ? existing.gameObject
@@ -157,6 +399,54 @@ namespace Game.EditorTools
             return text;
         }
 
+        /// <summary>
+        /// 화면 중앙 하단의 "이 키를 눌러보세요" 프롬프트 패널 — 어두운 배경판 + 문구.
+        /// 평소 비활성이며 TutorialFlowController가 프롬프트 표시 중에만 켠다.
+        /// </summary>
+        private static void EnsurePromptPanel(
+            GameObject hudCanvas,
+            TMP_FontAsset koreanFont,
+            out GameObject promptRoot,
+            out TMP_Text promptText)
+        {
+            Transform stale = hudCanvas.transform.Find(PromptPanelName);
+            if (stale != null)
+            {
+                UnityEngine.Object.DestroyImmediate(stale.gameObject);
+            }
+
+            promptRoot = CreateUiObject(PromptPanelName, hudCanvas.transform);
+            promptRoot.transform.SetAsLastSibling();
+            SetRect(promptRoot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0.5f, 0.5f), new Vector2(0f, -150f), new Vector2(720f, 150f));
+
+            var backdrop = promptRoot.AddComponent<Image>();
+            backdrop.sprite = LoadHudSprite("ui_actionhud_panel.png");
+            backdrop.type = Image.Type.Sliced;
+            backdrop.pixelsPerUnitMultiplier = 0.5f;
+            backdrop.color = new Color(0.07f, 0.06f, 0.1f, 0.88f);
+            backdrop.raycastTarget = false;
+
+            GameObject textGo = CreateUiObject(PromptTextName, promptRoot.transform);
+            var rect = textGo.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.offsetMin = new Vector2(16f, 12f);
+            rect.offsetMax = new Vector2(-16f, -12f);
+
+            var text = textGo.AddComponent<TextMeshProUGUI>();
+            text.font = koreanFont;
+            text.fontSize = 30f;
+            text.alignment = TextAlignmentOptions.Center;
+            text.color = new Color32(0xF5, 0xEF, 0xE0, 0xFF);
+            text.raycastTarget = false;
+            text.text = string.Empty;
+            promptText = text;
+
+            promptRoot.SetActive(false);
+        }
+
         private static TutorialFlowController EnsureFlowController(Scene scene)
         {
             List<TutorialFlowController> found =
@@ -175,6 +465,102 @@ namespace Game.EditorTools
             var flowGo = new GameObject(FlowObjectName);
             SceneManager.MoveGameObjectToScene(flowGo, scene);
             return flowGo.AddComponent<TutorialFlowController>();
+        }
+
+        private static Scene OpenScene(string scenePath)
+        {
+            Scene active = SceneManager.GetActiveScene();
+            if (active.IsValid() && active.path == scenePath)
+            {
+                return active;
+            }
+
+            return EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+        }
+
+        private static void SaveScene(Scene scene, string scenePath)
+        {
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (!EditorSceneManager.SaveScene(scene, scenePath, false))
+            {
+                throw new InvalidOperationException(
+                    $"Could not save the patched scene: {scenePath}");
+            }
+        }
+
+        private static TMP_FontAsset LoadKoreanFont()
+        {
+            var koreanFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(KoreanFontAssetPath);
+            if (koreanFont == null)
+            {
+                throw new InvalidOperationException(
+                    "Missing Korean TMP font: " + KoreanFontAssetPath);
+            }
+
+            return koreanFont;
+        }
+
+        private static WeaponData LoadPistolWeapon()
+        {
+            var pistol = AssetDatabase.LoadAssetAtPath<WeaponData>(PistolWeaponAssetPath);
+            if (pistol == null)
+            {
+                throw new InvalidOperationException(
+                    "Missing pistol weapon asset: " + PistolWeaponAssetPath);
+            }
+
+            return pistol;
+        }
+
+        private static Sprite LoadHudSprite(string fileName)
+        {
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(
+                ActionHudArtRoot + "/" + fileName);
+            if (sprite == null)
+            {
+                throw new InvalidOperationException(
+                    $"{fileName} 없음 — 'Game/Setup/6. Build Action HUD Assets'를 먼저 실행하세요.");
+            }
+
+            return sprite;
+        }
+
+        private static Sprite LoadFirstSprite(string assetPath)
+        {
+            foreach (UnityEngine.Object asset in
+                AssetDatabase.LoadAllAssetsAtPath(assetPath))
+            {
+                if (asset is Sprite sprite)
+                {
+                    return sprite;
+                }
+            }
+
+            throw new InvalidOperationException("Missing sprite asset: " + assetPath);
+        }
+
+        private static GameObject CreateUiObject(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, worldPositionStays: false);
+            go.layer = LayerMask.NameToLayer("UI");
+            return go;
+        }
+
+        private static void SetRect(
+            GameObject go,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            Vector2 pivot,
+            Vector2 anchoredPosition,
+            Vector2 sizeDelta)
+        {
+            var rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.pivot = pivot;
+            rect.anchoredPosition = anchoredPosition;
+            rect.sizeDelta = sizeDelta;
         }
 
         private static List<T> FindComponents<T>(Scene scene) where T : Component

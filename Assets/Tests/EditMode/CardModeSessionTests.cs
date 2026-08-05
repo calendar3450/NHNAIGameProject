@@ -520,7 +520,8 @@ namespace Game.Tests.EditMode
                 CreateMapping(StandardWeaponIds.Shotgun, BasicAttackCardCatalog.ShotgunCardId),
                 CreateMapping(
                     StandardWeaponIds.GrenadeLauncher,
-                    BasicAttackCardCatalog.GrenadeLauncherCardId)
+                    BasicAttackCardCatalog.GrenadeLauncherCardId),
+                CreateMapping(StandardWeaponIds.Handgun, BasicAttackCardCatalog.HandgunCardId)
             };
             return catalog;
         }
