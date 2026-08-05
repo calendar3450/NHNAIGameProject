@@ -72,6 +72,15 @@ namespace Game.ActionMode
         private const float MagazineDebrisLifetime = 0.7f;
         private const float MagazineDebrisGravity = 9f;
 
+        /// <summary>발사 반동으로 총이 그립 쪽으로 밀리는 거리 (GunPivot 로컬 유닛).</summary>
+        private const float RecoilKickDistanceUnits = 0.07f;
+
+        /// <summary>반동 복귀 절반 수명 초 — 연사 시에도 총이 덜덜 떨리는 정도로만 유지된다.</summary>
+        private const float RecoilHalfLifeSeconds = 0.04f;
+
+        /// <summary>발사 시 카메라가 조준 반대쪽으로 밀리는 거리 (월드 유닛).</summary>
+        private const float CameraKickDistanceUnits = 0.035f;
+
         private const float ReloadBarBorder = 0.04f;   // 배경 대비 채움 바의 상하좌우 여백 합
 
         private static Sprite _magazineDebrisSprite;   // 2x3px 런타임 생성 스프라이트 — 전 인스턴스 공유
@@ -83,6 +92,7 @@ namespace Game.ActionMode
         private int _gunSortingOrder;
         private float _flashElapsed = float.MaxValue;   // MaxValue = 비활성
         private Vector2 _gripOffset;                    // 현재 무기의 기본 그립 위치 (당김 모션의 기준)
+        private float _recoilDistance;                  // 현재 반동 밀림 거리 — 0으로 지수 감쇠
         private bool _magazineEjectedThisReload;
         private SpriteRenderer _magazineDebris;
         private Vector2 _magazineDebrisVelocity;
@@ -142,9 +152,17 @@ namespace Game.ActionMode
             UpdateMuzzleFlash();
         }
 
+        /// <summary>몸통 렌더러 — 피격 리액션(플래시) 같은 표현 레이어가 읽는다.</summary>
+        public SpriteRenderer BodyRenderer => _bodyRenderer;
+
         private void OnProjectileFired()
         {
             _flashElapsed = 0f;
+
+            // 발사 반동: 총은 그립 쪽으로 밀리고, 카메라는 조준 반대쪽으로 살짝 밀린다.
+            // gunPivot의 right가 총열 방향이다 (Y 미러링은 right에 영향 없음).
+            _recoilDistance = RecoilKickDistanceUnits;
+            CameraShake.AddKick(-(Vector2)_gunPivot.right * CameraKickDistanceUnits);
         }
 
         private float ReadAimAngleDegrees()
@@ -247,10 +265,15 @@ namespace Game.ActionMode
                     0f);
             }
 
+            // 반동 밀림은 프레임마다 0으로 지수 감쇠한다 (프레임레이트 무관 곡선)
+            _recoilDistance = CameraShakeMath.DecayKick(
+                new Vector2(_recoilDistance, 0f), Time.deltaTime, RecoilHalfLifeSeconds).x;
+
             // 무기 배열이 없는 데모 리그에서는 수동 배치된 렌더러 위치를 건드리지 않는다
             if (_weapons != null && _weapons.Length > 0)
             {
-                _gunRenderer.transform.localPosition = _gripOffset + pull;
+                _gunRenderer.transform.localPosition =
+                    _gripOffset + pull + new Vector2(-_recoilDistance, 0f);
             }
 
             _gunPivot.localRotation = Quaternion.Euler(0f, 0f, angle - spin);
@@ -504,6 +527,10 @@ namespace Game.ActionMode
                          StringComparison.Ordinal))
             {
                 index = 4;
+            }
+            else if (string.Equals(weaponId, StandardWeaponIds.Handgun, StringComparison.Ordinal))
+            {
+                index = 5;
             }
             else
             {

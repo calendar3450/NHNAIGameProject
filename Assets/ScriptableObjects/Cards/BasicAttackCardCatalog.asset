@@ -24,3 +24,5 @@ MonoBehaviour:
     AttackCard: {fileID: 11400000, guid: 91662cce496149ed8f497dc833572286, type: 2}
   - WeaponId: weapon.grenade_launcher
     AttackCard: {fileID: 11400000, guid: 3d7f5a9ffd6c4aaab85cfc8f6d0100fc, type: 2}
+  - WeaponId: weapon.handgun
+    AttackCard: {fileID: 11400000, guid: c3ce9bd4f4394072bbfe35a00e619c7a, type: 2}
