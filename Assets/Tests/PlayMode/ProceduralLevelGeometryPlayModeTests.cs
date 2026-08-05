@@ -128,6 +128,57 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Materialize_ConcaveAndThinInteriorBoundariesHaveSolidWalls()
+        {
+            DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(42), 42).Generate();
+            ProceduralLevelMaterialization result = CreateMaterializer().Materialize(plan, 42);
+            yield return null;
+            Physics2D.SyncTransforms();
+
+            var materializedWallColliders = result.WallColliders
+                .Cast<Collider2D>()
+                .ToHashSet();
+            DungeonRoomShapeKind[] requiredShapes =
+            {
+                DungeonRoomShapeKind.CShaped,
+                DungeonRoomShapeKind.NarrowNeck
+            };
+            foreach (DungeonRoomShapeKind shape in requiredShapes)
+            {
+                DungeonRoomGeometryPlan[] rooms = plan.Geometry.Rooms
+                    .Where(room => room.ShapeKind == shape)
+                    .ToArray();
+                Assert.That(rooms, Is.Not.Empty, $"Seed 42 must include a {shape} room.");
+
+                foreach (DungeonRoomGeometryPlan room in rooms)
+                {
+                    DungeonCell[] interiorBoundaryCells = room.BoundaryWallCells
+                        .Where(cell => room.Bounds.Contains(cell) && !plan.Geometry.IsWalkable(cell))
+                        .OrderBy(cell => cell)
+                        .ToArray();
+                    Assert.That(interiorBoundaryCells, Is.Not.Empty,
+                        $"{room.RoomId} must expose its {shape} interior boundary.");
+
+                    foreach (DungeonCell cell in interiorBoundaryCells)
+                    {
+                        Assert.That(plan.Geometry.IsWallCell(cell), Is.True,
+                            $"{room.RoomId} boundary {cell} must remain a planned wall.");
+                        Assert.That(result.WallTilemap.HasTile(ProceduralGeometryProjection.TileCell(cell)), Is.True,
+                            $"{room.RoomId} boundary {cell} must have a wall tile.");
+                        Collider2D solidWall = Physics2D
+                            .OverlapPointAll(ProceduralGeometryProjection.CellCenter(cell))
+                            .FirstOrDefault(collider => materializedWallColliders.Contains(collider)
+                                && collider.enabled
+                                && collider.gameObject.activeInHierarchy
+                                && !collider.isTrigger);
+                        Assert.That(solidWall, Is.Not.Null,
+                            $"{room.RoomId} boundary {cell} must be blocked by an active solid wall collider.");
+                    }
+                }
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Materialize_Twice_DisablesAndRemovesPreviousRoot()
         {
             DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(7), 7).Generate();
