@@ -142,7 +142,7 @@ namespace Game.Tests.EditMode
             AssertReference(actionHudObject, "_healthFill");
             SerializedProperty ammoProfiles = actionHudObject.FindProperty("_ammoProfiles");
             Assert.That(ammoProfiles, Is.Not.Null);
-            Assert.That(ammoProfiles.arraySize, Is.EqualTo(3));
+            Assert.That(ammoProfiles.arraySize, Is.EqualTo(5));
             for (int index = 0; index < ammoProfiles.arraySize; index++)
             {
                 SerializedProperty profile = ammoProfiles.GetArrayElementAtIndex(index);
@@ -155,6 +155,8 @@ namespace Game.Tests.EditMode
             Assert.That(FindByName(scene, "HealthPanel"), Is.Not.Null);
             Assert.That(FindByName(scene, "AmmoPanel"), Is.Not.Null);
             Assert.That(FindByName(scene, "AmmoDisplay_Fuel"), Is.Not.Null);
+            Assert.That(FindByName(scene, "AmmoDisplay_Shotgun"), Is.Not.Null);
+            Assert.That(FindByName(scene, "AmmoDisplay_GrenadeLauncher"), Is.Not.Null);
             Assert.That(FindByName(scene, "ReloadGroup"), Is.Not.Null);
 
             WeaponData flamethrower = AssetDatabase.LoadAssetAtPath<WeaponData>(

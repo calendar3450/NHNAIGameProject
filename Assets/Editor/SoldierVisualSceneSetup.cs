@@ -47,11 +47,16 @@ namespace Game.EditorTools
                 return;   // LoadFrames가 이미 오류 대화상자를 띄웠다
             }
 
+            // 인덱스는 SoldierAimVisual.TryApplyDebugWeapon의 무기 ID 매핑과 일치해야 한다
+            // (0 기본총, 1 소총, 2 화염방사기, 3 샷건, 4 유탄발사기).
+            // Weapon_Basic은 Id가 weapon.pistol이지만 실제 데이터는 저격총이라 sniper 아트를 쓴다.
             SoldierAimVisual.WeaponVisual[] weapons =
             {
-                LoadWeapon("권총", "pistol.png", new Vector2(0.425f, -0.05f), new Vector2(0.325f, 0.025f)),
+                LoadWeapon("저격총", "sniper.png", new Vector2(0.15f, 0.025f), new Vector2(0.75f, 0.1f)),
                 LoadWeapon("AK-47", "ak47.png", new Vector2(0.15f, 0.025f), new Vector2(0.75f, 0.15f)),
                 LoadWeapon("화염방사기", "flamethrower.png", new Vector2(0.35f, 0.025f), new Vector2(0.75f, 0.1f)),
+                LoadWeapon("샷건", "shotgun.png", new Vector2(0.2f, 0.025f), new Vector2(0.7f, 0.1f)),
+                LoadWeapon("유탄발사기", "grenade_launcher.png", new Vector2(0.25f, 0.025f), new Vector2(0.675f, 0.1f)),
             };
 
             Transform parent = ResolveParent(out PlayerActionController player);

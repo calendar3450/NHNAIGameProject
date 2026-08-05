@@ -57,7 +57,11 @@ namespace Game.GameFlow.ProceduralLevel
         public bool IsVisibleForCurrentMode => _plan != null
             && _exploration != null
             && (_battle == null || _battle.Context == null
-                || _battle.Context.CurrentBattleMode == BattleMode.ActionMode);
+                || _battle.Context.CurrentBattleMode == BattleMode.ActionMode
+                // 방 클리어 뒤 보상·탐색 구간은 BattleResolving으로 유지되므로 승리 정산 중에도
+                // 미니맵을 계속 보여준다 (패배 정산은 게임오버 흐름이라 제외).
+                || (_battle.Context.CurrentBattleMode == BattleMode.BattleResolving
+                    && _battle.Context.BattleResult == BattleResult.Victory));
         public int TextureBuildCount => _graphic.BuildCount;
         public ProceduralMinimapSnapshot Snapshot => _snapshot;
 

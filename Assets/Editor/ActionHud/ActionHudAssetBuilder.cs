@@ -26,6 +26,8 @@ namespace Game.EditorTools
         private static readonly Color32 GoldLight = Hex("F2D27E");
         private static readonly Color32 GoldDark = Hex("B9903A");
         private static readonly Color32 Danger = Hex("FF6B4A");
+        private static readonly Color32 Olive = Hex("7A9E4E");
+        private static readonly Color32 OliveLight = Hex("A3C46F");
 
         [MenuItem("Game/Setup/6. Build Action HUD Assets")]
         public static void Build()
@@ -42,6 +44,10 @@ namespace Game.EditorTools
             CreateBulletIcon("icon_actionhud_bullet_empty.png", full: false);
             CreateRifleBulletIcon("icon_actionhud_rifle_full.png", full: true);
             CreateRifleBulletIcon("icon_actionhud_rifle_empty.png", full: false);
+            CreateShotgunShellIcon("icon_actionhud_shell_full.png", full: true);
+            CreateShotgunShellIcon("icon_actionhud_shell_empty.png", full: false);
+            CreateGrenadeIcon("icon_actionhud_grenade_full.png", full: true);
+            CreateGrenadeIcon("icon_actionhud_grenade_empty.png", full: false);
             CreateHorizontalFill("ui_actionhud_fuel_fill.png", GoldLight, Danger, HealthDark);
             CreateFlameIcon("icon_actionhud_flame.png");
 
@@ -210,6 +216,88 @@ namespace Game.EditorTools
                     ['g'] = PanelShadow,
                     ['G'] = Panel,
                     ['d'] = PanelShadow,
+                };
+            WriteArtSprite(fileName, art, colors);
+        }
+
+        /// <summary>샷건용 셸 핍 (10x16) — 붉은 셸 몸체 + 황동 바닥, 2발 배치용.</summary>
+        private static void CreateShotgunShellIcon(string fileName, bool full)
+        {
+            string[] art =
+            {
+                "..######..",
+                ".#rrrrrr#.",
+                ".#rLrrrr#.",
+                ".#rLrrrr#.",
+                ".#rLrrrr#.",
+                ".#rLrrrr#.",
+                ".#rLrrrr#.",
+                ".#rLrrrr#.",
+                ".#rrrrrr#.",
+                ".#rrrrrr#.",
+                ".#gGgggg#.",
+                ".#gGgggg#.",
+                "#dddddddd#",
+                "#dddddddd#",
+                ".########.",
+                "..........",
+            };
+            Dictionary<char, Color32> colors = full
+                ? new Dictionary<char, Color32>
+                {
+                    ['#'] = Outline,
+                    ['r'] = Health,
+                    ['L'] = HealthLight,
+                    ['g'] = Gold,
+                    ['G'] = GoldLight,
+                    ['d'] = GoldDark,
+                }
+                : new Dictionary<char, Color32>
+                {
+                    ['#'] = Outline,
+                    ['r'] = PanelShadow,
+                    ['L'] = Panel,
+                    ['g'] = PanelShadow,
+                    ['G'] = Panel,
+                    ['d'] = PanelShadow,
+                };
+            WriteArtSprite(fileName, art, colors);
+        }
+
+        /// <summary>유탄발사기용 유탄 핍 (12x14) — 올리브색 탄체 + 금색 신관, 6발 배치용.</summary>
+        private static void CreateGrenadeIcon(string fileName, bool full)
+        {
+            string[] art =
+            {
+                ".....##.....",
+                "....#gg#....",
+                "...#gggg#...",
+                "..########..",
+                ".#vvVVvvvv#.",
+                "#vvVVvvvvvv#",
+                "#vVVvvvvvvv#",
+                "#vvvvvvvvvv#",
+                "#vvvvvvvvvv#",
+                "#vvvvvvvvvv#",
+                ".#vvvvvvvv#.",
+                "..#vvvvvv#..",
+                "...######...",
+                "............",
+            };
+            Dictionary<char, Color32> colors = full
+                ? new Dictionary<char, Color32>
+                {
+                    ['#'] = Outline,
+                    ['g'] = Gold,
+                    ['v'] = Olive,
+                    ['V'] = OliveLight,
+                }
+                : new Dictionary<char, Color32>
+                {
+                    ['#'] = Outline,
+                    ['g'] = PanelShadow,
+                    ['v'] = PanelShadow,
+                    ['V'] = Panel,
                 };
             WriteArtSprite(fileName, art, colors);
         }
