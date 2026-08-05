@@ -71,49 +71,12 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void CardModeIntro_TabPrompt_DoesNotRestoreTime()
+        public void CardModeIntro_EnqueuesTabPrompt()
         {
             var queue = new TutorialPromptQueue();
             queue.TryEnqueueStep(TutorialStep.CardModeIntro);
 
             Assert.That(queue.Current.Input, Is.EqualTo(TutorialPromptInput.TabKey));
-            Assert.That(queue.Current.RestoreTimeOnComplete, Is.False);
-        }
-
-        [Test]
-        public void ActionPrompts_RestoreTimeByDefault()
-        {
-            var queue = new TutorialPromptQueue();
-            queue.TryEnqueueStep(TutorialStep.Movement);
-
-            Assert.That(queue.Current.RestoreTimeOnComplete, Is.True);
-        }
-
-        [Test]
-        public void StartRoomPrompts_RunAtNormalSpeed()
-        {
-            var queue = new TutorialPromptQueue();
-            queue.TryEnqueueStep(TutorialStep.Movement);
-
-            Assert.That(queue.Current.UseSlowMotion, Is.False, "이동 연습은 일반 속도");
-            queue.NotifyInput(TutorialPromptInput.MoveKey);
-            Assert.That(queue.Current.UseSlowMotion, Is.False, "대시 연습도 일반 속도");
-        }
-
-        [Test]
-        public void CombatPrompts_UseSlowMotion()
-        {
-            var queue = new TutorialPromptQueue();
-            queue.TryEnqueueStep(TutorialStep.FirstCombat);
-            Assert.That(queue.Current.UseSlowMotion, Is.True);
-
-            queue.Clear();
-            queue.TryEnqueueStep(TutorialStep.CardModeIntro);
-            Assert.That(queue.Current.UseSlowMotion, Is.True);
-
-            queue.Clear();
-            queue.TryEnqueueStep(TutorialStep.BossFight);
-            Assert.That(queue.Current.UseSlowMotion, Is.True);
         }
 
         [Test]

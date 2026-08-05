@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Game.ActionMode;
 using Game.Battle;
 using Game.GameFlow;
-using Game.Infrastructure;
 using Game.UI;
 using Game.Weapons;
 using TMPro;
@@ -90,7 +89,6 @@ namespace Game.EditorTools
             ActionBattleController battle = FindSingle<ActionBattleController>(scene);
             Room[] rooms = ReadBattleRooms(battle);
             ActionHudPresenter hud = FindSingle<ActionHudPresenter>(scene);
-            TimeScaleController timeScale = FindSingle<TimeScaleController>(scene);
             TMP_FontAsset koreanFont = LoadKoreanFont();
             TMP_Text banner = EnsureBanner(hud.gameObject, koreanFont);
             EnsurePromptPanel(hud.gameObject, koreanFont,
@@ -107,7 +105,6 @@ namespace Game.EditorTools
             }
 
             serialized.FindProperty("_bannerText").objectReferenceValue = banner;
-            serialized.FindProperty("_timeScale").objectReferenceValue = timeScale;
             serialized.FindProperty("_promptRoot").objectReferenceValue = promptRoot;
             serialized.FindProperty("_promptText").objectReferenceValue = promptText;
             serialized.ApplyModifiedPropertiesWithoutUndo();

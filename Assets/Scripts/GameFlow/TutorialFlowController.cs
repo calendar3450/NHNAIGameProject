@@ -10,9 +10,9 @@ namespace Game.GameFlow
     /// <summary>
     /// 1층 튜토리얼 안내 (GAME_DESIGN 4: 게임 시작 → 층 입장의 첫 층).
     /// 방 진행 이벤트(입장·클리어)를 단계로 환산해 상단 배너에 목표를 띄우고,
-    /// 조작을 처음 배우는 순간에는 슬로우 모션을 걸고 화면 중앙에
-    /// "이 키를 눌러보세요" 프롬프트를 띄워 실제 입력으로 해제한다
-    /// (TutorialPromptQueue). 프롬프트 UI가 배선되지 않은 씬에서는 배너만 동작한다.
+    /// 조작을 처음 배우는 순간에는 화면 중앙에 "이 키를 눌러보세요" 프롬프트를 띄워
+    /// 실제 입력으로 해제한다 (TutorialPromptQueue). 게임 속도는 건드리지 않는다.
+    /// 프롬프트 UI가 배선되지 않은 씬에서는 배너만 동작한다.
     /// 강제 요소가 아니므로 일정 시간 입력이 없으면 프롬프트는 스스로 접힌다.
     /// 2층부터는(RunProgress.CurrentFloor > 1) 스스로 꺼져 아무것도 표시하지 않는다.
     /// </summary>
@@ -38,10 +38,7 @@ namespace Game.GameFlow
         [Tooltip("안내 문구를 표시할 상단 배너 텍스트")]
         [SerializeField] private TMP_Text _bannerText;
 
-        [Header("인터랙티브 프롬프트 (셋 다 배선해야 동작 — 미배선 시 배너만)")]
-        [Tooltip("프롬프트 동안 슬로우 모션을 걸 시간 배율 컨트롤러")]
-        [SerializeField] private TimeScaleController _timeScale;
-
+        [Header("인터랙티브 프롬프트 (둘 다 배선해야 동작 — 미배선 시 배너만)")]
         [Tooltip("중앙 프롬프트 패널 루트 — 프롬프트 표시 중에만 활성화된다")]
         [SerializeField] private GameObject _promptRoot;
 
@@ -53,13 +50,10 @@ namespace Game.GameFlow
         private string _currentBanner;
         private string _currentPromptText;
         private bool _isSubscribed;
-        private bool _isSlowMotionActive;
-        private bool _celebrateWithSlowMotion;
         private float _promptElapsedUnscaled;
         private float _celebrateRemainingUnscaled;
 
-        private bool PromptUiAvailable =>
-            _timeScale != null && _promptRoot != null && _promptText != null;
+        private bool PromptUiAvailable => _promptRoot != null && _promptText != null;
 
         private void Awake()
         {
@@ -89,12 +83,6 @@ namespace Game.GameFlow
             }
         }
 
-        private void OnDisable()
-        {
-            // 어떤 경로로든(스킵·씬 전환·파괴) 슬로우 모션이 남지 않게 한다 (TECH 13.3).
-            DismissPrompts(restoreTime: true);
-        }
-
         private void OnDestroy()
         {
             Unsubscribe();
@@ -102,6 +90,13 @@ namespace Game.GameFlow
 
         private void Update()
         {
+            // 일시정지 중에는 스킵 키·배너 갱신을 모두 멈춘다 — 일시정지 메뉴가 화면을 소유한다.
+            TimeScaleController timeScale = TimeScaleController.ActiveInstance;
+            if (timeScale != null && timeScale.IsPaused)
+            {
+                return;
+            }
+
             // 전용 키(T)로 즉시 스킵 — 입력맵과 무관하게 동작해야 하므로
             // (카드 모드·보상 중에는 GameplayAction 맵이 꺼진다) 디바이스를 직접 읽는다.
             if (Keyboard.current != null
@@ -109,7 +104,7 @@ namespace Game.GameFlow
             {
                 MarkCompleted();
                 SetBanner(null);
-                DismissPrompts(restoreTime: true);
+                DismissPrompts();
                 enabled = false;
                 return;
             }
@@ -118,7 +113,7 @@ namespace Game.GameFlow
             if (context != null && context.BattleResult == BattleResult.Defeat)
             {
                 SetBanner(null);   // 게임 오버 연출이 화면을 이어받는다
-                DismissPrompts(restoreTime: true);
+                DismissPrompts();
                 return;
             }
 
@@ -138,29 +133,18 @@ namespace Game.GameFlow
 
         private void UpdatePrompts(BattleContext context)
         {
-            // 액션 모드가 아니면(대상 선택·카드 전투·전환 연출) 시간 배율은
-            // BattleModeController 소유 — 프롬프트를 숨기고 손을 뗀다.
+            // 액션 모드가 아니면(대상 선택·카드 전투·전환 연출) 프롬프트를 잠시 숨긴다.
             bool inActionMode = context == null
                 || context.CurrentBattleMode == BattleMode.ActionMode;
             if (!inActionMode)
             {
                 SetPromptVisible(false);
-                _isSlowMotionActive = false;
                 return;
             }
 
             if (_celebrateRemainingUnscaled > 0f)
             {
                 _celebrateRemainingUnscaled -= Time.unscaledDeltaTime;
-                if (_celebrateWithSlowMotion)
-                {
-                    HoldSlowMotion();
-                }
-                else
-                {
-                    ReleaseSlowMotion();
-                }
-
                 if (_celebrateRemainingUnscaled > 0f)
                 {
                     return;
@@ -173,27 +157,18 @@ namespace Game.GameFlow
             if (prompt == null)
             {
                 SetPromptVisible(false);
-                ReleaseSlowMotion();
                 return;
             }
 
             SetPromptVisible(true);
             SetPromptText(
                 $"<size=140%><color=#FFD75A><b>{prompt.KeyLabel}</b></color></size>\n{prompt.Message}");
-            if (prompt.UseSlowMotion)
-            {
-                HoldSlowMotion();
-            }
-            else
-            {
-                ReleaseSlowMotion();
-            }
 
             _promptElapsedUnscaled += Time.unscaledDeltaTime;
             if (_promptElapsedUnscaled >= PromptTimeoutSeconds)
             {
                 // 안내는 강제가 아니다 — 반응이 없으면 접고 배너 안내만 남긴다.
-                DismissPrompts(restoreTime: true);
+                DismissPrompts();
                 return;
             }
 
@@ -203,17 +178,15 @@ namespace Game.GameFlow
                 return;
             }
 
-            if (!prompt.RestoreTimeOnComplete)
+            if (pressed.Value == TutorialPromptInput.TabKey)
             {
-                // TAB(카드 모드): 전환 시스템이 불릿 타임 → 정지를 이어받는다.
+                // TAB: 곧바로 카드 모드 전환 연출이 시작되므로 축하 없이 바로 접는다.
                 SetPromptVisible(false);
-                _isSlowMotionActive = false;
                 _promptElapsedUnscaled = 0f;
                 return;
             }
 
             _celebrateRemainingUnscaled = PromptCelebrateSeconds;
-            _celebrateWithSlowMotion = prompt.UseSlowMotion;
             SetPromptText("<color=#8CE99A><b>좋아요!</b></color>");
         }
 
@@ -258,46 +231,11 @@ namespace Game.GameFlow
             return null;
         }
 
-        private void HoldSlowMotion()
-        {
-            if (_timeScale == null)
-            {
-                return;
-            }
-
-            // 매 프레임 다시 요청 — 다른 시스템이 전환 시점에 배율을 바꿔도
-            // 액션 모드로 돌아온 프레임부터 프롬프트가 다시 이어받는다.
-            _timeScale.RequestBulletTime();
-            _isSlowMotionActive = true;
-        }
-
-        private void ReleaseSlowMotion()
-        {
-            if (!_isSlowMotionActive)
-            {
-                return;
-            }
-
-            _isSlowMotionActive = false;
-            if (_timeScale != null)
-            {
-                _timeScale.RequestNormalTime();
-            }
-        }
-
-        private void DismissPrompts(bool restoreTime)
+        private void DismissPrompts()
         {
             _prompts.Clear();
             _celebrateRemainingUnscaled = 0f;
             SetPromptVisible(false);
-            if (restoreTime)
-            {
-                ReleaseSlowMotion();
-            }
-            else
-            {
-                _isSlowMotionActive = false;
-            }
         }
 
         private void Subscribe()
