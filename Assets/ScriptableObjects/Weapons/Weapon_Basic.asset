@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Weapons.WeaponData
   Id: weapon.pistol
   DisplayName: "\uC800\uACA9\uCD1D"
-  Damage: 15
+  Damage: 8
   FireRate: 0.8
   ProjectileSpeed: 30
   Spread: 0

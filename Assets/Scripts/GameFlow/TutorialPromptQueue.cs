@@ -14,21 +14,14 @@ namespace Game.GameFlow
         TabKey        // 카드 모드 전환
     }
 
-    /// <summary>화면 중앙에 띄우는 "이 키를 눌러보세요" 안내 한 건.</summary>
+    /// <summary>화면 중앙에 띄우는 "이 키를 눌러보세요" 안내 한 건. 게임 속도는 건드리지 않는다.</summary>
     public sealed class TutorialPrompt
     {
-        public TutorialPrompt(
-            string keyLabel,
-            string message,
-            TutorialPromptInput input,
-            bool useSlowMotion = true,
-            bool restoreTimeOnComplete = true)
+        public TutorialPrompt(string keyLabel, string message, TutorialPromptInput input)
         {
             KeyLabel = keyLabel;
             Message = message;
             Input = input;
-            UseSlowMotion = useSlowMotion;
-            RestoreTimeOnComplete = restoreTimeOnComplete;
         }
 
         /// <summary>강조 표시할 키 이름 (예: "W A S D", "마우스 좌클릭").</summary>
@@ -39,22 +32,10 @@ namespace Game.GameFlow
 
         /// <summary>이 입력이 실제로 눌리면 프롬프트가 완료된다.</summary>
         public TutorialPromptInput Input { get; }
-
-        /// <summary>
-        /// 표시 중 슬로우 모션을 걸지. 위협이 없는 시작 방의 이동·대시 연습은
-        /// 일반 속도로 두어 조작감을 그대로 느끼게 한다.
-        /// </summary>
-        public bool UseSlowMotion { get; }
-
-        /// <summary>
-        /// 완료 시 시간 배율을 정상으로 복구할지. TAB(카드 모드)은 전환 시스템이
-        /// 시간을 이어받으므로 복구하지 않는다.
-        /// </summary>
-        public bool RestoreTimeOnComplete { get; }
     }
 
     /// <summary>
-    /// 튜토리얼 단계 진입을 "슬로우 모션 + 키 눌러보기" 프롬프트 체인으로 환산한다
+    /// 튜토리얼 단계 진입을 "키 눌러보기" 프롬프트 체인으로 환산한다
     /// (TECH 25.3 순수 로직 분리). 같은 단계는 한 번만 큐잉되고(재입장 방지),
     /// 현재 프롬프트와 일치하는 입력이 오면 다음 프롬프트로 넘어간다.
     /// </summary>
@@ -118,13 +99,10 @@ namespace Game.GameFlow
                 case TutorialStep.Movement:
                     return new[]
                     {
-                        new TutorialPrompt(
-                            "W A S D", "키를 눌러 이동해 보세요", TutorialPromptInput.MoveKey,
-                            useSlowMotion: false),
+                        new TutorialPrompt("W A S D", "키를 눌러 이동해 보세요", TutorialPromptInput.MoveKey),
                         new TutorialPrompt(
                             "마우스 우클릭", "대시해 보세요 — 빠르게 이동하거나 적의 탄환을 피할 수 있어요",
-                            TutorialPromptInput.RightClick,
-                            useSlowMotion: false),
+                            TutorialPromptInput.RightClick),
                     };
                 case TutorialStep.FirstCombat:
                     return new[]
@@ -135,10 +113,7 @@ namespace Game.GameFlow
                 case TutorialStep.CardModeIntro:
                     return new[]
                     {
-                        new TutorialPrompt(
-                            "TAB", "카드 모드로 전환해 보세요", TutorialPromptInput.TabKey,
-                            useSlowMotion: true,
-                            restoreTimeOnComplete: false),
+                        new TutorialPrompt("TAB", "카드 모드로 전환해 보세요", TutorialPromptInput.TabKey),
                     };
                 case TutorialStep.BossFight:
                     return new[]

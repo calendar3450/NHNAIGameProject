@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Weapons.WeaponData
   Id: weapon.rifle
   DisplayName: "\uC18C\uCD1D"
-  Damage: 8
+  Damage: 4
   FireRate: 6
   ProjectileSpeed: 14
   Spread: 3
