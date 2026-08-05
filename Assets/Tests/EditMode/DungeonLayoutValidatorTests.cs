@@ -109,6 +109,80 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void TryValidate_DoorDirectionDoesNotMatchSocketBoundary_ReturnsDiagnostic()
+        {
+            DungeonFloorPlan valid = Generate(65);
+            DungeonRoomGeometryPlan targetRoom = valid.Geometry.Rooms.First(room => room.Doors.Count == 1);
+            DungeonDoorGeometryPlan originalDoor = targetRoom.Doors.Single();
+            var relabelledDoor = new DungeonDoorGeometryPlan(
+                originalDoor.DoorId,
+                originalDoor.ConnectionId,
+                Opposite(originalDoor.Direction),
+                originalDoor.Socket);
+            DungeonRoomGeometryPlan replacement = ReplaceRoomDoors(
+                targetRoom,
+                new[] { relabelledDoor });
+            DungeonFloorPlan malformed = ReplaceGeometry(valid, new DungeonFloorGeometryPlan(
+                valid.Geometry.Rooms.Select(room => room == targetRoom ? replacement : room),
+                valid.Geometry.Corridors));
+
+            Assert.That(DungeonLayoutValidator.TryValidate(malformed, out string error), Is.False);
+            Assert.That(error, Does.Contain(targetRoom.RoomId));
+            Assert.That(error, Does.Contain("door socket"));
+        }
+
+        [Test]
+        public void TryValidate_CorridorTouchesForeignRoomWithoutOverlap_ReturnsDiagnostic()
+        {
+            DungeonFloorPlan valid = Generate(65);
+            DungeonCorridorPlan corridor = valid.Geometry.Corridors.First();
+            DungeonRoomGeometryPlan foreignRoom = valid.Geometry.Rooms.First(room =>
+                room.RoomId != corridor.FirstRoomId && room.RoomId != corridor.SecondRoomId);
+            DungeonCell contact = FindExteriorContactCell(valid, foreignRoom, null);
+
+            DungeonFloorPlan malformed = AddCorridorCell(valid, corridor, contact);
+
+            Assert.That(DungeonLayoutValidator.TryValidate(malformed, out string error), Is.False);
+            Assert.That(error, Does.Contain(corridor.ConnectionId));
+            Assert.That(error, Does.Contain(foreignRoom.RoomId));
+        }
+
+        [Test]
+        public void TryValidate_EndpointCorridorTouchesRoomAwayFromPairedSocket_ReturnsDiagnostic()
+        {
+            DungeonFloorPlan valid = Generate(65);
+            DungeonCorridorPlan corridor = valid.Geometry.Corridors.First();
+            DungeonRoomGeometryPlan endpointRoom = valid.Geometry.RoomById(corridor.FirstRoomId);
+            DungeonCellRect pairedSocket = endpointRoom.Doors
+                .Single(door => door.DoorId == corridor.FirstDoorId).Socket;
+            DungeonCell contact = FindExteriorContactCell(valid, endpointRoom, pairedSocket);
+
+            DungeonFloorPlan malformed = AddCorridorCell(valid, corridor, contact);
+
+            Assert.That(DungeonLayoutValidator.TryValidate(malformed, out string error), Is.False);
+            Assert.That(error, Does.Contain(corridor.ConnectionId));
+            Assert.That(error, Does.Contain(endpointRoom.RoomId));
+        }
+
+        [Test]
+        public void TryValidate_DifferentCorridorsAreCardinallyAdjacentWithoutOverlap_ReturnsDiagnostic()
+        {
+            DungeonFloorPlan valid = Generate(65);
+            DungeonCorridorPlan owner = valid.Geometry.Corridors[0];
+            DungeonCorridorPlan adjacent = valid.Geometry.Corridors[1];
+            DungeonCell contact = adjacent.FloorCells
+                .SelectMany(CardinalNeighbours)
+                .First(cell => !valid.Geometry.IsFloorCell(cell)
+                    && valid.Geometry.Rooms.All(room => !room.Bounds.Contains(cell)));
+
+            DungeonFloorPlan malformed = AddCorridorCell(valid, owner, contact);
+
+            Assert.That(DungeonLayoutValidator.TryValidate(malformed, out string error), Is.False);
+            Assert.That(error, Does.Contain(owner.ConnectionId));
+            Assert.That(error, Does.Contain(adjacent.ConnectionId));
+        }
+
+        [Test]
         public void TryValidate_PitOnRequiredAnchor_ReturnsDiagnostic()
         {
             DungeonFloorPlan valid = Generate(7);
@@ -140,6 +214,78 @@ namespace Game.Tests.EditMode
         private static DungeonFloorPlan Generate(int seed) => new DungeonPlanGenerator(
             new SessionRandomProvider(seed),
             seed).Generate();
+
+        private static DungeonFloorPlan AddCorridorCell(
+            DungeonFloorPlan source,
+            DungeonCorridorPlan target,
+            DungeonCell cell)
+        {
+            DungeonCorridorPlan replacement = new DungeonCorridorPlan(
+                target.ConnectionId,
+                target.FirstRoomId,
+                target.FirstDoorId,
+                target.SecondRoomId,
+                target.SecondDoorId,
+                target.DirectionFromFirst,
+                target.FloorCells.Append(cell),
+                target.Width,
+                target.Length);
+            DungeonCorridorPlan[] corridors = source.Geometry.Corridors
+                .Select(corridor => corridor == target ? replacement : corridor)
+                .ToArray();
+            return ReplaceGeometry(source, new DungeonFloorGeometryPlan(source.Geometry.Rooms, corridors));
+        }
+
+        private static DungeonRoomGeometryPlan ReplaceRoomDoors(
+            DungeonRoomGeometryPlan source,
+            IEnumerable<DungeonDoorGeometryPlan> doors) =>
+            new DungeonRoomGeometryPlan(
+                source.RoomId,
+                source.Bounds,
+                source.ShapeKind,
+                source.BaseFloorCells,
+                doors,
+                source.InteriorWalls,
+                source.Pits,
+                source.CenterAnchor,
+                source.InitialSpawnAnchors,
+                source.ReinforcementSpawnAnchors,
+                source.ChestAnchor,
+                source.BossExitAnchor,
+                source.ReservedApproachCells);
+
+        private static DungeonCell FindExteriorContactCell(
+            DungeonFloorPlan plan,
+            DungeonRoomGeometryPlan room,
+            DungeonCellRect? excludedSocket) =>
+            room.BaseFloorCells
+                .SelectMany(CardinalNeighbours)
+                .First(cell => !room.Bounds.Contains(cell)
+                    && !plan.Geometry.IsFloorCell(cell)
+                    && plan.Geometry.Rooms.All(candidate => !candidate.Bounds.Contains(cell))
+                    && (!excludedSocket.HasValue
+                        || CardinalNeighbours(cell).All(neighbour =>
+                            !excludedSocket.Value.Contains(neighbour))));
+
+        private static IEnumerable<DungeonCell> CardinalNeighbours(DungeonCell cell)
+        {
+            yield return cell.Offset(1, 0);
+            yield return cell.Offset(-1, 0);
+            yield return cell.Offset(0, 1);
+            yield return cell.Offset(0, -1);
+        }
+
+        private static CardinalDirection Opposite(CardinalDirection direction)
+        {
+            switch (direction)
+            {
+                case CardinalDirection.North: return CardinalDirection.South;
+                case CardinalDirection.East: return CardinalDirection.West;
+                case CardinalDirection.South: return CardinalDirection.North;
+                case CardinalDirection.West: return CardinalDirection.East;
+                default: throw new ArgumentOutOfRangeException(nameof(direction));
+            }
+        }
 
         private static bool IsConnected(IReadOnlyCollection<DungeonCell> cells)
         {
@@ -175,7 +321,14 @@ namespace Game.Tests.EditMode
                 typeof(DungeonFloorPlan),
                 BindingFlags.Instance | BindingFlags.NonPublic,
                 null,
-                new object[] { source.Rooms, source.StartRoomId, source.BossRoomId, geometry },
+                new object[]
+                {
+                    source.Rooms,
+                    source.Connections,
+                    source.StartRoomId,
+                    source.BossRoomId,
+                    geometry
+                },
                 null);
     }
 }

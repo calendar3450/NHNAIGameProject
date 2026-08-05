@@ -137,6 +137,132 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator NonAdjacentCombatEntry_IsRejectedWithoutMutatingExplorationBattleOrDoors()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadFloor(42, value => coordinator = value);
+            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            DungeonRoomPlan nonAdjacentPlan = coordinator.CurrentPlan.Rooms
+                .Where(room => room.Kind == DungeonRoomKind.DirectCombat)
+                .First(room => coordinator.CurrentPlan.GetShortestGraphDistance(
+                    coordinator.Exploration.CurrentRoomId,
+                    room.Id) > 1);
+            Room nonAdjacentRoom = FindCombatRoom(nonAdjacentPlan.Id);
+            string currentBefore = coordinator.Exploration.CurrentRoomId;
+            string[] visitedBefore = coordinator.Exploration.VisitedRoomIds.ToArray();
+            DungeonCell[] revealedBefore = coordinator.Exploration.HardRevealedCells.ToArray();
+            int revisionBefore = coordinator.Exploration.Revision;
+            string[] doorStatesBefore = DoorBlockerStateSnapshot();
+
+            NotifyProceduralEntry(nonAdjacentRoom, battle.Player.GetComponent<Collider2D>());
+            yield return null;
+
+            Assert.That(coordinator.Exploration.CurrentRoomId, Is.EqualTo(currentBefore));
+            Assert.That(coordinator.Exploration.VisitedRoomIds, Is.EquivalentTo(visitedBefore));
+            Assert.That(coordinator.Exploration.Revision, Is.EqualTo(revisionBefore));
+            Assert.That(coordinator.Exploration.HardRevealedCells, Is.EquivalentTo(revealedBefore));
+            Assert.That(battle.ActiveRoom, Is.Null);
+            Assert.That(DoorBlockerStateSnapshot(), Is.EqualTo(doorStatesBefore));
+        }
+
+        [UnityTest]
+        public IEnumerator AdjacentCombatEntry_UpdatesExplorationBeforeEnteredEventAndEntersOnce()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadFloor(42, value => coordinator = value);
+            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            DungeonRoomPlan adjacentPlan = coordinator.CurrentPlan.Rooms
+                .Where(room => room.Kind == DungeonRoomKind.DirectCombat)
+                .First(room => coordinator.CurrentPlan.AreConnected(
+                    coordinator.Exploration.CurrentRoomId,
+                    room.Id));
+            Room adjacentRoom = FindCombatRoom(adjacentPlan.Id);
+            int enteredCount = 0;
+            string currentRoomAtEntered = null;
+            adjacentRoom.OnPlayerEntered += enteredRoom =>
+            {
+                enteredCount++;
+                currentRoomAtEntered = coordinator.Exploration.CurrentRoomId;
+                Assert.That(enteredRoom, Is.SameAs(adjacentRoom));
+            };
+
+            Collider2D playerCollider = battle.Player.GetComponent<Collider2D>();
+            NotifyProceduralEntry(adjacentRoom, playerCollider);
+            NotifyProceduralEntry(adjacentRoom, playerCollider);
+            yield return null;
+
+            Assert.That(currentRoomAtEntered, Is.EqualTo(adjacentPlan.Id));
+            Assert.That(coordinator.Exploration.CurrentRoomId, Is.EqualTo(adjacentPlan.Id));
+            Assert.That(enteredCount, Is.EqualTo(1));
+            Assert.That(battle.ActiveRoom, Is.SameAs(adjacentRoom));
+        }
+
+        [UnityTest]
+        public IEnumerator ActiveCombat_DifferentAdjacentRoomEntryCannotSplitExplorationOrMutateDoors()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadFloor(42, value => coordinator = value);
+            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            const string activeRoomId = "C1";
+            yield return EnterRoom(coordinator, battle, activeRoomId);
+            Room activeRoom = battle.ActiveRoom;
+            DungeonRoomPlan adjacentCombatPlan = coordinator.CurrentPlan
+                .NeighbourRoomIds(activeRoomId)
+                .Select(coordinator.CurrentPlan.RoomById)
+                .First(room => room.Kind == DungeonRoomKind.DirectCombat);
+            Room adjacentRoom = FindCombatRoom(adjacentCombatPlan.Id);
+            string[] visitedBefore = coordinator.Exploration.VisitedRoomIds.ToArray();
+            DungeonCell[] revealedBefore = coordinator.Exploration.HardRevealedCells.ToArray();
+            int revisionBefore = coordinator.Exploration.Revision;
+            string[] doorStatesBefore = DoorBlockerStateSnapshot();
+
+            NotifyProceduralEntry(adjacentRoom, battle.Player.GetComponent<Collider2D>());
+            yield return null;
+
+            Assert.That(coordinator.Exploration.CurrentRoomId, Is.EqualTo(activeRoomId));
+            Assert.That(coordinator.Exploration.VisitedRoomIds, Is.EquivalentTo(visitedBefore));
+            Assert.That(coordinator.Exploration.Revision, Is.EqualTo(revisionBefore));
+            Assert.That(coordinator.Exploration.HardRevealedCells, Is.EquivalentTo(revealedBefore));
+            Assert.That(battle.ActiveRoom, Is.SameAs(activeRoom));
+            Assert.That(DoorBlockerStateSnapshot(), Is.EqualTo(doorStatesBefore));
+        }
+
+        [UnityTest]
+        public IEnumerator DeadPlayerCombatEntry_IsRejectedWithoutMutatingExplorationBattleOrDoors()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadFloor(42, value => coordinator = value);
+            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            DungeonRoomPlan adjacentPlan = coordinator.CurrentPlan.Rooms
+                .Where(room => room.Kind == DungeonRoomKind.DirectCombat)
+                .First(room => coordinator.CurrentPlan.AreConnected(
+                    coordinator.Exploration.CurrentRoomId,
+                    room.Id));
+            Room adjacentRoom = FindCombatRoom(adjacentPlan.Id);
+            CombatantBinder playerBinder = battle.Player.GetComponent<CombatantBinder>();
+            playerBinder.State.ApplyDamage(playerBinder.State.MaxHealth);
+            Assert.That(playerBinder.State.IsDead, Is.True);
+            string currentBefore = coordinator.Exploration.CurrentRoomId;
+            string[] visitedBefore = coordinator.Exploration.VisitedRoomIds.ToArray();
+            DungeonCell[] revealedBefore = coordinator.Exploration.HardRevealedCells.ToArray();
+            int revisionBefore = coordinator.Exploration.Revision;
+            string[] doorStatesBefore = DoorBlockerStateSnapshot();
+            int enteredCount = 0;
+            adjacentRoom.OnPlayerEntered += _ => enteredCount++;
+
+            NotifyProceduralEntry(adjacentRoom, battle.Player.GetComponent<Collider2D>());
+            yield return null;
+
+            Assert.That(coordinator.Exploration.CurrentRoomId, Is.EqualTo(currentBefore));
+            Assert.That(coordinator.Exploration.VisitedRoomIds, Is.EquivalentTo(visitedBefore));
+            Assert.That(coordinator.Exploration.Revision, Is.EqualTo(revisionBefore));
+            Assert.That(coordinator.Exploration.HardRevealedCells, Is.EquivalentTo(revealedBefore));
+            Assert.That(battle.ActiveRoom, Is.Null);
+            Assert.That(enteredCount, Is.Zero);
+            Assert.That(DoorBlockerStateSnapshot(), Is.EqualTo(doorStatesBefore));
+        }
+
+        [UnityTest]
         public IEnumerator RegenerateDuringCombat_OldRoomCannotMutateNewFloor()
         {
             ProceduralLevelCoordinator coordinator = null;
@@ -151,15 +277,28 @@ namespace Game.Tests.PlayMode
             Assert.That(oldRoom, Is.Not.Null);
             Assert.That(battle.ActiveRoom, Is.SameAs(oldRoom));
 
+            var staleAuthorization = (Func<Room, bool>)typeof(Room)
+                .GetField(
+                    "_proceduralEntryAuthorization",
+                    BindingFlags.Instance | BindingFlags.NonPublic)
+                .GetValue(oldRoom);
+            Assert.That(staleAuthorization, Is.Not.Null);
+
             int oldGeneration = coordinator.GenerationVersion;
             yield return coordinator.GenerateNewFloor(8);
             yield return null;
+            string currentBeforeStaleEntry = coordinator.Exploration.CurrentRoomId;
+            string[] visitedBeforeStaleEntry = coordinator.Exploration.VisitedRoomIds.ToArray();
+            int revisionBeforeStaleEntry = coordinator.Exploration.Revision;
+            Assert.That(staleAuthorization(oldRoom), Is.False);
             oldRoom.MarkCleared();
 
             Assert.That(coordinator.GenerationVersion, Is.EqualTo(oldGeneration + 1));
             Assert.That(battle.ActiveRoom, Is.Null);
             Assert.That(battle.Context, Is.Null);
-            Assert.That(coordinator.Exploration.CurrentRoomId, Is.EqualTo(coordinator.CurrentPlan.StartRoomId));
+            Assert.That(coordinator.Exploration.CurrentRoomId, Is.EqualTo(currentBeforeStaleEntry));
+            Assert.That(coordinator.Exploration.VisitedRoomIds, Is.EquivalentTo(visitedBeforeStaleEntry));
+            Assert.That(coordinator.Exploration.Revision, Is.EqualTo(revisionBeforeStaleEntry));
             Assert.That(coordinator.Exploration.ClearedRoomIds, Does.Not.Contain("C1"));
         }
 
@@ -380,6 +519,33 @@ namespace Game.Tests.PlayMode
         private static int ActiveDoorCount() => Object
             .FindObjectsByType<DoorCloseVisual>(FindObjectsInactive.Include, FindObjectsSortMode.None)
             .Count(door => door.gameObject.activeInHierarchy);
+
+        private static Room FindCombatRoom(string roomId) => Object
+            .FindObjectsByType<Room>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .Single(room => room.name == roomId);
+
+        private static void NotifyProceduralEntry(Room room, Collider2D playerCollider)
+        {
+            MethodInfo notifyEntry = typeof(Room).GetMethod(
+                "NotifyProceduralEntry",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                null,
+                new[] { typeof(Collider2D) },
+                null);
+            Assert.That(notifyEntry, Is.Not.Null);
+            notifyEntry.Invoke(room, new object[] { playerCollider });
+        }
+
+        private static string[] DoorBlockerStateSnapshot() => Object
+            .FindObjectsByType<DoorCloseVisual>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .OrderBy(door => door.gameObject.name, StringComparer.Ordinal)
+            .Select(door =>
+            {
+                Collider2D blocker = door.GetComponent<Collider2D>();
+                return $"{door.gameObject.name}:{door.gameObject.activeInHierarchy}:"
+                    + $"{(blocker != null && blocker.enabled)}";
+            })
+            .ToArray();
 
         private static string[] ShortestPath(DungeonFloorPlan plan, string start, string target)
         {

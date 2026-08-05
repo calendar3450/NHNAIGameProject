@@ -496,6 +496,25 @@ namespace Game.GameFlow.ProceduralLevel
             NotifyCombatRoomExplored(room);
         }
 
+        private bool AuthorizeCombatRoomEntry(Room room, string roomId, int generationVersion)
+        {
+            if (generationVersion != _generationVersion
+                || room == null
+                || !_combatRooms.TryGetValue(roomId, out Room registeredRoom)
+                || !ReferenceEquals(registeredRoom, room))
+            {
+                return false;
+            }
+
+            if (_battle == null
+                || (_battle.ActiveRoom != null && !ReferenceEquals(_battle.ActiveRoom, room)))
+            {
+                return false;
+            }
+
+            return EnterRoom(roomId);
+        }
+
         public void NotifyCombatRoomCleared(Room room)
         {
             string roomId = FindCombatRoomId(room);
@@ -615,6 +634,10 @@ namespace Game.GameFlow.ProceduralLevel
             }
 
             Room room = roomObject.AddComponent<Room>();
+            string roomId = roomPlan.Id;
+            int roomGenerationVersion = _generationVersion;
+            room.ConfigureProceduralEntryAuthorization(
+                enteredRoom => AuthorizeCombatRoomEntry(enteredRoom, roomId, roomGenerationVersion));
             room.UseProceduralEntryRelays();
             CreateCombatEntryVolumes(room, roomObject.transform, center, materialized.EntryVolumeRects);
             room.ConfigureProceduralDoors(materialized.DoorBlockers.Values.ToArray());
@@ -636,8 +659,6 @@ namespace Game.GameFlow.ProceduralLevel
                     false);
             }
 
-            room.OnPlayerExplored += NotifyCombatRoomExplored;
-            room.OnPlayerVisited += NotifyCombatRoomVisited;
             room.OnCleared += NotifyCombatRoomCleared;
             if (!_isPreparingRuntime)
             {
@@ -827,8 +848,6 @@ namespace Game.GameFlow.ProceduralLevel
                     continue;
                 }
 
-                room.OnPlayerExplored -= NotifyCombatRoomExplored;
-                room.OnPlayerVisited -= NotifyCombatRoomVisited;
                 room.OnCleared -= NotifyCombatRoomCleared;
                 _battle?.UnregisterRoom(room);
             }
@@ -861,8 +880,6 @@ namespace Game.GameFlow.ProceduralLevel
                     continue;
                 }
 
-                room.OnPlayerExplored -= NotifyCombatRoomExplored;
-                room.OnPlayerVisited -= NotifyCombatRoomVisited;
                 room.OnCleared -= NotifyCombatRoomCleared;
             }
 

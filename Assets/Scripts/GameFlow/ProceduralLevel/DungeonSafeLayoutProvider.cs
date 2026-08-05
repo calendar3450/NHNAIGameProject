@@ -9,7 +9,7 @@ namespace Game.GameFlow.ProceduralLevel
     /// </summary>
     public sealed class DungeonSafeLayoutProvider
     {
-        private static readonly int[] VariantSeeds = { 7, 12, 31, 55, 65, 74, 83, 104 };
+        private static readonly int[] VariantSeeds = { 65, 104, 132, 141, 152, 209, 212, 272 };
 
         public static int PrevalidatedVariantCount => VariantSeeds.Length;
 

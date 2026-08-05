@@ -36,6 +36,8 @@ namespace Game.GameFlow
         private bool _reinforcementsActivated;
         private int _proceduralSpawnSequence;
         private bool _hasBeenExplored;
+        [NonSerialized]
+        private Func<Room, bool> _proceduralEntryAuthorization;
         private Vector2[] _proceduralInitialSpawnAnchors = Array.Empty<Vector2>();
         private Vector2[] _proceduralReinforcementSpawnAnchors = Array.Empty<Vector2>();
 
@@ -108,6 +110,11 @@ namespace Game.GameFlow
             SetDoorsActive(false);
         }
 
+        internal void ConfigureProceduralEntryAuthorization(Func<Room, bool> authorizeEntry)
+        {
+            _proceduralEntryAuthorization = authorizeEntry;
+        }
+
         public void ConfigureProceduralSpawnAnchors(
             Vector2[] initialSpawnAnchors,
             Vector2[] reinforcementSpawnAnchors)
@@ -173,7 +180,14 @@ namespace Game.GameFlow
             // 시작 시 자기 방 트리거를 발동시키는 오입장을 막는다. 플레이어는 Start에서 바인딩된다.
             if (!other.TryGetComponent<CombatantBinder>(out CombatantBinder binder) ||
                 binder.State == null ||
+                binder.State.IsDead ||
                 binder.Team != ProjectileTeam.Player)
+            {
+                return;
+            }
+
+            if (_proceduralCombatConfigured
+                && (_proceduralEntryAuthorization == null || !_proceduralEntryAuthorization(this)))
             {
                 return;
             }

@@ -89,8 +89,10 @@ namespace Game.Tests.PlayMode
             Assert.That(DungeonPlanValidator.TryValidate(coordinator.CurrentPlan, out string error), Is.True, error);
             int expectedCombatRooms = coordinator.CurrentPlan.Rooms.Count(room =>
                 room.Kind != DungeonRoomKind.Start && room.Kind != DungeonRoomKind.SafeChest);
-            Assert.That(Object.FindObjectsByType<Room>(FindObjectsInactive.Include),
-                Has.Length.EqualTo(expectedCombatRooms));
+            Room[] generatedRooms = Object.FindObjectsByType<Room>(FindObjectsInactive.Include)
+                .OrderBy(room => room.name)
+                .ToArray();
+            Assert.That(generatedRooms, Has.Length.EqualTo(expectedCombatRooms));
             Assert.That(Object.FindObjectsByType<ProceduralLevelMaterializer>(FindObjectsInactive.Include), Has.Length.EqualTo(1));
             Assert.That(Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Include)
                 .Count(map => map.name == "FloorTilemap"), Is.EqualTo(1));
@@ -119,15 +121,19 @@ namespace Game.Tests.PlayMode
             Assert.That((Vector2)battle.Player.transform.position, Is.EqualTo(expectedStart));
 
             Physics2D.SyncTransforms();
-            foreach (Room room in Object.FindObjectsByType<Room>(FindObjectsInactive.Include))
+            var entryTriggersByRoom = new Dictionary<Room, BoxCollider2D[]>();
+            foreach (Room room in generatedRooms)
             {
                 DungeonRoomGeometryPlan geometry = coordinator.CurrentPlan.Geometry.RoomById(room.name);
                 BoxCollider2D[] entryTriggers = room
                     .GetComponentsInChildren<ProceduralRoomEntryTrigger>(true)
                     .Select(trigger => trigger.GetComponent<BoxCollider2D>())
-                    .Where(trigger => trigger.enabled && trigger.isTrigger)
+                    .Where(trigger => trigger.enabled
+                        && trigger.isTrigger
+                        && trigger.gameObject.activeInHierarchy)
                     .ToArray();
                 Assert.That(entryTriggers, Is.Not.Empty, room.name);
+                entryTriggersByRoom.Add(room, entryTriggers);
                 HashSet<DungeonCell> projectedCells = entryTriggers
                     .SelectMany(trigger => CellsInBounds(trigger.bounds))
                     .ToHashSet();
@@ -136,6 +142,11 @@ namespace Game.Tests.PlayMode
                     Is.EqualTo(geometry.WalkableCells.Count),
                     $"{room.name} entry volumes must not overlap.");
             }
+
+            AssertDistinctRoomEntryVolumesCannotSharePlayerFootprint(
+                generatedRooms,
+                entryTriggersByRoom,
+                battle.Player.GetComponent<CircleCollider2D>());
 
             DungeonRoomGeometryPlan concaveRoom = coordinator.CurrentPlan.Geometry.Rooms
                 .First(room => room.ShapeKind != DungeonRoomShapeKind.Rectangle
@@ -538,6 +549,42 @@ namespace Game.Tests.PlayMode
                 for (int x = xMin; x < xMax; x++)
                 {
                     yield return new DungeonCell(x, y);
+                }
+            }
+        }
+
+        private static void AssertDistinctRoomEntryVolumesCannotSharePlayerFootprint(
+            IReadOnlyList<Room> rooms,
+            IReadOnlyDictionary<Room, BoxCollider2D[]> entryTriggersByRoom,
+            CircleCollider2D playerCollider)
+        {
+            Assert.That(playerCollider, Is.Not.Null);
+            float playerFootprintDiameter = Mathf.Max(
+                playerCollider.bounds.size.x,
+                playerCollider.bounds.size.y);
+            Assert.That(playerFootprintDiameter, Is.GreaterThan(0f));
+
+            for (int firstRoomIndex = 0; firstRoomIndex < rooms.Count; firstRoomIndex++)
+            {
+                Room firstRoom = rooms[firstRoomIndex];
+                for (int secondRoomIndex = firstRoomIndex + 1;
+                     secondRoomIndex < rooms.Count;
+                     secondRoomIndex++)
+                {
+                    Room secondRoom = rooms[secondRoomIndex];
+                    foreach (BoxCollider2D firstTrigger in entryTriggersByRoom[firstRoom])
+                    {
+                        foreach (BoxCollider2D secondTrigger in entryTriggersByRoom[secondRoom])
+                        {
+                            ColliderDistance2D separation = firstTrigger.Distance(secondTrigger);
+                            Assert.That(separation.isValid, Is.True,
+                                $"{firstRoom.name}/{secondRoom.name} entry-volume distance must be valid.");
+                            Assert.That(separation.distance, Is.GreaterThan(playerFootprintDiameter),
+                                $"{firstRoom.name}/{secondRoom.name} entry volumes are only "
+                                + $"{separation.distance:0.###} apart for a "
+                                + $"{playerFootprintDiameter:0.###}-wide player footprint.");
+                        }
+                    }
                 }
             }
         }
