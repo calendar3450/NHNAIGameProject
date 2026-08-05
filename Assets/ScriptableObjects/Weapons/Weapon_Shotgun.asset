@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Weapons.WeaponData
   Id: weapon.shotgun
   DisplayName: "샷건"
-  Damage: 4
+  Damage: 2
   FireRate: 1.2
   ProjectileSpeed: 12
   Spread: 30

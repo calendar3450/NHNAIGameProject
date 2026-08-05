@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Weapons.WeaponData
   Id: weapon.handgun
   DisplayName: "권총"
-  Damage: 6
+  Damage: 3
   FireRate: 3
   ProjectileSpeed: 30
   Spread: 0

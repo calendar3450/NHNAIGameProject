@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Weapons.WeaponData
   Id: weapon.flamethrower
   DisplayName: "\uD654\uC5FC\uBC29\uC0AC\uAE30"
-  Damage: 3
+  Damage: 2
   FireRate: 10
   ProjectileSpeed: 6
   Spread: 8
