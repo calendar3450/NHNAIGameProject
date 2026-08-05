@@ -167,6 +167,9 @@ namespace Game.GameFlow
             }
 
             SetDoorsActive(false);   // 시작 상태: 문 열림
+
+            // 환경 데코(프랍·먼지·횃불, 표현 전용)를 런타임 부착한다 — 씬 배선 불필요
+            RoomDecorVisual.Attach(this);
         }
 
         private void OnTriggerEnter2D(Collider2D other)
