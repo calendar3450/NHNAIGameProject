@@ -72,6 +72,11 @@ namespace Game.ActionMode
 
         public void Launch(in ProjectileLaunchData data, ProjectilePool ownerPool, IProjectileHitSink hitSink)
         {
+            // Rigidbody2D.position 대입은 다음 물리 스텝까지 Transform을 옮기지 않는다.
+            // 풀 재사용 탄환은 직전에 소멸한 위치(벽 등)에 Transform이 남아 있어,
+            // Transform을 같이 옮기지 않으면 발사 후 첫 물리 스텝 전까지
+            // 이전 소멸 지점에 스프라이트가 그려지는 잔상 깜빡임이 생긴다.
+            transform.position = data.Origin;
             _rigidbody.position = data.Origin;
             _origin = data.Origin;
             _direction = data.Direction.sqrMagnitude < 1e-6f ? Vector2.right : data.Direction.normalized;

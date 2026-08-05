@@ -124,6 +124,43 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Launch_AfterReuse_MovesTransformImmediately()
+        {
+            // 벽에서 소멸한 탄환을 재사용할 때 Transform이 발사 지점으로 즉시 옮겨져야 한다.
+            // Rigidbody2D.position만 설정하면 다음 물리 스텝까지 Transform이 이전 소멸
+            // 위치(벽)에 남아, 렌더 프레임에 벽 잔상 깜빡임이 생긴다.
+            ProjectilePool pool = CreatePool(2, 5);
+            yield return null;
+
+            Projectile projectile = pool.Get();
+            projectile.transform.position = new Vector3(30f, 40f, 0f);   // 벽에 맞아 소멸한 위치
+            pool.Release(projectile);
+
+            Projectile reused = pool.Get();
+            Assert.That(reused, Is.SameAs(projectile));
+
+            var origin = new Vector2(1f, 2f);
+            reused.Launch(
+                new ProjectileLaunchData(
+                    origin,
+                    Vector2.right,
+                    speed: 5f,
+                    damage: 1,
+                    ProjectileTeam.Enemy,
+                    "test",
+                    lifetimeSeconds: 1f),
+                pool,
+                hitSink: null);
+
+            Assert.That(
+                (Vector2)reused.transform.position,
+                Is.EqualTo(origin),
+                "발사 직후 렌더 프레임에 이전 소멸 위치가 그려지지 않도록 Transform을 즉시 동기화해야 한다");
+
+            pool.Release(reused);
+        }
+
+        [UnityTest]
         public IEnumerator Release_Twice_IsIgnored()
         {
             ProjectilePool pool = CreatePool(5, 10);
