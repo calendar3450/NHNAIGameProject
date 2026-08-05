@@ -94,6 +94,10 @@ namespace Game.EditorTools
             Sprite bulletEmptySprite = LoadSprite("icon_actionhud_bullet_empty.png");
             Sprite rifleFullSprite = LoadSprite("icon_actionhud_rifle_full.png");
             Sprite rifleEmptySprite = LoadSprite("icon_actionhud_rifle_empty.png");
+            Sprite shellFullSprite = LoadSprite("icon_actionhud_shell_full.png");
+            Sprite shellEmptySprite = LoadSprite("icon_actionhud_shell_empty.png");
+            Sprite grenadeFullSprite = LoadSprite("icon_actionhud_grenade_full.png");
+            Sprite grenadeEmptySprite = LoadSprite("icon_actionhud_grenade_empty.png");
             Sprite fuelFillSprite = LoadSprite("ui_actionhud_fuel_fill.png");
             Sprite flameIconSprite = LoadSprite("icon_actionhud_flame.png");
 
@@ -141,7 +145,7 @@ namespace Game.EditorTools
             Stretch(ammoBg);
             AddImage(ammoBg, panelSprite, Image.Type.Sliced, 0.5f);
 
-            // 무기별 탄약 표시 그룹 3종 — ActionHudPresenter.SetAmmoProfile이 장착 무기로 전환한다
+            // 무기별 탄약 표시 그룹 5종 — ActionHudPresenter.SetAmmoProfile이 장착 무기로 전환한다
             Image[] bulletIcons = CreatePipGroup(
                 ammoPanel.transform, "AmmoDisplay_Pistol", bulletFullSprite,
                 count: 12, perRow: 12, pipSize: new Vector2(24f, 48f), spacing: new Vector2(28f, 0f),
@@ -152,6 +156,18 @@ namespace Game.EditorTools
                 count: 30, perRow: 15, pipSize: new Vector2(12f, 24f), spacing: new Vector2(22f, 24f),
                 out GameObject rifleRow, out CanvasGroup rifleRowGroup);
             rifleRow.SetActive(false);
+
+            Image[] shellIcons = CreatePipGroup(
+                ammoPanel.transform, "AmmoDisplay_Shotgun", shellFullSprite,
+                count: 2, perRow: 2, pipSize: new Vector2(30f, 48f), spacing: new Vector2(40f, 0f),
+                out GameObject shellRow, out CanvasGroup shellRowGroup);
+            shellRow.SetActive(false);
+
+            Image[] grenadeIcons = CreatePipGroup(
+                ammoPanel.transform, "AmmoDisplay_GrenadeLauncher", grenadeFullSprite,
+                count: 6, perRow: 6, pipSize: new Vector2(36f, 42f), spacing: new Vector2(44f, 0f),
+                out GameObject grenadeRow, out CanvasGroup grenadeRowGroup);
+            grenadeRow.SetActive(false);
 
             GameObject fuelGroupGo = Ui("AmmoDisplay_Fuel", ammoPanel.transform);
             SetRect(fuelGroupGo, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
@@ -226,6 +242,10 @@ namespace Game.EditorTools
                     bulletIcons, bulletFullSprite, bulletEmptySprite, gaugeFill: null),
                 new AmmoProfileWiring(StandardWeaponIds.Rifle, rifleRow, rifleRowGroup,
                     rifleIcons, rifleFullSprite, rifleEmptySprite, gaugeFill: null),
+                new AmmoProfileWiring(StandardWeaponIds.Shotgun, shellRow, shellRowGroup,
+                    shellIcons, shellFullSprite, shellEmptySprite, gaugeFill: null),
+                new AmmoProfileWiring(StandardWeaponIds.GrenadeLauncher, grenadeRow, grenadeRowGroup,
+                    grenadeIcons, grenadeFullSprite, grenadeEmptySprite, gaugeFill: null),
                 new AmmoProfileWiring(StandardWeaponIds.Flamethrower, fuelGroupGo, fuelGroup,
                     pips: null, pipFull: null, pipEmpty: null, gaugeFill: fuelFillImage),
             });
