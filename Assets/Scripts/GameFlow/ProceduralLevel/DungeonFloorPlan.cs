@@ -516,6 +516,7 @@ namespace Game.GameFlow.ProceduralLevel
     public sealed class DungeonPlanGenerator
     {
         public const int MaxCandidateAttempts = 16;
+        private const int CorridorRouteAttemptBudget = 256;
         private const int GridWidth = 5;
         private const int GridHeight = 4;
         private const int HorizontalStep = 42;
@@ -767,6 +768,14 @@ namespace Game.GameFlow.ProceduralLevel
             }
 
             var corridorPlans = new List<DungeonCorridorPlan>();
+            var acceptedCorridorCells = new HashSet<DungeonCell>();
+            var roomFloorOwners = new Dictionary<DungeonCell, string>();
+            foreach (KeyValuePair<string, HashSet<DungeonCell>> roomFloor in floorByRoom
+                         .OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            {
+                AddRoomFloorOwners(roomFloorOwners, roomFloor.Key, roomFloor.Value);
+            }
+
             var doorsByRoom = rooms.ToDictionary(
                 room => room.Id,
                 _ => new List<DungeonDoorGeometryPlan>(),
@@ -781,18 +790,25 @@ namespace Game.GameFlow.ProceduralLevel
                 DungeonCellRect second = boundsByRoom[secondRoom.Id];
                 int doorWidth = connectionIndex % 7 == 6 ? 4 : connectionIndex % 5 == 4 ? 2 : 3;
                 int preferredOffset = connectionIndex % 3 - 1;
-                FindPairedDoorSockets(
+                FindValidCorridorRoute(
+                    connection.Id,
+                    firstRoom.Id,
                     floorByRoom[firstRoom.Id],
                     first,
                     doorsByRoom[firstRoom.Id],
+                    secondRoom.Id,
                     floorByRoom[secondRoom.Id],
                     second,
                     doorsByRoom[secondRoom.Id],
+                    roomFloorOwners,
+                    acceptedCorridorCells,
                     direction,
                     doorWidth,
                     preferredOffset,
                     out DungeonCellRect firstSocket,
-                    out DungeonCellRect secondSocket);
+                    out DungeonCellRect secondSocket,
+                    out HashSet<DungeonCell> corridorCells,
+                    out int corridorLength);
                 doorsByRoom[firstRoom.Id].Add(new DungeonDoorGeometryPlan(
                     connection.FirstDoorId,
                     connection.Id,
@@ -810,9 +826,10 @@ namespace Game.GameFlow.ProceduralLevel
                     connection.SecondRoomId,
                     connection.SecondDoorId,
                     direction,
-                    CreateCorridorCells(firstSocket, secondSocket, direction),
+                    corridorCells,
                     doorWidth,
-                    CalculateCorridorLength(firstSocket, secondSocket, direction)));
+                    corridorLength));
+                acceptedCorridorCells.UnionWith(corridorCells);
                 connectionIndex++;
             }
 
@@ -899,18 +916,25 @@ namespace Game.GameFlow.ProceduralLevel
             }
         }
 
-        private static void FindPairedDoorSockets(
+        private static void FindValidCorridorRoute(
+            string connectionId,
+            string firstRoomId,
             ISet<DungeonCell> firstFloor,
             DungeonCellRect firstBounds,
             IReadOnlyCollection<DungeonDoorGeometryPlan> firstExistingDoors,
+            string secondRoomId,
             ISet<DungeonCell> secondFloor,
             DungeonCellRect secondBounds,
             IReadOnlyCollection<DungeonDoorGeometryPlan> secondExistingDoors,
+            Dictionary<DungeonCell, string> roomFloorOwners,
+            ISet<DungeonCell> acceptedCorridorCells,
             CardinalDirection direction,
             int width,
             int preferredOffset,
             out DungeonCellRect firstSocket,
-            out DungeonCellRect secondSocket)
+            out DungeonCellRect secondSocket,
+            out HashSet<DungeonCell> corridorCells,
+            out int corridorLength)
         {
             bool horizontal = direction == CardinalDirection.East || direction == CardinalDirection.West;
             int preferred = horizontal
@@ -928,7 +952,7 @@ namespace Game.GameFlow.ProceduralLevel
                 DungeonDirection.Opposite(direction),
                 width,
                 secondExistingDoors);
-            var pair = firstCandidates
+            var pairs = firstCandidates
                 .SelectMany(first => secondCandidates.Select(second => new { First = first, Second = second }))
                 .OrderBy(value => horizontal
                     ? Math.Abs(value.First.Center.Y - value.Second.Center.Y)
@@ -936,27 +960,205 @@ namespace Game.GameFlow.ProceduralLevel
                 .ThenBy(value => horizontal
                     ? Math.Abs(value.First.YMin - preferred) + Math.Abs(value.Second.YMin - preferred)
                     : Math.Abs(value.First.XMin - preferred) + Math.Abs(value.Second.XMin - preferred))
-                .FirstOrDefault();
-            if (pair != null)
+                .ThenBy(value => value.First.XMin)
+                .ThenBy(value => value.First.YMin)
+                .ThenBy(value => value.Second.XMin)
+                .ThenBy(value => value.Second.YMin);
+            int routeAttempts = 0;
+            foreach (var pair in pairs)
             {
-                firstSocket = pair.First;
-                secondSocket = pair.Second;
-                return;
+                if (routeAttempts >= CorridorRouteAttemptBudget)
+                {
+                    break;
+                }
+
+                int candidateLength = CalculateCorridorLength(pair.First, pair.Second, direction);
+                foreach (HashSet<DungeonCell> candidateCells in CreateCorridorRouteCandidates(
+                             pair.First,
+                             pair.Second,
+                             direction))
+                {
+                    if (routeAttempts >= CorridorRouteAttemptBudget)
+                    {
+                        break;
+                    }
+
+                    routeAttempts++;
+                    if (!IsValidCorridorRoute(
+                            firstRoomId,
+                            pair.First,
+                            secondRoomId,
+                            pair.Second,
+                            candidateCells,
+                            width,
+                            candidateLength,
+                            roomFloorOwners,
+                            acceptedCorridorCells))
+                    {
+                        continue;
+                    }
+
+                    firstSocket = pair.First;
+                    secondSocket = pair.Second;
+                    corridorCells = candidateCells;
+                    corridorLength = candidateLength;
+                    return;
+                }
             }
 
-            firstSocket = CreateFallbackSocket(firstBounds, direction, width, preferred, firstExistingDoors);
-            secondSocket = CreateFallbackSocket(
-                secondBounds,
-                DungeonDirection.Opposite(direction),
-                width,
-                preferred,
-                secondExistingDoors);
-            CarveSocketApproach(firstFloor, firstBounds, firstSocket, direction);
-            CarveSocketApproach(
-                secondFloor,
-                secondBounds,
-                secondSocket,
-                DungeonDirection.Opposite(direction));
+            if (firstCandidates.Count == 0 || secondCandidates.Count == 0)
+            {
+                firstSocket = CreateFallbackSocket(firstBounds, direction, width, preferred, firstExistingDoors);
+                secondSocket = CreateFallbackSocket(
+                    secondBounds,
+                    DungeonDirection.Opposite(direction),
+                    width,
+                    preferred,
+                    secondExistingDoors);
+                CarveSocketApproach(firstFloor, firstBounds, firstSocket, direction);
+                CarveSocketApproach(
+                    secondFloor,
+                    secondBounds,
+                    secondSocket,
+                    DungeonDirection.Opposite(direction));
+                AddRoomFloorOwners(roomFloorOwners, firstRoomId, firstFloor);
+                AddRoomFloorOwners(roomFloorOwners, secondRoomId, secondFloor);
+                corridorLength = CalculateCorridorLength(firstSocket, secondSocket, direction);
+                routeAttempts = 0;
+                foreach (HashSet<DungeonCell> candidateCells in CreateCorridorRouteCandidates(
+                             firstSocket,
+                             secondSocket,
+                             direction))
+                {
+                    if (routeAttempts >= CorridorRouteAttemptBudget)
+                    {
+                        break;
+                    }
+
+                    routeAttempts++;
+                    if (!IsValidCorridorRoute(
+                            firstRoomId,
+                            firstSocket,
+                            secondRoomId,
+                            secondSocket,
+                            candidateCells,
+                            width,
+                            corridorLength,
+                            roomFloorOwners,
+                            acceptedCorridorCells))
+                    {
+                        continue;
+                    }
+
+                    corridorCells = candidateCells;
+                    return;
+                }
+
+                corridorCells = null;
+                throw new InvalidOperationException(
+                    $"no-valid-corridor-route:{connectionId}:fallback-attempts={routeAttempts}");
+            }
+
+            throw new InvalidOperationException(
+                $"no-valid-corridor-route:{connectionId}:attempts={routeAttempts}");
+        }
+
+        private static void AddRoomFloorOwners(
+            IDictionary<DungeonCell, string> roomFloorOwners,
+            string roomId,
+            IEnumerable<DungeonCell> roomFloor)
+        {
+            foreach (DungeonCell cell in roomFloor)
+            {
+                roomFloorOwners[cell] = roomId;
+            }
+        }
+
+        private static bool IsValidCorridorRoute(
+            string firstRoomId,
+            DungeonCellRect firstSocket,
+            string secondRoomId,
+            DungeonCellRect secondSocket,
+            IReadOnlyCollection<DungeonCell> corridorCells,
+            int width,
+            int length,
+            IReadOnlyDictionary<DungeonCell, string> roomFloorOwners,
+            ISet<DungeonCell> acceptedCorridorCells)
+        {
+            if (width < 2 || width > 4 || length < 2 || length > 20)
+            {
+                return false;
+            }
+
+            foreach (DungeonCell cell in corridorCells)
+            {
+                if (roomFloorOwners.ContainsKey(cell)
+                    || acceptedCorridorCells.Contains(cell)
+                    || TouchesAcceptedCorridor(cell, acceptedCorridorCells))
+                {
+                    return false;
+                }
+
+                if (!HasOnlyPairedSocketRoomContacts(
+                        cell,
+                        firstRoomId,
+                        firstSocket,
+                        secondRoomId,
+                        secondSocket,
+                        roomFloorOwners))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool HasOnlyPairedSocketRoomContacts(
+            DungeonCell corridorCell,
+            string firstRoomId,
+            DungeonCellRect firstSocket,
+            string secondRoomId,
+            DungeonCellRect secondSocket,
+            IReadOnlyDictionary<DungeonCell, string> roomFloorOwners)
+        {
+            foreach (DungeonCell neighbour in CardinalNeighbours(corridorCell))
+            {
+                if (!roomFloorOwners.TryGetValue(neighbour, out string roomId))
+                {
+                    continue;
+                }
+
+                if ((string.Equals(roomId, firstRoomId, StringComparison.Ordinal)
+                        && firstSocket.Contains(neighbour))
+                    || (string.Equals(roomId, secondRoomId, StringComparison.Ordinal)
+                        && secondSocket.Contains(neighbour)))
+                {
+                    continue;
+                }
+
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool TouchesAcceptedCorridor(
+            DungeonCell cell,
+            ISet<DungeonCell> acceptedCorridorCells)
+        {
+            return acceptedCorridorCells.Contains(cell.Offset(1, 0))
+                || acceptedCorridorCells.Contains(cell.Offset(-1, 0))
+                || acceptedCorridorCells.Contains(cell.Offset(0, 1))
+                || acceptedCorridorCells.Contains(cell.Offset(0, -1));
+        }
+
+        private static IEnumerable<DungeonCell> CardinalNeighbours(DungeonCell cell)
+        {
+            yield return cell.Offset(1, 0);
+            yield return cell.Offset(-1, 0);
+            yield return cell.Offset(0, 1);
+            yield return cell.Offset(0, -1);
         }
 
         private static List<DungeonCellRect> FindSocketCandidates(
@@ -1418,12 +1620,11 @@ namespace Game.GameFlow.ProceduralLevel
             throw new ArgumentException("Dungeon rooms must be cardinal neighbours.");
         }
 
-        private static IEnumerable<DungeonCell> CreateCorridorCells(
+        private static IEnumerable<HashSet<DungeonCell>> CreateCorridorRouteCandidates(
             DungeonCellRect firstSocket,
             DungeonCellRect secondSocket,
             CardinalDirection direction)
         {
-            var cells = new HashSet<DungeonCell>();
             switch (direction)
             {
                 case CardinalDirection.East:
@@ -1431,76 +1632,122 @@ namespace Game.GameFlow.ProceduralLevel
                 {
                     DungeonCellRect west = direction == CardinalDirection.East ? firstSocket : secondSocket;
                     DungeonCellRect east = direction == CardinalDirection.East ? secondSocket : firstSocket;
-                    int xMin = west.XMax;
-                    int length = east.XMin - xMin;
-                    AddCorridorRect(cells, new DungeonCellRect(
-                        xMin,
-                        west.YMin,
-                        length,
-                        west.Height));
-                    AddVerticalConnector(cells, east.XMin - west.Height, west, east);
-                    return cells;
+                    int gapWidth = east.XMin - west.XMax;
+                    if (west.Center.Y == east.Center.Y)
+                    {
+                        yield return CreateStraightHorizontalCorridor(west, gapWidth);
+                        yield break;
+                    }
+
+                    int corridorWidth = Math.Max(west.Height, east.Height);
+                    int firstBendX = east.XMin - corridorWidth;
+                    for (int bendX = firstBendX; bendX >= west.XMax; bendX--)
+                    {
+                        yield return CreateHorizontalDoglegCorridor(west, east, bendX, corridorWidth);
+                    }
+
+                    yield break;
                 }
                 case CardinalDirection.North:
                 case CardinalDirection.South:
                 {
                     DungeonCellRect south = direction == CardinalDirection.North ? firstSocket : secondSocket;
                     DungeonCellRect north = direction == CardinalDirection.North ? secondSocket : firstSocket;
-                    int yMin = south.YMax;
-                    int length = north.YMin - yMin;
-                    AddCorridorRect(cells, new DungeonCellRect(
-                        south.XMin,
-                        yMin,
-                        south.Width,
-                        length));
-                    AddHorizontalConnector(cells, north.YMin - south.Width, south, north);
-                    return cells;
+                    int gapHeight = north.YMin - south.YMax;
+                    if (south.Center.X == north.Center.X)
+                    {
+                        yield return CreateStraightVerticalCorridor(south, gapHeight);
+                        yield break;
+                    }
+
+                    int corridorWidth = Math.Max(south.Width, north.Width);
+                    int firstBendY = north.YMin - corridorWidth;
+                    for (int bendY = firstBendY; bendY >= south.YMax; bendY--)
+                    {
+                        yield return CreateVerticalDoglegCorridor(south, north, bendY, corridorWidth);
+                    }
+
+                    yield break;
                 }
                 default:
                     throw new ArgumentOutOfRangeException(nameof(direction));
             }
         }
 
-        private static void AddVerticalConnector(
-            ISet<DungeonCell> cells,
-            int x,
-            DungeonCellRect first,
-            DungeonCellRect second)
+        private static HashSet<DungeonCell> CreateStraightHorizontalCorridor(
+            DungeonCellRect west,
+            int gapWidth)
         {
-            int width = Math.Max(first.Height, second.Height);
-            int firstCenter = first.Center.Y;
-            int secondCenter = second.Center.Y;
-            int yMin = Math.Min(firstCenter, secondCenter) - width / 2;
-            int height = Math.Abs(secondCenter - firstCenter) + width;
-            AddCorridorRect(cells, new DungeonCellRect(x, yMin, width, height));
-            if (secondCenter != firstCenter)
-            {
-                int secondY = secondCenter - width / 2;
-                int xMin = Math.Min(x, second.XMin);
-                int connectorWidth = Math.Abs(second.XMin - x) + width;
-                AddCorridorRect(cells, new DungeonCellRect(xMin, secondY, connectorWidth, width));
-            }
+            var cells = new HashSet<DungeonCell>();
+            AddCorridorRect(cells, new DungeonCellRect(
+                west.XMax,
+                west.YMin,
+                gapWidth,
+                west.Height));
+            return cells;
         }
 
-        private static void AddHorizontalConnector(
-            ISet<DungeonCell> cells,
-            int y,
-            DungeonCellRect first,
-            DungeonCellRect second)
+        private static HashSet<DungeonCell> CreateHorizontalDoglegCorridor(
+            DungeonCellRect west,
+            DungeonCellRect east,
+            int bendX,
+            int width)
         {
-            int width = Math.Max(first.Width, second.Width);
-            int firstCenter = first.Center.X;
-            int secondCenter = second.Center.X;
-            int xMin = Math.Min(firstCenter, secondCenter) - width / 2;
-            int rectWidth = Math.Abs(secondCenter - firstCenter) + width;
-            AddCorridorRect(cells, new DungeonCellRect(xMin, y, rectWidth, width));
-            if (secondCenter != firstCenter)
-            {
-                int secondX = secondCenter - width / 2;
-                int yMin = Math.Min(y, second.YMin);
-                int connectorHeight = Math.Abs(second.YMin - y) + width;
-                AddCorridorRect(cells, new DungeonCellRect(secondX, yMin, width, connectorHeight));
-            }
+            var cells = new HashSet<DungeonCell>();
+            AddCorridorRect(cells, new DungeonCellRect(
+                west.XMax,
+                west.YMin,
+                bendX + width - west.XMax,
+                width));
+            AddCorridorRect(cells, new DungeonCellRect(
+                bendX,
+                Math.Min(west.YMin, east.YMin),
+                width,
+                Math.Abs(east.YMin - west.YMin) + width));
+            AddCorridorRect(cells, new DungeonCellRect(
+                bendX,
+                east.YMin,
+                east.XMin - bendX,
+                width));
+            return cells;
+        }
+
+        private static HashSet<DungeonCell> CreateStraightVerticalCorridor(
+            DungeonCellRect south,
+            int gapHeight)
+        {
+            var cells = new HashSet<DungeonCell>();
+            AddCorridorRect(cells, new DungeonCellRect(
+                south.XMin,
+                south.YMax,
+                south.Width,
+                gapHeight));
+            return cells;
+        }
+
+        private static HashSet<DungeonCell> CreateVerticalDoglegCorridor(
+            DungeonCellRect south,
+            DungeonCellRect north,
+            int bendY,
+            int width)
+        {
+            var cells = new HashSet<DungeonCell>();
+            AddCorridorRect(cells, new DungeonCellRect(
+                south.XMin,
+                south.YMax,
+                width,
+                bendY + width - south.YMax));
+            AddCorridorRect(cells, new DungeonCellRect(
+                Math.Min(south.XMin, north.XMin),
+                bendY,
+                Math.Abs(north.XMin - south.XMin) + width,
+                width));
+            AddCorridorRect(cells, new DungeonCellRect(
+                north.XMin,
+                bendY,
+                width,
+                north.YMin - bendY));
+            return cells;
         }
 
         private static void AddCorridorRect(ISet<DungeonCell> cells, DungeonCellRect rect)
