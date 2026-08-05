@@ -78,8 +78,11 @@ namespace Game.ActionMode
         /// <summary>반동 복귀 절반 수명 초 — 연사 시에도 총이 덜덜 떨리는 정도로만 유지된다.</summary>
         private const float RecoilHalfLifeSeconds = 0.04f;
 
-        /// <summary>발사 시 카메라가 조준 반대쪽으로 밀리는 거리 (월드 유닛).</summary>
-        private const float CameraKickDistanceUnits = 0.035f;
+        /// <summary>
+        /// 발사 시 카메라가 조준 반대쪽으로 밀리는 거리 (월드 유닛).
+        /// PPU 20 기준 1픽셀 — 픽셀 퍼펙트 스냅에 잘리지 않는 최소 체감 크기.
+        /// </summary>
+        private const float CameraKickDistanceUnits = 0.05f;
 
         private const float ReloadBarBorder = 0.04f;   // 배경 대비 채움 바의 상하좌우 여백 합
 

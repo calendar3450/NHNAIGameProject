@@ -15,6 +15,7 @@ public sealed class PixelArtSpriteImporter : AssetPostprocessor
     static readonly string[] SpriteRoots =
     {
         "Assets/Art/Sprites",
+        "Assets/Art/Effects",         // 투사체·폭발 등 월드 이펙트 — 월드 스프라이트와 같은 픽셀 밀도 유지
         "Assets/Resources/Sprites",   // 런타임 Resources.Load용 연출 프레임 (보상 상자·소환 조립 등)
     };
 

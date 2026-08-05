@@ -131,9 +131,10 @@ namespace Game.ActionMode
             texture.SetPixels32(new[] { new Color32(255, 255, 255, 255) });
             texture.Apply();
 
-            // PPU 16 → 파편 한 개가 약 1/16유닛 픽셀 조각으로 보인다
+            // PPU 20 — 프로젝트 표준 픽셀 밀도(PixelArtSpriteImporter)와 맞춰 파편이
+            // 월드 스프라이트의 1픽셀과 같은 크기로 보인다
             _debrisSprite = Sprite.Create(
-                texture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 16f);
+                texture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 20f);
             return _debrisSprite;
         }
     }
