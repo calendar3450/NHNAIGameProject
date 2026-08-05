@@ -16,9 +16,8 @@ namespace Game.EditorTools
         private static readonly string[] Scenes =
         {
             "Assets/Scenes/MainMenu.unity",
-            "Assets/Scenes/Development/Dev_Integration.unity",
-            "Assets/Scenes/Development/Dev_ActionEnemy.unity",
-            "Assets/Scenes/Development/Dev_CoreCard.unity",
+            "Assets/Scenes/Tutorial.unity",
+            "Assets/Scenes/Game.unity",
         };
 
         [MenuItem("Game/Build/WebGL 사전 점검")]
