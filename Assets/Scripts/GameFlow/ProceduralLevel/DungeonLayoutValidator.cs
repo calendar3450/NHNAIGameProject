@@ -43,6 +43,7 @@ namespace Game.GameFlow.ProceduralLevel
             if (!ValidateConnectionIdentity(plan, out error)
                 || !ValidateRoomShapeContract(plan, out error)
                 || !ValidateRoomBoundsAndAnchors(plan, out error)
+                || !ValidateOwnedFloorContacts(plan, out error)
                 || !ValidateCorridors(plan, out error)
                 || !ValidateWallEnvelope(plan, out error)
                 || !ValidateWalkableConnectivity(plan, out error)
@@ -255,6 +256,7 @@ namespace Game.GameFlow.ProceduralLevel
                             && string.Equals(endpoint.DoorId, door.DoorId, StringComparison.Ordinal))
                         || leadingClearance < 3
                         || trailingClearance < 3
+                        || !DoorSocketMatchesBoundary(room.Bounds, door)
                         || door.Socket.Cells.Any(cell => !room.Bounds.Contains(cell) || !plan.Geometry.IsWalkable(cell)))
                     {
                         error = $"Room {room.RoomId} has an invalid {door.Direction} door socket.";
@@ -265,6 +267,194 @@ namespace Game.GameFlow.ProceduralLevel
 
             error = null;
             return true;
+        }
+
+        private static bool ValidateOwnedFloorContacts(DungeonFloorPlan plan, out string error)
+        {
+            var roomFloorOwners = new Dictionary<DungeonCell, string>();
+            foreach (DungeonRoomGeometryPlan room in plan.Geometry.Rooms
+                         .OrderBy(value => value.RoomId, StringComparer.Ordinal))
+            {
+                foreach (DungeonCell cell in room.BaseFloorCells.OrderBy(value => value))
+                {
+                    roomFloorOwners[cell] = room.RoomId;
+                }
+            }
+
+            foreach (KeyValuePair<DungeonCell, string> ownedCell in roomFloorOwners
+                         .OrderBy(pair => pair.Key))
+            {
+                foreach (DungeonCell neighbour in CardinalNeighbours(ownedCell.Key))
+                {
+                    if (roomFloorOwners.TryGetValue(neighbour, out string otherRoomId)
+                        && !string.Equals(ownedCell.Value, otherRoomId, StringComparison.Ordinal)
+                        && !IsPairedDoorContact(
+                            plan,
+                            ownedCell.Value,
+                            ownedCell.Key,
+                            otherRoomId,
+                            neighbour))
+                    {
+                        error = $"Rooms {ownedCell.Value} and {otherRoomId} have non-door contact at "
+                            + $"{ownedCell.Key}/{neighbour}.";
+                        return false;
+                    }
+                }
+            }
+
+            DungeonCorridorPlan[] corridors = plan.Geometry.Corridors
+                .OrderBy(value => value.ConnectionId, StringComparer.Ordinal)
+                .ToArray();
+            var corridorFloorOwners = new Dictionary<DungeonCell, string>();
+            foreach (DungeonCorridorPlan corridor in corridors)
+            {
+                foreach (DungeonCell cell in corridor.FloorCells.OrderBy(value => value))
+                {
+                    if (!corridorFloorOwners.ContainsKey(cell))
+                    {
+                        corridorFloorOwners.Add(cell, corridor.ConnectionId);
+                    }
+                }
+            }
+
+            foreach (DungeonCorridorPlan corridor in corridors)
+            {
+                foreach (DungeonCell cell in corridor.FloorCells.OrderBy(value => value))
+                {
+                    var invalidRoomOwners = new HashSet<string>(StringComparer.Ordinal);
+                    var invalidCorridorOwners = new HashSet<string>(StringComparer.Ordinal);
+                    CollectInvalidRoomContact(
+                        plan,
+                        corridor,
+                        cell,
+                        roomFloorOwners,
+                        invalidRoomOwners,
+                        false);
+                    CollectOtherCorridorOwner(
+                        corridor.ConnectionId,
+                        cell,
+                        corridorFloorOwners,
+                        invalidCorridorOwners);
+                    foreach (DungeonCell neighbour in CardinalNeighbours(cell))
+                    {
+                        CollectInvalidRoomContact(
+                            plan,
+                            corridor,
+                            neighbour,
+                            roomFloorOwners,
+                            invalidRoomOwners,
+                            true);
+                        CollectOtherCorridorOwner(
+                            corridor.ConnectionId,
+                            neighbour,
+                            corridorFloorOwners,
+                            invalidCorridorOwners);
+                    }
+
+                    if (invalidRoomOwners.Count > 0 || invalidCorridorOwners.Count > 0)
+                    {
+                        string rooms = string.Join(",", invalidRoomOwners.OrderBy(value => value, StringComparer.Ordinal));
+                        string otherCorridors = string.Join(",", invalidCorridorOwners
+                            .OrderBy(value => value, StringComparer.Ordinal));
+                        error = $"Corridor {corridor.ConnectionId} has invalid owned-floor contact at {cell}. "
+                            + $"rooms={rooms}; corridors={otherCorridors}";
+                        return false;
+                    }
+                }
+            }
+
+            error = null;
+            return true;
+        }
+
+        private static void CollectInvalidRoomContact(
+            DungeonFloorPlan plan,
+            DungeonCorridorPlan corridor,
+            DungeonCell roomCell,
+            IReadOnlyDictionary<DungeonCell, string> roomFloorOwners,
+            ISet<string> invalidRoomOwners,
+            bool allowPairedDoorContact)
+        {
+            if (roomFloorOwners.TryGetValue(roomCell, out string roomId)
+                && (!allowPairedDoorContact
+                    || !IsPairedCorridorDoorContact(plan, corridor, roomId, roomCell)))
+            {
+                invalidRoomOwners.Add(roomId);
+            }
+        }
+
+        private static void CollectOtherCorridorOwner(
+            string connectionId,
+            DungeonCell cell,
+            IReadOnlyDictionary<DungeonCell, string> corridorFloorOwners,
+            ISet<string> invalidCorridorOwners)
+        {
+            if (corridorFloorOwners.TryGetValue(cell, out string owner)
+                && !string.Equals(connectionId, owner, StringComparison.Ordinal))
+            {
+                invalidCorridorOwners.Add(owner);
+            }
+        }
+
+        private static bool IsPairedCorridorDoorContact(
+            DungeonFloorPlan plan,
+            DungeonCorridorPlan corridor,
+            string roomId,
+            DungeonCell roomCell)
+        {
+            string doorId;
+            if (string.Equals(roomId, corridor.FirstRoomId, StringComparison.Ordinal))
+            {
+                doorId = corridor.FirstDoorId;
+            }
+            else if (string.Equals(roomId, corridor.SecondRoomId, StringComparison.Ordinal))
+            {
+                doorId = corridor.SecondDoorId;
+            }
+            else
+            {
+                return false;
+            }
+
+            return TryGetDoorSocket(plan, roomId, doorId, out DungeonCellRect socket)
+                && socket.Contains(roomCell);
+        }
+
+        private static bool IsPairedDoorContact(
+            DungeonFloorPlan plan,
+            string firstRoomId,
+            DungeonCell firstCell,
+            string secondRoomId,
+            DungeonCell secondCell)
+        {
+            DungeonConnectionPlan connection = plan.Connections.FirstOrDefault(candidate =>
+                (string.Equals(candidate.FirstRoomId, firstRoomId, StringComparison.Ordinal)
+                    && string.Equals(candidate.SecondRoomId, secondRoomId, StringComparison.Ordinal))
+                || (string.Equals(candidate.FirstRoomId, secondRoomId, StringComparison.Ordinal)
+                    && string.Equals(candidate.SecondRoomId, firstRoomId, StringComparison.Ordinal)));
+            if (connection == null)
+            {
+                return false;
+            }
+
+            string firstDoorId = string.Equals(connection.FirstRoomId, firstRoomId, StringComparison.Ordinal)
+                ? connection.FirstDoorId
+                : connection.SecondDoorId;
+            string secondDoorId = string.Equals(connection.FirstRoomId, secondRoomId, StringComparison.Ordinal)
+                ? connection.FirstDoorId
+                : connection.SecondDoorId;
+            return TryGetDoorSocket(plan, firstRoomId, firstDoorId, out DungeonCellRect firstSocket)
+                && TryGetDoorSocket(plan, secondRoomId, secondDoorId, out DungeonCellRect secondSocket)
+                && firstSocket.Contains(firstCell)
+                && secondSocket.Contains(secondCell);
+        }
+
+        private static IEnumerable<DungeonCell> CardinalNeighbours(DungeonCell cell)
+        {
+            yield return cell.Offset(1, 0);
+            yield return cell.Offset(-1, 0);
+            yield return cell.Offset(0, 1);
+            yield return cell.Offset(0, -1);
         }
 
         private static bool ValidateCorridors(DungeonFloorPlan plan, out string error)
@@ -305,15 +495,21 @@ namespace Game.GameFlow.ProceduralLevel
                     || !string.Equals(connection.SecondRoomId, corridor.SecondRoomId, StringComparison.Ordinal)
                     || !string.Equals(connection.FirstDoorId, corridor.FirstDoorId, StringComparison.Ordinal)
                     || !string.Equals(connection.SecondDoorId, corridor.SecondDoorId, StringComparison.Ordinal)
-                    || !TryGetDoorSocket(plan, corridor.FirstRoomId, corridor.FirstDoorId, out DungeonCellRect firstSocket)
-                    || !TryGetDoorSocket(plan, corridor.SecondRoomId, corridor.SecondDoorId, out DungeonCellRect secondSocket)
-                    || !SocketTouchesCorridor(firstSocket, corridorCells)
-                    || !SocketTouchesCorridor(secondSocket, corridorCells))
+                    || !TryGetDoor(plan, corridor.FirstRoomId, corridor.FirstDoorId, out DungeonDoorGeometryPlan firstDoor)
+                    || !TryGetDoor(plan, corridor.SecondRoomId, corridor.SecondDoorId, out DungeonDoorGeometryPlan secondDoor)
+                    || firstDoor.Direction != corridor.DirectionFromFirst
+                    || secondDoor.Direction != DungeonDirection.Opposite(corridor.DirectionFromFirst)
+                    || !DoorSocketMatchesBoundary(plan.Geometry.RoomById(corridor.FirstRoomId).Bounds, firstDoor)
+                    || !DoorSocketMatchesBoundary(plan.Geometry.RoomById(corridor.SecondRoomId).Bounds, secondDoor)
+                    || !SocketTouchesCorridor(firstDoor.Socket, corridorCells)
+                    || !SocketTouchesCorridor(secondDoor.Socket, corridorCells))
                 {
                     error = $"Corridor {edge} is not continuously connected to both door sockets.";
                     return false;
                 }
 
+                DungeonCellRect firstSocket = firstDoor.Socket;
+                DungeonCellRect secondSocket = secondDoor.Socket;
                 var connectedCells = new HashSet<DungeonCell>(corridorCells);
                 connectedCells.UnionWith(firstSocket.Cells);
                 connectedCells.UnionWith(secondSocket.Cells);
@@ -487,9 +683,7 @@ namespace Game.GameFlow.ProceduralLevel
             string doorId,
             out DungeonCellRect socket)
         {
-            DungeonDoorGeometryPlan door = plan.Geometry.RoomById(roomId).Doors.FirstOrDefault(candidate =>
-                string.Equals(candidate.DoorId, doorId, StringComparison.Ordinal));
-            if (door != null)
+            if (TryGetDoor(plan, roomId, doorId, out DungeonDoorGeometryPlan door))
             {
                 socket = door.Socket;
                 return true;
@@ -497,6 +691,36 @@ namespace Game.GameFlow.ProceduralLevel
 
             socket = default;
             return false;
+        }
+
+        private static bool TryGetDoor(
+            DungeonFloorPlan plan,
+            string roomId,
+            string doorId,
+            out DungeonDoorGeometryPlan door)
+        {
+            door = plan.Geometry.RoomById(roomId).Doors.FirstOrDefault(candidate =>
+                string.Equals(candidate.DoorId, doorId, StringComparison.Ordinal));
+            return door != null;
+        }
+
+        private static bool DoorSocketMatchesBoundary(
+            DungeonCellRect roomBounds,
+            DungeonDoorGeometryPlan door)
+        {
+            switch (door.Direction)
+            {
+                case CardinalDirection.North:
+                    return door.Socket.Height == 1 && door.Socket.YMax == roomBounds.YMax;
+                case CardinalDirection.East:
+                    return door.Socket.Width == 1 && door.Socket.XMax == roomBounds.XMax;
+                case CardinalDirection.South:
+                    return door.Socket.Height == 1 && door.Socket.YMin == roomBounds.YMin;
+                case CardinalDirection.West:
+                    return door.Socket.Width == 1 && door.Socket.XMin == roomBounds.XMin;
+                default:
+                    return false;
+            }
         }
 
         private static bool IsConnectedWithin(
