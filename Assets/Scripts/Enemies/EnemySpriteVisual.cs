@@ -30,6 +30,9 @@ namespace Game.Enemies
         private Rigidbody2D _body;
         private float _fireElapsed = float.MaxValue;   // MaxValue = 비활성
 
+        /// <summary>몸체 렌더러 — 피격 리액션(플래시·사망 실루엣) 같은 표현 레이어가 읽는다.</summary>
+        public SpriteRenderer BodyRenderer => _bodyRenderer;
+
         private void Awake()
         {
             _enemy = GetComponentInParent<EnemyController>();

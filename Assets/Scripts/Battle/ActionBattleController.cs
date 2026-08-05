@@ -184,6 +184,9 @@ namespace Game.Battle
                 playerBinder.Bind("player", _playerState, ProjectileTeam.Player);
             }
 
+            // 피격 게임필 리액션(표현 전용)을 런타임 부착한다 — 씬 수동 배선 불필요
+            PlayerHitReaction.Attach(_player, _playerState);
+
             if (_hud != null)
             {
                 _hud.SetAmmoProfile(equippedData.Id);

@@ -143,6 +143,9 @@ namespace Game.Enemies
 
             // 머리 위 체력바(표현 전용)를 자식으로 생성·바인딩한다 — 프리팹 수정 불필요
             EnemyHealthBarView.Attach(this);
+
+            // 피격·사망 게임필 리액션(표현 전용)도 같은 방식으로 런타임 부착한다
+            EnemyHitReaction.Attach(this);
         }
 
         private void OnDestroy()

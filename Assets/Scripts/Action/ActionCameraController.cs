@@ -25,6 +25,17 @@ namespace Game.ActionMode
 
         private Vector2 _velocity;
         private Vector2? _focusOverride;
+        private CameraShake _shake;
+        private Vector2 _appliedShakeOffset;
+
+        private void Awake()
+        {
+            // 셰이크는 런타임 부착 관례를 따른다 — 씬 수동 배선 불필요 (EnemyHealthBarView 참고)
+            if (!TryGetComponent(out _shake))
+            {
+                _shake = gameObject.AddComponent<CameraShake>();
+            }
+        }
 
         /// <summary>카드 모드 등에서 특정 지점을 비추도록 고정한다 (BattleModeController가 사용).</summary>
         public void SetFocusOverride(Vector2 worldPoint)
@@ -48,10 +59,14 @@ namespace Game.ActionMode
                 _player.transform.position, _player.AimWorldPoint, _aimWeight, _maxAimOffset);
 
             // unscaled 시간 사용 — 불릿 타임·카드 모드(timeScale 0)에서도 카메라 연출은 진행된다 (TECH 21.1)
-            Vector2 current = transform.position;
+            // 지난 프레임에 더한 셰이크 오프셋은 빼고 시작한다 — SmoothDamp 상태가 흔들림에 오염되지 않게.
+            Vector2 current = (Vector2)transform.position - _appliedShakeOffset;
             Vector2 smoothed = Vector2.SmoothDamp(
                 current, target, ref _velocity, _smoothTime, float.PositiveInfinity, Time.unscaledDeltaTime);
-            transform.position = new Vector3(smoothed.x, smoothed.y, transform.position.z);
+
+            _appliedShakeOffset = _shake != null ? _shake.CurrentOffset : Vector2.zero;
+            Vector2 final = smoothed + _appliedShakeOffset;
+            transform.position = new Vector3(final.x, final.y, transform.position.z);
         }
     }
 }
