@@ -14,6 +14,12 @@ namespace Game.GameFlow
         [SerializeField] private CardDuelRunner _cardDuel;
         [SerializeField] private ActionBattleController _battle;
 
+        [Tooltip("포탈 진입 시 로드할 다음 씬 이름 — 비우면 현재 씬을 재로드한다 (같은 씬에서 다음 층)")]
+        [SerializeField] private string _nextSceneName;
+
+        [Tooltip("다음 씬이 빌드 설정에 없을 때 에디터에서 대체 로드할 씬 경로")]
+        [SerializeField] private string _nextScenePath;
+
         private CircleCollider2D _trigger;
         private SpriteRenderer _sprite;
         private RewardFlowController _proceduralRewardFlow;
@@ -126,7 +132,14 @@ namespace Game.GameFlow
                 _cardDuel != null ? _cardDuel.SelectedDeckProfileId : null,
                 _cardDuel != null ? _cardDuel.RequiredBasicAttackSlotCount : 0);
             Debug.Log($"[FloorPortal] Floor {RunProgress.CurrentFloor - 1} completed — advancing to floor {RunProgress.CurrentFloor}.");
-            SceneReloader.ReloadActiveScene();
+            if (string.IsNullOrEmpty(_nextSceneName))
+            {
+                SceneReloader.ReloadActiveScene();
+            }
+            else
+            {
+                SceneReloader.LoadScene(_nextSceneName, _nextScenePath);
+            }
         }
 
         private void SetOpen(bool open)

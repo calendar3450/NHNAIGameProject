@@ -527,8 +527,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.GameFlow.MainMenuController
   _startButton: {fileID: 1995382613}
   _quitButton: {fileID: 609483652}
-  _gameSceneName: Dev_Integration
-  _gameScenePath: Assets/Scenes/Development/Dev_Integration.unity
+  _gameSceneName: Tutorial
+  _gameScenePath: Assets/Scenes/Tutorial.unity
+  _skipTutorialSceneName: Game
+  _skipTutorialScenePath: Assets/Scenes/Game.unity
 --- !u!1 &1167771454
 GameObject:
   m_ObjectHideFlags: 0

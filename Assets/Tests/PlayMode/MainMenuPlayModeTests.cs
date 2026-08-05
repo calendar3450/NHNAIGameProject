@@ -29,30 +29,72 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator StartButton_LoadsGameSceneWithFreshRun()
+        public IEnumerator StartButton_LoadsTutorialSceneWithFreshRun()
         {
-            yield return LoadScene("MainMenu");
-            MainMenuController menu =
-                Object.FindFirstObjectByType<MainMenuController>(
-                    FindObjectsInactive.Include);
-            Assert.That(
-                menu,
-                Is.Not.Null,
-                "MainMenu에 MainMenuController가 없다 — 씬 셋업 메뉴 4를 다시 실행하라.");
-            yield return null;   // Start()에서 버튼 리스너 등록 완료 대기
+            int savedTutorialFlag = PlayerPrefs.GetInt(
+                TutorialFlowController.CompletedPrefsKey, 0);
+            PlayerPrefs.SetInt(TutorialFlowController.CompletedPrefsKey, 0);
+            try
+            {
+                yield return LoadScene("MainMenu");
+                MainMenuController menu =
+                    Object.FindFirstObjectByType<MainMenuController>(
+                        FindObjectsInactive.Include);
+                Assert.That(
+                    menu,
+                    Is.Not.Null,
+                    "MainMenu에 MainMenuController가 없다 — 씬 셋업 메뉴 4를 다시 실행하라.");
+                yield return null;   // Start()에서 버튼 리스너 등록 완료 대기
 
-            // 이전 런의 잔재가 있어도 게임 시작은 1층 새 런이어야 한다
-            RunProgress.AdvanceFloor(deckCards: null);
-            Assert.That(RunProgress.CurrentFloor, Is.GreaterThan(1));
+                // 이전 런의 잔재가 있어도 게임 시작은 1층 새 런이어야 한다
+                RunProgress.AdvanceFloor(deckCards: null);
+                Assert.That(RunProgress.CurrentFloor, Is.GreaterThan(1));
 
-            Button startButton = GetButton(menu, "_startButton");
-            startButton.onClick.Invoke();
-            yield return WaitForActiveScene("Dev_Integration");
+                Button startButton = GetButton(menu, "_startButton");
+                startButton.onClick.Invoke();
+                yield return WaitForActiveScene("Tutorial");
 
-            Assert.That(
-                RunProgress.CurrentFloor,
-                Is.EqualTo(1),
-                "게임 시작은 런 상태를 초기화해 1층부터 시작해야 한다.");
+                Assert.That(
+                    RunProgress.CurrentFloor,
+                    Is.EqualTo(1),
+                    "게임 시작은 런 상태를 초기화해 1층부터 시작해야 한다.");
+            }
+            finally
+            {
+                PlayerPrefs.SetInt(
+                    TutorialFlowController.CompletedPrefsKey, savedTutorialFlag);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator StartButton_SkipsTutorialWhenAlreadyCompleted()
+        {
+            int savedTutorialFlag = PlayerPrefs.GetInt(
+                TutorialFlowController.CompletedPrefsKey, 0);
+            PlayerPrefs.SetInt(TutorialFlowController.CompletedPrefsKey, 1);
+            try
+            {
+                yield return LoadScene("MainMenu");
+                MainMenuController menu =
+                    Object.FindFirstObjectByType<MainMenuController>(
+                        FindObjectsInactive.Include);
+                Assert.That(menu, Is.Not.Null);
+                yield return null;
+
+                Button startButton = GetButton(menu, "_startButton");
+                startButton.onClick.Invoke();
+                yield return WaitForActiveScene("Game");
+
+                Assert.That(
+                    RunProgress.CurrentFloor,
+                    Is.EqualTo(1),
+                    "튜토리얼 스킵 시작도 1층 새 런이어야 한다.");
+            }
+            finally
+            {
+                PlayerPrefs.SetInt(
+                    TutorialFlowController.CompletedPrefsKey, savedTutorialFlag);
+            }
         }
 
         [UnityTest]

@@ -14,8 +14,9 @@ namespace Game.EditorTools
 {
     /// <summary>
     /// 메인 메뉴(타이틀) 씬을 자동 구성한다 (TECH 27.2 — Editor Script 방식).
-    /// 구성: 배경 + 타이틀 + 게임 시작·종료 버튼. '게임 시작'은 Dev_Integration을
-    /// 로드해 새 런을 시작하고, 게임 오버 패널의 '메인 메뉴' 버튼이 이 씬으로 돌아온다.
+    /// 구성: 배경 + 타이틀 + 게임 시작·종료 버튼. '게임 시작'은 Tutorial을 로드해
+    /// 새 런을 시작하고(튜토리얼 완료 유저는 Game으로 바로), 게임 오버 패널의
+    /// '메인 메뉴' 버튼이 이 씬으로 돌아온다.
     /// 생성한 씬은 빌드 설정에도 등록해 이름 기반 씬 로드가 동작하게 한다. 멱등이다.
     /// </summary>
     public static class MainMenuSceneSetup
@@ -77,7 +78,7 @@ namespace Game.EditorTools
                 & CheckField(controller, "_quitButton");
             if (wiringValid)
             {
-                Debug.Log($"[MainMenuSceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요 (게임 시작 → Dev_Integration 로드)");
+                Debug.Log($"[MainMenuSceneSetup] {ScenePath} 생성 완료 — Play로 검증하세요 (게임 시작 → Tutorial 로드)");
             }
             else
             {
