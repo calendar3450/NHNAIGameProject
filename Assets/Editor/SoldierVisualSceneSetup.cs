@@ -57,7 +57,9 @@ namespace Game.EditorTools
                 LoadWeapon("화염방사기", "flamethrower.png", new Vector2(0.35f, 0.025f), new Vector2(0.75f, 0.1f)),
                 LoadWeapon("샷건", "shotgun.png", new Vector2(0.2f, 0.025f), new Vector2(0.7f, 0.1f)),
                 LoadWeapon("유탄발사기", "grenade_launcher.png", new Vector2(0.25f, 0.025f), new Vector2(0.675f, 0.1f)),
-                LoadWeapon("권총", "pistol.png", new Vector2(0.1f, 0.025f), new Vector2(0.45f, 0.1f)),
+                // 권총 아트는 24px 캔버스의 왼쪽(x1~9)에만 그려져 있어 중앙 피벗 기준 전체가
+                // 뒤쪽이다 — 그립(x≈3)이 손에 오도록 크게 앞으로 당긴다: (12-3)/20 = 0.45.
+                LoadWeapon("권총", "pistol.png", new Vector2(0.45f, 0.025f), new Vector2(0.35f, 0.125f)),
             };
 
             Transform parent = ResolveParent(out PlayerActionController player);
