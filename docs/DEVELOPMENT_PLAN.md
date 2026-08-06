@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현·검증 결과 반영 |
-| 버전 | 1.2.1 |
-| 최종 수정일 | 2026-08-06 KST |
+| 버전 | 1.3.1 |
+| 최종 수정일 | 2026-08-06 23:38 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 통합 및 회귀 검토) |
@@ -353,8 +353,8 @@ docs: update battle state flow
 ## 6.3 제외
 
 - 여러 플레이어 캐릭터
-- 여러 층
-- 여러 층 또는 범용 절차적 맵 생성 도구 (승인된 독립 1층 절차 생성은 현재 범위)
+- 층별 고유 콘텐츠 세트와 무한 층 종료 정책
+- 범용 절차적 맵 편집 도구 (현재는 같은 생성 계약으로 다음 층을 reload)
 - 저장 및 이어하기
 - 온라인 기능
 - 모바일 Web
@@ -1036,10 +1036,12 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 | DUNGEON-014 | 카드 처치 예약·액션 복귀 소환·재무장·취소 상태기와 공유 완료 Gate | 이서영·민정기 | DUNGEON-013 | 구현 예정 | EditMode·PlayMode 예정 |
 | DUNGEON-015 | action 전용 읽기 전용 화면 밖 적 꺾쇠와 최대 30개 pool | 이서영·민정기 | DUNGEON-013~014 | 구현 예정 | EditMode·PlayMode·시각 예정 |
 | DUNGEON-016 | 8~24 리밸런스, 반복 임계 회귀, 컴파일·Console·focused/회귀 테스트·두 해상도·최대 전체 24체/동시 12체 성능 관측과 progress | 이서영·민정기 | DUNGEON-010~015 | 구현 진행 | 완료 Gate 예정 |
+| DUNGEON-017 | 공용 일반 조우 catalog, Coordinator 전환, Dev 갱신, 실제 Game 멱등 delta 승격과 다음 층 통합 | 이서영 | DUNGEON-010~016 | 구현·집중 자동 검증 완료 | 수동 Game·시각·성능 대기 |
 
 기존 기반의 권장 구현 순서는 `001 → 002 → 003·004 → 005`이며, 승인된 공간 확장은
-`006 → 007·008 → 009` 순서다. `Dev_Integration.unity`와
-`Game.unity`는 수정하지 않으며 여러 층, Seed 입력 UI와 범용 던전 편집기는 제외한다.
+`006 → 007·008 → 009` 순서다. `Dev_Integration.unity`는 수정하지 않는다. `Game.unity`는
+`DUNGEON-017`의 승인된 전용 멱등 delta patch로 settings/catalog/indicator만 승격했으며
+기존 시스템은 보존한다. Seed 입력 UI와 범용 던전 편집기는 제외한다.
 
 전투 밀도·적 배치 확장은 `010 → 011 → 012 → 013 → 014 → 015 → 016` 순서다.
 Early/Mid/Late는 `CONTENT_DATA.md` 9.4의 그래프 거리 분위수 band를 사용하며 완료 보상
@@ -1516,10 +1518,30 @@ CARD-009 카드 모드 세션 재초기화
 
 ---
 
-## 22. 변경 이력
+## 22. Game 절차 전투 승격 현재 상태
+
+- 실제 플레이 진입은 `MainMenu → Tutorial → Game`이며 Development Scene은 개발자 테스트 전용이다.
+- `NormalEnemyEncounterCatalog.asset` 하나를 Game과 `Dev_ProceduralLevel`이 공유하고,
+  Coordinator는 catalog와 기존 `NormalEnemyEncounterSettings.asset`에서 runtime profile·map을
+  파생한다. 잘못된 데이터는 fail-closed한다.
+- Game 전용 delta patcher는 기존 시스템을 보존하며 `ActionHUD`의 비활성
+  `M3CardBattlePanel` 바로 앞에 `OffscreenEnemyIndicators`를 연결한다. 기존 Camera에는 없을
+  때만 `AudioListener` 하나를 추가하고 indicator Image raycast를 모두 끈다.
+- Boss 보상 완료 뒤 `FloorPortal → AdvanceFloor()` 정확히 1회 → Game 단일 reload → 다음
+  절차 층으로 진행한다. `GameClear`와 무한 층 종료 정책은 이번 범위가 아니다.
+- 집중 자동 Gate와 최종 유휴 Console 검사는 통과했다. Pipeline Console cursor
+  `299959` 이후 새 error/exception은 0건이다. 전체
+  EditMode·PlayMode suite와 Web 빌드·브라우저 검증은 실행하지 않았다.
+- 남은 완료 Gate는 실제 Game에서 1280×720·1920×1080 indicator 위치·해제 여백·UI
+  비간섭, Early/Mid/Late 전투 밀도·탄막 압박·시간 관찰, 최대 예산 성능 관측이다. 시간
+  범위는 관찰값이며 자동 합격 기준이 아니다.
+
+## 23. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.3.1 | 2026-08-06 23:38 KST | 원자적 Game 선행 preflight authoring 경로와 최종 유휴 Console 0건 확인 반영 | 이서영 |
+| 1.3.0 | 2026-08-06 22:45 KST | DUNGEON-017 공용 catalog·실제 Game delta 승격·다음 층 흐름과 집중 자동 통과·잔여 수동 Gate 반영 | 이서영 |
 | 1.2.1 | 2026-08-06 KST | 8~24 일반 조우 리밸런스, 전체 최대 24·예상 동시 최대 12와 30개 indicator pool 분리 반영 | 이서영 |
 | 1.2.0 | 2026-08-06 KST | 5×3 일반 조우, 안전 배치·16 Seed, 원자 파동, 공유 완료 Gate와 화면 밖 꺾쇠의 의존 순서·완료 Gate 추가 | 이서영 |
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |

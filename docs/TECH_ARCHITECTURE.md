@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 1.4.1 |
-| 최종 수정일 | 2026-08-06 KST |
+| 버전 | 1.5.1 |
+| 최종 수정일 | 2026-08-06 23:38 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체 피해, 일반 조우 상태기·배치·꺾쇠 통합) |
@@ -126,11 +126,13 @@ MVP에서는 다음을 결합한 구조를 사용한다.
 Assets/Scenes/
 ├── Bootstrap.unity
 ├── MainMenu.unity
+├── Tutorial.unity
 ├── Game.unity                 # 메인 통합 Scene
 └── Development/
     ├── Dev_CoreCard.unity     # 코어·카드·전환 개발용
     ├── Dev_ActionEnemy.unity  # 액션·적·탄막 개발용
-    └── Dev_Integration.unity  # 병합 전 통합 검증용
+    ├── Dev_Integration.unity  # 병합 전 통합 검증용
+    └── Dev_ProceduralLevel.unity # 절차 레벨 개발 검증용
 ```
 
 `Game.unity`는 브랜치의 `main`과 같은 **보호 대상 통합 Scene**으로 취급한다.
@@ -145,7 +147,8 @@ Assets/Scenes/
 - `Game.unity` 반영은 통합 담당자 또는 명시적으로 지정된 작업에서만 수행한다.
 - 통합 시에는 검증된 Prefab, 설정값, Controller 연결만 선별하여 반영한다.
 - 통합 작업 직전에는 `Game.unity` 수정 담당자를 한 명으로 고정한다.
-- 통합 완료 후 핵심 PlayMode 회귀 테스트와 Web 빌드 Smoke Test를 수행한다.
+- 통합 완료 후 승인 범위의 핵심 PlayMode 회귀 테스트를 수행한다. Web 빌드 Smoke Test는
+  사용자가 명시적으로 요청한 경우에만 추가한다.
 
 이 구조는 Git 브랜치를 대체하는 것이 아니다. 기능 브랜치 분리와 Scene 분리를 함께 적용한다.
 
@@ -234,12 +237,14 @@ Infrastructure는 Controller와 Presentation에서 필요에 따라 사용한다
 Assets/Scenes/
 ├── Bootstrap.unity
 ├── MainMenu.unity
+├── Tutorial.unity
 ├── Game.unity
 ├── Result.unity
 └── Development/
     ├── Dev_CoreCard.unity
     ├── Dev_ActionEnemy.unity
-    └── Dev_Integration.unity
+    ├── Dev_Integration.unity
+    └── Dev_ProceduralLevel.unity
 ```
 
 ### `Bootstrap.unity`
@@ -387,10 +392,10 @@ CardMode 진입
 ```text
 Boot
 MainMenu
+Tutorial
 Run
 Pause
 GameOver
-GameClear
 ```
 
 ### 전투 상태 머신
@@ -879,7 +884,7 @@ CardCombatantHudPresenter
 책임:
 
 - 게임 전체 상태 전환
-- MainMenu, Run, GameOver, GameClear 연결
+- MainMenu, Tutorial, Run, GameOver와 층 reload 연결
 - Scene 전환 요청
 - Pause 진입과 복귀
 
@@ -2550,10 +2555,43 @@ Scene 종료·비정상 이탈·controller teardown은 예약을 폐기하며 �
 sprite와 플레이어 sprite·animation, 최신 카드 모드 UI 및 GameOver 흐름을 누락 없이
 연결한다.
 
-## 37. 변경 이력
+## 37. 실제 Game 절차 전투 승격 구조
+
+실제 플레이 진입 흐름은 `MainMenu.unity → Tutorial.unity → Game.unity`다. 튜토리얼을
+이미 완료한 런은 `MainMenu.unity`에서 `Game.unity`로 바로 진입할 수 있다.
+`Dev_ProceduralLevel.unity`를 포함한 `Development/` Scene은 개발자 테스트 전용이며 실제
+게임 진행 Scene을 대체하지 않는다.
+
+`Assets/ScriptableObjects/Combat/NormalEnemyEncounterCatalog.asset`은 `Game.unity`와
+`Dev_ProceduralLevel.unity`가 공유하는 일반 조우 콘텐츠 자산이다. 이 catalog는
+Early/Mid/Late pool membership과 일반 적·Boss prefab 연결만 소유한다. 안정적인 적 ID와
+고정형·이동형 분류는 각 `EnemyData`, 투사체 공격 가능 여부는 각 `ActionList`가 소유한다.
+`NormalEnemyEncounterSettings`는 기존 5×3 예산, 파동, 배치와 indicator 수치의 조정 가능한
+단일 원천을 계속 담당한다. `ProceduralLevelCoordinator`는 catalog와 settings를 검증한 뒤
+runtime profile·prefab map을 파생하며 누락·중복·잘못된 연결은 임의 대체 없이 fail-closed한다.
+
+`ProceduralCombatPromotionSceneSetup`은 `Game.unity` 전용 멱등 delta patcher다. 기존 전투,
+무기, HUD, 미니맵, 보상, Pause와 GameOver 시스템을 재생성하지 않고 settings/catalog를
+연결하며, `ActionHUD` 아래에서 비활성 `M3CardBattlePanel` 바로 앞에
+`OffscreenEnemyIndicators`를 추가한다. 기존 Camera에 `AudioListener`가 없을 때만 하나를
+추가하고 모든 indicator `Image`의 raycast를 끈다.
+
+공식 authoring 진입점 `Build Dev And Promote Procedural Combat`은 기존 또는 메모리상의
+3/3/4+Boss catalog 후보와 공유 settings로 Game patch plan을 먼저 검증한다. 이 검증이
+통과한 경우에만 Dev Scene과 catalog를 생성·저장하고 Game delta를 적용한다. Dev만 먼저
+저장하는 독립 메뉴 경로는 제공하지 않는다.
+
+현재 층 완료는 Boss 보상 완료 뒤 `FloorPortal` 활성화, 플레이어 진입,
+`RunProgress.AdvanceFloor()` 정확히 1회, `Game.unity` 단일 reload, 다음 절차 층 생성 순서다.
+이 경로에 `GameClear` 상태를 추가하지 않는다. 이후 무한 층 확장은 후속 작업이며 현재
+공유 체력·덱·런 진행 소유권을 바꾸지 않는다.
+
+## 38. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.5.1 | 2026-08-06 23:38 KST | Game 선행 preflight 뒤 Dev·catalog·Game을 적용하는 단일 authoring 진입점과 최초 catalog bootstrap 원자성 보강 | 이서영 |
+| 1.5.0 | 2026-08-06 22:45 KST | 실제 MainMenu·Tutorial·Game 흐름, 공유 일반 조우 catalog 소유권, Game 멱등 delta patch와 다음 층 reload 계약 동기화 | 이서영 |
 | 1.4.1 | 2026-08-06 KST | 조우 귀속 상태기의 고정 생존 임계값 보존과 `Planned`·`Rearming` 공통 적용 책임 명시 | 이서영 |
 | 1.4.0 | 2026-08-06 KST | 중앙 조우 설정·절대 조건과 유형 공정성 정책, 역할 프로필·독립 Seed, 원자 안전 배치·16 Seed fallback, 증원 상태기·공유 완료 Gate와 action 전용 꺾쇠 소유권 동기화 | 이서영 |
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |

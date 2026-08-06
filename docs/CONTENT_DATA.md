@@ -9,8 +9,8 @@
 | 항목     | 내용                                                          |
 | ------ | ----------------------------------------------------------- |
 | 문서 상태  | 초안 (갱신)                                                     |
-| 버전     | 1.3.1                                                       |
-| 최종 수정일 | 2026-08-06 KST                                       |
+| 버전     | 1.4.0                                                       |
+| 최종 수정일 | 2026-08-06 22:45 KST                                |
 | 관련 문서  | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자    | 이서영                                                    |
 | 필수 공유 대상 | 민정기 (액션 무기·탄막과 일반 조우 예산·적 역할 데이터 계약) |
@@ -680,6 +680,25 @@ C 실루엣, E형은 크기와 축이 다른 4영역의 비대칭 결합을 가�
 
 
 
+### 9.6 일반 조우 catalog 데이터 경계
+
+`Assets/ScriptableObjects/Combat/NormalEnemyEncounterCatalog.asset`은 실제 `Game`과
+`Dev_ProceduralLevel`이 공유하는 출현 콘텐츠 자산이다.
+
+| 데이터 | 단일 소유자 | 비고 |
+|---|---|---|
+| Early/Mid/Late pool membership | `NormalEnemyEncounterCatalog.asset` | 일반 조우 출현 가능 콘텐츠만 정의 |
+| 일반 적·Boss prefab 연결 | `NormalEnemyEncounterCatalog.asset` | Scene별 배열 복제 금지 |
+| 안정적인 적 ID | 각 `EnemyData` | catalog가 이름으로 재분류하지 않음 |
+| 고정형·이동형 분류 | 각 `EnemyData` | 이동 데이터 기준 |
+| 투사체 공격 가능 여부 | 각 `ActionList` | 실제 행동 데이터 기준 |
+| 5×3 예산·파동·배치·indicator 수치 | `NormalEnemyEncounterSettings.asset` | 기존 중앙 밸런스 원천 유지 |
+
+catalog는 전투 수치 자체를 새로 소유하지 않는다. Coordinator는 위 자산에서 runtime
+profile과 prefab map을 파생하고, 잘못된 pool·누락 prefab·중복 ID·잘못된 행동 연결은
+임의 대체 없이 거절한다. 이번 Game 승격으로 적 체력·공격력, 투사체, 카드와 무기 수치는
+변경하지 않았으며 기존 공유 데이터에서 계속 조정할 수 있다.
+
 ## 10. MVP 콘텐츠 수량 요약
 
 
@@ -740,6 +759,7 @@ C 실루엣, E형은 크기와 축이 다른 4영역의 비대칭 결합을 가�
 
 | 버전    | 날짜         | 변경 내용                                              | 작성자 |
 | ----- | ---------- | -------------------------------------------------- | --- |
+| 1.4.0 | 2026-08-06 22:45 KST | Game·Dev 공용 `NormalEnemyEncounterCatalog.asset`의 pool·prefab 소유권과 `EnemyData`·`ActionList`·settings 데이터 경계 동기화 | 이서영 |
 | 1.3.1 | 2026-08-06 KST | 일반 조우 전체 예산을 8~24로 재조정하고 모든 증원에 초기 고정 생존 임계값을 재사용하는 계약 반영 | 이서영 |
 | 1.3.0 | 2026-08-06 KST | 5단계 면적×그래프 거리 3 band 적 예산, 1~2회 증원, 절대 구성 조건과 사용 횟수 기반 유형 공정성, 안전 배치와 16개 재인증 Seed 계약 확정 | 이서영 |
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성                                           | 민정기 |

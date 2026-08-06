@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.9.1 |
-| 최종 수정 시간 | 2026-08-06 KST |
+| 버전 | 1.0.0 |
+| 최종 수정 시간 | 2026-08-06 22:45 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체 Slow, 증원 예약·복귀·완료 상태 전환) |
@@ -93,6 +93,7 @@ Enter
 GameState
 ├── Boot
 ├── MainMenu
+├── Tutorial
 ├── Run
 │   ├── RunInitializing
 │   ├── RoomEntering
@@ -118,8 +119,7 @@ GameState
 │   ├── FloorCompleted
 │   └── RunCompleted
 ├── Pause
-├── GameOver
-└── GameClear
+└── GameOver
 ```
 
 ---
@@ -129,6 +129,7 @@ GameState
 ```text
 Boot
 → MainMenu
+→ Tutorial
 → RunInitializing
 → RoomEntering
 → RoomExploration 또는 BattleInitializing
@@ -137,7 +138,10 @@ Boot
 → RoomCompleted
 → 다음 방 또는 보스
 → FloorCompleted
-→ GameClear
+→ FloorPortal
+→ RunProgress.AdvanceFloor() 정확히 1회
+→ Game Scene 단일 reload
+→ 다음 절차 층의 RunInitializing
 ```
 
 플레이어가 사망하면 현재 전투 모드와 관계없이 다음 흐름으로 이동한다.
@@ -148,17 +152,16 @@ AnyBattleState
 → GameOver
 ```
 
-MVP에서는 전체 흐름을 다음과 같이 단순화할 수 있다.
+현재 실제 Scene 흐름은 다음과 같다. 튜토리얼 완료 이력이 있으면 `Tutorial`만 건너뛴다.
 
 ```text
 MainMenu
+→ Tutorial
 → RunInitializing
-→ 일반 전투 1
-→ 보상
-→ 일반 전투 2
-→ 보상 또는 강화
-→ 보스 전투
-→ GameClear
+→ Game의 절차적 방 탐색·전투·보상
+→ 보스 전투와 보상
+→ FloorPortal
+→ 다음 Game 절차 층
 ```
 
 ---
@@ -215,7 +218,7 @@ Boot
 ```text
 MainMenu
 → 게임 시작
-→ RunInitializing
+→ 첫 실행이면 Tutorial, 완료 이력이 있으면 RunInitializing
 ```
 
 MVP에서는 저장 및 이어하기를 지원하지 않는다.
@@ -918,7 +921,7 @@ BattleResolving
 → BossRewardGenerating
 → BossRewardSelection
 → FloorCompleted
-→ GameClear
+→ FloorPortal
 ```
 
 ---
@@ -1044,7 +1047,7 @@ BossRewardGenerating
 → BossRewardSelection
 → 1개 선택 및 적용
 → FloorCompleted
-→ GameClear
+→ FloorPortal 활성화
 ```
 
 ---
@@ -1090,24 +1093,17 @@ RoomCompleted
 
 - 층 보스 처치 확인
 - 현재 층 완료 기록
-- 층 종료 연출
-- 다음 층 또는 게임 클리어 판정
+- Boss 보상 완료 뒤 `FloorPortal` 활성화
+- 다음 층 전환 준비
 
 ### 22.2 상태 전환
 
-MVP:
-
 ```text
 FloorCompleted
-→ GameClear
-```
-
-최종 버전:
-
-```text
-FloorCompleted
-→ NextFloor
-→ RoomEntering
+→ FloorPortal
+→ RunProgress.AdvanceFloor() 정확히 1회
+→ Game Scene 단일 reload
+→ 다음 절차 층의 RoomEntering
 ```
 
 ### 22.3 층 이월 상태 (RunProgress)
@@ -1157,27 +1153,32 @@ GameOver
 
 ---
 
-## 24. GameClear 상태
+## 24. FloorPortal과 다음 층 전환
 
 ### 24.1 진입 조건
 
-- MVP 최종 보스 처치
-- 최종 층 클리어
+- Boss 처치
+- Boss 보상 선택·적용 완료
 
 ### 24.2 처리 내용
 
-- 전투 입력 차단
-- 클리어 연출
-- 클리어 UI
-- 런 결과 표시
+- `FloorPortal` 활성화
+- 플레이어 진입을 한 번만 수락
+- `RunProgress.AdvanceFloor()` 정확히 1회 호출
+- 현재 체력·덱·런 진행을 보존한 채 `Game` Scene을 단일 모드로 reload
+- 다음 층의 절차 계획 생성
 
 ### 24.3 상태 전환
 
 ```text
-GameClear
-→ 메인 메뉴
-→ MainMenu
+FloorCompleted
+→ FloorPortal
+→ RunProgress.AdvanceFloor()
+→ Game Scene reload
+→ 다음 절차 층
 ```
+
+현재 흐름에는 `GameClear` 상태가 없다. 무한 층과 최종 종료 조건은 후속 범위다.
 
 ---
 
@@ -1239,7 +1240,9 @@ CardTargetSelection 중 포커스 상실
 | 현재 상태 | 조건 | 다음 상태 |
 |---|---|---|
 | `Boot` | 초기화 완료 | `MainMenu` |
-| `MainMenu` | 게임 시작 | `RunInitializing` |
+| `MainMenu` | 첫 게임 시작 | `Tutorial` |
+| `MainMenu` | 튜토리얼 완료 이력 후 게임 시작 | `RunInitializing` |
+| `Tutorial` | 튜토리얼 완료 | `RunInitializing` |
 | `RunInitializing` | 런 준비 완료 | `RoomEntering` |
 | `RoomEntering` | 전투 방 준비 완료 | `BattleInitializing` |
 | `BattleInitializing` | 전투 준비 완료 | `ActionMode` |
@@ -1261,7 +1264,8 @@ CardTargetSelection 중 포커스 상실
 | `RewardCompleted` | 방 종료 준비 완료 | `RoomCompleted` |
 | `RoomCompleted` | 다음 방 존재 | `RoomEntering` |
 | `RoomCompleted` | 층 보스 처치 | `FloorCompleted` |
-| `FloorCompleted` | MVP 마지막 층 | `GameClear` |
+| `FloorCompleted` | Boss 보상 완료 | `FloorPortal` |
+| `FloorPortal` | 플레이어 진입 | `AdvanceFloor` 정확히 1회 후 `Game` reload와 다음 `RunInitializing` |
 
 ---
 
@@ -1673,6 +1677,7 @@ Planned
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.0.0 | 2026-08-06 22:45 KST | 실제 MainMenu·Tutorial·Game 진입과 Boss 보상·FloorPortal·단일 AdvanceFloor·Game reload 다음 층 흐름 반영, 현재 GameClear 제거 | 이서영 |
 | 0.9.1 | 2026-08-06 KST | `Planned`와 `Rearming`이 같은 고정 생존 임계값을 검사하는 반복 증원 전환 명시 | 이서영 |
 | 0.9.0 | 2026-08-06 KST | 그래프 거리 band 기반 일반 조우, 카드 처치 예약·액션 복귀 소환, 공유 완료 Gate, 원자 배치와 16개 안전 Seed fallback 흐름 동기화 | 이서영 |
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |

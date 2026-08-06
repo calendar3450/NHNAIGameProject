@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 1.6.1 |
-| 최종 수정일 | 2026-08-06 KST |
+| 버전 | 1.7.2 |
+| 최종 수정일 | 2026-08-07 00:01 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 및 액션 회귀 검토) |
@@ -701,7 +701,7 @@ PlayMode:
 | FLOW-P-007 | 전투 종료 | 탄환 정리 |
 | FLOW-P-008 | 전투 종료 | 적 AI 정지 |
 | FLOW-P-009 | 승리 | 보상 화면 |
-| FLOW-P-010 | 보스 승리 | GameClear 또는 FloorCompleted |
+| FLOW-P-010 | 보스 승리·보상 완료 | FloorPortal 활성화, 진입 시 `AdvanceFloor()` 정확히 1회와 Game reload |
 | FLOW-P-011 | 종료 이벤트 | 1회 발생 |
 | FLOW-P-012 | 사망 후 피해 | 결과 변경 없음 |
 | FLOW-E-013 | 플레이어와 마지막 적 동시 사망 | 플레이어 패배 |
@@ -737,7 +737,7 @@ PlayMode:
 | REWARD-P-014 | 선택 후 | 나머지 선택 불가 |
 | REWARD-P-015 | 적용 완료 | 다음 방 진입 가능 |
 | REWARD-E-020 | 보스 보상 생성 | 후보 5개 생성, 총기 후보 1개 보장 |
-| REWARD-P-021 | 보스 보상 선택 | 1개 적용 후 GameClear 진행 |
+| REWARD-P-021 | 보스 보상 선택 | 1개 적용 후 FloorPortal 활성화 |
 
 ---
 
@@ -808,7 +808,7 @@ REG-P-001
 | UI-P-010 | 전환 중 | 모든 전투 버튼 비활성 |
 | UI-P-011 | 보상 선택 | 하나만 선택 |
 | UI-P-012 | GameOver | 전투 UI 비활성 |
-| UI-P-013 | GameClear | 클리어 UI 표시 |
+| UI-P-013 | FloorPortal | Boss 보상 완료 전 비활성, 완료 후 활성 |
 
 시각적 품질은 수동 테스트로 검증한다.
 
@@ -2498,10 +2498,56 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 - 체력 0에서는 GameOver가 정상 진행되고 입력·전투가 멈춘 채 결과 UI가 표시된다.
 - Web 빌드는 명시적 요청이 없으므로 이 기능의 완료 Gate에는 포함하지 않는다.
 
-## 40. 변경 이력
+## 40. Game 절차 전투 승격 검증 현황
+
+### 40.1 현재 확인된 자동 결과
+
+- 재컴파일: `completed`, `failed=false`
+- EditMode:
+  - `NormalEnemyEncounterCatalogTests` 16/16
+  - `ProceduralLevelSceneStructureTests` 2/2
+  - `ProceduralCombatPromotionSceneStructureTests` 4/4
+  - `NormalEnemyEncounterPolicyTests` 26/26
+  - `EnemyWaveCompositionPolicyTests` 18/18
+  - `EnemySpawnPlacementPolicyTests` 17/17
+  - `RoomSpawnPointTests` 17/17
+  - `RoomReinforcementStateMachineTests` 8/8
+  - `RoomBattleTrackerTests` 15/15
+  - `OffscreenEnemyIndicatorMathTests` 10/10
+  - `RunProgressTests` 33/33
+- PlayMode:
+  - `ProceduralCombatPromotionPlayModeTests` 2/2: Game smoke·indicator와 Boss 보상,
+    portal, 단일 reload, 다음 계획, 체력 이월
+  - `MainMenuPlayModeTests` 4/4: 첫 실행 `Tutorial` 경로 포함
+  - `ProceduralLevelScenePlayModeTests` 9/9
+  - `ProceduralRoomCombatPlayModeTests` 13/13
+  - `OffscreenEnemyIndicatorPlayModeTests` 3/3: 결합 절차 테스트 뒤 재실행도 통과
+  - 결합 `testName=Procedural` 31/31
+  - 결합 순서 뒤 `ProjectileCollisionTests` 10/10
+
+초기 test-first missing type compile red, delegate compile 문제, 적 1체 indicator assertion 오류,
+`NewScene(Single)` 뒤 settings/catalog asset wrapper 무효화 문제는 구현 중간에 수정되었다.
+마지막 항목은 Scene 생성 뒤 settings/catalog를 다시 로드하도록 해결했으며 위 현재 결과에는
+남아 있는 실패로 집계하지 않는다.
+
+### 40.2 검증 경계
+
+- 현재 live Editor는 Play Mode 종료·컴파일 유휴 상태이며, Pipeline Console cursor
+  `299959` 이후 새 error/exception은 0건이다. cursor 이전의 취소된 잘못된 전체-suite
+  실행 로그는 현재 결과로 사용하지 않는다.
+- 전체 EditMode·PlayMode suite는 실행하지 않았다. 위 집중 fixture가 승인된 필수 Gate다.
+- 사용자가 실제 Game에서 1280×720·1920×1080 indicator 위치·표시 해제 여백·UI 비간섭,
+  Early/Mid/Late 전투 밀도·탄막 압박, 최대 예산 상황의 플레이 성능과 전투 종료를 직접
+  확인하고 수동 Gate 완료를 보고했다. 시간 범위는 관찰값이지 자동 합격 기준이 아니다.
+- Web 빌드·브라우저 검증은 요청되지 않아 실행하지 않았다.
+
+## 41. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.7.2 | 2026-08-07 00:01 KST | 사용자 직접 Game 수동 플레이·두 해상도 시각·최대 예산 성능 Gate 완료 반영 | 이서영 |
+| 1.7.1 | 2026-08-06 23:38 KST | 리뷰 수정 뒤 실제 portal 물리 진입·Scene 정리 회귀 통과와 최종 유휴 Console cursor 이후 오류 0건 반영 | 이서영 |
+| 1.7.0 | 2026-08-06 22:45 KST | 실제 Game 절차 전투 승격의 집중 EditMode·PlayMode 통과 결과, 해결된 중간 실패, 잔여 Console·수동·Web·전체 suite 경계 기록 | 이서영 |
 | 1.6.1 | 2026-08-06 KST | 8~24 예산, 전체 최대 24·예상 동시 최대 12와 모든 증원의 고정 임계 경계 회귀 기대값 반영 | 이서영 |
 | 1.6.0 | 2026-08-06 KST | 5×3 예산·1~2회 증원, 절대 구성 조건·사용 횟수 기반 유형 공정성, 결정론적 원자 배치, 16 Seed, 공유 완료 Gate, 카드 예약과 action 꺾쇠 자동·수동 기대값 동기화 | 이서영 |
 | 0.9.1 | 2026-08-01 03:56 KST | Web 빌드를 사용자 명시 요청 시에만 수행하는 프로젝트 공통 정책으로 기존 일일 실행 문구를 동기화 | 이서영 |
