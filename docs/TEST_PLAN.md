@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 1.8.0 |
-| 최종 수정일 | 2026-08-07 02:25 KST |
+| 버전 | 1.9.1 |
+| 최종 수정일 | 2026-08-07 07:12 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 및 액션 회귀 검토) |
@@ -2443,6 +2443,10 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 | DUNGEON-E-038 | fail-closed fallback | 제한 후보와 16 Seed가 모두 실패하면 예산·간격·안전을 완화하거나 무한 재시도하지 않고 Seed·방 ID·크기·요구/가능 수·단계 오류 반환 |
 | DUNGEON-E-039 | 꺾쇠 순수 계산 | 플레이어→적 직선과 48px inset rect 교점, 적 방향 회전, collider bounds가 rect에 닿는 순간 숨김을 상하좌우·모서리에서 검증 |
 | DUNGEON-E-040 | 꺾쇠 중첩·설정 | 안정적인 적 ID 순서로 그대로 중첩하고 분산·군집 없음, 22px arm·4px 두께·64도·색/alpha·2px 외곽선의 중앙 설정 변경 반영 |
+| DUNGEON-E-041 | 벽 역할·theme 검증 | Basic~LargeHole이 `temple_wall_0..5`와 정확히 대응하고 누락·중복·순서 오류는 fail-fast |
+| DUNGEON-E-042 | 결정론적 벽 시각 계획 | 같은 plan·Seed·튜닝은 노후 군집, 벽 역할, 방향, 언더레이와 기둥 위치가 동일하며 배경·안개는 Basic만 사용 |
+| DUNGEON-E-043 | 확정 벽 튜닝 | 노후 24%, 4~8셀, 군집 5:3:1, 군집 밖 90:6:4, `LargeHoleCoverage=0.0005`, `PillarRoomCoverage=35%`를 적용하고 Crack·Moss는 cluster·군집 밖을 합친 역할별 4방향 연결 성분 최대 3셀, 큰 구멍은 4방향 비인접 |
+| DUNGEON-E-044 | 벽 geometry 불변 | 시각 계획 전후 floor/wall/walkable/pit/내부 장애물·예약 셀과 Collider snapshot이 동일 |
 
 ### 39.2 PlayMode와 수동 Gate
 
@@ -2498,6 +2502,21 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
   확인한다. 이 최종 확인 전에는 절차 전투 통합 완료로 판정하지 않는다.
 - Web 빌드는 명시적 요청이 없으므로 이 기능의 완료 Gate에는 포함하지 않는다.
 
+### 39.3 Temple 벽 시각 다양화 Gate
+
+- `ProceduralWallVisualPolicyTests`는 역할 매핑·구성 오류·결정성·군집·희소 큰 구멍·기둥과
+  geometry 불변을 검증한다. 고정 Seed 42 기본 튜닝은 큰 구멍 하나가 선택되고 서로
+  인접하지 않는 경계 fixture를 포함한다.
+- `ProceduralLevelGeometryPlayModeTests`는 네 방향 Collapsed 회전, 회전하지 않는 언더레이,
+  `WallUnderlayTilemap` sorting `-5`와 wall `-4`의 순서, Tilemap·Collider geometry 불변을 검증한다.
+- 실제 `Game.unity` Seed 42에서 여섯 벽 역할의 참조·타일 수, 언더레이 수, 누락 참조와
+  Console 오류를 확인한다.
+- 1280×720과 1920×1080 캡처에서 한 화면의 큰 구멍이 최대 하나로 보이는지, 통행 가능한
+  틈으로 오인되지 않는지, 노후 군집의 가독성, clipping·누락 참조·방향 seam이 없는지를
+  수동 검토한다. 이는 수동 시각 인수 기준이며 viewport나 거리에 따른 자동 배치 규칙이 아니다.
+- Web 빌드·브라우저 검증은 명시적 요청이 없으면 실행하지 않으며 이 기능의 완료 Gate에
+  포함하지 않는다.
+
 ## 40. Game 절차 전투 승격 검증 현황
 
 ### 40.1 현재 확인된 자동 결과
@@ -2545,6 +2564,8 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.9.1 | 2026-08-07 07:12 KST | Crack·Moss 전역 연결 성분 최대 3셀 회귀 계약과 강제 경계 fixture 반영 | 이서영 |
+| 1.9.0 | 2026-08-07 06:42 KST | Temple 벽 역할·확정 튜닝·결정성·geometry 불변 자동 검증과 두 해상도 수동 시각 Gate 추가 | 이서영 |
 | 1.8.0 | 2026-08-07 02:25 KST | 고정 Dev Scene 검증 단계를 제거하고 Game 기반 임시 Scene, 특수 하네스 범위와 `Game.unity` 최종 인수 Gate 정립 | 이서영 |
 | 1.7.2 | 2026-08-07 00:01 KST | 사용자 직접 Game 수동 플레이·두 해상도 시각·최대 예산 성능 Gate 완료 반영 | 이서영 |
 | 1.7.1 | 2026-08-06 23:38 KST | 리뷰 수정 뒤 실제 portal 물리 진입·Scene 정리 회귀 통과와 최종 유휴 Console cursor 이후 오류 0건 반영 | 이서영 |

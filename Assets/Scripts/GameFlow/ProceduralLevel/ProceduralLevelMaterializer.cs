@@ -13,6 +13,7 @@ namespace Game.GameFlow.ProceduralLevel
             GameObject root,
             Tilemap backdropTilemap,
             Tilemap floorTilemap,
+            Tilemap wallUnderlayTilemap,
             Tilemap wallTilemap,
             Tilemap pitTilemap,
             Tilemap fogTilemap,
@@ -23,6 +24,7 @@ namespace Game.GameFlow.ProceduralLevel
             Root = root;
             BackdropTilemap = backdropTilemap;
             FloorTilemap = floorTilemap;
+            WallUnderlayTilemap = wallUnderlayTilemap;
             WallTilemap = wallTilemap;
             PitTilemap = pitTilemap;
             FogTilemap = fogTilemap;
@@ -34,6 +36,7 @@ namespace Game.GameFlow.ProceduralLevel
         public GameObject Root { get; }
         public Tilemap BackdropTilemap { get; }
         public Tilemap FloorTilemap { get; }
+        public Tilemap WallUnderlayTilemap { get; }
         public Tilemap WallTilemap { get; }
         public Tilemap PitTilemap { get; }
         public Tilemap FogTilemap { get; }
@@ -108,10 +111,17 @@ namespace Game.GameFlow.ProceduralLevel
                 Tilemap backdropMap = CreateTilemap("BackdropWallTilemap", grid.transform, -10);
                 Tilemap floorMap = CreateTilemap("FloorTilemap", grid.transform, -9);
                 Tilemap pitMap = CreateTilemap("PitTilemap", grid.transform, -8);
+                Tilemap wallUnderlayMap = CreateTilemap("WallUnderlayTilemap", grid.transform, -5);
                 Tilemap wallMap = CreateTilemap("WallTilemap", grid.transform, -4);
                 Tilemap fogMap = CreateTilemap("FogTilemap", grid.transform, 5);
-                PaintBackdrop(backdropMap, plan.Geometry.WorldBounds, _theme.WallTiles[0]);
-                PaintBackdrop(fogMap, plan.Geometry.WorldBounds, _theme.WallTiles[0]);
+                PaintBackdrop(
+                    backdropMap,
+                    plan.Geometry.WorldBounds,
+                    _theme.WallTileFor(ProceduralWallVisualRole.Basic));
+                PaintBackdrop(
+                    fogMap,
+                    plan.Geometry.WorldBounds,
+                    _theme.WallTileFor(ProceduralWallVisualRole.Basic));
                 PaintWeighted(
                     floorMap,
                     plan.Geometry.FloorCells,
@@ -120,7 +130,20 @@ namespace Game.GameFlow.ProceduralLevel
                     seed,
                     17);
                 Paint(pitMap, plan.Geometry.PitCells, _theme.PitTiles, seed, 31);
-                PaintWalls(wallMap, plan.Geometry.WallCells, plan.Geometry.FloorCells, _theme.WallTiles[0]);
+                ProceduralWallVisualPlan wallVisualPlan = new ProceduralWallVisualPolicy().Create(plan, seed);
+                PaintWeighted(
+                    wallUnderlayMap,
+                    wallVisualPlan.Decisions.Values
+                        .Where(decision => decision.HasFloorUnderlay)
+                        .Select(decision => decision.Cell),
+                    _theme.FloorTiles,
+                    _theme.FloorTileWeights,
+                    seed,
+                    17);
+                PaintWalls(
+                    wallMap,
+                    wallVisualPlan,
+                    _theme);
 
                 Transform physicsRoot = new GameObject("Physics").transform;
                 physicsRoot.SetParent(preparedRoot.transform, false);
@@ -132,6 +155,7 @@ namespace Game.GameFlow.ProceduralLevel
                     preparedRoot,
                     backdropMap,
                     floorMap,
+                    wallUnderlayMap,
                     wallMap,
                     pitMap,
                     fogMap,
@@ -485,21 +509,16 @@ namespace Game.GameFlow.ProceduralLevel
 
         private static void PaintWalls(
             Tilemap tilemap,
-            IEnumerable<DungeonCell> wallCells,
-            IReadOnlyCollection<DungeonCell> floorCells,
-            TileBase solidWallTile)
+            ProceduralWallVisualPlan visualPlan,
+            ProceduralLevelTheme theme)
         {
-            var floors = new HashSet<DungeonCell>(floorCells);
-            foreach (DungeonCell cell in wallCells)
+            foreach (ProceduralWallVisualDecision decision in visualPlan.Decisions.Values)
             {
-                Quaternion rotation = Quaternion.identity;
-                if (!floors.Contains(cell)
-                    && (floors.Contains(cell.Offset(1, 0)) || floors.Contains(cell.Offset(-1, 0))))
-                {
-                    rotation = Quaternion.Euler(0f, 0f, 90f);
-                }
-
-                SetAlignedTile(tilemap, cell, solidWallTile, rotation);
+                Quaternion rotation = Quaternion.Euler(
+                    0f,
+                    0f,
+                    decision.QuarterTurnsCounterClockwise * 90f);
+                SetAlignedTile(tilemap, decision.Cell, theme.WallTileFor(decision.Role), rotation);
             }
         }
 
