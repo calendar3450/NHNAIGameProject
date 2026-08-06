@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 1.5.1 |
-| 최종 수정일 | 2026-08-06 23:38 KST |
+| 버전 | 1.6.0 |
+| 최종 수정일 | 2026-08-07 02:25 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체 피해, 일반 조우 상태기·배치·꺾쇠 통합) |
@@ -118,39 +118,48 @@ MVP에서는 다음을 결합한 구조를 사용한다.
 
 `BattleContext`, `RunState`는 해당 런과 전투를 소유하는 상위 Controller가 생성하고 참조를 전달한다.
 
-### 3.4 메인 게임 Scene 보호 및 개발용 Scene 분리
+### 3.4 `Game.unity` 단일 권위와 작업별 개발 Scene
 
-2인 병렬 개발을 위해 실제 통합 게임 Scene과 기능 개발용 Scene을 분리한다.
+`Assets/Scenes/Game.unity`는 최종 게임 구성, 통합, 인수 검증의 단일 권위 Scene이다.
+순수 C# 규칙·서비스·테스트 작업에는 개발 Scene을 만들거나 지정하지 않는다.
+`MainMenu.unity`나 `Tutorial.unity` 자체를 변경하는 작업은 해당 배포 Scene도 별도로 검증한다.
 
-```text
-Assets/Scenes/
-├── Bootstrap.unity
-├── MainMenu.unity
-├── Tutorial.unity
-├── Game.unity                 # 메인 통합 Scene
-└── Development/
-    ├── Dev_CoreCard.unity     # 코어·카드·전환 개발용
-    ├── Dev_ActionEnemy.unity  # 액션·적·탄막 개발용
-    ├── Dev_Integration.unity  # 병합 전 통합 검증용
-    └── Dev_ProceduralLevel.unity # 절차 레벨 개발 검증용
-```
-
-`Game.unity`는 브랜치의 `main`과 같은 **보호 대상 통합 Scene**으로 취급한다.
+Scene 계층이나 직렬화 연결을 반복 수정해야 할 때는 루트 총괄이 승인된 Unity authoring
+경로로 현재 `Game.unity`를 복제하여 작업 패킷에 지정된 임시 개발 Scene을 만든다. 파일
+시스템 복사나 YAML 직접 편집은 사용하지 않는다. 임시 Scene은 작업별로 소유자를 한 명만
+두고, 다른 작업의 공용 통합 지점으로 사용하지 않는다.
 
 확정 규칙:
 
-- 별도의 통합 작업 명령이 없는 동안 개발자는 `Game.unity`를 수정하지 않는다.
-- 각 기능은 담당 개발용 Scene에서 구현하고 PlayMode 테스트까지 완료한다.
-- 개발용 Scene에는 해당 기능 검증에 필요한 최소 오브젝트와 테스트 Fixture만 둔다.
-- 공용 Runtime 코드, ScriptableObject 데이터, Prefab은 개발용 Scene과 `Game.unity`가 함께 사용한다.
-- 개발용 Scene의 임시 배치, 테스트 전용 오브젝트, 디버그 UI를 `Game.unity`에 그대로 복사하지 않는다.
-- `Game.unity` 반영은 통합 담당자 또는 명시적으로 지정된 작업에서만 수행한다.
-- 통합 시에는 검증된 Prefab, 설정값, Controller 연결만 선별하여 반영한다.
-- 통합 작업 직전에는 `Game.unity` 수정 담당자를 한 명으로 고정한다.
-- 통합 완료 후 승인 범위의 핵심 PlayMode 회귀 테스트를 수행한다. Web 빌드 Smoke Test는
-  사용자가 명시적으로 요청한 경우에만 추가한다.
+- 임시 개발 Scene은 현재 `Game.unity`의 구조와 참조를 기준으로 시작한다.
+- 임시 배치, 테스트 Fixture, 디버그 UI는 최종 게임 콘텐츠가 아니며 PR에 포함하지 않는다.
+- 검증된 GameObject·Component·serialized reference만 `Game.unity`에 다시 적용한다.
+- `Game.unity` 수정과 Unity 검증은 루트 총괄 한 명이 순차 수행한다.
+- `Game.unity` 반영 후 핵심 PlayMode 회귀와 참조 검증을 통과해야 인수·PR 준비 상태다.
+- Web 빌드 Smoke Test는 사용자가 명시적으로 요청한 경우에만 추가한다.
 
-이 구조는 Git 브랜치를 대체하는 것이 아니다. 기능 브랜치 분리와 Scene 분리를 함께 적용한다.
+`Game.unity`의 형식이 목적에 근본적으로 맞지 않는 독립 하네스(예: 코어 카드 전용
+검증)는 승인 패킷에 목적·소유자·보존 여부를 적고 새 Scene을 만들거나 기존 특수 Dev
+Scene을 재사용할 수 있다. 이 예외 Scene도 최종 게임 동작의 증거가 아니며, 기능은 결국
+`Game.unity`에 반영해 검증한다.
+
+#### 기존 Development Scene의 역사적 용도
+
+아래 Scene은 삭제 대상이 아니지만 현재 개발 흐름의 고정 단계나 담당자별 기본 Scene도
+아니다. 기존 Editor 생성기와 테스트가 경로를 참조할 수 있으므로 관련 기능을 수정할 때
+의존성을 감사한 뒤, 승인된 특수 하네스로 재사용하거나 후속 마이그레이션한다.
+
+| Scene | 역사적 용도 | 현재 취급 |
+|---|---|---|
+| `Dev_CoreCard.unity` | 코어 전투 상태, 카드 전환, 카드 HUD의 집중 검증 | Game 구조가 부적합한 코어·카드 특수 하네스로만 명시적 재사용 |
+| `Dev_ActionEnemy.unity` | 이동, 총기, 적, 투사체, 액션 HUD의 집중 검증 | 액션·적 특수 하네스로만 명시적 재사용 |
+| `Dev_Integration.unity` | 카드·액션을 `Game.unity` 반영 전에 합치던 중간 통합 Scene | 퇴역한 통합 기준; 역사 조사 외에는 새 통합 대상으로 사용하지 않음 |
+| `Dev_CardGame.unity` | 카드 UI, 아키타입 비교 덱, 보상 흐름 데모 | Game과 다른 카드 비교 하네스가 필요할 때만 명시적 재사용 |
+| `Dev_NewMobShowcase.unity` | 신규 적 외형·동작의 전시와 시각 확인 | 적 쇼케이스 목적의 특수 하네스로만 명시적 재사용 |
+| `Dev_ProceduralLevel.unity` | 절차 레벨 생성, 지형, 탐색·미니맵의 독립 검증 | 절차 생성 특수 하네스로만 명시적 재사용 |
+
+이 구조는 Git 브랜치나 worktree 격리를 대체하지 않는다. 보조 worktree는 Unity를 호출하거나
+Scene을 수정하지 않고, 루트 총괄만 Scene 생성·승격·검증을 수행한다.
 
 ---
 
@@ -241,10 +250,8 @@ Assets/Scenes/
 ├── Game.unity
 ├── Result.unity
 └── Development/
-    ├── Dev_CoreCard.unity
-    ├── Dev_ActionEnemy.unity
-    ├── Dev_Integration.unity
-    └── Dev_ProceduralLevel.unity
+    ├── Dev_<Task>.unity   # 필요한 경우의 Game 기반 작업별 임시 Scene
+    └── Dev_*.unity        # 3.4절의 역사적·특수 목적 하네스
 ```
 
 ### `Bootstrap.unity`
@@ -1902,10 +1909,11 @@ Scene 구성이 필요한 경우:
 
 추가 Scene 작업 규칙:
 
-- 별도 통합 명령이 없으면 `Assets/Scenes/Game.unity`를 수정하지 않는다.
-- 기능 구현과 Inspector 연결은 지정된 `Assets/Scenes/Development/Dev_*.unity`에서 수행한다.
-- 개발용 Scene을 새로 만들거나 변경한 경우 어떤 Scene에서 검증했는지 작업 결과에 기록한다.
-- `Game.unity` 반영은 독립된 통합 작업으로 수행하며, 기능 구현 커밋과 혼합하지 않는다.
+- 순수 C# 작업에는 개발 Scene을 지정하지 않는다.
+- Scene 연결이 필요하면 루트 총괄이 현재 `Game.unity` 기반 작업별 임시 Scene을 만들고
+  경로·소유자·검증·폐기 여부를 작업 결과에 기록한다.
+- 승인된 연결은 같은 작업 범위에서 `Game.unity`에 반영하거나 기존 배선 사용을 확인한다.
+- 특수 Dev 하네스는 3.4절의 예외 조건을 충족한 경우에만 사용한다.
 
 ### 27.3 변경 단위
 
@@ -2302,10 +2310,10 @@ BlockRuntime
 반영한다. 검증·fallback에 실패하면 부분 세션이나 부분 덱을 남기지 않고
 이전 액션 모드 상태를 복원한다.
 
-기존 `Dev_ActionEnemy.unity`의 raw 배열 데이터는 Scene 소유권을 보존하기 위한
-한시적 입력 호환으로만 허용한다. 새 콘텐츠, `Dev_CardGame.unity`,
-`Dev_Integration.unity`는 `CardDeckProfileData`가 선언한 슬롯 수를 사용하며
-최초 방밀·화상 프로필은 4슬롯 계약을 사용한다.
+기존 `Dev_ActionEnemy.unity`의 raw 배열 데이터는 역사적 Scene 호환을 위한
+한시적 입력으로만 허용한다. 실제 `Game.unity`와 승인된 특수 카드 하네스의 새 콘텐츠는
+`CardDeckProfileData`가 선언한 슬롯 수를 사용하며 최초 방밀·화상 프로필은 4슬롯
+계약을 사용한다.
 
 ### 34.4 공통 카드 실행 경계
 
@@ -2349,9 +2357,10 @@ Block 기반 피해는 카드 해결 시작 시 현재 Block을 스냅샷한다.
 묶음에 대해 이 값을 한 번 계산하여 `ProjectileLaunchData`에 저장한다.
 비행 중인 투사체는 이후 상태 변화를 읽지 않는다.
 
-### 34.8 카드 검증 Scene 버퍼
+### 34.8 카드 검증 Scene 버퍼 (역사적 구현)
 
-카드 구현과 Scene 연결의 기준은
+다음 내용은 2026-07-31~2026-08-01 카드 데모 tranche에서 사용한 역사적 구성이다.
+현재 Scene 권위와 작업 절차는 3.4절을 따른다. 당시 카드 구현과 Scene 연결의 기준은
 `Assets/Scenes/Development/Dev_CardGame.unity`다. 이 Scene은
 `Dev_Integration.unity`를 Unity Editor로 복제한 뒤 카드 전용 생성기가
 4 기본 공격 슬롯, 4 기본 방어, 추가 드로우 1, 할로포인트 탄 1의
@@ -2422,7 +2431,7 @@ snapshot 복제본에서 하나의 결과로 계획한다. 검증이 끝난 결�
 기존 액션 `ActionList`, 탄막 asset과 액션 적 builder는 변경하지 않는다.
 Scene, ScriptableObject와 `.meta`는 Unity Editor 결과만 사용한다.
 
-실제 새 런과 `Dev_Integration`은 `deck.starter.common` 고정 10장을 사용한다.
+실제 새 런과 `Game.unity`는 `deck.starter.common` 고정 10장을 사용한다.
 `deck.starter.block`과 `deck.starter.burn`의 14장 프로필 및
 `CardDeckProfileSelector`는 `Dev_CardGame` 개발 비교 흐름에서만 유지한다.
 
@@ -2502,7 +2511,7 @@ Collider는 동일 cell과 동일 상태 snapshot에서 생성한다. corridor �
 전역 `UnityEngine.Random` 상태를 변경하지 않는 Seed·cell 좌표 해시 선택기로 결정한다.
 같은 Seed와 cell은 같은 타일을 선택하며 wall·pit·Collider와 plan geometry에는 영향을 주지 않는다.
 
-`ProceduralLevelCoordinator`는 `Dev_ProceduralLevel.unity`에서 생성·정리 수명주기와
+`ProceduralLevelCoordinator`는 `Game.unity`와 승인된 절차 생성 특수 하네스에서 생성·정리 수명주기와
 기존 전투·보상 서비스 연결과 원자적 활성화만 조정한다. 로딩 중 생성 root와 gameplay
 HUD를 비활성 상태로 구성하고 Tilemap·Collider·trigger·안개·미니맵 참조 검증이 끝난
 뒤 한 번에 활성화한다. fallback도 실패하면 진단 정보를 보존한 재시도 가능 오류를
@@ -2550,10 +2559,9 @@ Scene 종료·비정상 이탈·controller teardown은 예약을 폐기하며 �
 후에만 출구 활성화 신호를 낸다.
 
 절차적 Scene에서도 `PlayerState`, `EnemyState`, `BattleContext`, 상태 이상과 전투 결과는
-기존 공유 런타임이 단일 권위다. Scene 전용 bridge는 이를 복제하지 않는다. 전용 builder는
-`Dev_Integration`을 참조 기준으로 액션 HUD의 체력·탄약·재장전 UI, 화염방사기 투사체
-sprite와 플레이어 sprite·animation, 최신 카드 모드 UI 및 GameOver 흐름을 누락 없이
-연결한다.
+기존 공유 런타임이 단일 권위다. Scene 전용 bridge는 이를 복제하지 않는다. 특수 하네스용
+builder는 현재 `Game.unity`의 액션 HUD 체력·탄약·재장전 UI, 화염방사기 투사체 sprite,
+플레이어 sprite·animation, 최신 카드 모드 UI 및 GameOver 흐름을 누락 없이 대조해 연결한다.
 
 ## 37. 실제 Game 절차 전투 승격 구조
 
@@ -2590,6 +2598,7 @@ runtime profile·prefab map을 파생하며 누락·중복·잘못된 연결은 
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.6.0 | 2026-08-07 02:25 KST | `Game.unity` 단일 최종 권위, 작업별 Game 복제 Scene, 특수 하네스 예외와 기존 Dev Scene 역사·현재 취급 정립 | 이서영 |
 | 1.5.1 | 2026-08-06 23:38 KST | Game 선행 preflight 뒤 Dev·catalog·Game을 적용하는 단일 authoring 진입점과 최초 catalog bootstrap 원자성 보강 | 이서영 |
 | 1.5.0 | 2026-08-06 22:45 KST | 실제 MainMenu·Tutorial·Game 흐름, 공유 일반 조우 catalog 소유권, Game 멱등 delta patch와 다음 층 reload 계약 동기화 | 이서영 |
 | 1.4.1 | 2026-08-06 KST | 조우 귀속 상태기의 고정 생존 임계값 보존과 `Planned`·`Rearming` 공통 적용 책임 명시 | 이서영 |

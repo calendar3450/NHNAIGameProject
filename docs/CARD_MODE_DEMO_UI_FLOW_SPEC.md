@@ -4,19 +4,23 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 상태 | 구현 진행 · 더미·보상 UI 및 신규 카드 보상 편입 계약 반영 |
-| 버전 | 0.8.0 |
+| 문서 상태 | 역사적 구현 명세 · 현재 Scene 운영은 상위 명세 적용 |
+| 버전 | 0.8.1 |
 | 큰 기능 단위 | 카드 모드 데모 플레이 UI·상태 흐름 |
 | 최초 작성일 | 2026-07-27 |
-| 최종 수정 시간 | 2026-08-01 16:07 KST |
+| 최종 수정 시간 | 2026-08-07 02:25 KST |
 | 담당자 | 이서영 |
 | 관련 작업 범위 | `WEAPON-CARD-001`~`004`, `CARD-DEMO-001`~`010`, 신규 MVP 카드 원화 10종 |
-| 기본 검증 Scene | `Assets/Scenes/Development/Dev_CardGame.unity` |
-| 통합 승격 Scene | `Assets/Scenes/Development/Dev_Integration.unity` (최신 `main` 대조 후) |
-| 보조 검증 Scene | `Assets/Scenes/Development/Dev_CoreCard.unity` |
+| 당시 기본 검증 Scene | `Assets/Scenes/Development/Dev_CardGame.unity` |
+| 당시 통합 승격 Scene | `Assets/Scenes/Development/Dev_Integration.unity` |
+| 당시 보조 검증 Scene | `Assets/Scenes/Development/Dev_CoreCard.unity` |
 | 관련 상위 문서 | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `TECH_ARCHITECTURE.md`, `CONTENT_DATA.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md` |
 | 관련 에셋 문서 | `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.5.1 |
 | 구현 승인 상태 | 승인·구현 반영 |
+
+> 이 문서의 Dev Scene 단계와 `Game.unity` 비범위는 당시 카드 데모 tranche의 역사적
+> 범위를 설명한다. 새 작업의 Scene 생성·통합·검증은 `TECH_ARCHITECTURE.md` 3.4절과
+> `TEST_PLAN.md` 4.4절을 따르며, 최종 인수 기준은 `Game.unity`다.
 
 ## 1. 목적
 
@@ -715,6 +719,7 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 
 | 버전 | 수정 시간 | 담당자 | 변경 내용 |
 |---|---|---|---|
+| 0.8.1 | 2026-08-07 02:25 KST | 이서영 | 당시 Dev Scene 역할을 역사적 구현 범위로 표시하고 현재 `Game.unity` 최종 인수 정책 연결 |
 | 0.7.1 | 2026-08-01 03:56 KST | 이서영 | 신규 원화 10종 제작·연결과 손패·실제 더미 항목 자동화 완료 상태 및 에셋 카탈로그 0.5.1 참조 동기화 |
 | 0.8.0 | 2026-08-01 16:07 KST | 이서영 | 더미 세로 스크롤·보상 3/5칸 경계와 Dev_CardGame 전용 selector·Dev_Integration 실제 보상 검증 역할 분리 |
 | 0.7.0 | 2026-08-01 02:54 KST | 이서영 | 신규 MVP 카드 원화 10종을 장면형 액션 구도로 확정하고 실제 플레이 원화 16종의 연결·fallback 배제·카탈로그 및 테스트 문서 동기화 Gate 반영 |

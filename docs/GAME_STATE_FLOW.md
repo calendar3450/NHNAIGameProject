@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 1.0.0 |
-| 최종 수정 시간 | 2026-08-06 22:45 KST |
+| 버전 | 1.0.1 |
+| 최종 수정 시간 | 2026-08-07 02:25 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체 Slow, 증원 예약·복귀·완료 상태 전환) |
@@ -1531,7 +1531,7 @@ CardTargetSelection
 검사한다. 실패하면 카드 세션·손패·에너지·suppression·cooldown bypass,
 액션 경과 시간과 공유 전투 상태를 바꾸지 않는다.
 
-실제 새 런과 `Dev_Integration`은 고정 common 10장을 사용한다. 14장
+실제 새 런과 `Game.unity`는 고정 common 10장을 사용한다. 14장
 아키타입 프로필과 선택기는 `Dev_CardGame` 비교 흐름에서만 동작한다.
 
 ### 34.2 적별 카드 진행과 행동 해결
@@ -1677,6 +1677,7 @@ Planned
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.0.1 | 2026-08-07 02:25 KST | 실제 새 런의 Scene 기준을 최종 `Game.unity`로 정정 | 이서영 |
 | 1.0.0 | 2026-08-06 22:45 KST | 실제 MainMenu·Tutorial·Game 진입과 Boss 보상·FloorPortal·단일 AdvanceFloor·Game reload 다음 층 흐름 반영, 현재 GameClear 제거 | 이서영 |
 | 0.9.1 | 2026-08-06 KST | `Planned`와 `Rearming`이 같은 고정 생존 임계값을 검사하는 반복 증원 전환 명시 | 이서영 |
 | 0.9.0 | 2026-08-06 KST | 그래프 거리 band 기반 일반 조우, 카드 처치 예약·액션 복귀 소환, 공유 완료 Gate, 원자 배치와 16개 안전 Seed fallback 흐름 동기화 | 이서영 |

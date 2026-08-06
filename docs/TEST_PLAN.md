@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 1.7.2 |
-| 최종 수정일 | 2026-08-07 00:01 KST |
+| 버전 | 1.8.0 |
+| 최종 수정일 | 2026-08-07 02:25 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 및 액션 회귀 검토) |
@@ -160,20 +160,19 @@ Unity 오브젝트와 Scene 연결이 필요한 기능을 검증한다.
 Scene 기반 기능은 다음 단계로 검증한다.
 
 ```text
-개발자별 Dev Scene
+필요 시 현재 Game.unity 기반 작업별 임시 Scene
 → 기능 단위 PlayMode 테스트
-→ Dev_Integration.unity 통합 테스트
-→ 승인된 Game.unity 통합
+→ 승인된 Game.unity 반영 또는 기존 배선 사용 확인
 → Game.unity Smoke Test
-→ PC Web 빌드 테스트
+→ 사용자 요청 시 PC Web 빌드 테스트
 ```
 
 규칙:
 
-- 일반 기능 개발 중에는 `Game.unity`를 테스트 Fixture로 직접 수정하지 않는다.
-- 개발자 A 기능은 `Dev_CoreCard.unity`, 개발자 B 기능은 `Dev_ActionEnemy.unity`에서 우선 검증한다.
-- 양쪽 시스템 연결은 `Dev_Integration.unity`에서 검증한다.
-- `Game.unity` 대상 테스트는 명시적인 통합 작업 이후에만 실행 및 갱신한다.
+- 순수 C# 기능은 개발 Scene 없이 EditMode 테스트와 기존 `Game.unity` 진입 경로 검증을 사용한다.
+- Scene 연결이 필요한 경우에만 루트 총괄이 현재 `Game.unity` 기반 임시 Scene을 만들고 단일 소유한다.
+- 특수 Dev Scene의 테스트는 해당 하네스 목적만 증명하며 최종 통합 통과로 간주하지 않는다.
+- 직렬화 배선 변경이 없으면 무의미한 `Game.unity` 저장이나 Scene diff를 만들지 않는다.
 - 개발용 Scene의 디버그 오브젝트가 `Game.unity`에 포함되지 않았는지 통합 테스트에서 확인한다.
 - 통합 후에는 Scene 참조 누락, 중복 Controller, 중복 EventSystem, 중복 Camera, 테스트 전용 오브젝트 잔존 여부를 검사한다.
 
@@ -846,13 +845,13 @@ REG-P-001
 
 | ID | 테스트 | 기대 결과 |
 |---|---|---|
-| STATE-P-060 | Dev_CoreCard Scene 로드 | 코어·카드 기능의 필수 참조 정상 |
-| STATE-P-061 | Dev_ActionEnemy Scene 로드 | 액션·적 기능의 필수 참조 정상 |
-| STATE-P-062 | Dev_Integration Scene 로드 | 카드·액션 연결 및 공유 상태 정상 |
-| STATE-P-063 | Game Scene 통합 후 로드 | 필수 Controller와 HUD 참조 정상 |
+| STATE-P-060 | 승인된 특수 Dev Scene 로드 | 명시된 하네스 목적의 필수 참조 정상 |
+| STATE-P-061 | Game 기반 임시 Scene 로드 | 기준 Game 참조 보존과 작업별 추가 연결 정상 |
+| STATE-P-062 | 임시 Scene 격리 검사 | 다른 작업의 통합 지점·최종 인수 증거로 사용되지 않음 |
+| STATE-P-063 | Game Scene 최종 로드 | 필수 Controller와 HUD 참조 정상 |
 | STATE-P-064 | Game Scene 중복 시스템 검사 | Camera, EventSystem, 주요 Controller 중복 없음 |
 | STATE-P-065 | Game Scene 테스트 잔존물 검사 | Debug·Test 전용 오브젝트 없음 |
-| REG-P-020 | Dev Integration 핵심 흐름 | 액션→카드→액션 흐름 통과 |
+| REG-P-020 | Game 핵심 통합 흐름 | 액션→카드→액션 흐름 통과 |
 | REG-P-021 | Game 통합 Smoke | 실제 Game Scene에서 핵심 흐름 통과 |
 
 ## 23. Web 빌드 테스트
@@ -1180,7 +1179,9 @@ DamageRequestBuilder
 
 ## 30.3 테스트 Scene
 
-권장:
+현재 기본 원칙은 4.4절을 따른다. 아래 `Development/` 목록은 기존 역사적 Scene이며
+고정 테스트 단계가 아니다. 장기 보존되는 자동화 전용 Fixture Scene은 목적과 소유권을
+명확히 하여 `Assets/Tests/Scenes/`에 둔다.
 
 ```text
 Assets/Scenes/Development/
@@ -2241,7 +2242,7 @@ Window
 | ARCHDECK-E-003 | 화상 프로필 평탄화 | EditMode | 공통 10장과 화상 카드 4종 각 1장, 합계 14 |
 | ARCHDECK-E-004 | 선언 슬롯과 실제 슬롯 불일치 | EditMode | 부분 `PlayerDeck`·세션 없이 실패 |
 | ARCHDECK-E-005 | 층 전환 | EditMode | 카드 목록, 프로필 ID와 기대 슬롯 수를 함께 보존 |
-| ARCHDECK-P-001 | 실제 런·Dev_Integration 프로필 미선택 | PlayMode | common 10장으로 카드 진입, 구체 기본 공격 4장 |
+| ARCHDECK-P-001 | 실제 런·`Game.unity` 프로필 미선택 | PlayMode | common 10장으로 카드 진입, 구체 기본 공격 4장 |
 | ARCHDECK-P-002 | Dev_CardGame 방밀 선택 후 포인터 진입 | PlayMode | 14장, 구체 기본 공격 4장, 슬롯 카드 0장 |
 | ARCHDECK-P-003 | Dev_CardGame 화상 선택 후 포인터 진입 | PlayMode | 14장, 구체 기본 공격 4장, 슬롯 카드 0장 |
 | ARCHDECK-P-004 | 활성 런 중 프로필 변경 | PlayMode | 변경 거부, `PlayerDeck`과 보상 누적 불변 |
@@ -2326,7 +2327,7 @@ Window
 | FLOW-P-101 | terminal 적 행동 | 마지막 시각 결과 후에만 `BattleResolving` 전환 |
 | FLOW-P-102 | 해결 전 오류 복구 | 공유 상태·입력·카메라·비선택 적 정지 복원 후 안전 복귀 |
 | FLOW-P-103 | 카드 대상 사망·rollback | overlay와 입력 잠금 해제, 월드 시각 상태 복원 |
-| FLOW-P-104 | `Dev_Integration` 실제 보상 성장 | 아키타입 선택기 없이 전투 보상 카드 선택이 `PlayerDeck`에 추가되고 다음 전투에서 유지 |
+| FLOW-P-104 | `Game.unity` 실제 보상 성장 | 아키타입 선택기 없이 전투 보상 카드 선택이 `PlayerDeck`에 추가되고 다음 전투에서 유지 |
 | WEB-P-100 | Web Debug HUD·pointer | Development Web과 Release Web 양쪽에서 기본 OFF·F8, hover 지연, 모달 외부 클릭과 화면 경계 보정 정상 |
 | ART-M-100 | 신규 원화 blind contact sheet | 섞인 10종의 카드 행동을 모두 정확히 식별하고 혼동 쌍 0건 |
 | ART-M-101 | 1920×1080 손패·모달 검증 | 방밀·화상 손패와 더미 모달에서 잘림·뭉개짐·fallback·잘못된 원화 0건 |
@@ -2334,12 +2335,9 @@ Window
 
 Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명시적으로 요청한 경우에만 `WEB-P-100`과 플랫폼 빌드 검증을 추가 실행한다.
 
-`Dev_CardGame.unity`의 실제 입력·실제 에셋·Scene 전환·PlayMode와 수동
-절차를 먼저 통과한다. 아키타입 선택 비교는 이 Scene에서만 수행한다. 이후
-최신 `main`과의 충돌 감사 및 사용자 결정을 거쳐 `Dev_Integration.unity`에
-선택기를 제외한 카드 참조와 실제 보상 성장 흐름을 검증하기 전에는 통합 playable 완료로
-판정하지 않는다. 별도 통합 승인 전에는 `Game.unity`를 변경하거나 검증
-기준 Scene으로 사용하지 않는다.
+`Dev_CardGame.unity`는 아키타입 선택 비교용 역사적 특수 하네스로 재사용할 수 있다.
+그 결과는 카드 비교만 증명한다. 통합 playable 완료는 선택기를 제외한 실제 카드 참조와
+보상 성장 흐름을 `Game.unity`에서 검증한 뒤에만 판정한다.
 
 ---
 
@@ -2376,16 +2374,16 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 | ENEMY-CARD-P-002 | 해결 중 예외 | 카드 세션 종료 후 무비용 ActionMode 복귀, 같은 적 재진입 의도 보존 |
 | ENEMY-CARD-P-003 | 세 행동 뒤 수동 복귀 | 네 번째 의도 공개, 복귀 시 미실행·커서 보존, 비활성 사유 표시 |
 | ENEMY-CARD-P-004 | 플레이어 Slow 액션 발사 | 새 투사체 직접 피해만 ×0.75 스냅샷, 속도·비행 중 투사체 불변 |
-| ENEMY-CARD-P-005 | 실제 보상 성장 | Dev_Integration의 10장 시작 덱이 보상 뒤 11장으로 성장 |
+| ENEMY-CARD-P-005 | 실제 보상 성장 | `Game.unity`의 10장 시작 덱이 보상 뒤 11장으로 성장 |
 | ENEMY-CARD-P-006 | 필수 HUD | intent·Block·Slow·Burn·복귀 사유가 아이콘·동작과 hover tooltip으로 갱신 |
 | ENEMY-CARD-P-007 | 수동 발견 회귀 | 11종 초상, Burn 제거·새 적용 pulse, Block 10→4와 5→1→숨김, 간결 tooltip과 상단 HUD 정상 |
 
 ### 38.3 수동·시각 Gate
 
-- `Dev_CoreCard`: 11종 순환, 준비, Block·Burn·Slow와 forecast를 확인한다.
-- `Dev_Integration`: 실제 common 10장, 10→11 보상 성장, 진입 실패,
+- 승인된 특수 카드 하네스: 11종 순환, 준비, Block·Burn·Slow, forecast와
+  방밀·화상 14장 프로필 비교를 확인한다.
+- `Game.unity`: 실제 common 10장, 10→11 보상 성장, 진입 실패,
   수동 복귀·재진입과 플레이어 Slow의 액션 피해를 확인한다.
-- `Dev_CardGame`: 방밀·화상 14장 프로필이 개발 비교에서만 선택되는지 확인한다.
 - 1280×720과 1920×1080에서 11종 초상, 아이콘, 고정 라벨, 애니메이션,
   hover·focus tooltip, 좌측 현재 턴과 energy icon 중앙 수치가 겹치거나 색상에만
   의존하지 않는지 확인한다.
@@ -2448,7 +2446,7 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 
 ### 39.2 PlayMode와 수동 Gate
 
-- `Dev_ProceduralLevel.unity`에서 생성 직후 15~20방, 일반 전투방 12~17개,
+- `Dev_ProceduralLevel.unity`를 승인된 절차 생성 특수 하네스로 사용할 때 생성 직후 15~20방, 일반 전투방 12~17개,
   C6→보스 연결과 보스 거리 7을 확인한다.
 - 여러 고정 Seed의 모든 graph edge를 실제 Player collider 크기로 양방향 검사한다.
   열린 blocker는 통과하고 잠긴 blocker와 비간선 방향은 차단되어야 한다.
@@ -2496,6 +2494,8 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
   retry가 warm-up 뒤 managed allocation 0 B/frame인지 확인한다. frame time 자체는 이번
   기능의 자동 합격 임계값이 아니다.
 - 체력 0에서는 GameOver가 정상 진행되고 입력·전투가 멈춘 채 결과 UI가 표시된다.
+- 특수 하네스에서 수행한 항목 중 실제 게임 경로에 적용되는 항목은 `Game.unity`에서 다시
+  확인한다. 이 최종 확인 전에는 절차 전투 통합 완료로 판정하지 않는다.
 - Web 빌드는 명시적 요청이 없으므로 이 기능의 완료 Gate에는 포함하지 않는다.
 
 ## 40. Game 절차 전투 승격 검증 현황
@@ -2545,6 +2545,7 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.8.0 | 2026-08-07 02:25 KST | 고정 Dev Scene 검증 단계를 제거하고 Game 기반 임시 Scene, 특수 하네스 범위와 `Game.unity` 최종 인수 Gate 정립 | 이서영 |
 | 1.7.2 | 2026-08-07 00:01 KST | 사용자 직접 Game 수동 플레이·두 해상도 시각·최대 예산 성능 Gate 완료 반영 | 이서영 |
 | 1.7.1 | 2026-08-06 23:38 KST | 리뷰 수정 뒤 실제 portal 물리 진입·Scene 정리 회귀 통과와 최종 유휴 Console cursor 이후 오류 0건 반영 | 이서영 |
 | 1.7.0 | 2026-08-06 22:45 KST | 실제 Game 절차 전투 승격의 집중 EditMode·PlayMode 통과 결과, 해결된 중간 실패, 잔여 Console·수동·Web·전체 suite 경계 기록 | 이서영 |

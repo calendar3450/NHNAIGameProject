@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.7.0 |
-| 최종 수정 시간 | 2026-08-06 22:45 KST |
+| 버전 | 0.8.0 |
+| 최종 수정 시간 | 2026-08-07 02:25 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `CONTENT_DATA.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 모드·공유 게임 규칙) |
@@ -580,14 +580,15 @@ MVP에서는 상호작용을 1~2개만 구현합니다.
 
 ### Scene 협업 원칙
 
-2인 개발 중에는 실제 게임 Scene인 `Game.unity`를 안정된 통합본으로 유지한다. 별도의 통합 명령이 없는 동안 각 개발자는 개발용 Scene에서 기능을 구현하고, 검증이 끝난 기능만 통합 담당자가 `Game.unity`에 반영한다.
+`Assets/Scenes/Game.unity`는 최종 게임 구성과 통합 인수의 기준이다. 순수 C# 기능은
+별도 개발 Scene 없이 작성·테스트할 수 있다. Scene 연결이 필요한 작업만 루트 총괄이
+현재 `Game.unity`를 작업별 임시 Scene으로 복제해 반복 구현하고, 승인된 결과를 다시
+`Game.unity`에 반영해 검증한다.
 
-- 코어·카드 개발용 Scene
-- 액션·적 개발용 Scene
-- 병합 전 통합 검증용 Scene
-- 실제 Web 빌드용 `Game.unity`
-
-개발용 Scene의 테스트 배치와 디버그 오브젝트는 실제 게임 콘텐츠로 취급하지 않는다.
+`Game.unity`와 구조가 근본적으로 다른 전용 하네스가 필요하면 목적을 명시하여 새로
+만들거나 기존 특수 Dev Scene을 재사용할 수 있다. 개발 Scene의 테스트 배치와 디버그
+오브젝트는 실제 게임 콘텐츠나 완료 증거로 취급하지 않는다. 기존 Dev Scene의 역사적
+용도와 현재 취급은 `TECH_ARCHITECTURE.md` 3.4절을 따른다.
 
 ### 권장 폴더 구조
 
@@ -605,10 +606,8 @@ Assets/
 │   ├── Tutorial.unity
 │   ├── Game.unity
 │   └── Development/
-│       ├── Dev_CoreCard.unity
-│       ├── Dev_ActionEnemy.unity
-│       ├── Dev_Integration.unity
-│       └── Dev_ProceduralLevel.unity
+│       ├── Dev_<Task>.unity   # Game 기반 작업별 임시 Scene, 필요한 경우에만
+│       └── Dev_*.unity        # 역사적·특수 목적 하네스
 ├── ScriptableObjects/
 │   ├── Cards/
 │   └── Enemies/
@@ -978,6 +977,7 @@ Game과 개발 검증 Scene이 공유하는 catalog에서 관리하고, 기존 �
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 0.8.0 | 2026-08-07 02:25 KST | `Game.unity` 최종 기준, Game 기반 작업별 임시 Scene과 특수 Dev 하네스 예외 반영 | 이서영 |
 | 0.7.0 | 2026-08-06 22:45 KST | 실제 MainMenu·Tutorial·Game 진입과 Boss 보상·FloorPortal·다음 절차 층 reload 흐름 반영, GameClear·무한 층 후속 경계 명시 | 이서영 |
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 민정기 |
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |

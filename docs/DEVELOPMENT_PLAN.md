@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현·검증 결과 반영 |
-| 버전 | 1.3.1 |
-| 최종 수정일 | 2026-08-06 23:38 KST |
+| 버전 | 1.4.0 |
+| 최종 수정일 | 2026-08-07 02:25 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 통합 및 회귀 검토) |
@@ -189,37 +189,30 @@ Assets/Prefabs/
 
 공유 파일을 수정할 때는 작업 시작 전에 담당자를 지정한다.
 
-### 4.4.1 Scene 분리 운영
+### 4.4.1 Scene 운영
 
-실제 게임 통합 Scene과 개발용 Scene을 분리한다.
-
-```text
-Game.unity
-- 실제 데모와 Web 빌드에 사용하는 메인 통합 Scene
-- 별도 통합 명령 전까지 수정 금지
-
-Development/Dev_CoreCard.unity
-- 개발자 A의 코어·카드·모드 전환 기능 작업
-
-Development/Dev_ActionEnemy.unity
-- 개발자 B의 이동·총기·적·탄막 기능 작업
-
-Development/Dev_Integration.unity
-- Game.unity 반영 전 기능 간 연결과 회귀 검증
-```
+`Assets/Scenes/Game.unity`를 최종 게임 통합과 인수 검증의 단일 기준으로 사용한다.
+기능 종류나 개발자에 따라 고정 Dev Scene을 배정하지 않는다.
 
 운영 규칙:
 
-1. 각 개발자는 자신의 개발용 Scene에서 기능을 구현한다.
-2. 기능 브랜치에서는 원칙적으로 `Game.unity` 변경을 포함하지 않는다.
-3. 개발용 Scene에서 기능 테스트와 관련 자동화 테스트를 통과시킨다.
-4. 공용 Prefab과 데이터에 반영할 내용을 정리한다.
-5. `Dev_Integration.unity`에서 두 기능의 연결을 검증한다.
-6. 별도 통합 작업이 승인되면 통합 담당자 한 명이 `Game.unity`에 반영한다.
-7. 통합 커밋에는 기능 개발 변경을 섞지 않고 Scene 연결 변경만 포함한다.
-8. 통합 후 Smoke Test와 PC Web 빌드를 수행한다.
+1. 순수 C# 규칙·서비스·테스트 작업은 개발 Scene 없이 진행한다.
+2. Scene 연결이 필요하면 루트 총괄이 현재 `Game.unity`를 승인된 Unity authoring 경로로
+   작업별 임시 Scene에 복제한다. 정확한 경로와 단일 소유자는 작업 패킷에 기록한다.
+3. 임시 Scene에는 최소한의 테스트 Fixture만 추가하며 다른 작업의 통합 지점으로 쓰지 않는다.
+4. 검증된 공용 Prefab·데이터·GameObject·Component·serialized reference를
+   `Game.unity`에 반영한다. 기존 배선을 그대로 소비하는 순수 C# 변경은 Scene 파일 diff를
+   만들지 않고 `Game.unity` 실제 진입 경로에서 동작만 검증한다.
+5. 루트 총괄은 `Game.unity` 반영 또는 기존 배선 사용을 확인한 뒤 관련 회귀, 참조 무결성,
+   Console을 검증한다. PC Web 빌드는 사용자가 요청한 경우에만 수행한다.
+6. 임시 Scene은 원칙적으로 PR에서 제외하고 정리한다. 장기 보존할 특수 하네스는 목적,
+   소유자, 재사용 전 검증 절차를 명시적으로 승인받는다.
 
-`Game.unity`는 `main` 브랜치처럼 안정 상태를 유지하는 보호 대상으로 취급한다. 개발용 Scene은 기능 브랜치처럼 실험과 반복 구현에 사용한다.
+기존 `Dev_CoreCard`, `Dev_ActionEnemy`, `Dev_Integration`, `Dev_CardGame`,
+`Dev_NewMobShowcase`, `Dev_ProceduralLevel`은 과거 tranche 또는 특수 검증을 위해 생성된
+Scene이다. 현재 고정 개발 단계가 아니며 상세 역사는 `TECH_ARCHITECTURE.md` 3.4절을 따른다.
+기존 경로를 하드코딩한 Editor 도구는 새 작업의 기본 도구로 사용하지 않고, 실행 전 대상
+Scene과 저장 경로를 감사해 명시적으로 승인된 경우에만 사용한다.
 
 ---
 
@@ -386,8 +379,8 @@ docs: update battle state flow
 - 폴더 구조 생성
 - Input System 설정
 - `Bootstrap`, `MainMenu`, `Game` Scene 생성
-- `Development/Dev_CoreCard`, `Dev_ActionEnemy`, `Dev_Integration` Scene 생성
-- `Game.unity` 보호 및 통합 담당 규칙 확정
+- 역사적 초기 기반으로 `Development/Dev_CoreCard`, `Dev_ActionEnemy`, `Dev_Integration` Scene 생성
+- 현재는 `Game.unity` 단일 최종 기준과 작업별 임시 Scene 운영 규칙 적용
 - 최초 빈 Web 빌드
 - Chrome과 Edge 실행 확인
 
@@ -916,8 +909,8 @@ docs: update battle state flow
 | SETUP-003 | 폴더 및 Scene 기반 구성 | A | SETUP-001 |
 | SETUP-004 | Input System 액션 맵 생성 | B | SETUP-001 |
 | SETUP-005 | 최초 PC Web 빌드 | A | SETUP-003 |
-| SETUP-006 | 개발자별 Development Scene 구성 | 공동 | SETUP-003 |
-| SETUP-007 | Game.unity 보호 및 통합 절차 문서화 | A | SETUP-006 |
+| SETUP-006 | Game 기반 작업별 임시 Scene 운영 규칙 구성 | 공동 | SETUP-003 |
+| SETUP-007 | `Game.unity` 최종 통합·인수 절차 문서화 | A | SETUP-006 |
 
 ## 11.2 공통 상태
 
@@ -1010,7 +1003,7 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 | CARD-ENEMY-006 | 실제 common 10장·개발 비교 14장 경로 분리 | 이서영 | CARD-ENEMY-005 | 구현 예정 | EditMode·통합 PlayMode |
 | CARD-ENEMY-007 | 플레이어 Slow 액션 투사체 피해 스냅샷 | 이서영·민정기 | STATUS-004, ACT-003C | 구현 예정 | EditMode·PlayMode·액션 회귀 |
 | CARD-ENEMY-008 | intent forecast·복귀 사유·Slow/Burn/Block 피드백 | 이서영 | CARD-ENEMY-003, CARD-DEMO-002 | 구현 예정 | EditMode·PlayMode·시각 |
-| CARD-ENEMY-009 | 개발 Scene 통합, 전체 회귀와 progress 기록 | 이서영 | CARD-ENEMY-004~008 | 구현 예정 | 전체 EditMode·PlayMode·수동 |
+| CARD-ENEMY-009 | 승인된 특수 하네스 검증, `Game.unity` 최종 통합·전체 회귀와 progress 기록 | 이서영 | CARD-ENEMY-004~008 | 구현 예정 | 전체 EditMode·PlayMode·수동 |
 
 권장 구현 순서는 `001 → 002 → 003 → 004`, `005 → 006`, `007`,
 `003·004 → 008`, 마지막 `009`다. 카드 패턴 피해의 층별 배율은 열린
@@ -1222,7 +1215,7 @@ pending retry의 warm-up 후 managed allocation 0 B/frame, pool 상한, Console 
 | Web 성능 문제 | 제출 실패 | 첫날부터 Web 빌드, 탄환 풀링 |
 | 콘텐츠 제작 과다 | 핵심 기능 지연 | 카드 5장·적 2종 우선 |
 | 전투 규칙 변경 | 재작업 | Decision Log와 미확정 규칙 격리 |
-| Scene/Prefab 충돌 | Git 병합 문제 | 개발자별 Dev Scene 분리, Game.unity 보호, 통합 담당자 단일화 |
+| Scene/Prefab 충돌 | Git 병합 문제 | Scene 작업별 배타 소유권, 필요 시 Game 기반 임시 Scene, 루트 총괄의 Game 통합 단일화 |
 | UI 과투자 | 일정 초과 | 기능 가독성만 우선 |
 | 상태 이상 복잡도 | 통합 버그 | 공통 단위 시간·중첩 엔진을 먼저 만들고 실제 효과는 우선순위대로 적용 |
 | 총기 시스템 확장 | 일정 초과 | 유한 예비 탄약과 단순 재장전만 구현하고 테스트 데이터는 예비 탄약을 크게 설정 |
@@ -1390,6 +1383,10 @@ URL 접속
 
 ## 21. 신규 확정 규칙 작업 반영
 
+이 절의 날짜가 붙은 tranche·Scene 상태는 당시 구현과 검증을 보존한 역사적 기록이다.
+현재 Scene 운영과 완료 기준은 4.4.1절을 우선하며, 과거 Dev Scene 경로를 새 작업의 기본
+경로로 해석하지 않는다.
+
 ### 21.1 추가 필수 작업
 
 ```text
@@ -1404,7 +1401,7 @@ BLOCK-001 시간 만료형 방어도
 CARD-009 카드 모드 세션 재초기화
 ```
 
-### 21.2 M3 Playable Integration Tranche 진행 상태 (2026-07-24)
+### 21.2 M3 Playable Integration Tranche 진행 상태 (역사적 기록, 2026-07-24)
 
 - 완료: `CARD-009`, `CONTENT-004`, `MODE-006`, `MODE-007`, `MODE-010`, `MODE-011`
 - 통합 검증 Scene: `Assets/Scenes/Development/Dev_Integration.unity`
@@ -1430,7 +1427,7 @@ CARD-009 카드 모드 세션 재초기화
 - M3: 카드 세션 재초기화, 방어도, 상태 이상 공통 구조
 - M6: 모드 전환 중 지속 상태 및 재장전 통합 검증
 
-### 21.5 카드 모드 데모 UI tranche 상태 (2026-07-28)
+### 21.5 카드 모드 데모 UI tranche 상태 (역사적 기록, 2026-07-28)
 
 - 계획 ID: `CARD-DEMO-001`~`CARD-DEMO-010`
 - 선행 Gate: `WEAPON-CARD-004` 구현·검증 완료
@@ -1494,7 +1491,7 @@ CARD-009 카드 모드 세션 재초기화
 - 상세 기록:
   `docs/progress/2026-07-28/DEVELOPMENT_SCENE_VISUAL_REGRESSION_2026-07-28.md`
 
-### 21.10 MVP 카드 구현과 Scene 버퍼 (2026-07-31)
+### 21.10 MVP 카드 구현과 Scene 버퍼 (역사적 기록, 2026-07-31)
 
 - 공통 카드 실행 경로, 화상 중첩, Block 기반 연산, 화염 방패 반응,
   둔화 투사체 발사 스냅샷 구현
@@ -1540,6 +1537,7 @@ CARD-009 카드 모드 세션 재초기화
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.4.0 | 2026-08-07 02:25 KST | 고정 Dev Scene 분업·중간 통합 단계를 폐지하고 `Game.unity` 기준 작업별 임시 Scene, 특수 하네스와 역사 기록 경계 반영 | 이서영 |
 | 1.3.1 | 2026-08-06 23:38 KST | 원자적 Game 선행 preflight authoring 경로와 최종 유휴 Console 0건 확인 반영 | 이서영 |
 | 1.3.0 | 2026-08-06 22:45 KST | DUNGEON-017 공용 catalog·실제 Game delta 승격·다음 층 흐름과 집중 자동 통과·잔여 수동 Gate 반영 | 이서영 |
 | 1.2.1 | 2026-08-06 KST | 8~24 일반 조우 리밸런스, 전체 최대 24·예상 동시 최대 12와 30개 indicator pool 분리 반영 | 이서영 |
