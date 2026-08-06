@@ -1,4 +1,6 @@
+using System;
 using System.Linq;
+using System.Reflection;
 using Game.ActionMode;
 using Game.Battle;
 using Game.GameFlow;
@@ -75,10 +77,48 @@ namespace Game.Tests.EditMode
             AssertReference(coordinatorObject, "_minimapPresenter");
             AssertReference(coordinatorObject, "_fogPresenter");
             AssertReference(coordinatorObject, "_loadingPresenter");
-            AssertReference(coordinatorObject, "_bossEnemyPrefab");
-            AssertArrayReferences(coordinatorObject, "_earlyEnemyPrefabs");
-            AssertArrayReferences(coordinatorObject, "_midEnemyPrefabs");
-            AssertArrayReferences(coordinatorObject, "_lateEnemyPrefabs");
+            AssertReference(coordinatorObject, "_normalEnemyEncounterSettings");
+            Assert.That(
+                AssetDatabase.GetAssetPath(coordinatorObject
+                    .FindProperty("_normalEnemyEncounterSettings").objectReferenceValue),
+                Is.EqualTo("Assets/ScriptableObjects/Combat/NormalEnemyEncounterSettings.asset"));
+            AssertReference(coordinatorObject, "_normalEnemyEncounterCatalog");
+            var encounterCatalog = coordinatorObject
+                .FindProperty("_normalEnemyEncounterCatalog").objectReferenceValue
+                as NormalEnemyEncounterCatalog;
+            Assert.That(encounterCatalog, Is.Not.Null);
+            Assert.That(
+                AssetDatabase.GetAssetPath(encounterCatalog),
+                Is.EqualTo("Assets/ScriptableObjects/Combat/NormalEnemyEncounterCatalog.asset"));
+            bool catalogValid = InvokeCatalogPreflight(encounterCatalog, out string catalogError);
+            Assert.That(
+                catalogValid,
+                Is.True,
+                catalogError);
+            Assert.That(coordinatorObject.FindProperty("_bossEnemyPrefab"), Is.Null);
+            Assert.That(coordinatorObject.FindProperty("_earlyEnemyPrefabs"), Is.Null);
+            Assert.That(coordinatorObject.FindProperty("_midEnemyPrefabs"), Is.Null);
+            Assert.That(coordinatorObject.FindProperty("_lateEnemyPrefabs"), Is.Null);
+
+            OffscreenEnemyIndicatorPresenter indicators =
+                FindComponents<OffscreenEnemyIndicatorPresenter>(scene).Single();
+            var indicatorObject = new SerializedObject(indicators);
+            AssertReference(indicatorObject, "_battle");
+            AssertReference(indicatorObject, "_camera");
+            AssertReference(indicatorObject, "_root");
+            AssertReference(indicatorObject, "_template");
+            AssertReference(indicatorObject, "_settings");
+            Assert.That(
+                indicatorObject.FindProperty("_settings").objectReferenceValue,
+                Is.SameAs(coordinatorObject.FindProperty("_normalEnemyEncounterSettings").objectReferenceValue));
+            GameObject indicatorRoot = FindByName(scene, "OffscreenEnemyIndicators");
+            GameObject indicatorTemplate = FindByName(scene, "OffscreenEnemyIndicatorTemplate");
+            Assert.That(indicatorRoot, Is.Not.Null);
+            Assert.That(indicatorTemplate, Is.Not.Null);
+            Assert.That(indicatorTemplate.GetComponentsInChildren<Image>(true), Has.Length.EqualTo(4));
+            Assert.That(indicatorRoot.transform.GetSiblingIndex(),
+                Is.LessThan(FindByName(scene, "M3CardBattlePanel").transform.GetSiblingIndex()));
+            Assert.That(FindComponents<OffscreenEnemyIndicatorPresenter>(scene), Has.Length.EqualTo(1));
 
             var minimapObject = new SerializedObject(
                 FindComponents<ProceduralMinimapPresenter>(scene).Single());
@@ -246,6 +286,23 @@ namespace Game.Tests.EditMode
                 Assert.That(property.GetArrayElementAtIndex(index).objectReferenceValue,
                     Is.Not.Null, $"{propertyPath}[{index}]");
             }
+        }
+
+        private static bool InvokeCatalogPreflight(
+            NormalEnemyEncounterCatalog catalog,
+            out string error)
+        {
+            Type builderType = Type.GetType(
+                "Game.EditorTools.ProceduralLevelSceneBuilder, Assembly-CSharp-Editor");
+            Assert.That(builderType, Is.Not.Null);
+            MethodInfo method = builderType.GetMethod(
+                "TryValidateEncounterCatalog",
+                BindingFlags.Public | BindingFlags.Static);
+            Assert.That(method, Is.Not.Null);
+            object[] arguments = { catalog, null };
+            bool result = (bool)method.Invoke(null, arguments);
+            error = arguments[1] as string;
+            return result;
         }
 
         private static T[] FindComponents<T>(Scene scene) where T : Component =>

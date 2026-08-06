@@ -5,11 +5,11 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 1.5.0 |
-| 최종 수정일 | 2026-08-05 KST |
+| 버전 | 1.7.2 |
+| 최종 수정일 | 2026-08-07 00:01 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
-| 필수 공유 대상 | 민정기 (플레이어 Slow의 액션 투사체 직접 피해 스냅샷 및 액션 회귀 검토) |
+| 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 및 액션 회귀 검토) |
 
 ---
 
@@ -317,8 +317,9 @@ EnterActionMode_WhenElapsedTimeIsLessThan20Seconds_ReturnsFalse()
 | CORE-E-022 | 사망 적 선택 | 거부 |
 | CORE-E-023 | 모드 변경 | 현재 모드 갱신 |
 | CORE-E-024 | 전투 종료 | 결과가 한 번만 확정 |
-| CORE-E-025 | 모든 적 사망 | 승리 조건 true |
-| CORE-E-026 | 일부 적 생존 | 승리 조건 false |
+| CORE-E-025 | 실제 생존 적 0·미소환 예약 0 | 승리 조건 true |
+| CORE-E-026 | 일부 적 생존 또는 미소환 예약 존재 | 승리 조건 false |
+| CORE-E-027 | 플레이어와 마지막 실제 적 동시 사망 | 예약 수와 무관하게 패배 우선, 결과 1회 확정 |
 
 ---
 
@@ -602,7 +603,7 @@ PlayMode:
 | STATE-E-004 | `ModeTransitionToCard` | 전환 완료 | `CardMode` |
 | STATE-E-005 | `CardMode` | 액션 진입 승인 | `ModeTransitionToAction` |
 | STATE-E-006 | `ModeTransitionToAction` | 전환 완료 | `ActionMode` |
-| STATE-E-007 | 전투 상태 | 모든 적 사망 | `BattleResolving` |
+| STATE-E-007 | 전투 상태 | 실제 생존 적 0·미소환 예약 0 | `BattleResolving` |
 | STATE-E-008 | `BattleResolving` | 일반 승리 | `BattleEnded` |
 | STATE-E-009 | `BattleEnded` | 보상 존재 | `RewardGenerating` |
 
@@ -687,19 +688,20 @@ PlayMode:
 
 | ID | 테스트 | 기대 결과 |
 |---|---|---|
-| FLOW-E-001 | 마지막 적 카드 피해 사망 | 승리 |
-| FLOW-P-002 | 마지막 적 총알 사망 | 승리 |
-| FLOW-E-003 | 상태 이상으로 사망 | 승리 |
+| FLOW-E-001 | 마지막 실제 적 카드 피해 사망, 예약 없음 | 승리 |
+| FLOW-P-002 | 마지막 실제 적 총알 사망, 예약 없음 | 승리 |
+| FLOW-E-003 | 상태 이상으로 마지막 실제 적 사망, 예약 없음 | 승리 |
 | FLOW-P-004 | 액션 모드에서 적 일부 생존 | 전투 유지 |
 | FLOW-P-004A | 카드 대상 적 사망, 다른 적 생존 | 액션 모드 자동 복귀 |
-| FLOW-P-004B | 카드 대상 적 사망, 모든 적 사망 | 전투 승리 |
+| FLOW-P-004B | 카드 대상 적 사망, 실제 생존 적·예약 모두 0 | 전투 승리 |
+| FLOW-P-004C | 마지막 실제 적 사망, 미소환 예약 존재 | 승리·문 해제 차단 |
 | FLOW-P-005 | 플레이어 사망 | GameOver |
 | FLOW-P-006 | 전투 종료 | 입력 차단 |
 | FLOW-E-007 | 화염 방패 반응 중 양측 치명 | 반응을 끝까지 해결한 뒤 패배 |
 | FLOW-P-007 | 전투 종료 | 탄환 정리 |
 | FLOW-P-008 | 전투 종료 | 적 AI 정지 |
 | FLOW-P-009 | 승리 | 보상 화면 |
-| FLOW-P-010 | 보스 승리 | GameClear 또는 FloorCompleted |
+| FLOW-P-010 | 보스 승리·보상 완료 | FloorPortal 활성화, 진입 시 `AdvanceFloor()` 정확히 1회와 Game reload |
 | FLOW-P-011 | 종료 이벤트 | 1회 발생 |
 | FLOW-P-012 | 사망 후 피해 | 결과 변경 없음 |
 | FLOW-E-013 | 플레이어와 마지막 적 동시 사망 | 플레이어 패배 |
@@ -735,7 +737,7 @@ PlayMode:
 | REWARD-P-014 | 선택 후 | 나머지 선택 불가 |
 | REWARD-P-015 | 적용 완료 | 다음 방 진입 가능 |
 | REWARD-E-020 | 보스 보상 생성 | 후보 5개 생성, 총기 후보 1개 보장 |
-| REWARD-P-021 | 보스 보상 선택 | 1개 적용 후 GameClear 진행 |
+| REWARD-P-021 | 보스 보상 선택 | 1개 적용 후 FloorPortal 활성화 |
 
 ---
 
@@ -806,7 +808,7 @@ REG-P-001
 | UI-P-010 | 전환 중 | 모든 전투 버튼 비활성 |
 | UI-P-011 | 보상 선택 | 하나만 선택 |
 | UI-P-012 | GameOver | 전투 UI 비활성 |
-| UI-P-013 | GameClear | 클리어 UI 표시 |
+| UI-P-013 | FloorPortal | Boss 보상 완료 전 비활성, 완료 후 활성 |
 
 시각적 품질은 수동 테스트로 검증한다.
 
@@ -1226,7 +1228,7 @@ Scene YAML을 AI가 직접 편집하지 않는다.
 - 선택 적만 카드 행동 수행
 - 비선택 적 이동·공격·탄막 정지
 - 선택 적 사망 후 다른 적 생존 시 액션 자동 복귀
-- 모든 적 사망 시 전투 종료
+- 실제 생존 적과 미소환 예약이 모두 0일 때 전투 종료
 
 관련 테스트:
 
@@ -2406,8 +2408,8 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 | DUNGEON-E-001 | 같은 Seed 계획 생성 | 15~20방 역할·연결 ID·그래프 거리·난이도·footprint·문·통로·장애물·anchor snapshot이 동일 |
 | DUNGEON-E-002 | 계획 검증기 | 시작 1, 직행 일반 6, 분기 일반 6~11, 안전 상자 1, 보스 1과 전체 도달성·양방향 연결·외접 비율 1.4:1 이하를 만족 |
 | DUNGEON-E-003 | 보스 직행 경로 | 시작→보스 최단 거리가 7간선이고 C1~C6 전투방 6개를 경유 |
-| DUNGEON-E-004 | 거리 계층 분위수 | 같은 거리 방은 같은 하·중·상 계층이고 전체 분포가 3:4:3 목표의 계층별 ±1방이며 적 총수 2/3/4와 상위 적·증원을 정확히 결정 |
-| DUNGEON-E-005 | 증원 추적 | 최초 적 사망 뒤 증원을 등록하면 증원 사망 전 전투 완료가 발생하지 않음 |
+| DUNGEON-E-004 | 거리 계층 분위수와 면적 예산 | 같은 거리 방은 같은 Early/Mid/Late band이고 전체 분포가 3:4:3 목표의 계층별 ±1방이며 `WalkableCells.Count` 5구간×3 band의 8~24 전체 적 예산을 정확히 결정 |
+| DUNGEON-E-005 | 1~2회 증원 추적 | Early 또는 소형 이하는 1회, Mid·Late 중형 이상은 2회이며 실제 생존 적 또는 미소환 예약이 남으면 전투 완료가 발생하지 않음 |
 | DUNGEON-E-006 | 런타임 Room 등록 | 중복 등록은 중복 event 구독·중복 스폰을 만들지 않음 |
 | DUNGEON-E-007 | 안전 상자 token | 선택·skip·이탈은 정확히 한 번 완료, 기술 실패는 완료하지 않음 |
 | DUNGEON-E-008 | geometry Seed 재현·다양성 | 같은 Seed는 graph·footprint·문·corridor·hazard·anchor가 같고 독립 고정 Seed corpus는 구조 분포·중복률 기록을 생성 |
@@ -2425,6 +2427,24 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 | DUNGEON-E-020 | 미니맵 snapshot | 방문 방은 실루엣, 인접 미확인 방은 일반 표식과 전체 연결선, 보스는 비색상 표식이며 카드 모드에서 표시만 숨김 |
 | DUNGEON-E-021 | 바닥 타일 가중 선택 | 같은 Seed·cell은 같은 타일을 선택하고 다른 Seed는 충분히 다른 분포를 만들며 35:24:18:12:8:3 목표 비율과 잘못된 가중치 거절을 검증 |
 | DUNGEON-E-022 | 미니맵 축소 레이아웃 | 1280×720과 1920×1080에서 패널 434×314, 콘텐츠 407×257, 우측·상단 여백 20을 유지하고 제목 22·표식 20·표식 rect 28×28은 보존 |
+| DUNGEON-E-023 | 면적 경계값 | `WalkableCells.Count` 775/776/819/820/847/848/881/882가 초소형/소형/중형/대형/초대형 경계에 정확히 배치 |
+| DUNGEON-E-024 | 파동 분할 | 1회는 약 60/40, 2회는 약 50/25/25이고 정수 나머지는 초기 파동부터 배정되며 합계는 전체 예산과 동일 |
+| DUNGEON-E-025 | 증원 임계·재무장 | 첫 파동은 초기 목표의 생존 50% 이하가 된 처치에서 자격을 얻고, 후속 파동도 같은 고정 임계값을 사용한다. 직전 증원 실제 등록 뒤 임계 초과 새 처치는 거부하고 임계값 이하가 되는 새 처치에서만 자격 획득 |
+| DUNGEON-E-026 | 구성 역할 프로필 | `EnemyData.Id`, 이동 패턴, `ActionList`의 투사체 행동으로 프로필을 만들며 설정에 없는 개별 적 역할을 추론하지 않음 |
+| DUNGEON-E-027 | 파동 구성 제약·공정성 | 고정형 최대 1/3, 투사체 가능 적 최소 1, 3체/6체 최소 2종/3종과 Mid·Late 상위 풀 몫을 절대 조건으로 만족한다. 엄격한 풀 소진과 충돌하면 부적격 후보를 연기하고 누적 사용 횟수·직전 파동·현재 파동 다양성·파생 Seed 순으로 반복을 최소화하며, 절대 조건 자체가 불가능하면 설정 오류 |
+| DUNGEON-E-028 | 구성·위치 Seed 영역 분리 | 같은 dungeon Seed·방 ID·wave·spawn 순번과 후보 snapshot은 호출 순서와 무관하게 같은 구성·위치를 재현하며 한 영역의 호출이 다른 영역을 소비하지 않음 |
+| DUNGEON-E-029 | 후보 균등 선택 | 대칭 후보와 고정 다수 Seed에서 정렬 순서·영역 편향이 사전 통계 허용 범위 안이며 모든 유효 후보가 동등 확률 |
+| DUNGEON-E-030 | 안전 제외 | 벽·pit 인접 1셀, 모든 문 접근 4셀, 상자·출구 2셀, 플레이어 4셀, 적 중심 2셀과 최대 반경 0.5 unit을 위반한 후보 거절 |
+| DUNGEON-E-031 | 다중 진입 정적 검증 | 모든 합법적 출입구 진입 영역 합집합과 적 간격을 적용해 초기 동시 배치 목표를 확보하지 못하면 입장 전 계획 거절 |
+| DUNGEON-E-032 | 실제 입장 원자 검증 | 현재 플레이어 위치로 초기 파동 전체를 다시 검사하고 실패하면 적 생성·문 잠금·`BattleContext` 시작이 모두 0 |
+| DUNGEON-E-033 | 동적 점유 대기 | 증원 후보 부족 시 안전·예산을 낮추지 않고 예약을 유지하며 적 사망·player cell 변경·0.25초 retry tick에서 재평가 |
+| DUNGEON-E-034 | 파동 원자 등록·rollback | prefab·`EnemyData`·`ActionList`·collider·중복 사전 검증과 전체 생성·초기화·두 등록소 commit이 모두 성공해야 예약 소비, 중간 실패는 객체·등록을 전부 복구 |
+| DUNGEON-E-035 | 카드 처치 예약 | 카드 모드 처치는 다음 파동 하나만 `PendingMode`로 만들고 복귀 완료 전 실제 생성 0, 복귀 뒤 안전 위치에서 정확히 한 파동 소환 |
+| DUNGEON-E-036 | 예약 수명주기 | 모드 전환·Pause는 예약 유지, 플레이어 사망·런 종료·조우 취소·Scene 종료·비정상 이탈·controller teardown은 폐기, 새 조우 승계 0 |
+| DUNGEON-E-037 | 안전 Seed 재인증 | 기존 8개 자동 승계 없이 topology·연결·상호작용·조우 구성·초기 원자 배치를 통과한 정확히 16개만 pool에 포함 |
+| DUNGEON-E-038 | fail-closed fallback | 제한 후보와 16 Seed가 모두 실패하면 예산·간격·안전을 완화하거나 무한 재시도하지 않고 Seed·방 ID·크기·요구/가능 수·단계 오류 반환 |
+| DUNGEON-E-039 | 꺾쇠 순수 계산 | 플레이어→적 직선과 48px inset rect 교점, 적 방향 회전, collider bounds가 rect에 닿는 순간 숨김을 상하좌우·모서리에서 검증 |
+| DUNGEON-E-040 | 꺾쇠 중첩·설정 | 안정적인 적 ID 순서로 그대로 중첩하고 분산·군집 없음, 22px arm·4px 두께·64도·색/alpha·2px 외곽선의 중앙 설정 변경 반영 |
 
 ### 39.2 PlayMode와 수동 Gate
 
@@ -2436,7 +2456,12 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
   내부 neck·여러 문·긴 방에서도 방 중앙을 포함한 모든 이동 가능 영역을 통과한다.
 - pit 보행 진입은 낙하·환경 피해·walkable 안전 위치 복귀를 만들고 대시 중에는
   낙하하지 않아야 한다. plan pit cell과 `HazardPit` 판정 영역은 일치해야 한다.
-- 일반방 최초 진입 시 모든 문이 잠기고, 최초 적·증원 모두 처치한 뒤에만 다시 열린다.
+- 일반방 최초 진입 시 모든 문이 잠기고, 실제 생존 적과 계획·예약 미소환 증원이 모두
+  0이 된 뒤에만 다시 열린다. 카드 모드 처치는 다음 파동 하나만 예약하고 액션 복귀 뒤
+  실제 소환하며, 직전 증원 등록 전 누적 처치로 두 파동을 연쇄 소환하지 않는다.
+- 초기 파동은 실제 플레이어 위치와 모든 합법적 출입구의 진입 영역을 포함해 전체를
+  원자 검증한다. 증원은 동적 점유가 해소될 때까지 일부 소환 없이 대기하고, 생성·초기화·
+  `RoomBattleTracker`·`BattleContext` 등록 중 하나라도 실패하면 batch 전체가 rollback된다.
 - 문 sprite는 벽 연장선상에 있고 열림·전투 잠금·클리어 해제 상태가 Collider와 같은
   프레임에 일치하며, 보스 문은 색 없이도 일반 문과 구분되어야 한다.
 - 이전 방문 방으로 되돌아갈 수 있고, 분기 미클리어 상태에서도 C6을 클리어하면 보스
@@ -2459,13 +2484,72 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
   대표 직행의 Start 제어 가능 시점부터 보스 처치 보상 등장까지 10~15분과 생성 시간을
   Seed·경로·전투/보상 수·pause·사망·재시도 포함 여부와 함께 관찰 기록한다. 생성 2초는
   권장 관찰값이며 완료 실패 기준으로 사용하지 않는다.
+- 1280×720과 1920×1080에서 활성 방의 화면 밖 실제 생존 적마다 action-mode 꺾쇠가
+  플레이어-적 직선 위에 표시되고 적 bounds가 48px 표시 해제 여백에 닿는 순간 사라지는지
+  확인한다. 초기 적과 화면 밖 증원에 동일하게 적용하고 카드 모드·사망 적·미소환 예약에는
+  표시하지 않는다. 같은 방향은 ID 순서로 중첩하며 HUD/minimap 회피로 방향을 왜곡하지 않는다.
+- 초소형 Early, 중형 Mid, 초대형 Late를 수동 플레이해 피할 가치가 있는 탄막과 전투
+  압박 지속을 함께 기록한다. 액션 활성 전투 시간 Early 45~75초, Mid 60~90초,
+  Late 90~120초는 관측 범위이며 벗어나도 자동 실패나 완료 차단으로 처리하지 않는다.
+- 전체 최대 24체·예상 동시 최대 12체인 Late 조우에서 CPU frame time, projectile 수,
+  화면 혼잡을 관측한다. 적 예산과 독립된 꺾쇠 pool은 30개를 유지하며 indicator와 pending
+  retry가 warm-up 뒤 managed allocation 0 B/frame인지 확인한다. frame time 자체는 이번
+  기능의 자동 합격 임계값이 아니다.
 - 체력 0에서는 GameOver가 정상 진행되고 입력·전투가 멈춘 채 결과 UI가 표시된다.
 - Web 빌드는 명시적 요청이 없으므로 이 기능의 완료 Gate에는 포함하지 않는다.
 
-## 40. 변경 이력
+## 40. Game 절차 전투 승격 검증 현황
+
+### 40.1 현재 확인된 자동 결과
+
+- 재컴파일: `completed`, `failed=false`
+- EditMode:
+  - `NormalEnemyEncounterCatalogTests` 16/16
+  - `ProceduralLevelSceneStructureTests` 2/2
+  - `ProceduralCombatPromotionSceneStructureTests` 4/4
+  - `NormalEnemyEncounterPolicyTests` 26/26
+  - `EnemyWaveCompositionPolicyTests` 18/18
+  - `EnemySpawnPlacementPolicyTests` 17/17
+  - `RoomSpawnPointTests` 17/17
+  - `RoomReinforcementStateMachineTests` 8/8
+  - `RoomBattleTrackerTests` 15/15
+  - `OffscreenEnemyIndicatorMathTests` 10/10
+  - `RunProgressTests` 33/33
+- PlayMode:
+  - `ProceduralCombatPromotionPlayModeTests` 2/2: Game smoke·indicator와 Boss 보상,
+    portal, 단일 reload, 다음 계획, 체력 이월
+  - `MainMenuPlayModeTests` 4/4: 첫 실행 `Tutorial` 경로 포함
+  - `ProceduralLevelScenePlayModeTests` 9/9
+  - `ProceduralRoomCombatPlayModeTests` 13/13
+  - `OffscreenEnemyIndicatorPlayModeTests` 3/3: 결합 절차 테스트 뒤 재실행도 통과
+  - 결합 `testName=Procedural` 31/31
+  - 결합 순서 뒤 `ProjectileCollisionTests` 10/10
+
+초기 test-first missing type compile red, delegate compile 문제, 적 1체 indicator assertion 오류,
+`NewScene(Single)` 뒤 settings/catalog asset wrapper 무효화 문제는 구현 중간에 수정되었다.
+마지막 항목은 Scene 생성 뒤 settings/catalog를 다시 로드하도록 해결했으며 위 현재 결과에는
+남아 있는 실패로 집계하지 않는다.
+
+### 40.2 검증 경계
+
+- 현재 live Editor는 Play Mode 종료·컴파일 유휴 상태이며, Pipeline Console cursor
+  `299959` 이후 새 error/exception은 0건이다. cursor 이전의 취소된 잘못된 전체-suite
+  실행 로그는 현재 결과로 사용하지 않는다.
+- 전체 EditMode·PlayMode suite는 실행하지 않았다. 위 집중 fixture가 승인된 필수 Gate다.
+- 사용자가 실제 Game에서 1280×720·1920×1080 indicator 위치·표시 해제 여백·UI 비간섭,
+  Early/Mid/Late 전투 밀도·탄막 압박, 최대 예산 상황의 플레이 성능과 전투 종료를 직접
+  확인하고 수동 Gate 완료를 보고했다. 시간 범위는 관찰값이지 자동 합격 기준이 아니다.
+- Web 빌드·브라우저 검증은 요청되지 않아 실행하지 않았다.
+
+## 41. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.7.2 | 2026-08-07 00:01 KST | 사용자 직접 Game 수동 플레이·두 해상도 시각·최대 예산 성능 Gate 완료 반영 | 이서영 |
+| 1.7.1 | 2026-08-06 23:38 KST | 리뷰 수정 뒤 실제 portal 물리 진입·Scene 정리 회귀 통과와 최종 유휴 Console cursor 이후 오류 0건 반영 | 이서영 |
+| 1.7.0 | 2026-08-06 22:45 KST | 실제 Game 절차 전투 승격의 집중 EditMode·PlayMode 통과 결과, 해결된 중간 실패, 잔여 Console·수동·Web·전체 suite 경계 기록 | 이서영 |
+| 1.6.1 | 2026-08-06 KST | 8~24 예산, 전체 최대 24·예상 동시 최대 12와 모든 증원의 고정 임계 경계 회귀 기대값 반영 | 이서영 |
+| 1.6.0 | 2026-08-06 KST | 5×3 예산·1~2회 증원, 절대 구성 조건·사용 횟수 기반 유형 공정성, 결정론적 원자 배치, 16 Seed, 공유 완료 Gate, 카드 예약과 action 꺾쇠 자동·수동 기대값 동기화 | 이서영 |
 | 0.9.1 | 2026-08-01 03:56 KST | Web 빌드를 사용자 명시 요청 시에만 수행하는 프로젝트 공통 정책으로 기존 일일 실행 문구를 동기화 | 이서영 |
 | 0.9.0 | 2026-08-01 02:54 KST | 신규 MVP 카드 원화 10종의 정확한 ID·경로·고유성·Import·fallback 배제·Builder 원자성/재실행·직접 바인딩·두 해상도 시각 검증 계약 추가, Web 빌드는 명시 요청 시에만 수행하도록 범위 확정 | 이서영 |
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |

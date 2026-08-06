@@ -6,6 +6,7 @@ using System.Reflection;
 using Game.ActionMode;
 using Game.Battle;
 using Game.Core.Runtime;
+using Game.Enemies;
 using Game.GameFlow;
 using Game.GameFlow.ProceduralLevel;
 using Game.Rewards;
@@ -78,18 +79,40 @@ namespace Game.Tests.PlayMode
             }
 
             yield return EnterRoom(coordinator, battle, reinforcementRoom.Id);
+            DungeonRoomGeometryPlan reinforcementGeometry =
+                coordinator.CurrentPlan.Geometry.RoomById(reinforcementRoom.Id);
             RoomEncounterPlan expectedEncounter = NormalEnemyEncounterPolicy.CreatePlan(
-                coordinator.CurrentPlan.GetShortestGraphDistance(
-                    coordinator.CurrentPlan.StartRoomId,
-                    reinforcementRoom.Id),
-                reinforcementRoom.EncounterBand);
-            Assert.That(expectedEncounter.ReinforcementWeakEnemyCount, Is.GreaterThan(0));
+                reinforcementGeometry.WalkableCells.Count,
+                reinforcementRoom.EncounterBand,
+                NormalEnemyEncounterTuning.CreateDefault());
+            Assert.That(expectedEncounter.ReinforcementWaveCount, Is.GreaterThan(0));
             int initialCount = battle.Context.EnemyStates.Count;
             Assert.That(initialCount, Is.EqualTo(expectedEncounter.InitialEnemyCount));
-            EnemyState first = battle.Context.EnemyStates.First(state => !state.IsDead);
-            first.ApplyDamage(first.MaxHealth);
+            Assert.That(
+                battle.PendingReinforcementReservationCount,
+                Is.EqualTo(expectedEncounter.TotalEnemyCount - expectedEncounter.InitialEnemyCount));
+            EnemyState[] initialEnemies = battle.Context.EnemyStates.ToArray();
+            battle.Context.CurrentBattleMode = BattleMode.CardMode;
+            foreach (EnemyState enemy in initialEnemies)
+            {
+                enemy.ApplyDamage(enemy.MaxHealth);
+            }
             yield return null;
+
+            Assert.That(battle.Context.EnemyStates.Count, Is.EqualTo(initialCount));
+            Assert.That(battle.PendingReinforcementReservationCount, Is.GreaterThan(0));
+            Assert.That(battle.Context.EvaluateBattleResult(), Is.EqualTo(BattleResult.None));
+            Assert.That(battle.ActiveRoom, Is.Not.Null);
+            Assert.That(ActiveDoorCount(), Is.GreaterThan(0));
+
+            battle.Context.CurrentBattleMode = BattleMode.ActionMode;
+            battle.NotifyActionModeResumed();
+            yield return null;
+
             Assert.That(battle.Context.EnemyStates.Count, Is.GreaterThan(initialCount));
+            int countAfterResume = battle.Context.EnemyStates.Count;
+            battle.NotifyActionModeResumed();
+            Assert.That(battle.Context.EnemyStates.Count, Is.EqualTo(countAfterResume));
             Assert.That(ActiveDoorCount(), Is.GreaterThan(0));
 
             KillEveryEnemy(battle.Context);
@@ -100,20 +123,147 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator TwoWaveActionReinforcement_ReusesThresholdAfterFirstCommit()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadFloor(42, value => coordinator = value);
+            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            DungeonRoomPlan reinforcementRoom = FindTwoReinforcementRoom(coordinator);
+            yield return EnterRoomAlongShortestPath(
+                coordinator,
+                battle,
+                reinforcementRoom.Id);
+
+            RoomEncounterPlan expectedEncounter = CreateExpectedEncounter(
+                coordinator,
+                reinforcementRoom);
+            Assert.That(expectedEncounter.ReinforcementWaveCount, Is.EqualTo(2));
+            int threshold = expectedEncounter.ReinforcementTriggerAliveCount;
+            int initialRegistered = battle.Context.EnemyStates.Count;
+
+            KillUntilLiveCount(battle.Context, threshold + 1);
+            yield return null;
+            Assert.That(battle.Context.EnemyStates.Count, Is.EqualTo(initialRegistered));
+
+            KillOneEnemy(battle.Context);
+            yield return null;
+            int afterFirstCommit = battle.Context.EnemyStates.Count;
+            Assert.That(
+                afterFirstCommit,
+                Is.EqualTo(initialRegistered + expectedEncounter.WaveEnemyCounts[1]));
+
+            KillUntilLiveCount(battle.Context, threshold + 1);
+            yield return null;
+            Assert.That(battle.Context.EnemyStates.Count, Is.EqualTo(afterFirstCommit));
+
+            KillOneEnemy(battle.Context);
+            yield return null;
+            Assert.That(
+                battle.Context.EnemyStates.Count,
+                Is.EqualTo(afterFirstCommit + expectedEncounter.WaveEnemyCounts[2]));
+            Assert.That(battle.PendingReinforcementReservationCount, Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator TwoWaveCardReinforcement_CardCleanupCommitsOneWaveThenNewDeathCommitsSecond()
+        {
+            ProceduralLevelCoordinator coordinator = null;
+            yield return LoadFloor(42, value => coordinator = value);
+            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            BattleModeController mode = Object.FindAnyObjectByType<BattleModeController>();
+            DungeonRoomPlan reinforcementRoom = FindTwoReinforcementRoom(coordinator);
+            yield return EnterRoomAlongShortestPath(
+                coordinator,
+                battle,
+                reinforcementRoom.Id);
+
+            RoomEncounterPlan expectedEncounter = CreateExpectedEncounter(
+                coordinator,
+                reinforcementRoom);
+            Assert.That(expectedEncounter.ReinforcementWaveCount, Is.EqualTo(2));
+            int fixedThreshold = expectedEncounter.ReinforcementTriggerAliveCount;
+            int initialRegistered = battle.Context.EnemyStates.Count;
+            EnemyController selectedTarget = battle.ActiveRoom.Enemies
+                .First(enemy => enemy != null && enemy.State != null && !enemy.State.IsDead);
+            EnterCardMode(mode, selectedTarget);
+
+            Assert.That(mode.HasActiveCardSession, Is.True);
+            Assert.That(battle.Context.CurrentBattleMode, Is.EqualTo(BattleMode.CardMode));
+            KillUntilLiveCountExcept(
+                battle.Context,
+                fixedThreshold + 1,
+                selectedTarget.State);
+            Assert.That(
+                battle.Context.EnemyStates.Count(state => !state.IsDead),
+                Is.EqualTo(fixedThreshold + 1));
+            Assert.That(battle.Context.EnemyStates.Count, Is.EqualTo(initialRegistered));
+            Assert.That(
+                battle.PendingReinforcementReservationCount,
+                Is.EqualTo(expectedEncounter.WaveEnemyCounts[1] + expectedEncounter.WaveEnemyCounts[2]));
+            selectedTarget.State.ApplyDamage(selectedTarget.State.MaxHealth);
+            yield return null;
+
+            int afterFirstCommit = battle.Context.EnemyStates.Count;
+            Assert.That(mode.HasActiveCardSession, Is.False);
+            Assert.That(battle.Context.CurrentBattleMode, Is.EqualTo(BattleMode.ActionMode));
+            Assert.That(
+                afterFirstCommit,
+                Is.EqualTo(initialRegistered + expectedEncounter.WaveEnemyCounts[1]));
+            Assert.That(
+                battle.PendingReinforcementReservationCount,
+                Is.EqualTo(expectedEncounter.WaveEnemyCounts[2]));
+
+            KillUntilLiveCount(battle.Context, fixedThreshold + 1);
+            yield return null;
+            Assert.That(
+                battle.Context.EnemyStates.Count(state => !state.IsDead),
+                Is.EqualTo(fixedThreshold + 1));
+            Assert.That(battle.Context.EnemyStates.Count, Is.EqualTo(afterFirstCommit));
+            Assert.That(
+                battle.PendingReinforcementReservationCount,
+                Is.EqualTo(expectedEncounter.WaveEnemyCounts[2]));
+
+            KillOneEnemy(battle.Context);
+            yield return null;
+
+            Assert.That(
+                battle.Context.EnemyStates.Count,
+                Is.EqualTo(afterFirstCommit + expectedEncounter.WaveEnemyCounts[2]));
+            Assert.That(battle.PendingReinforcementReservationCount, Is.Zero);
+        }
+
+        [UnityTest]
         public IEnumerator SameWallDoors_LockAndUnlockTogether()
         {
             ProceduralLevelCoordinator coordinator = null;
             yield return LoadFloor(42, value => coordinator = value);
             ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
-            string[] pathToHub = { "C1", "C2", "Branch1", "Branch2" };
-            foreach (string roomId in pathToHub.Take(pathToHub.Length - 1))
+            DungeonRoomPlan hubRoom = coordinator.CurrentPlan.Rooms
+                .Where(room => room.Kind == DungeonRoomKind.DirectCombat)
+                .FirstOrDefault(room => coordinator.CurrentPlan.Geometry.RoomById(room.Id).Doors
+                    .GroupBy(door => door.Direction)
+                    .Any(group => group.Count() == 2));
+            Assert.That(hubRoom, Is.Not.Null, "The validated layout must contain a combat room with two doors on one wall.");
+            string[] pathToHub = ShortestPath(
+                coordinator.CurrentPlan,
+                coordinator.CurrentPlan.StartRoomId,
+                hubRoom.Id);
+            foreach (string roomId in pathToHub.Skip(1).Take(pathToHub.Length - 2))
             {
-                yield return EnterRoom(coordinator, battle, roomId);
-                KillEveryEnemy(battle.Context);
-                yield return null;
+                DungeonRoomPlan pathRoom = coordinator.CurrentPlan.RoomById(roomId);
+                if (pathRoom.Kind == DungeonRoomKind.DirectCombat)
+                {
+                    yield return EnterRoom(coordinator, battle, roomId);
+                    KillEveryEnemy(battle.Context);
+                    yield return null;
+                }
+                else
+                {
+                    coordinator.EnterPassiveRoom(roomId, coordinator.GenerationVersion);
+                }
             }
 
-            const string hubRoomId = "Branch2";
+            string hubRoomId = hubRoom.Id;
             DungeonRoomGeometryPlan hubGeometry = coordinator.CurrentPlan.Geometry.RoomById(hubRoomId);
             DungeonDoorGeometryPlan[] sameWallDoors = hubGeometry.Doors
                 .GroupBy(door => door.Direction)
@@ -505,6 +655,98 @@ namespace Game.Tests.PlayMode
             yield return new WaitForFixedUpdate();
             yield return null;
             Assert.That(battle.ActiveRoom, Is.Not.Null, roomId);
+        }
+
+        private static IEnumerator EnterRoomAlongShortestPath(
+            ProceduralLevelCoordinator coordinator,
+            ActionBattleController battle,
+            string targetRoomId)
+        {
+            string[] path = ShortestPath(
+                coordinator.CurrentPlan,
+                coordinator.Exploration.CurrentRoomId,
+                targetRoomId);
+            for (int index = 1; index < path.Length - 1; index++)
+            {
+                DungeonRoomPlan room = coordinator.CurrentPlan.RoomById(path[index]);
+                if (room.Kind == DungeonRoomKind.DirectCombat)
+                {
+                    yield return EnterRoom(coordinator, battle, room.Id);
+                    KillEveryEnemy(battle.Context);
+                    yield return null;
+                }
+                else
+                {
+                    coordinator.EnterPassiveRoom(room.Id, coordinator.GenerationVersion);
+                }
+            }
+
+            yield return EnterRoom(coordinator, battle, targetRoomId);
+        }
+
+        private static DungeonRoomPlan FindTwoReinforcementRoom(
+            ProceduralLevelCoordinator coordinator)
+        {
+            return coordinator.CurrentPlan.Rooms
+                .Where(room => room.Kind == DungeonRoomKind.DirectCombat)
+                .OrderBy(room => coordinator.CurrentPlan.GetShortestGraphDistance(
+                    coordinator.CurrentPlan.StartRoomId,
+                    room.Id))
+                .First(room => CreateExpectedEncounter(coordinator, room).ReinforcementWaveCount == 2);
+        }
+
+        private static RoomEncounterPlan CreateExpectedEncounter(
+            ProceduralLevelCoordinator coordinator,
+            DungeonRoomPlan room)
+        {
+            DungeonRoomGeometryPlan geometry = coordinator.CurrentPlan.Geometry.RoomById(room.Id);
+            return NormalEnemyEncounterPolicy.CreatePlan(
+                geometry.WalkableCells.Count,
+                room.EncounterBand,
+                NormalEnemyEncounterTuning.CreateDefault());
+        }
+
+        private static void EnterCardMode(
+            BattleModeController mode,
+            EnemyController target)
+        {
+            Assert.That(mode, Is.Not.Null);
+            MethodInfo enter = typeof(BattleModeController).GetMethod(
+                "EnterCardMode",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(enter, Is.Not.Null);
+            enter.Invoke(mode, new object[] { target });
+        }
+
+        private static void KillUntilLiveCount(BattleContext context, int targetLiveCount)
+        {
+            EnemyState alive;
+            while (context.EnemyStates.Count(state => !state.IsDead) > targetLiveCount
+                && (alive = context.EnemyStates.FirstOrDefault(state => !state.IsDead)) != null)
+            {
+                alive.ApplyDamage(alive.MaxHealth);
+            }
+        }
+
+        private static void KillUntilLiveCountExcept(
+            BattleContext context,
+            int targetLiveCount,
+            EnemyState excluded)
+        {
+            while (context.EnemyStates.Count(state => !state.IsDead) > targetLiveCount)
+            {
+                EnemyState alive = context.EnemyStates.FirstOrDefault(state =>
+                    !state.IsDead && !ReferenceEquals(state, excluded));
+                Assert.That(alive, Is.Not.Null);
+                alive.ApplyDamage(alive.MaxHealth);
+            }
+        }
+
+        private static void KillOneEnemy(BattleContext context)
+        {
+            EnemyState alive = context.EnemyStates.FirstOrDefault(state => !state.IsDead);
+            Assert.That(alive, Is.Not.Null);
+            alive.ApplyDamage(alive.MaxHealth);
         }
 
         private static void KillEveryEnemy(BattleContext context)

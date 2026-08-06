@@ -1,8 +1,11 @@
 using System.Collections;
+using System.Linq;
 using System.Reflection;
+using Game.ActionMode;
 using Game.Battle;
 using Game.Core.Runtime;
 using Game.GameFlow;
+using Game.GameFlow.ProceduralLevel;
 using Game.UI;
 using NUnit.Framework;
 using UnityEngine;
@@ -20,11 +23,49 @@ namespace Game.Tests.PlayMode
     /// </summary>
     public sealed class MainMenuPlayModeTests
     {
+        private const string GameScenePath = "Assets/Scenes/Game.unity";
+        private bool _hadTutorialFlag;
+        private int _savedTutorialFlag;
+
+        [SetUp]
+        public void CaptureTutorialFlag()
+        {
+            _hadTutorialFlag = PlayerPrefs.HasKey(TutorialFlowController.CompletedPrefsKey);
+            _savedTutorialFlag = PlayerPrefs.GetInt(TutorialFlowController.CompletedPrefsKey, 0);
+        }
+
         [UnityTearDown]
         public IEnumerator RestoreGlobalTimeScale()
         {
             Time.timeScale = 1f;
+
+            if (_hadTutorialFlag)
+            {
+                PlayerPrefs.SetInt(TutorialFlowController.CompletedPrefsKey, _savedTutorialFlag);
+            }
+            else
+            {
+                PlayerPrefs.DeleteKey(TutorialFlowController.CompletedPrefsKey);
+            }
+
+            Scene cleanupScene = SceneManager.CreateScene("MainMenuPlayModeTestCleanup");
+            SceneManager.SetActiveScene(cleanupScene);
+            Scene[] loadedScenes = Enumerable.Range(0, SceneManager.sceneCount)
+                .Select(SceneManager.GetSceneAt)
+                .Where(scene => scene != cleanupScene && scene.IsValid() && scene.isLoaded)
+                .ToArray();
+            foreach (Scene loadedScene in loadedScenes)
+            {
+                AsyncOperation unload = SceneManager.UnloadSceneAsync(loadedScene);
+                if (unload != null)
+                {
+                    yield return unload;
+                }
+            }
+
             RunProgress.ResetRun();
+            Physics2D.SyncTransforms();
+            yield return new WaitForFixedUpdate();
             yield return null;
         }
 
@@ -98,6 +139,68 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator FirstRun_CompletesTutorialAndGeneratesGameFloor()
+        {
+            PlayerPrefs.SetInt(TutorialFlowController.CompletedPrefsKey, 0);
+            yield return LoadScene("MainMenu");
+            MainMenuController menu = Object.FindFirstObjectByType<MainMenuController>(
+                FindObjectsInactive.Include);
+            Assert.That(menu, Is.Not.Null);
+            yield return null;
+
+            GetButton(menu, "_startButton").onClick.Invoke();
+            yield return WaitForActiveScene("Tutorial");
+
+            TutorialFlowController tutorial = Object.FindFirstObjectByType<TutorialFlowController>(
+                FindObjectsInactive.Include);
+            Assert.That(tutorial, Is.Not.Null);
+            Room[] rooms = (Room[])GetField(tutorial, "_rooms");
+            Assert.That(rooms, Is.Not.Empty);
+            rooms[rooms.Length - 1].MarkCleared();
+            Assert.That(
+                PlayerPrefs.GetInt(TutorialFlowController.CompletedPrefsKey, 0),
+                Is.EqualTo(1));
+
+            FloorPortal portal = Object.FindFirstObjectByType<FloorPortal>(FindObjectsInactive.Include);
+            Assert.That(portal, Is.Not.Null);
+            Assert.That(portal.IsOpen, Is.True);
+            ActionBattleController battle = Object.FindAnyObjectByType<ActionBattleController>();
+            Collider2D playerCollider = battle.Player.GetComponent<Collider2D>();
+            Assert.That(playerCollider, Is.Not.Null);
+            Assert.That(playerCollider.GetComponent<CombatantBinder>(), Is.Not.Null);
+            CircleCollider2D portalTrigger = portal.GetComponent<CircleCollider2D>();
+            Assert.That(portalTrigger, Is.Not.Null);
+            Assert.That(portalTrigger.enabled, Is.True);
+            Assert.That(portalTrigger.isTrigger, Is.True);
+            battle.Player.transform.position = portal.transform.position;
+            Physics2D.SyncTransforms();
+            yield return new WaitForFixedUpdate();
+
+            yield return WaitForActiveScene("Game");
+            ProceduralLevelCoordinator coordinator = null;
+            for (int frame = 0; frame < 180; frame++)
+            {
+                coordinator = Object
+                    .FindObjectsByType<ProceduralLevelCoordinator>(
+                        FindObjectsInactive.Exclude,
+                        FindObjectsSortMode.None)
+                    .FirstOrDefault(candidate =>
+                        candidate.gameObject.scene.path == GameScenePath
+                        && candidate.CurrentPlan != null);
+                if (coordinator != null)
+                {
+                    break;
+                }
+
+                yield return null;
+            }
+
+            Assert.That(coordinator, Is.Not.Null, "Game floor was not generated in 180 frames.");
+            Assert.That(coordinator.LastGenerationError, Is.Null.Or.Empty);
+            Assert.That(RunProgress.CurrentFloor, Is.EqualTo(2));
+        }
+
+        [UnityTest]
         public IEnumerator GameOverMainMenuButton_ReturnsToMainMenu()
         {
             yield return LoadScene("Dev_ActionEnemy");
@@ -139,6 +242,15 @@ namespace Game.Tests.PlayMode
             var button = field.GetValue(owner) as Button;
             Assert.That(button, Is.Not.Null, owner.GetType().Name + "." + fieldName + " 배선이 비어 있다.");
             return button;
+        }
+
+        private static object GetField(object target, string fieldName)
+        {
+            FieldInfo field = target.GetType().GetField(
+                fieldName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null, target.GetType().Name + "." + fieldName);
+            return field.GetValue(target);
         }
 
         private static IEnumerator LoadScene(string sceneName)

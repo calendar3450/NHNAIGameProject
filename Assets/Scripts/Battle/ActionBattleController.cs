@@ -37,7 +37,12 @@ namespace Game.Battle
         private PlayerState _playerState;
         private Room _activeRoom;
         private RoomBattleTracker _tracker;
+        private RoomReinforcementStateMachine _reinforcementState;
         private bool _reinforcementSpawned;
+        private bool _usesPreparedBatches;
+        private float _reinforcementRetryElapsed;
+        private Vector2Int _lastReinforcementPlayerCell;
+        private bool _hasReinforcementPlayerCell;
         private SoldierAimVisual _soldierAimVisual;
         private bool _defeatAnnounced;
         private WeaponRuntime _watchedWeapon;
@@ -45,6 +50,12 @@ namespace Game.Battle
 
         /// <summary>현재 진행 중인 방 전투의 공유 상태. 전투 중이 아니면 마지막 전투의 것이 남는다.</summary>
         public BattleContext Context { get; private set; }
+
+        public int PendingReinforcementReservationCount =>
+            _tracker?.PlannedEnemyCount ?? 0;
+
+        public RoomReinforcementState ReinforcementState =>
+            _reinforcementState?.State ?? RoomReinforcementState.Exhausted;
 
         /// <summary>전투가 진행 중인 방. 전투 중이 아니면 null.</summary>
         public Room ActiveRoom => _activeRoom;
@@ -228,7 +239,7 @@ namespace Game.Battle
 
             _registeredRooms.Clear();
 
-            _tracker?.Dispose();
+            ReleaseEncounterTracking();
         }
 
         /// <summary>
@@ -265,16 +276,11 @@ namespace Game.Battle
         /// </summary>
         public void AbortActiveRoomForFloorRegeneration()
         {
-            if (_tracker != null)
-            {
-                _tracker.OnEnemyDied -= HandleTrackedEnemyDied;
-                _tracker.OnAllEnemiesDead -= HandleRoomCleared;
-                _tracker.Dispose();
-                _tracker = null;
-            }
+            ReleaseEncounterTracking();
 
             _activeRoom = null;
             _reinforcementSpawned = false;
+            _usesPreparedBatches = false;
             Context = null;
             LastClearedRoom = null;
             IsTerminalSimulationLatched = false;
@@ -292,6 +298,9 @@ namespace Game.Battle
             // Unscaled time lets the timing policy decide whether a game pause advances
             // status durations instead of making that choice implicitly through timeScale.
             AdvanceActionSimulation(
+                Time.unscaledDeltaTime,
+                Mathf.Approximately(Time.timeScale, 0f));
+            UpdatePendingReinforcementRetry(
                 Time.unscaledDeltaTime,
                 Mathf.Approximately(Time.timeScale, 0f));
         }
@@ -485,24 +494,44 @@ namespace Game.Battle
 
             IsTerminalSimulationLatched = false;
             _activeRoom = room;
-            var enemyStates = room.Activate(_player.transform, _enemyProjectilePool, this);
+            if (TryStartPreparedEncounter(room))
+            {
+                return;
+            }
 
-            Context = new BattleContext(_playerState, enemyStates);
-            Context.CurrentBattleMode = BattleMode.ActionMode;
-            // Each room starts with one immediate card-mode opportunity while
-            // the normal action clock still begins at zero.
-            Context.GrantCardModeCooldownBypass();
-
-            _tracker = new RoomBattleTracker(enemyStates);
-            _reinforcementSpawned = false;
-            _tracker.OnEnemyDied += HandleTrackedEnemyDied;
-            _tracker.OnAllEnemiesDead += HandleRoomCleared;
+            StartLegacyEncounter(room);
             Debug.Log($"[ActionBattleController] {room.name} 전투 시작 — 문 폐쇄");
         }
 
         private void HandleTrackedEnemyDied()
         {
-            if (_activeRoom == null || _tracker == null || _reinforcementSpawned)
+            if (_activeRoom == null || _tracker == null)
+            {
+                return;
+            }
+
+            if (!_usesPreparedBatches)
+            {
+                HandleLegacyReinforcement();
+                return;
+            }
+
+            bool isActionMode = Context != null
+                && Context.CurrentBattleMode == BattleMode.ActionMode;
+            bool becameEligible = _reinforcementState != null
+                && _reinforcementState.HandleEnemyDeath(
+                    _tracker.AliveEnemyCount,
+                    isActionMode);
+            if (isActionMode && (becameEligible
+                || _reinforcementState.State == RoomReinforcementState.PendingPlacement))
+            {
+                TrySpawnPendingReinforcement();
+            }
+        }
+
+        private void HandleLegacyReinforcement()
+        {
+            if (_reinforcementSpawned)
             {
                 return;
             }
@@ -524,13 +553,298 @@ namespace Game.Battle
             }
         }
 
+        /// <summary>
+        /// Called after card cleanup has fully restored ActionMode. Duplicate
+        /// notifications can expose at most one pending wave.
+        /// </summary>
+        public void NotifyActionModeResumed()
+        {
+            if (!_usesPreparedBatches
+                || _reinforcementState == null
+                || Context == null
+                || Context.CurrentBattleMode != BattleMode.ActionMode)
+            {
+                return;
+            }
+
+            if (_reinforcementState.HandleActionModeResumed()
+                || _reinforcementState.State == RoomReinforcementState.PendingPlacement)
+            {
+                TrySpawnPendingReinforcement();
+            }
+        }
+
+        private bool TryStartPreparedEncounter(Room room)
+        {
+            if (room.PlannedWaveCount == 0)
+            {
+                return false;
+            }
+
+            if (!room.PrepareInitialBatch(
+                    _player.transform,
+                    _enemyProjectilePool,
+                    this,
+                    out Room.PreparedEnemyBatch batch,
+                    out Room.BatchPreparationFailure failure))
+            {
+                // ConfigureProceduralCombat is the legacy compatibility path and
+                // intentionally has no geometry/tuning batch configuration.
+                if (failure.Stage == "configuration")
+                {
+                    return false;
+                }
+
+                Debug.LogError(FormatBatchFailure(room, 0, failure), room);
+                _activeRoom = null;
+                return true;
+            }
+
+            RoomBattleTracker tracker = null;
+            BattleContext context = null;
+            try
+            {
+                if (!IsValidInitialBatch(batch.States))
+                {
+                    throw new InvalidOperationException(
+                        "The prepared initial enemy batch failed shared registry preflight.");
+                }
+
+                int plannedReinforcementWaves = Math.Max(0, room.PlannedWaveCount - 1);
+                tracker = new RoomBattleTracker(batch.States, room.PlannedReinforcementEnemyCount);
+                context = new BattleContext(_playerState, batch.States);
+                context.AttachBattleCompletionGate(tracker);
+                room.CommitActivation(batch);
+
+                Context = context;
+                _tracker = tracker;
+                _usesPreparedBatches = true;
+                _reinforcementSpawned = false;
+                _reinforcementState = new RoomReinforcementStateMachine(
+                    plannedReinforcementWaves,
+                    room.ReinforcementTriggerAliveCount);
+                InitializeEncounterRuntime();
+                Debug.Log($"[ActionBattleController] {room.name} 전투 시작 — 문 폐쇄");
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, room);
+                context?.DetachBattleCompletionGate(tracker);
+                tracker?.Dispose();
+                room.Rollback(batch);
+                Context = null;
+                _activeRoom = null;
+                _usesPreparedBatches = false;
+                _reinforcementState = null;
+                return true;
+            }
+        }
+
+        private void StartLegacyEncounter(Room room)
+        {
+            IReadOnlyList<EnemyState> enemyStates = room.Activate(
+                _player.transform,
+                _enemyProjectilePool,
+                this);
+            Context = new BattleContext(_playerState, enemyStates);
+            _tracker = new RoomBattleTracker(enemyStates);
+            _usesPreparedBatches = false;
+            _reinforcementState = null;
+            _reinforcementSpawned = false;
+            InitializeEncounterRuntime();
+        }
+
+        private void InitializeEncounterRuntime()
+        {
+            Context.CurrentBattleMode = BattleMode.ActionMode;
+            Context.GrantCardModeCooldownBypass();
+            _tracker.OnEnemyDied += HandleTrackedEnemyDied;
+            _tracker.OnAllEnemiesDead += HandleRoomCleared;
+            _reinforcementRetryElapsed = 0f;
+            CaptureReinforcementPlayerCell();
+        }
+
+        private void TrySpawnPendingReinforcement()
+        {
+            if (_reinforcementState == null
+                || _activeRoom == null
+                || _tracker == null
+                || Context == null
+                || Context.CurrentBattleMode != BattleMode.ActionMode)
+            {
+                return;
+            }
+
+            bool attemptStarted = _reinforcementState.BeginSpawnAttempt()
+                || _reinforcementState.RetryPlacement();
+            if (!attemptStarted)
+            {
+                return;
+            }
+
+            int waveIndex = _activeRoom.CommittedWaveCount;
+            if (!_activeRoom.PrepareReinforcementBatch(
+                    waveIndex,
+                    _player.transform,
+                    _enemyProjectilePool,
+                    this,
+                    out Room.PreparedEnemyBatch batch,
+                    out Room.BatchPreparationFailure failure))
+            {
+                bool retryable = failure.Stage == "compatible-spacing";
+                _reinforcementState.CompleteSpawnAttempt(
+                    retryable
+                        ? ReinforcementSpawnOutcome.PlacementUnavailable
+                        : ReinforcementSpawnOutcome.FatalFailure);
+                if (!retryable)
+                {
+                    Debug.LogError(FormatBatchFailure(_activeRoom, waveIndex, failure), _activeRoom);
+                }
+                ResetReinforcementRetryClock();
+                return;
+            }
+
+            bool trackerRegistered = false;
+            bool contextRegistered = false;
+            try
+            {
+                if (!_tracker.CanRegisterBatch(batch.States)
+                    || !Context.CanRegisterEnemies(batch.States))
+                {
+                    throw new InvalidOperationException(
+                        "The reinforcement batch failed shared registry preflight.");
+                }
+
+                trackerRegistered = _tracker.TryRegisterBatch(batch.States);
+                if (!trackerRegistered)
+                {
+                    throw new InvalidOperationException(
+                        "The tracker rejected a preflighted reinforcement batch.");
+                }
+
+                contextRegistered = Context.TryRegisterEnemies(batch.States);
+                if (!contextRegistered)
+                {
+                    throw new InvalidOperationException(
+                        "The battle context rejected a preflighted reinforcement batch.");
+                }
+
+                _activeRoom.CommitReinforcement(batch);
+                _tracker.ConsumePlannedEnemies(batch.States.Count);
+                _reinforcementState.CompleteSpawnAttempt(
+                    ReinforcementSpawnOutcome.Committed);
+                ResetReinforcementRetryClock();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, _activeRoom);
+                if (contextRegistered)
+                {
+                    Context.TryUnregisterEnemies(batch.States);
+                }
+                if (trackerRegistered)
+                {
+                    _tracker.TryUnregisterBatch(batch.States);
+                }
+                _activeRoom.Rollback(batch);
+                _reinforcementState.CompleteSpawnAttempt(
+                    ReinforcementSpawnOutcome.FatalFailure);
+                _activeRoom.NotifyBatchCommitFailure(batch.States.Count);
+            }
+        }
+
+        private void UpdatePendingReinforcementRetry(float deltaSeconds, bool isPaused)
+        {
+            if (isPaused
+                || !_usesPreparedBatches
+                || _reinforcementState == null
+                || _reinforcementState.State != RoomReinforcementState.PendingPlacement
+                || Context == null
+                || Context.CurrentBattleMode != BattleMode.ActionMode)
+            {
+                return;
+            }
+
+            Vector2Int currentCell = CurrentPlayerCell();
+            if (!_hasReinforcementPlayerCell || currentCell != _lastReinforcementPlayerCell)
+            {
+                _lastReinforcementPlayerCell = currentCell;
+                _hasReinforcementPlayerCell = true;
+                _reinforcementRetryElapsed = 0f;
+                TrySpawnPendingReinforcement();
+                return;
+            }
+
+            _reinforcementRetryElapsed += Mathf.Max(0f, deltaSeconds);
+            if (_reinforcementRetryElapsed < _activeRoom.PendingPlacementRetrySeconds)
+            {
+                return;
+            }
+
+            _reinforcementRetryElapsed = 0f;
+            TrySpawnPendingReinforcement();
+        }
+
+        private void ResetReinforcementRetryClock()
+        {
+            _reinforcementRetryElapsed = 0f;
+            CaptureReinforcementPlayerCell();
+        }
+
+        private void CaptureReinforcementPlayerCell()
+        {
+            if (_player == null)
+            {
+                _hasReinforcementPlayerCell = false;
+                return;
+            }
+
+            _lastReinforcementPlayerCell = CurrentPlayerCell();
+            _hasReinforcementPlayerCell = true;
+        }
+
+        private Vector2Int CurrentPlayerCell()
+        {
+            Vector3 position = _player.transform.position;
+            return new Vector2Int(
+                Mathf.FloorToInt(position.x),
+                Mathf.FloorToInt(position.y));
+        }
+
+        private static bool IsValidInitialBatch(IReadOnlyList<EnemyState> states)
+        {
+            if (states == null || states.Count == 0)
+            {
+                return false;
+            }
+
+            var unique = new HashSet<EnemyState>();
+            for (int index = 0; index < states.Count; index++)
+            {
+                EnemyState state = states[index];
+                if (state == null || state.IsDead || !unique.Add(state))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static string FormatBatchFailure(
+            Room room,
+            int waveIndex,
+            Room.BatchPreparationFailure failure) =>
+            $"room-wave-materialization-failed: room={room.name}; wave={waveIndex}; "
+            + $"stage={failure.Stage}; required={failure.Required}; "
+            + $"available={failure.Available}; compatible={failure.Compatible}.";
+
         private void HandleRoomCleared()
         {
             Context?.EvaluateBattleResult();
             LatchTerminalSimulation(releaseProjectiles: false);
-            _tracker.OnEnemyDied -= HandleTrackedEnemyDied;
-            _tracker?.Dispose();
-            _tracker = null;
+            ReleaseEncounterTracking();
 
             // 클리어 시 활성 탄환은 즉시 회수하지 않는다 — 수명·비행 거리·벽 충돌로 자연 소멸시켜
             // 마지막 적 처치 순간 탄막이 뚝 끊기는 어색함을 없앤다 (일괄 회수는 패배 시에만).
@@ -705,9 +1019,30 @@ namespace Game.Battle
             _defeatAnnounced = true;
             Context?.EvaluateBattleResult();
             LatchTerminalSimulation();
+            ReleaseEncounterTracking();
 
             Debug.Log("[ActionBattleController] 게임 오버 (Defeat)");
             OnDefeated?.Invoke();
+        }
+
+        private void ReleaseEncounterTracking()
+        {
+            _reinforcementState?.Cancel();
+            _reinforcementState = null;
+            _usesPreparedBatches = false;
+            _reinforcementRetryElapsed = 0f;
+            _hasReinforcementPlayerCell = false;
+
+            if (_tracker == null)
+            {
+                return;
+            }
+
+            _tracker.OnEnemyDied -= HandleTrackedEnemyDied;
+            _tracker.OnAllEnemiesDead -= HandleRoomCleared;
+            Context?.DetachBattleCompletionGate(_tracker);
+            _tracker.Dispose();
+            _tracker = null;
         }
     }
 }

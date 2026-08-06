@@ -5,11 +5,11 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 0.8.0 |
-| 최종 수정 시간 | 2026-08-04 KST |
+| 버전 | 1.0.0 |
+| 최종 수정 시간 | 2026-08-06 22:45 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
-| 필수 공유 대상 | 민정기 (액션 투사체 Slow와 공유 상태 전환) |
+| 필수 공유 대상 | 민정기 (액션 투사체 Slow, 증원 예약·복귀·완료 상태 전환) |
 
 ---
 
@@ -93,6 +93,7 @@ Enter
 GameState
 ├── Boot
 ├── MainMenu
+├── Tutorial
 ├── Run
 │   ├── RunInitializing
 │   ├── RoomEntering
@@ -118,8 +119,7 @@ GameState
 │   ├── FloorCompleted
 │   └── RunCompleted
 ├── Pause
-├── GameOver
-└── GameClear
+└── GameOver
 ```
 
 ---
@@ -129,6 +129,7 @@ GameState
 ```text
 Boot
 → MainMenu
+→ Tutorial
 → RunInitializing
 → RoomEntering
 → RoomExploration 또는 BattleInitializing
@@ -137,7 +138,10 @@ Boot
 → RoomCompleted
 → 다음 방 또는 보스
 → FloorCompleted
-→ GameClear
+→ FloorPortal
+→ RunProgress.AdvanceFloor() 정확히 1회
+→ Game Scene 단일 reload
+→ 다음 절차 층의 RunInitializing
 ```
 
 플레이어가 사망하면 현재 전투 모드와 관계없이 다음 흐름으로 이동한다.
@@ -148,17 +152,16 @@ AnyBattleState
 → GameOver
 ```
 
-MVP에서는 전체 흐름을 다음과 같이 단순화할 수 있다.
+현재 실제 Scene 흐름은 다음과 같다. 튜토리얼 완료 이력이 있으면 `Tutorial`만 건너뛴다.
 
 ```text
 MainMenu
+→ Tutorial
 → RunInitializing
-→ 일반 전투 1
-→ 보상
-→ 일반 전투 2
-→ 보상 또는 강화
-→ 보스 전투
-→ GameClear
+→ Game의 절차적 방 탐색·전투·보상
+→ 보스 전투와 보상
+→ FloorPortal
+→ 다음 Game 절차 층
 ```
 
 ---
@@ -215,7 +218,7 @@ Boot
 ```text
 MainMenu
 → 게임 시작
-→ RunInitializing
+→ 첫 실행이면 Tutorial, 완료 이력이 있으면 RunInitializing
 ```
 
 MVP에서는 저장 및 이어하기를 지원하지 않는다.
@@ -316,11 +319,17 @@ RoomExploration
 
 ### 10.1 처리 내용
 
-- 방 출구 잠금
-- 적 전투 상태 활성화
-- 플레이어와 적 목록 확정
+- 그래프 거리 band와 `WalkableCells.Count`로 전체 예산·파동·적 구성을 확정
+- 모든 합법적 출입구 진입 영역의 합집합과 정적 위험을 제외해 초기 파동 전체의 원자 배치 가능성 검증
+- 실제 플레이어 위치와 현재 동적 점유를 반영해 초기 파동 전체 재검증
+- 검증 성공 뒤에만 방 출구 잠금과 적 전투 상태 활성화
+- 초기 파동 생성·초기화·공유 등록을 모두 성공시킨 뒤 플레이어와 적 목록 확정
 - 전투 시작 연출
 - 전투 중 사용될 공유 상태 준비
+
+일반 후보 검증에 실패하면 적 생성·출구 잠금·`BattleContext` 시작 없이 기존 제한
+후보 재시도와 재인증된 16개 안전 Seed fallback으로 이동한다. fallback도 실패하면
+예산·거리·안전을 완화하지 않고 조우를 취소하며 진단 가능한 재시도 오류를 표시한다.
 
 ### 10.2 종료 조건
 
@@ -328,6 +337,8 @@ RoomExploration
 EncounterPreparing
 → BattleInitializing
 ```
+
+초기 파동의 일부 생성·등록 실패는 전체 batch를 rollback하고 이 상태를 종료하지 않는다.
 
 ---
 
@@ -337,7 +348,7 @@ EncounterPreparing
 
 - `BattleContext` 생성 또는 초기화
 - 플레이어 런타임 상태 연결
-- 전투에 참여하는 적 상태 생성
+- 원자 등록이 완료된 초기 적과 계획·예약 증원 snapshot 연결
 - 덱과 버린 카드 덱 준비
 - 시작 손패 준비
 - 에너지 초기화
@@ -345,6 +356,8 @@ EncounterPreparing
 - 카드 모드 진입 쿨다운 상태 초기화
 - 액션 모드 진입 시간 초기화
 - 전투 UI와 HUD 초기화
+
+`BattleContext`는 EncounterPreparing의 원자 배치·등록이 성공한 뒤에만 시작한다.
 
 ### 11.2 전투 시작 모드
 
@@ -411,7 +424,7 @@ BattleInitializing
 
 20초가 지나거나 면제를 보유해도 액션 모드는 계속 유지되며, 플레이어가 직접 카드 모드 진입을 요청해야 한다.
 
-면제는 각 방의 전투가 처음 시작될 때 부여한다. 카드 모드에서 선택 적을 처치하고 다른 생존 적이 있으면 액션 모드 자동 복귀 시 다시 부여한다. 모든 적 처치로 Victory가 결정되면 부여하지 않는다.
+면제는 각 방의 전투가 처음 시작될 때 부여한다. 카드 모드에서 선택 적을 처치하고 다른 생존 적 또는 미소환 예약이 있으면 액션 모드 자동 복귀 시 다시 부여한다. 공유 완료 Gate로 Victory가 결정되면 부여하지 않는다.
 
 ## 12.5 카드 모드 진입 요청
 
@@ -448,7 +461,7 @@ ActionMode
 → ModeTransitionToCard
 ```
 
-모든 적 처치:
+실제 생존 적과 미소환 예약이 모두 없음:
 
 ```text
 ActionMode
@@ -746,7 +759,7 @@ CardMode
 → ActionMode
 ```
 
-전투 내 모든 적 처치:
+실제 생존 적과 미소환 예약이 모두 없음:
 
 ```text
 CardMode
@@ -792,6 +805,7 @@ CardMode
 - 현재 탄창, 유한 예비 탄약, 재장전 진행 상태, 발사 쿨다운
 - 전투 참여 적 목록
 - 카드 모드에서 변경된 적 상태
+- 활성 방 조우에 귀속된 계획 파동, 예약 증원과 직전 실제 소환 이후 처치 기준점
 
 ## 16.3 종료 조건
 
@@ -829,18 +843,20 @@ ModeTransitionToAction
 
 ### 17.3 선택 대상 사망
 
-선택한 적이 사망하면 `BattleContext`의 전체 적 생존 여부를 확인한다.
+선택한 적이 사망하면 공유 전투 완료 Gate와 다음 증원 자격을 함께 확인한다.
 
 ```text
-다른 생존 적이 존재
+다른 생존 적이 존재하거나 미소환 예약이 존재
 → 카드 입력 차단
+→ 다음 소환 가능 파동 하나만 예약
 → ModeTransitionToAction
 → ActionMode
+→ 안전 위치 평가 후 예약 파동 소환
 → 다음 카드 모드 진입 1회 면제 부여
 ```
 
 ```text
-모든 적 사망
+실제 생존 적 0, 미소환 예약 0
 → BattleResolving
 ```
 
@@ -852,7 +868,7 @@ ModeTransitionToAction
 
 ## 18.1 진입 조건
 
-- 모든 적 사망
+- 실제 생존 적 0과 미소환 예약 0을 공유 완료 Gate가 확인
 - 플레이어 사망
 - 보스 사망
 - 전투 강제 종료
@@ -905,7 +921,7 @@ BattleResolving
 → BossRewardGenerating
 → BossRewardSelection
 → FloorCompleted
-→ GameClear
+→ FloorPortal
 ```
 
 ---
@@ -1031,7 +1047,7 @@ BossRewardGenerating
 → BossRewardSelection
 → 1개 선택 및 적용
 → FloorCompleted
-→ GameClear
+→ FloorPortal 활성화
 ```
 
 ---
@@ -1077,24 +1093,17 @@ RoomCompleted
 
 - 층 보스 처치 확인
 - 현재 층 완료 기록
-- 층 종료 연출
-- 다음 층 또는 게임 클리어 판정
+- Boss 보상 완료 뒤 `FloorPortal` 활성화
+- 다음 층 전환 준비
 
 ### 22.2 상태 전환
 
-MVP:
-
 ```text
 FloorCompleted
-→ GameClear
-```
-
-최종 버전:
-
-```text
-FloorCompleted
-→ NextFloor
-→ RoomEntering
+→ FloorPortal
+→ RunProgress.AdvanceFloor() 정확히 1회
+→ Game Scene 단일 reload
+→ 다음 절차 층의 RoomEntering
 ```
 
 ### 22.3 층 이월 상태 (RunProgress)
@@ -1144,27 +1153,32 @@ GameOver
 
 ---
 
-## 24. GameClear 상태
+## 24. FloorPortal과 다음 층 전환
 
 ### 24.1 진입 조건
 
-- MVP 최종 보스 처치
-- 최종 층 클리어
+- Boss 처치
+- Boss 보상 선택·적용 완료
 
 ### 24.2 처리 내용
 
-- 전투 입력 차단
-- 클리어 연출
-- 클리어 UI
-- 런 결과 표시
+- `FloorPortal` 활성화
+- 플레이어 진입을 한 번만 수락
+- `RunProgress.AdvanceFloor()` 정확히 1회 호출
+- 현재 체력·덱·런 진행을 보존한 채 `Game` Scene을 단일 모드로 reload
+- 다음 층의 절차 계획 생성
 
 ### 24.3 상태 전환
 
 ```text
-GameClear
-→ 메인 메뉴
-→ MainMenu
+FloorCompleted
+→ FloorPortal
+→ RunProgress.AdvanceFloor()
+→ Game Scene reload
+→ 다음 절차 층
 ```
+
+현재 흐름에는 `GameClear` 상태가 없다. 무한 층과 최종 종료 조건은 후속 범위다.
 
 ---
 
@@ -1226,18 +1240,20 @@ CardTargetSelection 중 포커스 상실
 | 현재 상태 | 조건 | 다음 상태 |
 |---|---|---|
 | `Boot` | 초기화 완료 | `MainMenu` |
-| `MainMenu` | 게임 시작 | `RunInitializing` |
+| `MainMenu` | 첫 게임 시작 | `Tutorial` |
+| `MainMenu` | 튜토리얼 완료 이력 후 게임 시작 | `RunInitializing` |
+| `Tutorial` | 튜토리얼 완료 | `RunInitializing` |
 | `RunInitializing` | 런 준비 완료 | `RoomEntering` |
 | `RoomEntering` | 전투 방 준비 완료 | `BattleInitializing` |
 | `BattleInitializing` | 전투 준비 완료 | `ActionMode` |
 | `ActionMode` | 20초 이상 경과 또는 다음 1회 면제 보유 후 카드 진입 요청 | `CardTargetSelection` |
-| `ActionMode` | 모든 적 사망 | `BattleResolving` |
+| `ActionMode` | 실제 생존 적 0, 미소환 예약 0 | `BattleResolving` |
 | `CardTargetSelection` | 적 선택 성공 | `ModeTransitionToCard` |
 | `CardTargetSelection` | 선택 취소 | `ActionMode` |
 | `ModeTransitionToCard` | 전환 완료 | `CardMode` |
 | `CardMode` | 3턴 경과, 에너지 3 이상, 전환 요청 | `ModeTransitionToAction` |
-| `CardMode` | 선택 적 사망, 다른 적 생존 | `ModeTransitionToAction` |
-| `CardMode` | 모든 적 사망 | `BattleResolving` |
+| `CardMode` | 선택 적 사망, 다른 적 또는 다음 증원 존재 | 다음 파동 하나 예약 후 `ModeTransitionToAction` |
+| `CardMode` | 실제 생존 적 0, 미소환 예약 0 | `BattleResolving` |
 | `ModeTransitionToAction` | 전환 완료 | `ActionMode` |
 | `BattleResolving` | 플레이어 사망 | `GameOver` |
 | `BattleResolving` | 일반 전투 승리 | `BattleEnded` |
@@ -1248,7 +1264,8 @@ CardTargetSelection 중 포커스 상실
 | `RewardCompleted` | 방 종료 준비 완료 | `RoomCompleted` |
 | `RoomCompleted` | 다음 방 존재 | `RoomEntering` |
 | `RoomCompleted` | 층 보스 처치 | `FloorCompleted` |
-| `FloorCompleted` | MVP 마지막 층 | `GameClear` |
+| `FloorCompleted` | Boss 보상 완료 | `FloorPortal` |
+| `FloorPortal` | 플레이어 진입 | `AdvanceFloor` 정확히 1회 후 `Game` reload와 다음 `RunInitializing` |
 
 ---
 
@@ -1307,7 +1324,7 @@ MainMenu
 - 대상 유효성을 다시 검사
 - 다른 선택 대상이 있으면 선택 상태 유지
 - 선택 가능한 적이 없으면 액션 모드로 복귀
-- 모든 적이 사망했다면 `BattleResolving`
+- 실제 생존 적과 미소환 예약이 모두 0이면 `BattleResolving`
 
 ### 29.2 모드 전환 중 플레이어 사망
 
@@ -1318,14 +1335,14 @@ MainMenu
 
 ### 29.3 모드 전환 중 적 사망
 
-- 전환 완료 전 모든 적이 사망하면 전환 취소
-- `BattleResolving`으로 이동
+- 전환 완료 전 실제 생존 적과 미소환 예약이 모두 0이면 전환 취소 후 `BattleResolving`
+- 예약 파동이 있으면 전환을 완료하고 액션 모드에서 소환을 시도
 
 ### 29.4 카드 효과 처리 중 적 사망
 
 - 남은 카드 효과 처리 정책은 `COMBAT_RULES.md`에서 정의
-- 모든 적이 사망하면 카드 입력 즉시 차단
-- `BattleResolving`으로 이동
+- 선택 적이 사망하면 카드 입력 즉시 차단
+- 예약 가능 파동이 있으면 하나만 예약하고 액션 복귀, 없고 공유 완료 Gate가 참이면 `BattleResolving`
 
 ### 29.5 액션 모드에서 남은 탄환
 
@@ -1443,7 +1460,7 @@ MainMenu
 - 대상 선택 중 불릿 타임 적용
 - 카드 모드는 선택 적과 1:1로 진행하며 비선택 적은 정지
 - 선택 적 사망 시 다른 적이 남아 있으면 액션 모드로 자동 복귀
-- `BattleContext`의 모든 적 사망 시에만 전투 종료
+- 플레이어 사망을 우선하고, 실제 생존 적과 미소환 예약이 모두 0일 때만 전투 종료
 - 카드 모드 진입 후 3턴이 지나야 액션 모드 전환 버튼 활성화
 - 액션 모드 전환 시 에너지 3 소비
 - 액션 모드와 카드 모드는 체력과 전투 상태 공유
@@ -1610,18 +1627,59 @@ corridor에 있는 동안 출발 방이 `current`를 유지하고 미니맵 플�
 전투 잠금 상태가 된다. 보스는 분기 방 클리어 여부와 무관하게 보스 직전 일반 전투방을
 클리어해 연결 문이 열린 뒤 바로 입장 가능하다.
 
-일반 전투방은 최초 진입에만 문을 잠그며, 증원이 포함된 모든 적의 사망을 전투 종료
-조건으로 사용한다. 잠금·클리어 후 해제·열림은 시각 상태와 Collider 상태가 같은
+일반 전투방은 최초 진입에만 문을 잠그며, 실제 생존 적과 계획·예약되었으나 미소환인
+증원이 모두 0인 공유 완료 Gate를 전투 종료 조건으로 사용한다. 잠금·클리어 후
+해제·열림은 시각 상태와 Collider 상태가 같은
 프레임에 일치해야 한다. 문은 전투 종료 즉시 먼저 열고, 보상은 이동 가능한 상태에서
 선택·건너뛰기·미개봉 이탈할 수 있다. 모든 일반 전투방은 기존 일반 보상 1회를 제공해 안전 상자와
 합친 보스 전 보상 기회가 13~18회가 된다. 안전 상자방은 전투 없이 출입 가능하며,
 열지 않고 이탈하면 해당 보상 기회만 정상 포기 처리한다. 보상 UI 또는 적용의 기술적
 실패는 완료로 집계하지 않고 상자를 다시 열 수 있어야 한다.
 
+### 35.1 일반 조우 계획·증원 상태 흐름
+
+Early/Mid/Late는 9.3의 완료 보상 기회 수가 아니라 `CONTENT_DATA.md` 9.4에서 확정한
+시작방 최단 그래프 거리 분위수 band다. 완료 보상 기회 수는 적 풀의 출현 자격만
+정하고, 실제 방의 면적×진행도 예산과 파동은 9.4가 정한다.
+
+```text
+방 계획 생성
+→ WalkableCells.Count로 5단계 크기 분류
+→ 그래프 거리 band와 함께 전체 예산·1~2회 증원 구성
+→ 모든 합법적 출입구 진입 영역과 정적 위험을 제외해 초기 파동 원자 배치 검증
+→ 실패: 기존 제한 후보 재시도
+→ 후보 소진: 새 조우 validator로 재인증한 16개 안전 Seed fallback
+→ fallback 실패: 예산·안전 완화 없이 재시도 가능한 오류와 조우 취소
+```
+
+실제 방 진입 시 현재 플레이어 위치와 동적 점유를 포함해 초기 파동 전체를 다시
+검사한다. 전부 배치할 수 없으면 적 생성·문 잠금·`BattleContext` 시작 전에 원자적으로
+거절한다. 증원은 동적 점유로 안전 후보가 부족하면 예약을 유지하고, 전체 파동의
+생성·초기화·공유 상태 등록이 성공할 때만 예약을 소비한다.
+
+```text
+Planned
+→ 처치로 Eligible
+→ 카드 모드이면 PendingMode
+→ 액션 복귀 완료 뒤 PendingPlacement
+→ 안전 위치 확보 뒤 Spawning
+→ 실제 일괄 등록 성공 뒤 Rearming 또는 Exhausted
+→ 조우 취소·플레이어 사망·런 종료·Scene 종료·비정상 이탈·controller teardown이면 Cancelled
+```
+
+2회 증원 조우는 초기 파동 목표에서 계산한 동일한 생존 임계값을 `Planned`와
+`Rearming`에서 모두 검사한다. 직전 증원이 실제 등록된 뒤 발생한 새 처치가 그 임계값
+이하를 만들 때만 다음 파동을 활성화한다. 카드 모드에서 여러 처치가 누적되어도 복귀 시
+다음 파동 하나만 소환하며, 액션·카드 전환과 일시정지는 같은 예약을 유지한다. 취소된
+예약은 새 조우에 승계하지 않는다.
+
 ## 36. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.0.0 | 2026-08-06 22:45 KST | 실제 MainMenu·Tutorial·Game 진입과 Boss 보상·FloorPortal·단일 AdvanceFloor·Game reload 다음 층 흐름 반영, 현재 GameClear 제거 | 이서영 |
+| 0.9.1 | 2026-08-06 KST | `Planned`와 `Rearming`이 같은 고정 생존 임계값을 검사하는 반복 증원 전환 명시 | 이서영 |
+| 0.9.0 | 2026-08-06 KST | 그래프 거리 band 기반 일반 조우, 카드 처치 예약·액션 복귀 소환, 공유 완료 Gate, 원자 배치와 16개 안전 Seed fallback 흐름 동기화 | 이서영 |
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
 | 0.2.0 | 2026-07-27 | 카드 전용 View 진입, 적 행동 내부 phase·1초 표시 gate, 보조 UI 입력 잠금과 오류 복구 흐름 추가 | 이서영 |

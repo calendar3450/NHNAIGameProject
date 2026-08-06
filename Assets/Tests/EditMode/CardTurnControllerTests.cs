@@ -10,6 +10,11 @@ namespace Game.Tests.EditMode
 {
     public sealed class CardTurnControllerTests
     {
+        private sealed class IncompleteCompletionGate : IBattleCompletionGate
+        {
+            public bool IsComplete => false;
+        }
+
         private readonly List<ScriptableObject> _assets = new List<ScriptableObject>();
         private readonly List<BlockRuntime> _borrowedBlockRuntimes =
             new List<BlockRuntime>();
@@ -822,6 +827,19 @@ namespace Game.Tests.EditMode
                 blockDurationTurns,
                 damageResolver);
             return new Fixture(deck, context, enemy, controller);
+        }
+
+        [Test]
+        public void CardModeEnemyDeath_WithIncompleteEncounterGate_DoesNotDeclareVictory()
+        {
+            Fixture fixture = CreateFixture(CreateAttackAction(3, 1), cardCount: 5);
+            fixture.Context.AttachBattleCompletionGate(new IncompleteCompletionGate());
+            fixture.Enemy.ApplyDamage(fixture.Enemy.MaxHealth);
+
+            BattleResult result = fixture.Context.EvaluateBattleResult();
+
+            Assert.That(result, Is.EqualTo(BattleResult.None));
+            Assert.That(fixture.Context.BattleResult, Is.EqualTo(BattleResult.None));
         }
 
         private Fixture CreatePatternFixture(

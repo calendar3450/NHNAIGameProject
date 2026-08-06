@@ -5,11 +5,11 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현·검증 결과 반영 |
-| 버전 | 1.1.0 |
-| 최종 수정일 | 2026-08-04 KST |
+| 버전 | 1.3.1 |
+| 최종 수정일 | 2026-08-06 23:38 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
-| 필수 공유 대상 | 민정기 (플레이어 Slow의 액션 투사체 직접 피해 스냅샷 및 액션 회귀 검토) |
+| 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 통합 및 회귀 검토) |
 
 ---
 
@@ -27,7 +27,7 @@
 → 3턴 후 에너지 3을 소비해 액션 모드 복귀
 → 공유 체력 유지
 → 카드 대상 적 사망 시 남은 적이 있으면 액션 모드 복귀
-→ 모든 적 처치
+→ 실제 생존 적과 미소환 예약이 모두 0
 → 보상 3개 중 1개 선택
 ```
 
@@ -353,8 +353,8 @@ docs: update battle state flow
 ## 6.3 제외
 
 - 여러 플레이어 캐릭터
-- 여러 층
-- 여러 층 또는 범용 절차적 맵 생성 도구 (승인된 독립 1층 절차 생성은 현재 범위)
+- 층별 고유 콘텐츠 세트와 무한 층 종료 정책
+- 범용 절차적 맵 편집 도구 (현재는 같은 생성 계약으로 다음 층을 reload)
 - 저장 및 이어하기
 - 온라인 기능
 - 모바일 Web
@@ -637,7 +637,7 @@ docs: update battle state flow
 → 액션 복귀
 → 총기 피해
 → 카드 대상 적 사망 시 남은 적이 있으면 액션 복귀
-→ 모든 적 처치
+→ 실제 생존 적과 미소환 예약이 모두 0
 → 보상
 ```
 
@@ -1022,17 +1022,39 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 |---|---|---|---|---|---|
 | DUNGEON-001 | 기존 15방 Seed topology·정수 cell geometry·layout validator 기반 | 이서영 | CARD-ENEMY-005 | 구현 진행 | EditMode 예정 |
 | DUNGEON-002 | Temple Tilemap·wall Collider·HazardPit materializer | 이서영·민정기 | DUNGEON-001 | 구현 예정 | EditMode·PlayMode 예정 |
-| DUNGEON-003 | Room trigger·문턱 blocker·거리 조우·증원 anchor 통합 | 이서영·민정기 | DUNGEON-002 | 구현 예정 | EditMode·PlayMode 예정 |
+| DUNGEON-003 | Room trigger·문턱 blocker·기존 거리 조우·증원 anchor 통합 | 이서영·민정기 | DUNGEON-002 | 구현 예정 | EditMode·PlayMode 예정 |
 | DUNGEON-004 | 탐색 snapshot·안개·미니맵·보스 문 표현 | 이서영 | DUNGEON-001 | 구현 예정 | EditMode·PlayMode·시각 예정 |
 | DUNGEON-005 | 빈 `Dev_ProceduralLevel` Scene builder와 전체 Gate | 이서영 | DUNGEON-002~004 | 구현 예정 | 전체 회귀·수동 예정 |
 | DUNGEON-006 | 15~20방 복합 footprint·다중 문·가변 corridor와 공간 validator 확장 | 이서영·민정기 | DUNGEON-001~005 | 확장 예정 | EditMode·PlayMode 예정 |
 | DUNGEON-007 | 거리 계층 분위수·13~18회 보상·결정론적 후보 예산과 Seed fallback | 이서영 | DUNGEON-006 | 확장 예정 | EditMode 예정 |
 | DUNGEON-008 | corridor 영구 공개·3~4타일 안개 fade·실루엣 미니맵·문 상태 표현 | 이서영·민정기 | DUNGEON-006 | 확장 예정 | EditMode·PlayMode·시각 예정 |
 | DUNGEON-009 | 원자적 로딩·Scene builder 멱등성·액션 HUD·화염방사기·전체 회귀 Gate | 이서영·민정기 | DUNGEON-007~008 | 확장 예정 | 전체 회귀·수동 예정 |
+| DUNGEON-010 | 공식 6문서의 2/3/4·단일 증원 계약을 5×3 예산·1~2회 증원으로 동기화 | 이서영 | 승인 Product Contract | 문서 반영 | 문서 검색 예정 |
+| DUNGEON-011 | 중앙 조우 설정·불변 tuning, 면적/파동/구성·독립 파생 Seed 순수 정책 | 이서영 | DUNGEON-010 | 구현 예정 | EditMode 예정 |
+| DUNGEON-012 | 모든 합법적 출입구·동적 점유를 포함한 원자 배치와 16개 재인증 Seed fallback | 이서영 | DUNGEON-011, DUNGEON-007 | 구현 예정 | EditMode·생성 PlayMode 예정 |
+| DUNGEON-013 | Coordinator·Room의 파동 materialization, 전체 사전 검증·일괄 등록·rollback | 이서영·민정기 | DUNGEON-011~012 | 구현 예정 | EditMode·PlayMode 예정 |
+| DUNGEON-014 | 카드 처치 예약·액션 복귀 소환·재무장·취소 상태기와 공유 완료 Gate | 이서영·민정기 | DUNGEON-013 | 구현 예정 | EditMode·PlayMode 예정 |
+| DUNGEON-015 | action 전용 읽기 전용 화면 밖 적 꺾쇠와 최대 30개 pool | 이서영·민정기 | DUNGEON-013~014 | 구현 예정 | EditMode·PlayMode·시각 예정 |
+| DUNGEON-016 | 8~24 리밸런스, 반복 임계 회귀, 컴파일·Console·focused/회귀 테스트·두 해상도·최대 전체 24체/동시 12체 성능 관측과 progress | 이서영·민정기 | DUNGEON-010~015 | 구현 진행 | 완료 Gate 예정 |
+| DUNGEON-017 | 공용 일반 조우 catalog, Coordinator 전환, Dev 갱신, 실제 Game 멱등 delta 승격과 다음 층 통합 | 이서영 | DUNGEON-010~016 | 구현·집중 자동 검증 완료 | 수동 Game·시각·성능 대기 |
 
 기존 기반의 권장 구현 순서는 `001 → 002 → 003·004 → 005`이며, 승인된 공간 확장은
-`006 → 007·008 → 009` 순서다. `Dev_Integration.unity`와
-`Game.unity`는 수정하지 않으며 여러 층, Seed 입력 UI와 범용 던전 편집기는 제외한다.
+`006 → 007·008 → 009` 순서다. `Dev_Integration.unity`는 수정하지 않는다. `Game.unity`는
+`DUNGEON-017`의 승인된 전용 멱등 delta patch로 settings/catalog/indicator만 승격했으며
+기존 시스템은 보존한다. Seed 입력 UI와 범용 던전 편집기는 제외한다.
+
+전투 밀도·적 배치 확장은 `010 → 011 → 012 → 013 → 014 → 015 → 016` 순서다.
+Early/Mid/Late는 `CONTENT_DATA.md` 9.4의 그래프 거리 분위수 band를 사용하며 완료 보상
+횟수 기반 풀 eligibility와 혼합하지 않는다. 기존 적 체력·공격력, 카드 피해와 무기
+화력은 변경하지 않는다.
+
+필수 완료 Gate는 중앙 수치 원천과 5×3 예산, 1~2회 증원·후속 재무장, 구성 제약,
+결정론적 배치, 모든 합법적 출입구·실제 입장 재검증, 16개 안전 Seed, 원자 일괄 등록과
+rollback, 플레이어 사망 우선의 공유 완료 Gate, 취소·teardown 정리, action 전용 꺾쇠의
+두 해상도 검증이다. Early 45~75초, Mid 60~90초, Late 90~120초와 전체 최대 24체·예상
+동시 최대 12체의 frame time은 수동 관측으로 기록하며 자동 완료 임계값으로 사용하지
+않는다. 30개 indicator pool은 적 예산과 독립된 여유 용량으로 유지한다. indicator와
+pending retry의 warm-up 후 managed allocation 0 B/frame, pool 상한, Console 오류 없음은 필수다.
 
 ## 11.5 모드 전환
 
@@ -1348,7 +1370,7 @@ URL 접속
 - 카드 진입 시 주변 적 선택과 불릿 타임
 - 카드 모드는 선택한 적과 1:1로 진행하며 비선택 적은 정지
 - 카드 대상 사망 시 다른 적이 남아 있으면 액션 모드로 자동 복귀
-- 모든 적 사망 시에만 전투 종료
+- 플레이어 사망을 우선하고 실제 생존 적과 미소환 예약이 모두 0일 때만 전투 종료
 - 일반 보상은 슬롯별 카드 95%·총기 5%, 보스 보상은 후보 5개 중 총기 1개 보장
 - 카드 3턴 후 에너지 3으로 액션 복귀
 - 수직 슬라이스 우선
@@ -1496,10 +1518,32 @@ CARD-009 카드 모드 세션 재초기화
 
 ---
 
-## 22. 변경 이력
+## 22. Game 절차 전투 승격 현재 상태
+
+- 실제 플레이 진입은 `MainMenu → Tutorial → Game`이며 Development Scene은 개발자 테스트 전용이다.
+- `NormalEnemyEncounterCatalog.asset` 하나를 Game과 `Dev_ProceduralLevel`이 공유하고,
+  Coordinator는 catalog와 기존 `NormalEnemyEncounterSettings.asset`에서 runtime profile·map을
+  파생한다. 잘못된 데이터는 fail-closed한다.
+- Game 전용 delta patcher는 기존 시스템을 보존하며 `ActionHUD`의 비활성
+  `M3CardBattlePanel` 바로 앞에 `OffscreenEnemyIndicators`를 연결한다. 기존 Camera에는 없을
+  때만 `AudioListener` 하나를 추가하고 indicator Image raycast를 모두 끈다.
+- Boss 보상 완료 뒤 `FloorPortal → AdvanceFloor()` 정확히 1회 → Game 단일 reload → 다음
+  절차 층으로 진행한다. `GameClear`와 무한 층 종료 정책은 이번 범위가 아니다.
+- 집중 자동 Gate와 최종 유휴 Console 검사는 통과했다. Pipeline Console cursor
+  `299959` 이후 새 error/exception은 0건이다. 전체
+  EditMode·PlayMode suite와 Web 빌드·브라우저 검증은 실행하지 않았다.
+- 남은 완료 Gate는 실제 Game에서 1280×720·1920×1080 indicator 위치·해제 여백·UI
+  비간섭, Early/Mid/Late 전투 밀도·탄막 압박·시간 관찰, 최대 예산 성능 관측이다. 시간
+  범위는 관찰값이며 자동 합격 기준이 아니다.
+
+## 23. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.3.1 | 2026-08-06 23:38 KST | 원자적 Game 선행 preflight authoring 경로와 최종 유휴 Console 0건 확인 반영 | 이서영 |
+| 1.3.0 | 2026-08-06 22:45 KST | DUNGEON-017 공용 catalog·실제 Game delta 승격·다음 층 흐름과 집중 자동 통과·잔여 수동 Gate 반영 | 이서영 |
+| 1.2.1 | 2026-08-06 KST | 8~24 일반 조우 리밸런스, 전체 최대 24·예상 동시 최대 12와 30개 indicator pool 분리 반영 | 이서영 |
+| 1.2.0 | 2026-08-06 KST | 5×3 일반 조우, 안전 배치·16 Seed, 원자 파동, 공유 완료 Gate와 화면 밖 꺾쇠의 의존 순서·완료 Gate 추가 | 이서영 |
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
 | 0.2.0 | 2026-07-24 | MVP 카드 구성을 4종·12장 시작 덱으로 확정 | 이서영 |

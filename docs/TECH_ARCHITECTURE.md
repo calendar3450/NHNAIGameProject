@@ -5,11 +5,11 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 1.3.0 |
-| 최종 수정일 | 2026-08-05 KST |
+| 버전 | 1.5.1 |
+| 최종 수정일 | 2026-08-06 23:38 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
-| 필수 공유 대상 | 민정기 (플레이어 Slow의 액션 투사체 피해 스냅샷) |
+| 필수 공유 대상 | 민정기 (액션 투사체 피해, 일반 조우 상태기·배치·꺾쇠 통합) |
 
 ---
 
@@ -126,11 +126,13 @@ MVP에서는 다음을 결합한 구조를 사용한다.
 Assets/Scenes/
 ├── Bootstrap.unity
 ├── MainMenu.unity
+├── Tutorial.unity
 ├── Game.unity                 # 메인 통합 Scene
 └── Development/
     ├── Dev_CoreCard.unity     # 코어·카드·전환 개발용
     ├── Dev_ActionEnemy.unity  # 액션·적·탄막 개발용
-    └── Dev_Integration.unity  # 병합 전 통합 검증용
+    ├── Dev_Integration.unity  # 병합 전 통합 검증용
+    └── Dev_ProceduralLevel.unity # 절차 레벨 개발 검증용
 ```
 
 `Game.unity`는 브랜치의 `main`과 같은 **보호 대상 통합 Scene**으로 취급한다.
@@ -145,7 +147,8 @@ Assets/Scenes/
 - `Game.unity` 반영은 통합 담당자 또는 명시적으로 지정된 작업에서만 수행한다.
 - 통합 시에는 검증된 Prefab, 설정값, Controller 연결만 선별하여 반영한다.
 - 통합 작업 직전에는 `Game.unity` 수정 담당자를 한 명으로 고정한다.
-- 통합 완료 후 핵심 PlayMode 회귀 테스트와 Web 빌드 Smoke Test를 수행한다.
+- 통합 완료 후 승인 범위의 핵심 PlayMode 회귀 테스트를 수행한다. Web 빌드 Smoke Test는
+  사용자가 명시적으로 요청한 경우에만 추가한다.
 
 이 구조는 Git 브랜치를 대체하는 것이 아니다. 기능 브랜치 분리와 Scene 분리를 함께 적용한다.
 
@@ -234,12 +237,14 @@ Infrastructure는 Controller와 Presentation에서 필요에 따라 사용한다
 Assets/Scenes/
 ├── Bootstrap.unity
 ├── MainMenu.unity
+├── Tutorial.unity
 ├── Game.unity
 ├── Result.unity
 └── Development/
     ├── Dev_CoreCard.unity
     ├── Dev_ActionEnemy.unity
-    └── Dev_Integration.unity
+    ├── Dev_Integration.unity
+    └── Dev_ProceduralLevel.unity
 ```
 
 ### `Bootstrap.unity`
@@ -387,10 +392,10 @@ CardMode 진입
 ```text
 Boot
 MainMenu
+Tutorial
 Run
 Pause
 GameOver
-GameClear
 ```
 
 ### 전투 상태 머신
@@ -879,7 +884,7 @@ CardCombatantHudPresenter
 책임:
 
 - 게임 전체 상태 전환
-- MainMenu, Run, GameOver, GameClear 연결
+- MainMenu, Tutorial, Run, GameOver와 층 reload 연결
 - Scene 전환 요청
 - Pause 진입과 복귀
 
@@ -1435,6 +1440,22 @@ GameResultPresenter
 상태 아이콘의 새 적용은 생성·확대, 재적용은 기존 아이콘 pulse만 실행하며 변화량 popup을 만들지 않는다. Block 획득은 별도 전투 피드백으로 0→양수일 때 방패 생성, 기존 값 증가 시 강조하고 두 경우 모두 방패색 `+N`을 표시한다.
 
 더미 모달은 전체 Pause를 요청하지 않고 카드 사용·턴 종료·모드 전환 명령만 잠근다. 닫기·`Esc`·외부 클릭은 overlay를 닫을 뿐 덱 상태를 변경하지 않는다.
+
+## 19.4 화면 밖 적 방향 꺾쇠
+
+`OffscreenEnemyIndicatorPresenter`는 액션 모드에서 현재 활성 방의 실제 생존 적 snapshot만
+읽는 UI다. 전투 상태를 변경하지 않으며 카드 모드, 사망한 적, 계획·예약되었으나 미소환인
+적에는 표시하지 않는다. 액션 복귀 시 같은 조우 상태를 다시 평가한다.
+
+순수 계산은 플레이어와 적의 투영 위치, 적 collider bounds, camera pixel rect와 중앙
+설정 snapshot을 받아 표시 여부·교점·회전을 반환한다. reference resolution 1920×1080의
+첫 기본값은 테두리 안쪽 여백 48px, 한쪽 arm 22px, 두께 4px, 전체 벌어짐 64도,
+`#FF5A4F`/alpha 95%, 2px 어두운 외곽선/alpha 70%다. 플레이어→적 직선과 표시 해제
+rect의 교점에 끝을 두고 적을 향하게 하며, 투영된 적 bounds가 rect에 닿는 순간 숨긴다.
+
+HUD·미니맵을 피하려고 위치나 방향을 왜곡하지 않는다. 같은 방향의 표시는 안정적인 적
+ID 순서로 중첩하고 분산·군집·수 배지를 만들지 않는다. action gameplay 표시 위,
+카드·modal UI 아래의 고정 계층에 최대 30개를 미리 풀링한다.
 
 ---
 
@@ -2024,14 +2045,21 @@ RequestEnterActionMode
 
 ```text
 EnemyState IsDead
-→ BattleController VictoryCheck
-→ 모든 적 사망
+→ 조우 귀속 증원 상태기 갱신
+→ BattleContext와 RoomBattleTracker의 공유 완료 Gate
+→ 플레이어 사망이면 패배 우선
+→ 실제 생존 적 0 + 계획·예약 미소환 증원 0
 → BattleResolving
 → ProjectilePool Clear
 → 입력 비활성화
 → BattleEnded
 → RewardController
 ```
+
+카드 모드의 처치는 다음 파동 하나를 `PendingMode`로 예약할 수 있으나 실제 생성은
+액션 복귀 완료 뒤에만 수행한다. 직전 증원이 실제 등록된 뒤 발생한 새 사망 이벤트만
+다음 파동을 재활성화한다. 두 완료 소비자는 별도 조건을 계산하지 않고 같은 조우 완료
+snapshot을 조회한다.
 
 ---
 
@@ -2045,7 +2073,7 @@ EnemyState IsDead
 선택한 적 한 명만 카드 모드에 참여한다.
 비선택 생존 적은 이동, 공격, AI, 탄막 생성을 모두 중지한다.
 선택 적 사망 시 다른 적이 남아 있으면 액션 모드로 자동 복귀한다.
-모든 적 사망 시에만 전투를 종료한다.
+실제 생존 적과 미소환 예약이 모두 0일 때만 전투를 종료한다.
 ```
 
 ### 30.2 카드 모드 진입 시 탄환
@@ -2183,6 +2211,9 @@ Game.unity 로드
 - EditMode 및 PlayMode 테스트가 가능한 구조다.
 - Chrome과 Edge Web 빌드에서 동작한다.
 - Unity Console에 신규 오류가 없다.
+- 일반 조우의 승리와 방 완료가 실제 생존 적 0·미소환 예약 0의 같은 Gate를 사용한다.
+- 16개 안전 Seed가 강화된 조우 validator를 통과하고 원자 배치 실패가 fail-closed로 끝난다.
+- 꺾쇠와 증원 재평가가 warm-up 뒤 steady-state managed allocation 0 B/frame을 유지한다.
 
 ---
 
@@ -2425,6 +2456,41 @@ spawn·chest anchor가 같아야 한다. 후보 선택에는 경과 시간을 �
 같은 거리의 방을 서로 다른 계층으로 쪼개지 않으며 목표 비율에서 각 계층 ±1방까지
 허용한다. 이 조건을 만족할 수 없는 graph 후보는 geometry 투영 전에 거절한다.
 
+이 room-band map의 하·중·상은 일반 조우의 Early/Mid/Late다. 완료 보상 기회 수는
+`NormalEnemyEncounterPolicy`가 사용할 수 있는 적 풀만 넓히며 실제 방 진행도 band를
+대체하지 않는다. `NormalEnemyEncounterSettings` 하나가 5×3 전체 적 예산, 파동 분할과
+발동 기준, 고정형 상한, 상위 풀 몫, 다양성 하한, 배치 여백·간격, 재시도 주기와
+꺾쇠 시각값을 소유한다. Coordinator는 이를 검증된 불변 `NormalEnemyEncounterTuning`
+snapshot으로 변환해 Unity API에 의존하지 않는 순수 정책에 전달한다. Scene·Prefab이나
+테스트에 별도 수치표를 복제하지 않는다.
+
+적 구성 프로필은 중앙 설정과 현재 콘텐츠의 `EnemyData.Id`, 이동 패턴,
+`ActionList`의 투사체 공격 가능 여부로 만든다. 확인되지 않은 개별 적 분류를 이름으로
+발명하지 않는다. 구성 난수와 위치 난수는 dungeon Seed·안정적인 room ID·wave index 및
+spawn 순번에서 서로 다른 domain으로 파생하고 `string.GetHashCode`나 floor 공용 RNG를
+사용하지 않는다. 총수, 진행 풀 몫, 고정형 최대 1/3, 투사체 가능 적 최소 1,
+3체/6체의 최소 2종/3종을 모두 만족하지 못하면 약한 적으로 조용히 대체하지 않고
+설정 오류로 거절한다.
+
+유형 순환은 위 절대 조건과 분리한 공정성 목표다. 가능한 경우 풀 전체를 사용하기 전
+같은 `EnemyData.Id`를 반복하지 않되, 절대 조건 때문에 현재 파동에서 부적격인 후보는
+이후로 연기한다. 반복이 필요하면 조우 내 누적 사용 횟수, 직전 파동 미등장, 현재 파동의
+신규 유형, 파생 Seed 순으로 결정한다. 이 우선순위는 밸런스 표 변경으로 엄격한 풀 소진이
+불가능해져도 특정 적 유형이나 투사체 적 하나에 선택이 집중되는 것을 막는다.
+
+`EnemySpawnPlacementPolicy`는 벽·pit 인접, 모든 합법적 출입구의 진입 접근 영역,
+상자·출구, 플레이어와 다른 적의 점유 반경을 제외한 전체 후보를 안정적으로 정렬한 뒤
+독립 파생 Seed로 동등 확률 선택한다. 계획 검증은 모든 합법적 출입구 진입 영역의
+합집합을 사용하고, 실제 입장은 현재 플레이어 위치로 초기 파동 전체를 다시 검사한다.
+목표 수를 모두 확보한 뒤에만 instantiate하며 초기 실패는 전투 잠금과 `BattleContext`
+시작 전에 방을 원자적으로 거절한다. 증원 실패는 부분 소환 없이 예약 상태로 대기한다.
+
+일반 후보는 기존 제한 재시도만 사용한다. `DungeonSafeLayoutProvider`는 topology,
+walkability, 연결성, 상호작용 지점, 조우 구성과 초기 파동 원자 배치를 모두 통과한
+안전 Seed 16개를 소유하며 기존 8개도 같은 기준으로 재인증한다. pool까지 실패하면
+예산·거리·안전을 완화하거나 무한 재시도하지 않고 진단 정보를 기존 재시도 가능 오류
+흐름에 전달한다.
+
 `ProceduralLevelMaterializer`는 plan을 Temple floor/wall/pit Tilemap과 wall Collider,
 `HazardPit`, Room trigger, corridor, 문턱 blocker와 spawn anchor로 투영한다. Tilemap은
 표현이며 geometry plan이 권위다. wall sprite와 wall Collider, door sprite와 door
@@ -2460,10 +2526,23 @@ builder로 구성하고 `Dev_Integration.unity` 복사, legacy world 숨김 또�
 가정하지 않는다. builder는 반복 실행해도 생성 root·HUD·서비스를 중복 생성하지 않는다.
 
 `ActionBattleController`는 런타임 생성 Room을 중복 없이 등록·해제하고, 현재 방의
-`RoomBattleTracker`에 증원 `EnemyState`를 추가한다. `BattleContext`는 새 적도 기존
-플레이어·카드 모드와 공유하는 단일 전투 상태에 등록한다. Room은 문 잠금·해제와
-증원 스폰 순서만 조정하며, 조우 등급·그래프 거리·보상 테이블 선정 규칙을 직접
-결정하지 않는다.
+조우 귀속 증원 상태기를 조정한다. 상태 순서는
+`Planned → Eligible → PendingMode/PendingPlacement → Spawning → Rearming/Exhausted`이며
+취소는 `Cancelled`로 끝난다. 액션 복귀, 적 사망, 플레이어 cell 변경에서 즉시 배치를
+재평가하고 pending 동안만 기본 0.25초 주기로 재평가한다. Update에서 Find·LINQ·반복
+GetComponent를 사용하지 않고 캐시와 버퍼를 재사용한다. 상태기는 초기 파동에서 계산한
+생존 임계값을 조우 동안 보존하고 `Planned`와 `Rearming`의 사망 이벤트에 동일하게 적용한다.
+
+새 파동은 prefab·`EnemyData`·`ActionList`·collider·중복을 전체 사전 검증하고 모든
+객체를 생성·초기화한 뒤 `RoomBattleTracker`와 `BattleContext`에 원자적으로 일괄 등록한다.
+하나라도 실패하면 객체와 두 등록소 변경을 모두 rollback하고 예약을 소비하지 않는다.
+복구 불가능한 콘텐츠 오류는 조우를 취소해 진단 오류 경로로 전달한다.
+
+`BattleContext`와 `RoomBattleTracker`는 실제 생존 적과 미소환 예약 수를 포함한 동일한
+완료 snapshot을 조회한다. 플레이어 사망 우선은 유지하며 두 값이 모두 0일 때만 승리,
+문 해제와 보상을 허용한다. Room은 수명주기·문·파동 순서를 조정하고 조우 band,
+예산·적 구성·보상 규칙을 직접 결정하지 않는다. 플레이어 사망·런 종료·조우 취소·전투
+Scene 종료·비정상 이탈·controller teardown은 예약을 폐기하며 새 조우가 승계하지 않는다.
 
 `RewardFlowController`는 일반 전투 보상과 안전 상자 보상 모두의 completion token을
 정상 종료 경로에서 정확히 한 번만 완료한다. 안전 상자는 기존 보스급 테이블을 재사용하고,
@@ -2476,10 +2555,45 @@ builder로 구성하고 `Dev_Integration.unity` 복사, legacy world 숨김 또�
 sprite와 플레이어 sprite·animation, 최신 카드 모드 UI 및 GameOver 흐름을 누락 없이
 연결한다.
 
-## 37. 변경 이력
+## 37. 실제 Game 절차 전투 승격 구조
+
+실제 플레이 진입 흐름은 `MainMenu.unity → Tutorial.unity → Game.unity`다. 튜토리얼을
+이미 완료한 런은 `MainMenu.unity`에서 `Game.unity`로 바로 진입할 수 있다.
+`Dev_ProceduralLevel.unity`를 포함한 `Development/` Scene은 개발자 테스트 전용이며 실제
+게임 진행 Scene을 대체하지 않는다.
+
+`Assets/ScriptableObjects/Combat/NormalEnemyEncounterCatalog.asset`은 `Game.unity`와
+`Dev_ProceduralLevel.unity`가 공유하는 일반 조우 콘텐츠 자산이다. 이 catalog는
+Early/Mid/Late pool membership과 일반 적·Boss prefab 연결만 소유한다. 안정적인 적 ID와
+고정형·이동형 분류는 각 `EnemyData`, 투사체 공격 가능 여부는 각 `ActionList`가 소유한다.
+`NormalEnemyEncounterSettings`는 기존 5×3 예산, 파동, 배치와 indicator 수치의 조정 가능한
+단일 원천을 계속 담당한다. `ProceduralLevelCoordinator`는 catalog와 settings를 검증한 뒤
+runtime profile·prefab map을 파생하며 누락·중복·잘못된 연결은 임의 대체 없이 fail-closed한다.
+
+`ProceduralCombatPromotionSceneSetup`은 `Game.unity` 전용 멱등 delta patcher다. 기존 전투,
+무기, HUD, 미니맵, 보상, Pause와 GameOver 시스템을 재생성하지 않고 settings/catalog를
+연결하며, `ActionHUD` 아래에서 비활성 `M3CardBattlePanel` 바로 앞에
+`OffscreenEnemyIndicators`를 추가한다. 기존 Camera에 `AudioListener`가 없을 때만 하나를
+추가하고 모든 indicator `Image`의 raycast를 끈다.
+
+공식 authoring 진입점 `Build Dev And Promote Procedural Combat`은 기존 또는 메모리상의
+3/3/4+Boss catalog 후보와 공유 settings로 Game patch plan을 먼저 검증한다. 이 검증이
+통과한 경우에만 Dev Scene과 catalog를 생성·저장하고 Game delta를 적용한다. Dev만 먼저
+저장하는 독립 메뉴 경로는 제공하지 않는다.
+
+현재 층 완료는 Boss 보상 완료 뒤 `FloorPortal` 활성화, 플레이어 진입,
+`RunProgress.AdvanceFloor()` 정확히 1회, `Game.unity` 단일 reload, 다음 절차 층 생성 순서다.
+이 경로에 `GameClear` 상태를 추가하지 않는다. 이후 무한 층 확장은 후속 작업이며 현재
+공유 체력·덱·런 진행 소유권을 바꾸지 않는다.
+
+## 38. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.5.1 | 2026-08-06 23:38 KST | Game 선행 preflight 뒤 Dev·catalog·Game을 적용하는 단일 authoring 진입점과 최초 catalog bootstrap 원자성 보강 | 이서영 |
+| 1.5.0 | 2026-08-06 22:45 KST | 실제 MainMenu·Tutorial·Game 흐름, 공유 일반 조우 catalog 소유권, Game 멱등 delta patch와 다음 층 reload 계약 동기화 | 이서영 |
+| 1.4.1 | 2026-08-06 KST | 조우 귀속 상태기의 고정 생존 임계값 보존과 `Planned`·`Rearming` 공통 적용 책임 명시 | 이서영 |
+| 1.4.0 | 2026-08-06 KST | 중앙 조우 설정·절대 조건과 유형 공정성 정책, 역할 프로필·독립 Seed, 원자 안전 배치·16 Seed fallback, 증원 상태기·공유 완료 Gate와 action 전용 꺾쇠 소유권 동기화 | 이서영 |
 | 0.1.0 | 2026-07-22 | 초기 뼈대 작성 | 이서영 |
 | 0.1.1 | 2026-07-23 | 문서 정보 및 변경 이력 형식 추가 | 이서영 |
 | 0.2.0 | 2026-07-24 | 공격자 피해 배율과 방어도·보호막의 공유 Block 계약 명시 | Codex |

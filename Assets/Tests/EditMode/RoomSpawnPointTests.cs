@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using Game.ActionMode;
 using Game.Core.Runtime;
 using Game.Enemies;
@@ -9,7 +9,6 @@ using Game.GameFlow;
 using Game.GameFlow.ProceduralLevel;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
 namespace Game.Tests.EditMode
@@ -91,7 +90,7 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void Activate_SpawnPointWithoutPrefab_IsSkipped()
+        public void Activate_SpawnPointWithoutPrefab_FailsClosedBeforeInstantiationOrActivation()
         {
             EnemyController prefab = CreateEnemyPrefabObject(CreateEnemyData("valid"));
             EnemySpawnPoint validPoint = CreateSpawnPoint(Vector2.zero, prefab);
@@ -99,12 +98,13 @@ namespace Game.Tests.EditMode
             Room room = CreateRoom(enemies: null, spawnPoints: new[] { emptyPoint, validPoint });
             Transform player = CreatePlayerTransform();
 
-            LogAssert.Expect(LogType.Error, new Regex("적 프리팹 미설정"));
-            IReadOnlyList<EnemyState> states =
-                room.Activate(player, enemyProjectilePool: null, hitSink: null);
+            Assert.Throws<InvalidOperationException>(() =>
+                room.Activate(player, enemyProjectilePool: null, hitSink: null));
 
-            Assert.That(states, Has.Count.EqualTo(1), "프리팹 없는 스폰 지점은 건너뛰고 나머지는 소환한다");
-            Assert.That(room.Enemies, Has.Count.EqualTo(1));
+            Assert.That(room.IsActivated, Is.False);
+            Assert.That(room.Enemies, Is.Empty);
+            Assert.That(Object.FindObjectsByType<EnemyController>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None), Is.Empty);
         }
 
         [Test]
@@ -154,6 +154,161 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void PrepareInitialBatch_PlayerEntryPlacementFailure_InstantiatesNothingAndLeavesRoomPending()
+        {
+            EnemyController prefab = CreateEnemyPrefabObject(CreateEnemyData("placement-fail"));
+            prefab.gameObject.AddComponent<CircleCollider2D>().radius = 0.4f;
+            Room room = CreateRoom(null, null);
+            room.ConfigureProceduralEncounter(
+                new[] { new[] { prefab } },
+                CreateGeometry("tiny", 3, 3),
+                NormalEnemyEncounterTuning.CreateDefault(),
+                17,
+                "tiny");
+            Transform player = CreatePlayerTransform();
+            player.position = new Vector3(1.5f, 1.5f, 0f);
+            int instantiateCount = 0;
+            room.ConfigureBatchFactoriesForTests(
+                (source, position, parent) =>
+                {
+                    instantiateCount++;
+                    return Object.Instantiate(source, position, Quaternion.identity, parent);
+                },
+                initialize: null);
+
+            bool prepared = room.PrepareInitialBatch(player, null, null, out _, out Room.BatchPreparationFailure failure);
+
+            Assert.That(prepared, Is.False);
+            Assert.That(failure.Stage, Is.Not.Empty);
+            Assert.That(instantiateCount, Is.Zero);
+            Assert.That(room.IsActivated, Is.False);
+            Assert.That(room.Enemies, Is.Empty);
+        }
+
+        [TestCase("data")]
+        [TestCase("action")]
+        [TestCase("collider")]
+        [TestCase("radius")]
+        public void PrepareInitialBatch_InvalidContent_FailsBeforeInstantiation(string invalidPart)
+        {
+            EnemyController prefab;
+            if (invalidPart == "data")
+            {
+                var prefabObject = new GameObject("Enemy_MissingData");
+                prefab = prefabObject.AddComponent<EnemyController>();
+                prefabObject.AddComponent<CircleCollider2D>().radius = 0.4f;
+                prefabObject.SetActive(false);
+                _cleanup.Add(prefabObject);
+            }
+            else
+            {
+                EnemyData data = CreateEnemyData("invalid-" + invalidPart);
+                prefab = CreateEnemyPrefabObject(data);
+                if (invalidPart == "action")
+                {
+                    data.ActionList[0] = null;
+                    prefab.gameObject.AddComponent<CircleCollider2D>().radius = 0.4f;
+                }
+                else if (invalidPart == "radius")
+                {
+                    prefab.gameObject.AddComponent<CircleCollider2D>().radius = 0.75f;
+                }
+            }
+
+            Room room = CreateRoom(null, null);
+            room.ConfigureProceduralEncounter(
+                new[] { new[] { prefab } },
+                CreateGeometry("content", 20, 20),
+                NormalEnemyEncounterTuning.CreateDefault(),
+                3,
+                "content");
+            int instantiateCount = 0;
+            room.ConfigureBatchFactoriesForTests(
+                (source, position, parent) =>
+                {
+                    instantiateCount++;
+                    return Object.Instantiate(source, position, Quaternion.identity, parent);
+                },
+                null);
+
+            bool prepared = room.PrepareInitialBatch(CreatePlayerTransform(), null, null, out _, out Room.BatchPreparationFailure failure);
+
+            Assert.That(prepared, Is.False);
+            Assert.That(failure.Stage, Does.Contain("content-"));
+            Assert.That(instantiateCount, Is.Zero);
+            Assert.That(room.IsActivated, Is.False);
+        }
+
+        [Test]
+        public void PrepareInitialBatch_SecondInitializeFailure_RollsBackWholeBatch()
+        {
+            EnemyController first = CreateEnemyPrefabObject(CreateEnemyData("rollback-a"));
+            EnemyController second = CreateEnemyPrefabObject(CreateEnemyData("rollback-b"));
+            first.gameObject.AddComponent<CircleCollider2D>().radius = 0.4f;
+            second.gameObject.AddComponent<CircleCollider2D>().radius = 0.4f;
+            Room room = CreateRoom(null, null);
+            room.ConfigureProceduralEncounter(
+                new[] { new[] { first, second } },
+                CreateGeometry("rollback", 20, 20),
+                NormalEnemyEncounterTuning.CreateDefault(),
+                23,
+                "rollback");
+            int initializeCount = 0;
+            room.ConfigureBatchFactoriesForTests(
+                instantiate: null,
+                initialize: (enemy, state, player, pool, sink, multiplier) =>
+                {
+                    initializeCount++;
+                    if (initializeCount == 2) throw new InvalidOperationException("injected initialize failure");
+                    enemy.Initialize(state, player, pool, sink, multiplier);
+                });
+
+            bool prepared = room.PrepareInitialBatch(CreatePlayerTransform(), null, null, out _, out Room.BatchPreparationFailure failure);
+
+            Assert.That(prepared, Is.False);
+            Assert.That(failure.Stage, Is.EqualTo("instantiate-or-initialize"));
+            Assert.That(initializeCount, Is.EqualTo(2));
+            Assert.That(room.IsActivated, Is.False);
+            Assert.That(room.Enemies, Is.Empty);
+        }
+
+        [Test]
+        public void PrepareInitialBatch_SameSeed_ReturnsSameOrderedPositionsAndPendingHandle()
+        {
+            EnemyController firstPrefab = CreateEnemyPrefabObject(CreateEnemyData("deterministic-a"));
+            EnemyController secondPrefab = CreateEnemyPrefabObject(CreateEnemyData("deterministic-b"));
+            firstPrefab.gameObject.AddComponent<CircleCollider2D>().radius = 0.4f;
+            secondPrefab.gameObject.AddComponent<CircleCollider2D>().radius = 0.4f;
+            Vector2[][] positions = new Vector2[2][];
+            string[][] prefabOrder = new string[2][];
+            for (int run = 0; run < 2; run++)
+            {
+                Room room = CreateRoom(null, null);
+                room.ConfigureProceduralEncounter(
+                    new[] { new[] { firstPrefab, secondPrefab, firstPrefab } },
+                    CreateGeometry("same-room", 20, 20),
+                    NormalEnemyEncounterTuning.CreateDefault(),
+                    91,
+                    "same-room");
+
+                Assert.That(room.PrepareInitialBatch(CreatePlayerTransform(), null, null, out Room.PreparedEnemyBatch batch, out _), Is.True);
+                positions[run] = batch.Enemies.Select(enemy => (Vector2)enemy.transform.position).ToArray();
+                prefabOrder[run] = batch.Enemies.Select(enemy => enemy.Data.Id).ToArray();
+                Assert.That(batch.IsPending, Is.True);
+                Assert.That(room.IsActivated, Is.False);
+                Assert.That(room.Enemies, Is.Empty);
+                room.Rollback(batch);
+            }
+
+            Assert.That(positions[1], Is.EqualTo(positions[0]));
+            Assert.That(prefabOrder[0], Is.EqualTo(new[]
+            {
+                "deterministic-a", "deterministic-b", "deterministic-a"
+            }));
+            Assert.That(prefabOrder[1], Is.EqualTo(prefabOrder[0]));
+        }
+
+        [Test]
         public void ConfigureProceduralBounds_CoversTheGeneratedRoomShell()
         {
             Room room = CreateRoom(enemies: null, spawnPoints: null);
@@ -163,6 +318,24 @@ namespace Game.Tests.EditMode
             BoxCollider2D trigger = room.GetComponent<BoxCollider2D>();
             Assert.That(trigger.isTrigger, Is.True);
             Assert.That(trigger.size, Is.EqualTo(new Vector2(17.5f, 13.5f)));
+        }
+
+        [Test]
+        public void ConfigureProceduralEncounter_PreservesPlanDerivedReinforcementTrigger()
+        {
+            EnemyController prefab = CreateEnemyPrefabObject(CreateEnemyData("trigger"));
+            prefab.gameObject.AddComponent<CircleCollider2D>().radius = 0.4f;
+            Room room = CreateRoom(null, null);
+
+            room.ConfigureProceduralEncounter(
+                new[] { new[] { prefab, prefab, prefab, prefab }, new[] { prefab } },
+                CreateGeometry("trigger-room", 20, 20),
+                NormalEnemyEncounterTuning.CreateDefault(),
+                31,
+                "trigger-room",
+                reinforcementTriggerAliveCount: 1);
+
+            Assert.That(room.ReinforcementTriggerAliveCount, Is.EqualTo(1));
         }
 
         [Test]
@@ -198,6 +371,25 @@ namespace Game.Tests.EditMode
             data.ActionList = new[] { action };
             _cleanup.Add(data);
             return data;
+        }
+
+        private static DungeonRoomGeometryPlan CreateGeometry(string id, int width, int height)
+        {
+            var bounds = new DungeonCellRect(0, 0, width, height);
+            return new DungeonRoomGeometryPlan(
+                id,
+                bounds,
+                DungeonRoomShapeKind.Rectangle,
+                bounds.Cells,
+                Array.Empty<DungeonDoorGeometryPlan>(),
+                Array.Empty<DungeonCellRect>(),
+                Array.Empty<DungeonCellRect>(),
+                new DungeonCell(width / 2, height / 2),
+                Array.Empty<DungeonCell>(),
+                Array.Empty<DungeonCell>(),
+                null,
+                null,
+                Array.Empty<DungeonCell>());
         }
 
         /// <summary>프리팹 역할의 비활성 원본 — Spawn이 복제 후 활성화해야 한다.</summary>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Game.GameFlow;
 using Game.GameFlow.ProceduralLevel;
 using Game.Infrastructure.Randomness;
 using NUnit.Framework;
@@ -209,6 +210,68 @@ namespace Game.Tests.EditMode
 
             Assert.That(DungeonLayoutValidator.TryValidate(malformed, out string error), Is.False);
             Assert.That(error, Does.Contain("anchor"));
+        }
+
+        [Test]
+        public void GeneratedPlan_DoorEntranceUnionAndInitialWavePassEnhancedValidation()
+        {
+            DungeonFloorPlan plan = Generate(65);
+
+            foreach (DungeonRoomGeometryPlan room in plan.Geometry.Rooms)
+            {
+                CollectionAssert.AreEquivalent(
+                    room.Doors.SelectMany(door => door.Socket.Cells),
+                    room.DoorEntranceCells,
+                    room.RoomId);
+            }
+
+            Assert.That(DungeonLayoutValidator.TryValidate(
+                plan,
+                DungeonEncounterValidationFixtures.CreateTuning(),
+                DungeonEncounterValidationFixtures.CreateProfiles(),
+                out string error), Is.True, error);
+        }
+
+        [Test]
+        public void TryValidate_WhenSpacingMakesInitialWaveImpossible_ReturnsPlacementDiagnostic()
+        {
+            DungeonFloorPlan plan = Generate(65);
+
+            bool success = DungeonLayoutValidator.TryValidate(
+                plan,
+                DungeonEncounterValidationFixtures.CreateTuning(enemyCenterSpacingCells: 1000),
+                out string error);
+
+            Assert.That(success, Is.False);
+            Assert.That(error, Does.Contain("initial-placement-invalid"));
+            Assert.That(error, Does.Contain("seed="));
+            Assert.That(error, Does.Contain("room="));
+            Assert.That(error, Does.Contain("required="));
+            Assert.That(error, Does.Contain("compatible="));
+        }
+
+        [Test]
+        public void TryValidate_WhenCompositionProfilesAreImpossible_FailsClosed()
+        {
+            DungeonFloorPlan plan = Generate(65);
+            var profiles = new[]
+            {
+                new EnemyCompositionProfile(
+                    "early.no-projectile",
+                    NormalEnemyEncounterBand.Early,
+                    isStationary: false,
+                    canFireProjectile: false)
+            };
+
+            bool success = DungeonLayoutValidator.TryValidate(
+                plan,
+                DungeonEncounterValidationFixtures.CreateTuning(),
+                profiles,
+                out string error);
+
+            Assert.That(success, Is.False);
+            Assert.That(error, Does.Contain("encounter-composition-invalid"));
+            Assert.That(error, Does.Contain("stage=composition"));
         }
 
         private static DungeonFloorPlan Generate(int seed) => new DungeonPlanGenerator(

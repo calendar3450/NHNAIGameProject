@@ -740,6 +740,10 @@ namespace Game.Battle
             }
             _actionMap?.Enable();
             _isTransitioning = false;
+            if (returnToAction && isActiveAndEnabled)
+            {
+                _battle?.NotifyActionModeResumed();
+            }
         }
 
         private void ResetForNewBattle()

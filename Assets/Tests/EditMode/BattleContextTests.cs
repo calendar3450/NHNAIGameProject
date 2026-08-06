@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Game.Battle;
 using Game.Core.Runtime;
 using NUnit.Framework;
 
@@ -7,6 +8,11 @@ namespace Game.Tests.EditMode
 {
     public sealed class BattleContextTests
     {
+        private sealed class CompletionGateStub : IBattleCompletionGate
+        {
+            public bool IsComplete { get; set; }
+        }
+
         private static readonly DamageResolver Resolver = new DamageResolver();
 
         private static BattleContext CreateContext(int enemyCount = 2, int enemyHealth = 100)
@@ -109,6 +115,21 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void EvaluateBattleResult_AllEnemiesDeadWithIncompleteGate_RemainsUndecided()
+        {
+            BattleContext context = CreateContext();
+            using var gate = new RoomBattleTracker(context.EnemyStates, 1);
+            context.AttachBattleCompletionGate(gate);
+            Kill(context.EnemyStates[0]);
+            Kill(context.EnemyStates[1]);
+
+            Assert.That(context.EvaluateBattleResult(), Is.EqualTo(BattleResult.None));
+
+            gate.CancelPlannedEnemies();
+            Assert.That(context.EvaluateBattleResult(), Is.EqualTo(BattleResult.Victory));
+        }
+
+        [Test]
         public void EvaluateBattleResult_PlayerDead_Defeat()
         {
             BattleContext context = CreateContext();
@@ -127,6 +148,83 @@ namespace Game.Tests.EditMode
             Kill(context.PlayerState);
 
             Assert.That(context.EvaluateBattleResult(), Is.EqualTo(BattleResult.Defeat));
+        }
+
+        [Test]
+        public void EvaluateBattleResult_SimultaneousDeathWithIncompleteGate_DefeatStillWins()
+        {
+            BattleContext context = CreateContext();
+            context.AttachBattleCompletionGate(new CompletionGateStub());
+            Kill(context.EnemyStates[0]);
+            Kill(context.EnemyStates[1]);
+            Kill(context.PlayerState);
+
+            Assert.That(context.EvaluateBattleResult(), Is.EqualTo(BattleResult.Defeat));
+        }
+
+        [Test]
+        public void BatchRegistration_InvalidElement_DoesNotPartiallyRegister()
+        {
+            BattleContext context = CreateContext(1);
+            var valid = new EnemyState("valid", 100);
+            var dead = new EnemyState("dead", 100);
+            Kill(dead);
+
+            bool registered = context.TryRegisterEnemies(new[] { valid, dead });
+
+            Assert.That(registered, Is.False);
+            Assert.That(context.FindEnemy("valid"), Is.Null);
+            Assert.That(context.EnemyStates, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void BatchRegistration_DuplicateWithinBatch_DoesNotMutate()
+        {
+            BattleContext context = CreateContext(1);
+            var reinforcement = new EnemyState("reinforcement", 100);
+
+            Assert.That(context.TryRegisterEnemies(new[] { reinforcement, reinforcement }), Is.False);
+            Assert.That(context.FindEnemy("reinforcement"), Is.Null);
+        }
+
+        [Test]
+        public void BatchUnregister_AllowsCrossOwnerRollbackAtomically()
+        {
+            BattleContext context = CreateContext(1);
+            var first = new EnemyState("r1", 100);
+            var second = new EnemyState("r2", 100);
+            Assert.That(context.TryRegisterEnemies(new[] { first, second }), Is.True);
+
+            Assert.That(context.TryUnregisterEnemies(new[] { first, second }), Is.True);
+            Assert.That(context.FindEnemy("r1"), Is.Null);
+            Assert.That(context.FindEnemy("r2"), Is.Null);
+            Assert.That(context.EnemyStates, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void BatchUnregister_MissingElement_DoesNotPartiallyRemove()
+        {
+            BattleContext context = CreateContext(1);
+            var registered = new EnemyState("registered", 100);
+            var missing = new EnemyState("missing", 100);
+            Assert.That(context.TryRegisterEnemies(new[] { registered }), Is.True);
+
+            Assert.That(context.TryUnregisterEnemies(new[] { registered, missing }), Is.False);
+            Assert.That(context.FindEnemy("registered"), Is.SameAs(registered));
+        }
+
+        [Test]
+        public void DetachBattleCompletionGate_OnlyDetachesExpectedInstance()
+        {
+            BattleContext context = CreateContext();
+            var oldGate = new CompletionGateStub();
+            var currentGate = new CompletionGateStub();
+            context.AttachBattleCompletionGate(currentGate);
+
+            Assert.That(context.DetachBattleCompletionGate(oldGate), Is.False);
+            Assert.That(context.CompletionGate, Is.SameAs(currentGate));
+            Assert.That(context.DetachBattleCompletionGate(currentGate), Is.True);
+            Assert.That(context.CompletionGate, Is.Null);
         }
 
         [Test]

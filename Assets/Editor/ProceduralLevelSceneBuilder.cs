@@ -27,6 +27,10 @@ namespace Game.EditorTools
     public static class ProceduralLevelSceneBuilder
     {
         public const string ScenePath = "Assets/Scenes/Development/Dev_ProceduralLevel.unity";
+        public const string EncounterSettingsPath =
+            "Assets/ScriptableObjects/Combat/NormalEnemyEncounterSettings.asset";
+        public const string EncounterCatalogPath =
+            "Assets/ScriptableObjects/Combat/NormalEnemyEncounterCatalog.asset";
 
         private const string InputPath = "Assets/Settings/Input/GameControls.inputactions";
         private const string WeaponPath = "Assets/ScriptableObjects/Weapons/Weapon_Sniper.asset";
@@ -43,16 +47,32 @@ namespace Game.EditorTools
         private const string TileFolder = "Assets/Art/Tiles/Temple";
         private static readonly int[] FloorTileWeights = { 35, 24, 18, 12, 8, 3 };
 
-        [MenuItem("Game/Setup/Create Dev_ProceduralLevel Scene")]
-        public static void Build()
+        internal static bool BuildForPromotion()
         {
-            ValidateRequiredAssets();
+            NormalEnemyEncounterCatalog encounterCatalog =
+                PrepareEncounterCatalogForPromotion(out bool catalogRequiresCreation);
+
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
             {
-                return;
+                if (catalogRequiresCreation)
+                {
+                    UnityEngine.Object.DestroyImmediate(encounterCatalog);
+                }
+                return false;
+            }
+
+            NormalEnemyEncounterSettings encounterSettings = LoadOrCreateEncounterSettings();
+            if (catalogRequiresCreation)
+            {
+                AssetDatabase.CreateAsset(encounterCatalog, EncounterCatalogPath);
+                EditorUtility.SetDirty(encounterCatalog);
             }
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            // Opening a new single scene can invalidate asset wrapper instances loaded during
+            // preflight. Re-resolve the durable assets before assigning serialized references.
+            encounterSettings = RequireAsset<NormalEnemyEncounterSettings>(EncounterSettingsPath);
+            encounterCatalog = RequireAsset<NormalEnemyEncounterCatalog>(EncounterCatalogPath);
             InputActionAsset input = RequireAsset<InputActionAsset>(InputPath);
             WeaponData weapon = RequireAsset<WeaponData>(WeaponPath);
             WeaponData rifle = RequireAsset<WeaponData>(RiflePath);
@@ -73,11 +93,6 @@ namespace Game.EditorTools
             }
             TileBase[] wallTiles = LoadTiles("temple_wall_");
             TileBase[] pitTiles = LoadTiles("temple_pit_");
-            EnemyController[] early = LoadEnemyPrefabs("Enemy_Normal1", "Enemy_Territory1", "Enemy_Chaser1");
-            EnemyController[] mid = LoadEnemyPrefabs("Enemy_Sentinel1", "Enemy_Wisp1", "Enemy_BarrierMonk");
-            EnemyController[] late = LoadEnemyPrefabs("Enemy_BallistaStatue", "Enemy_ChillCenser", "Enemy_BronzeColossus", "Enemy_StoneTortoise");
-            EnemyController boss = LoadEnemyPrefabs("BossWarlord").Single();
-
             Camera camera = CreateCamera(out ActionCameraController cameraController);
             CreateGlobalLight();
             var systems = new GameObject("Systems");
@@ -98,6 +113,8 @@ namespace Game.EditorTools
             ActionHudPresenter hud = DevActionEnemySceneSetup.CreateHud(uiRoot);
             ActionHudSceneBuilder.BuildHud(hud);
             GameObject cardModePanel = CreateModernCardModePanel(hud.gameObject, out CardBattleHudPresenter cardHud);
+            OffscreenEnemyIndicatorPresenter enemyIndicators =
+                CreateOffscreenEnemyIndicators(hud.gameObject, cardModePanel, encounterSettings);
             TMP_Text hint = DevActionEnemySceneSetup.CreateHudText(
                 hud.gameObject,
                 "ModeHintText",
@@ -117,6 +134,8 @@ namespace Game.EditorTools
             SetObjectReference(battle, "_playerProjectilePool", playerPool);
             SetObjectReference(battle, "_enemyProjectilePool", enemyPool);
             SetObjectReference(battle, "_hud", hud);
+            SetObjectReference(enemyIndicators, "_battle", battle);
+            SetObjectReference(enemyIndicators, "_camera", camera);
 
             var timeScale = Child(systems, "TimeScaleController").AddComponent<TimeScaleController>();
             var cardDuel = Child(systems, "CardDuelRunner").AddComponent<CardDuelRunner>();
@@ -179,16 +198,133 @@ namespace Game.EditorTools
             SetObjectReference(coordinator, "_minimapPresenter", minimap);
             SetObjectReference(coordinator, "_fogPresenter", fog);
             SetObjectReference(coordinator, "_loadingPresenter", loading);
-            SetObjectArray(coordinator, "_earlyEnemyPrefabs", early);
-            SetObjectArray(coordinator, "_midEnemyPrefabs", mid);
-            SetObjectArray(coordinator, "_lateEnemyPrefabs", late);
-            SetObjectReference(coordinator, "_bossEnemyPrefab", boss);
+            SetObjectReference(coordinator, "_normalEnemyEncounterSettings", encounterSettings);
+            SetObjectReference(coordinator, "_normalEnemyEncounterCatalog", encounterCatalog);
 
             camera.transform.position = new Vector3(0.5f, 0.5f, -10f);
             ValidateRootManifest(scene);
-            EditorSceneManager.SaveScene(scene, ScenePath);
+            if (!EditorSceneManager.SaveScene(scene, ScenePath))
+            {
+                if (catalogRequiresCreation
+                    && AssetDatabase.LoadAssetAtPath<NormalEnemyEncounterCatalog>(EncounterCatalogPath)
+                        == encounterCatalog)
+                {
+                    AssetDatabase.DeleteAsset(EncounterCatalogPath);
+                }
+
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                throw new InvalidOperationException($"Failed to save generated Dev scene at {ScenePath}.");
+            }
+
             AssetDatabase.SaveAssets();
             Debug.Log($"[ProceduralLevelSceneBuilder] Created empty-based scene at {ScenePath}.", coordinator);
+            return true;
+        }
+
+        internal static NormalEnemyEncounterCatalog PrepareEncounterCatalogForPromotion(
+            out bool requiresCreation)
+        {
+            ValidateRequiredAssets();
+            UnityEngine.Object existingAsset = AssetDatabase.LoadMainAssetAtPath(EncounterCatalogPath);
+            if (existingAsset != null && !(existingAsset is NormalEnemyEncounterCatalog))
+            {
+                throw new InvalidOperationException(
+                    $"Encounter catalog path is occupied by an unexpected asset: {EncounterCatalogPath}");
+            }
+
+            if (existingAsset is NormalEnemyEncounterCatalog existingCatalog)
+            {
+                requiresCreation = false;
+                if (!TryValidateEncounterCatalog(existingCatalog, out string existingError))
+                {
+                    throw new InvalidOperationException(
+                        $"Normal enemy encounter catalog preflight failed: {existingError}");
+                }
+
+                return existingCatalog;
+            }
+
+            EnemyController[] early = LoadEnemyPrefabs(
+                "Enemy_Normal1", "Enemy_Territory1", "Enemy_Chaser1");
+            EnemyController[] mid = LoadEnemyPrefabs(
+                "Enemy_Sentinel1", "Enemy_Wisp1", "Enemy_BarrierMonk");
+            EnemyController[] late = LoadEnemyPrefabs(
+                "Enemy_BallistaStatue", "Enemy_ChillCenser", "Enemy_BronzeColossus", "Enemy_StoneTortoise");
+            EnemyController boss = LoadEnemyPrefabs("BossWarlord").Single();
+            return PrepareEncounterCatalog(early, mid, late, boss, out requiresCreation);
+        }
+
+        public static bool TryValidateEncounterCatalog(
+            NormalEnemyEncounterCatalog catalog,
+            out string error)
+        {
+            if (catalog == null)
+            {
+                error = "Normal enemy encounter catalog is not configured.";
+                return false;
+            }
+
+            return catalog.TryBuildRuntimeData(out _, out _, out error);
+        }
+
+        public static NormalEnemyEncounterSettings LoadOrCreateEncounterSettings()
+        {
+            NormalEnemyEncounterSettings existing =
+                AssetDatabase.LoadAssetAtPath<NormalEnemyEncounterSettings>(EncounterSettingsPath);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            const string combatFolder = "Assets/ScriptableObjects/Combat";
+            if (!AssetDatabase.IsValidFolder(combatFolder))
+            {
+                AssetDatabase.CreateFolder("Assets/ScriptableObjects", "Combat");
+            }
+
+            var settings = ScriptableObject.CreateInstance<NormalEnemyEncounterSettings>();
+            AssetDatabase.CreateAsset(settings, EncounterSettingsPath);
+            EditorUtility.SetDirty(settings);
+            return settings;
+        }
+
+        private static NormalEnemyEncounterCatalog PrepareEncounterCatalog(
+            EnemyController[] early,
+            EnemyController[] mid,
+            EnemyController[] late,
+            EnemyController boss,
+            out bool requiresCreation)
+        {
+            UnityEngine.Object existingAsset = AssetDatabase.LoadMainAssetAtPath(EncounterCatalogPath);
+            if (existingAsset != null && !(existingAsset is NormalEnemyEncounterCatalog))
+            {
+                throw new InvalidOperationException(
+                    $"Encounter catalog path is occupied by an unexpected asset: {EncounterCatalogPath}");
+            }
+
+            var catalog = existingAsset as NormalEnemyEncounterCatalog;
+            requiresCreation = catalog == null;
+            if (requiresCreation)
+            {
+                catalog = ScriptableObject.CreateInstance<NormalEnemyEncounterCatalog>();
+                SetObjectArray(catalog, "_earlyEnemyPrefabs", early);
+                SetObjectArray(catalog, "_midEnemyPrefabs", mid);
+                SetObjectArray(catalog, "_lateEnemyPrefabs", late);
+                SetObjectReference(catalog, "_bossEnemyPrefab", boss);
+            }
+
+            if (!TryValidateEncounterCatalog(catalog, out string error))
+            {
+                if (requiresCreation)
+                {
+                    UnityEngine.Object.DestroyImmediate(catalog);
+                }
+
+                throw new InvalidOperationException(
+                    $"Normal enemy encounter catalog preflight failed: {error}");
+            }
+
+            return catalog;
         }
 
         private static Camera CreateCamera(out ActionCameraController controller)
@@ -249,6 +385,57 @@ namespace Game.EditorTools
             return panel;
         }
 
+        private static OffscreenEnemyIndicatorPresenter CreateOffscreenEnemyIndicators(
+            GameObject hudRoot,
+            GameObject cardModePanel,
+            NormalEnemyEncounterSettings settings)
+        {
+            Transform existing = hudRoot.transform.Find("OffscreenEnemyIndicators");
+            if (existing != null)
+            {
+                UnityEngine.Object.DestroyImmediate(existing.gameObject);
+            }
+
+            var rootObject = new GameObject("OffscreenEnemyIndicators", typeof(RectTransform));
+            rootObject.transform.SetParent(hudRoot.transform, false);
+            rootObject.transform.SetSiblingIndex(cardModePanel.transform.GetSiblingIndex());
+            RectTransform root = rootObject.GetComponent<RectTransform>();
+            root.anchorMin = Vector2.zero;
+            root.anchorMax = Vector2.one;
+            root.offsetMin = Vector2.zero;
+            root.offsetMax = Vector2.zero;
+
+            var template = new GameObject("OffscreenEnemyIndicatorTemplate", typeof(RectTransform));
+            template.transform.SetParent(root, false);
+            RectTransform templateRect = template.GetComponent<RectTransform>();
+            templateRect.anchorMin = new Vector2(0.5f, 0.5f);
+            templateRect.anchorMax = new Vector2(0.5f, 0.5f);
+            templateRect.sizeDelta = Vector2.zero;
+            CreateIndicatorArm(template.transform, "OutlineUpper");
+            CreateIndicatorArm(template.transform, "OutlineLower");
+            CreateIndicatorArm(template.transform, "ArmUpper");
+            CreateIndicatorArm(template.transform, "ArmLower");
+            template.SetActive(false);
+
+            var presenter = rootObject.AddComponent<OffscreenEnemyIndicatorPresenter>();
+            SetObjectReference(presenter, "_root", root);
+            SetObjectReference(presenter, "_template", template);
+            SetObjectReference(presenter, "_settings", settings);
+            return presenter;
+        }
+
+        private static void CreateIndicatorArm(Transform parent, string name)
+        {
+            var armObject = new GameObject(
+                name,
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(Image));
+            armObject.transform.SetParent(parent, false);
+            Image image = armObject.GetComponent<Image>();
+            image.raycastTarget = false;
+        }
+
         private static TileBase[] LoadTiles(string prefix)
         {
             TileBase[] tiles = AssetDatabase.FindAssets("t:Tile", new[] { TileFolder })
@@ -289,19 +476,29 @@ namespace Game.EditorTools
             RequireAsset<WeaponData>(FlamethrowerPath);
             RequireAsset<WeaponData>(ShotgunPath);
             RequireAsset<WeaponData>(GrenadeLauncherPath);
-            RequireAsset<GameObject>(PlayerProjectilePath);
-            RequireAsset<GameObject>(EnemyProjectilePath);
+            RequireAsset<WeaponData>(HandgunPath);
+            GameObject playerProjectile = RequireAsset<GameObject>(PlayerProjectilePath);
+            if (playerProjectile.GetComponent<Projectile>() == null)
+            {
+                throw new InvalidOperationException(
+                    $"Player projectile prefab lacks {nameof(Projectile)}: {PlayerProjectilePath}");
+            }
+
+            GameObject enemyProjectile = RequireAsset<GameObject>(EnemyProjectilePath);
+            if (enemyProjectile.GetComponent<Projectile>() == null)
+            {
+                throw new InvalidOperationException(
+                    $"Enemy projectile prefab lacks {nameof(Projectile)}: {EnemyProjectilePath}");
+            }
+
             RequireAsset<RewardTableData>(RewardTablePath);
             RequireAsset<RewardTableData>(BossRewardTablePath);
             RequireAsset<Sprite>(DoorSpritePath);
-            LoadTiles("temple_floor_");
+            LoadIndexedTiles("temple_floor_", FloorTileWeights.Length);
             LoadTiles("temple_wall_");
             LoadTiles("temple_pit_");
-            LoadEnemyPrefabs("Enemy_Normal1", "Enemy_Territory1", "Enemy_Chaser1");
-            LoadEnemyPrefabs("Enemy_Sentinel1", "Enemy_Wisp1", "Enemy_BarrierMonk");
-            LoadEnemyPrefabs("Enemy_BallistaStatue", "Enemy_ChillCenser", "Enemy_BronzeColossus", "Enemy_StoneTortoise");
-            LoadEnemyPrefabs("BossWarlord");
             RequireAsset<BasicAttackCardCatalog>(WeaponBasicAttackContentBuilder.CatalogPath);
+            MvpCardValidationSceneBuilder.LoadStarterDeck();
         }
 
         private static T RequireAsset<T>(string path) where T : UnityEngine.Object
