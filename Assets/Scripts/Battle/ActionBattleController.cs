@@ -40,6 +40,8 @@ namespace Game.Battle
         private bool _reinforcementSpawned;
         private SoldierAimVisual _soldierAimVisual;
         private bool _defeatAnnounced;
+        private WeaponRuntime _watchedWeapon;
+        private bool _handgunFallbackPending;
 
         /// <summary>현재 진행 중인 방 전투의 공유 상태. 전투 중이 아니면 마지막 전투의 것이 남는다.</summary>
         public BattleContext Context { get; private set; }
@@ -172,6 +174,7 @@ namespace Game.Battle
                 ? new WeaponRuntime(
                     equippedData.ToStats(), carriedMagazineAmmo.Value, carriedReserveAmmo.Value)
                 : new WeaponRuntime(equippedData.ToStats());
+            WatchAmmoDepletion(weapon);
             _playerState.OnDied += HandlePlayerDied;
 
             _player.Initialize(_playerState, weapon, _playerProjectilePool, this);
@@ -201,6 +204,12 @@ namespace Game.Battle
 
         private void OnDestroy()
         {
+            if (_watchedWeapon != null)
+            {
+                _watchedWeapon.OnAmmoChanged -= HandleWatchedAmmoChanged;
+                _watchedWeapon = null;
+            }
+
             if (_playerState != null)
             {
                 _playerState.OnDied -= HandlePlayerDied;
@@ -275,6 +284,7 @@ namespace Game.Battle
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             HandleDebugWeaponHotkeys();
 #endif
+            ProcessHandgunFallback();
 
             // Unscaled time lets the timing policy decide whether a game pause advances
             // status durations instead of making that choice implicitly through timeScale.
@@ -572,6 +582,7 @@ namespace Game.Battle
             }
 
             var runtime = new WeaponRuntime(data.ToStats());
+            WatchAmmoDepletion(runtime);
             _player.ReplaceWeapon(runtime);
             if (_hud != null)
             {
@@ -583,6 +594,76 @@ namespace Game.Battle
             ApplyProjectileVisualFor(data);
             Debug.Log($"[ActionBattleController] 무기 장착: {data.DisplayName} ({data.Id})");
             return true;
+        }
+
+        /// <summary>
+        /// 장착 무기의 탄약 전량 소진(탄창+예비 0)을 감시한다. 소진 시 즉시 교체하지 않고
+        /// 플래그만 세운다 — TryFire 이벤트 중 무기를 바꾸면 마지막 탄이 새 무기 수치로 나간다.
+        /// </summary>
+        private void WatchAmmoDepletion(WeaponRuntime weapon)
+        {
+            if (_watchedWeapon != null)
+            {
+                _watchedWeapon.OnAmmoChanged -= HandleWatchedAmmoChanged;
+            }
+
+            _watchedWeapon = weapon;
+            if (weapon == null)
+            {
+                return;
+            }
+
+            weapon.OnAmmoChanged += HandleWatchedAmmoChanged;
+
+            // 층 이월 복원 등으로 이미 빈 상태로 시작할 수 있다
+            if (weapon.CurrentMagazineAmmo == 0 && weapon.CurrentReserveAmmo == 0)
+            {
+                _handgunFallbackPending = true;
+            }
+        }
+
+        private void HandleWatchedAmmoChanged(AmmoChangedEventArgs args)
+        {
+            if (args.MagazineAmmo == 0 && args.ReserveAmmo == 0)
+            {
+                _handgunFallbackPending = true;
+            }
+        }
+
+        /// <summary>
+        /// 탄약을 다 쓴 무기를 기본 권총(weapon.handgun)으로 강제 전환한다.
+        /// 액션 모드가 아니면 플래그를 유지해 액션 복귀 시점에 처리한다.
+        /// </summary>
+        private void ProcessHandgunFallback()
+        {
+            if (!_handgunFallbackPending
+                || IsTerminalSimulationLatched
+                || (Context != null && Context.CurrentBattleMode != BattleMode.ActionMode))
+            {
+                return;
+            }
+
+            WeaponData handgun = FindWeaponData(StandardWeaponIds.Handgun);
+            if (handgun == null)
+            {
+                _handgunFallbackPending = false;
+                Debug.LogWarning(
+                    "[ActionBattleController] 탄약 소진 폴백 실패 — 카탈로그에 권총"
+                    + $"({StandardWeaponIds.Handgun})이 없습니다", this);
+                return;
+            }
+
+            // 권총 자신이 소진된 경우에도 같은 경로로 재장착되어 만충(탄창 12 + 예비 999)으로
+            // 돌아온다 — 권총은 사실상 무한 최후 수단이다.
+            bool isHandgunRefill = string.Equals(
+                _weaponInventory.EquippedWeaponId,
+                StandardWeaponIds.Handgun,
+                StringComparison.Ordinal);
+            _handgunFallbackPending = false;
+            Debug.Log(isHandgunRefill
+                ? "[ActionBattleController] 권총 탄약 소진 — 999발로 재충전합니다"
+                : "[ActionBattleController] 탄약 전량 소진 — 기본 권총으로 전환합니다");
+            TryEquipWeapon(handgun);
         }
 
         /// <summary>무기 데이터에 정의된 투사체 외형 적용 — 프레임이 비어 있으면 기본 탄환 외형.</summary>
