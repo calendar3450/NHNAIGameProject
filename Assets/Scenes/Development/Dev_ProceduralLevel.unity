@@ -1563,6 +1563,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: c720bc7d5cdd63144aa79e9ac2d98cf5, type: 2}
   - {fileID: 11400000, guid: ba0083744cb94a3593a01643037e922c, type: 2}
   - {fileID: 11400000, guid: 1dba31fb050f4ac9b3af520ebe01a7a5, type: 2}
+  - {fileID: 11400000, guid: 18fb080939a2405fa6a529219bd8885a, type: 2}
   _playerProjectilePool: {fileID: 1895696075}
   _enemyProjectilePool: {fileID: 33228381}
   _hud: {fileID: 2107377668}
@@ -21264,7 +21265,7 @@ MonoBehaviour:
   _ammoText: {fileID: 1623447209}
   _bulletRowGroup: {fileID: 494655870}
   _ammoProfiles:
-  - WeaponId: weapon.pistol
+  - WeaponId: weapon.sniper
     Root: {fileID: 494655868}
     Group: {fileID: 494655870}
     Pips:

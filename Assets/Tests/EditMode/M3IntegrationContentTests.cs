@@ -171,9 +171,9 @@ namespace Game.Tests.EditMode
             Assert.That(catalog.BasicAttackSlotCard.Id,
                 Is.EqualTo(BasicAttackCardCatalog.SlotCardId));
             Assert.That(
-                catalog.TryGetAttackCard(StandardWeaponIds.Pistol, out CardData pistol),
+                catalog.TryGetAttackCard(StandardWeaponIds.Sniper, out CardData sniper),
                 Is.True);
-            Assert.That(pistol.Effects[0].BaseValue, Is.EqualTo(4));
+            Assert.That(sniper.Effects[0].BaseValue, Is.EqualTo(4));
             Assert.That(
                 catalog.TryGetAttackCard(StandardWeaponIds.Rifle, out CardData rifle),
                 Is.True);
@@ -491,7 +491,7 @@ namespace Game.Tests.EditMode
                 Assert.That(
                     CountCards(
                         starterDeck,
-                        BasicAttackCardCatalog.PistolCardId),
+                        BasicAttackCardCatalog.SniperCardId),
                     Is.Zero);
                 Assert.That(
                     CountCards(

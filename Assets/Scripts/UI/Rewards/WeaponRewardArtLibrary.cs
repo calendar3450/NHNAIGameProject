@@ -12,11 +12,10 @@ namespace Game.UI.Rewards
     {
         private const string ResourceFolder = "Sprites/Rewards/";
 
-        // Weapon_Basic은 Id가 weapon.pistol이지만 실제 데이터는 저격총이라 sniper 아트에 매핑한다.
         private static readonly Dictionary<string, string> FileByWeaponId =
             new Dictionary<string, string>
             {
-                { StandardWeaponIds.Pistol, "art_reward_weapon_sniper" },
+                { StandardWeaponIds.Sniper, "art_reward_weapon_sniper" },
                 { StandardWeaponIds.Rifle, "art_reward_weapon_ak47" },
                 { StandardWeaponIds.Shotgun, "art_reward_weapon_shotgun" },
                 { StandardWeaponIds.Flamethrower, "art_reward_weapon_flamethrower" },

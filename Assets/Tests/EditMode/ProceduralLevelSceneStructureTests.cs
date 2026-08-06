@@ -63,7 +63,7 @@ namespace Game.Tests.EditMode
             AssertReference(battleObject, "_player");
             AssertReference(battleObject, "_weaponData");
             AssertArrayReferences(battleObject, "_weaponCatalog");
-            Assert.That(battleObject.FindProperty("_weaponCatalog").arraySize, Is.EqualTo(5));
+            Assert.That(battleObject.FindProperty("_weaponCatalog").arraySize, Is.EqualTo(6));
             AssertReference(battleObject, "_playerProjectilePool");
             AssertReference(battleObject, "_enemyProjectilePool");
 

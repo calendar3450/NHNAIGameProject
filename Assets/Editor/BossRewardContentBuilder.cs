@@ -20,7 +20,7 @@ namespace Game.EditorTools
     /// </summary>
     public static class BossRewardContentBuilder
     {
-        private const string PistolAssetPath = "Assets/ScriptableObjects/Weapons/Weapon_Basic.asset";
+        private const string SniperAssetPath = "Assets/ScriptableObjects/Weapons/Weapon_Sniper.asset";
         private const string RifleAssetPath = "Assets/ScriptableObjects/Weapons/Weapon_Rifle.asset";
         private const string FlamethrowerAssetPath = "Assets/ScriptableObjects/Weapons/Weapon_Flamethrower.asset";
         private const string NormalTablePath = "Assets/ScriptableObjects/Rewards/RewardTable_Normal.asset";
@@ -37,9 +37,9 @@ namespace Game.EditorTools
         [MenuItem("Game/Setup/8. Build Boss Weapon Reward Content")]
         public static void Build()
         {
-            WeaponData pistol = AssetDatabase.LoadAssetAtPath<WeaponData>(PistolAssetPath);
+            WeaponData sniper = AssetDatabase.LoadAssetAtPath<WeaponData>(SniperAssetPath);
             RewardTableData normalTable = AssetDatabase.LoadAssetAtPath<RewardTableData>(NormalTablePath);
-            if (pistol == null || normalTable == null)
+            if (sniper == null || normalTable == null)
             {
                 Debug.LogError(
                     "[BossRewardContentBuilder] 기본 데이터가 없습니다 — 'Game/Setup/1. Create M2 Data Assets'를 먼저 실행하세요.");
@@ -84,7 +84,7 @@ namespace Game.EditorTools
                     scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
                 }
 
-                if (!WireScene(scene, pistol, rifle, flamethrower, bossTable))
+                if (!WireScene(scene, sniper, rifle, flamethrower, bossTable))
                 {
                     continue;
                 }
@@ -138,7 +138,7 @@ namespace Game.EditorTools
 
         private static bool WireScene(
             Scene scene,
-            WeaponData pistol,
+            WeaponData sniper,
             WeaponData rifle,
             WeaponData flamethrower,
             RewardTableData bossTable)
@@ -154,7 +154,7 @@ namespace Game.EditorTools
                 return false;
             }
 
-            SetPrivateField(battle, "_weaponCatalog", new[] { pistol, rifle, flamethrower });
+            SetPrivateField(battle, "_weaponCatalog", new[] { sniper, rifle, flamethrower });
             SetPrivateField(rewardFlow, "_bossRewardTable", bossTable);
 
             // 층 이동 시 무기 인벤토리를 이월할 수 있게 포탈에 전투 조립자를 배선한다.

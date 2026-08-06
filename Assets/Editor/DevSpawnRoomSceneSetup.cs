@@ -22,7 +22,7 @@ namespace Game.EditorTools
     /// </summary>
     public static class DevSpawnRoomSceneSetup
     {
-        private const string WeaponAssetPath = "Assets/ScriptableObjects/Weapons/Weapon_Basic.asset";
+        private const string WeaponAssetPath = "Assets/ScriptableObjects/Weapons/Weapon_Sniper.asset";
         private const string EnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Normal1.asset";
         private const string WispEnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Wisp1.asset";
         private const string PlayerProjectilePrefabPath = "Assets/Prefabs/Projectiles/PlayerProjectile.prefab";
