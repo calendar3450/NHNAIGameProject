@@ -59698,7 +59698,7 @@ MonoBehaviour:
   _ammoText: {fileID: 1405721262}
   _bulletRowGroup: {fileID: 538690474}
   _ammoProfiles:
-  - WeaponId: weapon.pistol
+  - WeaponId: weapon.sniper
     Root: {fileID: 538690472}
     Group: {fileID: 538690474}
     Pips:

@@ -205,7 +205,7 @@ namespace Game.Development
             };
 
             CardData attack = CreateCard(
-                BasicAttackCardCatalog.PistolCardId,
+                BasicAttackCardCatalog.SniperCardId,
                 "Basic Attack",
                 CardType.Attack,
                 CardTargetType.SingleEnemy,
@@ -273,7 +273,7 @@ namespace Game.Development
             {
                 new BasicAttackCardCatalog.WeaponCardMapping
                 {
-                    WeaponId = StandardWeaponIds.Pistol,
+                    WeaponId = StandardWeaponIds.Sniper,
                     AttackCard = attack
                 },
                 new BasicAttackCardCatalog.WeaponCardMapping
@@ -288,7 +288,7 @@ namespace Game.Development
                 }
             };
             var weaponInventory = new WeaponInventory();
-            weaponInventory.TryRegister(StandardWeaponIds.Pistol);
+            weaponInventory.TryRegister(StandardWeaponIds.Sniper);
             weaponInventory.TryRegister(StandardWeaponIds.Rifle);
             weaponInventory.TryRegister(StandardWeaponIds.Flamethrower);
             CardModeSession = new CardModeSessionInitializer(
@@ -394,7 +394,7 @@ namespace Game.Development
             };
             blockRuntimeRegistry = new CombatantBlockRuntimeRegistry(BattleContext);
             weaponInventory = new WeaponInventory();
-            weaponInventory.TryRegister(StandardWeaponIds.Pistol);
+            weaponInventory.TryRegister(StandardWeaponIds.Sniper);
 
             playerHealthHud.Bind(PlayerState);
             StartConfiguredSession();

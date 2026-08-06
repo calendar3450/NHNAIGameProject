@@ -11,16 +11,16 @@ namespace Game.Cards
         internal BasicAttackDeckResolution(
             List<CardData> cards,
             string effectiveWeaponId,
-            bool requiresPistolRecovery)
+            bool requiresSniperRecovery)
         {
             Cards = new ReadOnlyCollection<CardData>(cards);
             EffectiveWeaponId = effectiveWeaponId;
-            RequiresPistolRecovery = requiresPistolRecovery;
+            RequiresSniperRecovery = requiresSniperRecovery;
         }
 
         public IReadOnlyList<CardData> Cards { get; }
         public string EffectiveWeaponId { get; }
-        public bool RequiresPistolRecovery { get; }
+        public bool RequiresSniperRecovery { get; }
     }
 
     /// <summary>
@@ -85,16 +85,16 @@ namespace Game.Cards
                 return false;
             }
 
-            bool requiresPistolRecovery =
+            bool requiresSniperRecovery =
                 string.IsNullOrWhiteSpace(weaponSnapshot.EquippedWeaponId);
-            string effectiveWeaponId = requiresPistolRecovery
-                ? StandardWeaponIds.Pistol
+            string effectiveWeaponId = requiresSniperRecovery
+                ? StandardWeaponIds.Sniper
                 : weaponSnapshot.EquippedWeaponId;
 
             if (!weaponSnapshot.IsRegistered(effectiveWeaponId))
             {
-                error = requiresPistolRecovery
-                    ? "Pistol recovery failed because weapon.pistol is not registered."
+                error = requiresSniperRecovery
+                    ? "Sniper recovery failed because weapon.sniper is not registered."
                     : $"Equipped weapon '{effectiveWeaponId}' is not registered.";
                 return false;
             }
@@ -171,7 +171,7 @@ namespace Game.Cards
             resolution = new BasicAttackDeckResolution(
                 resolvedCards,
                 effectiveWeaponId,
-                requiresPistolRecovery);
+                requiresSniperRecovery);
             error = string.Empty;
             return true;
         }

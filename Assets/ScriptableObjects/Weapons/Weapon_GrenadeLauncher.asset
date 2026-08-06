@@ -14,15 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Weapons.WeaponData
   Id: weapon.grenade_launcher
   DisplayName: "유탄발사기"
-  Damage: 6
-  FireRate: 1
-  ProjectileSpeed: 7
+  Damage: 10
+  FireRate: 1.5
+  ProjectileSpeed: 14
   Spread: 0
   PelletCount: 1
   DetonationDistance: 7
   ExplosionRadius: 1.6
   MagazineCapacity: 6
-  MaxReserveAmmo: 999
+  MaxReserveAmmo: 30
   ReloadTime: 2
   ProjectilePrefab: {fileID: 0}
   ProjectileVisual:

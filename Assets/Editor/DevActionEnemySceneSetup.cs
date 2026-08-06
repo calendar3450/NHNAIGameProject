@@ -36,7 +36,7 @@ namespace Game.EditorTools
     /// </summary>
     public static class DevActionEnemySceneSetup
     {
-        private const string WeaponAssetPath = "Assets/ScriptableObjects/Weapons/Weapon_Basic.asset";
+        private const string WeaponAssetPath = "Assets/ScriptableObjects/Weapons/Weapon_Sniper.asset";
         private const string EnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Normal1.asset";
         private const string ChaserEnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Chaser1.asset";
         private const string TerritoryEnemyAssetPath = "Assets/ScriptableObjects/Enemies/Enemy_Territory1.asset";
@@ -260,7 +260,7 @@ namespace Game.EditorTools
             EditorUtility.SetDirty(wisp);
 
             // 이번 범위의 액션 무기는 권총 하나이며 ID를 카드 장착 권위와 통일한다.
-            WeaponData pistol = LoadOrCreate<WeaponData>(WeaponAssetPath, created =>
+            WeaponData sniper = LoadOrCreate<WeaponData>(WeaponAssetPath, created =>
             {
                 created.Damage = 5;
                 created.FireRate = 3f;
@@ -270,10 +270,10 @@ namespace Game.EditorTools
                 created.MaxReserveAmmo = 999;
                 created.ReloadTime = 1.2f;
             });
-            pistol.Id = StandardWeaponIds.Pistol;
-            pistol.DisplayName = "권총";
-            pistol.Damage = 5;
-            EditorUtility.SetDirty(pistol);
+            sniper.Id = StandardWeaponIds.Sniper;
+            sniper.DisplayName = "권총";
+            sniper.Damage = 5;
+            EditorUtility.SetDirty(sniper);
 
             CreateCardAssets();
             CreateRewardTableAsset();

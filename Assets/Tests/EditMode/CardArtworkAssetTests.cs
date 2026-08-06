@@ -88,7 +88,7 @@ namespace Game.Tests.EditMode
         {
             string[] cardIds =
             {
-                "card.basic_attack.pistol",
+                "card.basic_attack.sniper",
                 "card.basic_attack.rifle",
                 "card.basic_attack.flamethrower",
                 "card.basic_defense",

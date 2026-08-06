@@ -74,6 +74,57 @@ namespace Game.Tests.PlayMode
         }
 
         [Test]
+        public void Bind_NoBlock_BlockAmountIsZero()
+        {
+            EnemyHealthBarView view = CreateView();
+            var state = new EnemyState("enemy#0", 30);
+
+            view.Bind(state);
+
+            Assert.That(view.CurrentBlockAmount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void BlockGained_UpdatesBlockAmount()
+        {
+            EnemyHealthBarView view = CreateView();
+            var state = new EnemyState("enemy#0", 30);
+            view.Bind(state);
+
+            state.GainBlock(7);
+
+            Assert.That(view.CurrentBlockAmount, Is.EqualTo(7));
+        }
+
+        [Test]
+        public void BlockAbsorbedByDamage_UpdatesBlockAmount()
+        {
+            EnemyHealthBarView view = CreateView();
+            var state = new EnemyState("enemy#0", 30);
+            view.Bind(state);
+            state.GainBlock(5);
+
+            state.ApplyDamage(3);   // 방어도가 3 흡수하고 2 남는다
+
+            Assert.That(view.CurrentBlockAmount, Is.EqualTo(2));
+            Assert.That(view.CurrentFillFraction, Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void Bind_ReplacingState_UnsubscribesOldBlock()
+        {
+            EnemyHealthBarView view = CreateView();
+            var oldState = new EnemyState("enemy#0", 30);
+            var newState = new EnemyState("enemy#1", 40);
+            view.Bind(oldState);
+            view.Bind(newState);
+
+            oldState.GainBlock(9);   // 옛 상태 변경은 더 이상 반영되지 않아야 한다
+
+            Assert.That(view.CurrentBlockAmount, Is.EqualTo(0));
+        }
+
+        [Test]
         public void Bind_ReplacingState_UnsubscribesOldState()
         {
             EnemyHealthBarView view = CreateView();

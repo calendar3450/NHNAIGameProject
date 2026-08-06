@@ -558,7 +558,7 @@ namespace Game.Tests.PlayMode
             Assert.That(
                 CountRuntimeCards(
                     runner.Deck,
-                    BasicAttackCardCatalog.PistolCardId),
+                    BasicAttackCardCatalog.SniperCardId),
                 Is.EqualTo(4));
 
             CardDeckProfileSelector selector = Find<CardDeckProfileSelector>();

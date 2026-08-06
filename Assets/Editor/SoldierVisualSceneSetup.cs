@@ -49,7 +49,6 @@ namespace Game.EditorTools
 
             // 인덱스는 SoldierAimVisual.TryApplyDebugWeapon의 무기 ID 매핑과 일치해야 한다
             // (0 기본총, 1 소총, 2 화염방사기, 3 샷건, 4 유탄발사기, 5 권총).
-            // Weapon_Basic은 Id가 weapon.pistol이지만 실제 데이터는 저격총이라 sniper 아트를 쓴다.
             SoldierAimVisual.WeaponVisual[] weapons =
             {
                 LoadWeapon("저격총", "sniper.png", new Vector2(0.15f, 0.025f), new Vector2(0.75f, 0.1f)),

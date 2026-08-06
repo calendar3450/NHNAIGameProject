@@ -38,7 +38,7 @@ namespace Game.EditorTools
         // 탄막 패턴 에셋
         private const string ColossusPatternPath = PatternsFolder + "/Pattern_ColossusBarrage.asset";
         private const string TortoisePatternPath = PatternsFolder + "/Pattern_TortoiseRipple.asset";
-        private const string AcolytePatternPath = PatternsFolder + "/Pattern_AcolytePistol.asset";
+        private const string AcolytePatternPath = PatternsFolder + "/Pattern_AcolyteSniper.asset";
         private const string MonkPatternPath = PatternsFolder + "/Pattern_MonkWard.asset";
         private const string CenserPatternPath = PatternsFolder + "/Pattern_CenserChill.asset";
         private const string BallistaPatternPath = PatternsFolder + "/Pattern_BallistaSnipe.asset";
@@ -46,7 +46,7 @@ namespace Game.EditorTools
         // 행동 에셋
         private const string ColossusActionPath = ActionsFolder + "/EnemyAction_ColossusBarrage.asset";
         private const string TortoiseActionPath = ActionsFolder + "/EnemyAction_TortoiseRipple.asset";
-        private const string AcolyteActionPath = ActionsFolder + "/EnemyAction_AcolytePistol.asset";
+        private const string AcolyteActionPath = ActionsFolder + "/EnemyAction_AcolyteSniper.asset";
         private const string MonkActionPath = ActionsFolder + "/EnemyAction_MonkWard.asset";
         private const string CenserActionPath = ActionsFolder + "/EnemyAction_CenserChill.asset";
         private const string BallistaActionPath = ActionsFolder + "/EnemyAction_BallistaSnipe.asset";
@@ -68,7 +68,7 @@ namespace Game.EditorTools
         private const string BallistaPrefabPath = PrefabsFolder + "/Enemy_BallistaStatue.prefab";
 
         // 쇼케이스 씬 (메뉴 13)
-        private const string WeaponAssetPath = "Assets/ScriptableObjects/Weapons/Weapon_Basic.asset";
+        private const string WeaponAssetPath = "Assets/ScriptableObjects/Weapons/Weapon_Sniper.asset";
         private const string InputAssetPath = "Assets/Settings/Input/GameControls.inputactions";
         private const string PlayerProjectilePrefabPath = "Assets/Prefabs/Projectiles/PlayerProjectile.prefab";
         private const string EnemyProjectilePrefabPath = "Assets/Prefabs/Projectiles/EnemyProjectile.prefab";
@@ -136,7 +136,7 @@ namespace Game.EditorTools
             // 저주받은 수행자 — 권총식 조준 단발.
             BulletPatternData acolytePattern = Ensure<BulletPatternData>(AcolytePatternPath, pattern =>
             {
-                pattern.Id = "pattern.acolyte.pistol";
+                pattern.Id = "pattern.acolyte.sniper";
                 pattern.Shape = BulletPatternShape.Aimed;
                 pattern.ActionIntervalSeconds = 2f;
                 pattern.ProjectileSpeed = 8f;
@@ -195,7 +195,7 @@ namespace Game.EditorTools
 
             EnemyActionData acolyteAction = Ensure<EnemyActionData>(AcolyteActionPath, action =>
             {
-                action.Id = "action.acolyte.pistol";
+                action.Id = "action.acolyte.sniper";
                 action.IntentType = IntentType.Attack;
                 action.DamagePerHit = 3;
                 action.HitCount = 1;

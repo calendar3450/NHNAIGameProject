@@ -31,11 +31,12 @@ namespace Game.EditorTools
             "Assets/ScriptableObjects/Combat/NormalEnemyEncounterSettings.asset";
 
         private const string InputPath = "Assets/Settings/Input/GameControls.inputactions";
-        private const string WeaponPath = "Assets/ScriptableObjects/Weapons/Weapon_Basic.asset";
+        private const string WeaponPath = "Assets/ScriptableObjects/Weapons/Weapon_Sniper.asset";
         private const string RiflePath = "Assets/ScriptableObjects/Weapons/Weapon_Rifle.asset";
         private const string FlamethrowerPath = "Assets/ScriptableObjects/Weapons/Weapon_Flamethrower.asset";
         private const string ShotgunPath = "Assets/ScriptableObjects/Weapons/Weapon_Shotgun.asset";
         private const string GrenadeLauncherPath = "Assets/ScriptableObjects/Weapons/Weapon_GrenadeLauncher.asset";
+        private const string HandgunPath = "Assets/ScriptableObjects/Weapons/Weapon_Pistol.asset";
         private const string PlayerProjectilePath = "Assets/Prefabs/Projectiles/PlayerProjectile.prefab";
         private const string EnemyProjectilePath = "Assets/Prefabs/Projectiles/EnemyProjectile.prefab";
         private const string RewardTablePath = "Assets/ScriptableObjects/Rewards/RewardTable_Normal.asset";
@@ -60,6 +61,7 @@ namespace Game.EditorTools
             WeaponData flamethrower = RequireAsset<WeaponData>(FlamethrowerPath);
             WeaponData shotgun = RequireAsset<WeaponData>(ShotgunPath);
             WeaponData grenadeLauncher = RequireAsset<WeaponData>(GrenadeLauncherPath);
+            WeaponData handgun = RequireAsset<WeaponData>(HandgunPath);
             Projectile playerProjectile = RequireAsset<GameObject>(PlayerProjectilePath).GetComponent<Projectile>();
             Projectile enemyProjectile = RequireAsset<GameObject>(EnemyProjectilePath).GetComponent<Projectile>();
             RewardTableData rewardTable = RequireAsset<RewardTableData>(RewardTablePath);
@@ -116,7 +118,7 @@ namespace Game.EditorTools
             SetObjectArray(
                 battle,
                 "_weaponCatalog",
-                new[] { weapon, rifle, flamethrower, shotgun, grenadeLauncher });
+                new[] { weapon, rifle, flamethrower, shotgun, grenadeLauncher, handgun });
             SetObjectReference(battle, "_playerProjectilePool", playerPool);
             SetObjectReference(battle, "_enemyProjectilePool", enemyPool);
             SetObjectReference(battle, "_hud", hud);

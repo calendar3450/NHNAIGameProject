@@ -238,7 +238,7 @@ namespace Game.EditorTools
 
             WireAmmoProfiles(presenter, new[]
             {
-                new AmmoProfileWiring(StandardWeaponIds.Pistol, bulletRow, bulletRowGroup,
+                new AmmoProfileWiring(StandardWeaponIds.Sniper, bulletRow, bulletRowGroup,
                     bulletIcons, bulletFullSprite, bulletEmptySprite, gaugeFill: null),
                 new AmmoProfileWiring(StandardWeaponIds.Rifle, rifleRow, rifleRowGroup,
                     rifleIcons, rifleFullSprite, rifleEmptySprite, gaugeFill: null),

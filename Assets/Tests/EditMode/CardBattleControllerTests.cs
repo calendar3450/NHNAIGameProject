@@ -121,7 +121,7 @@ namespace Game.Tests.EditMode
             Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(100));
         }
 
-        [TestCase("card.basic_attack.pistol", 4)]
+        [TestCase("card.basic_attack.sniper", 4)]
         [TestCase("card.basic_attack.rifle", 7)]
         public void TryPlayAttackCard_WeaponDamageCard_DealsConfiguredDamage(
             string cardId,

@@ -20,7 +20,7 @@ MonoBehaviour:
   Spread: 30
   PelletCount: 5
   MagazineCapacity: 2
-  MaxReserveAmmo: 999
+  MaxReserveAmmo: 40
   ReloadTime: 1.5
   ProjectilePrefab: {fileID: 0}
   ProjectileVisual:

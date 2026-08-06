@@ -63,7 +63,7 @@ namespace Game.Tests.PlayMode
             BlockRuntime sharedRuntime = EnsureRuntime(context);
             BasicAttackCardCatalog catalog = CreateCatalog();
             var inventory = new WeaponInventory();
-            inventory.TryRegister(StandardWeaponIds.Pistol);
+            inventory.TryRegister(StandardWeaponIds.Sniper);
             inventory.TryRegister(StandardWeaponIds.Rifle);
             inventory.TryRegister(StandardWeaponIds.Flamethrower);
             var initializer = new CardModeSessionInitializer(
@@ -316,7 +316,7 @@ namespace Game.Tests.PlayMode
             catalog.BasicAttackSlotCard.Effects = Array.Empty<CardEffectData>();
             catalog.WeaponMappings = new[]
             {
-                CreateMapping(StandardWeaponIds.Pistol, BasicAttackCardCatalog.PistolCardId),
+                CreateMapping(StandardWeaponIds.Sniper, BasicAttackCardCatalog.SniperCardId),
                 CreateMapping(StandardWeaponIds.Rifle, BasicAttackCardCatalog.RifleCardId),
                 CreateMapping(
                     StandardWeaponIds.Flamethrower,

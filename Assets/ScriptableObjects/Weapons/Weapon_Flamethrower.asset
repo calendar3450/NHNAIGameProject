@@ -19,7 +19,7 @@ MonoBehaviour:
   ProjectileSpeed: 6
   Spread: 8
   MagazineCapacity: 60
-  MaxReserveAmmo: 999
+  MaxReserveAmmo: 500
   ReloadTime: 2
   ProjectilePrefab: {fileID: 0}
   ProjectileVisual:

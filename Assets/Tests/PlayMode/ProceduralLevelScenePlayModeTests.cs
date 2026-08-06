@@ -482,7 +482,7 @@ namespace Game.Tests.PlayMode
                 RunProgress.ResetRun();
                 RunProgress.AdvanceFloor(
                     deckCards: null,
-                    weaponIds: new[] { StandardWeaponIds.Pistol, weaponId },
+                    weaponIds: new[] { StandardWeaponIds.Sniper, weaponId },
                     equippedWeaponId: weaponId,
                     magazineAmmo: 3,
                     reserveAmmo: 7);

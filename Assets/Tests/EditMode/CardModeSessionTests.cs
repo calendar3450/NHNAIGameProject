@@ -229,7 +229,7 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void Create_WithEmptyEquippedId_DelaysPistolRecoveryUntilEntryCommit()
+        public void Create_WithEmptyEquippedId_DelaysSniperRecoveryUntilEntryCommit()
         {
             Fixture fixture = CreateFixture();
             SetEquippedWeaponId(fixture.Inventory, null);
@@ -242,15 +242,15 @@ namespace Game.Tests.EditMode
                        fixture.EnemyAction,
                        new FixedRandom()))
             {
-                Assert.That(session.RequiresPistolRecovery, Is.True);
+                Assert.That(session.RequiresSniperRecovery, Is.True);
                 Assert.That(
                     session.EffectiveWeaponId,
-                    Is.EqualTo(StandardWeaponIds.Pistol));
+                    Is.EqualTo(StandardWeaponIds.Sniper));
                 Assert.That(fixture.Inventory.EquippedWeaponId, Is.Null);
                 Assert.That(session.TryCommitWeaponRecovery(out string error), Is.True, error);
                 Assert.That(
                     fixture.Inventory.EquippedWeaponId,
-                    Is.EqualTo(StandardWeaponIds.Pistol));
+                    Is.EqualTo(StandardWeaponIds.Sniper));
             }
         }
 
@@ -269,7 +269,7 @@ namespace Game.Tests.EditMode
             {
                 Assert.That(
                     session.DeckRuntime.Hand[0].Data.Id,
-                    Is.EqualTo(BasicAttackCardCatalog.PistolCardId));
+                    Is.EqualTo(BasicAttackCardCatalog.SniperCardId));
                 Assert.That(
                     session.DeckRuntime.Hand[1].Data.Id,
                     Is.EqualTo("card.test.defense"));
@@ -318,27 +318,27 @@ namespace Game.Tests.EditMode
                     Is.True);
                 Assert.That(
                     session.WeaponSnapshot.EquippedWeaponId,
-                    Is.EqualTo(StandardWeaponIds.Pistol));
+                    Is.EqualTo(StandardWeaponIds.Sniper));
                 Assert.That(
                     session.EffectiveWeaponId,
-                    Is.EqualTo(StandardWeaponIds.Pistol));
-                int pistolCount = 0;
+                    Is.EqualTo(StandardWeaponIds.Sniper));
+                int sniperCount = 0;
                 for (int index = 0;
                      index < session.DeckRuntime.Hand.Count;
                      index++)
                 {
                     if (session.DeckRuntime.Hand[index].Data.Id
-                        == BasicAttackCardCatalog.PistolCardId)
+                        == BasicAttackCardCatalog.SniperCardId)
                     {
-                        pistolCount++;
+                        sniperCount++;
                     }
                 }
 
-                Assert.That(pistolCount, Is.EqualTo(3));
+                Assert.That(sniperCount, Is.EqualTo(3));
             }
         }
 
-        [TestCase(StandardWeaponIds.Pistol, BasicAttackCardCatalog.PistolCardId)]
+        [TestCase(StandardWeaponIds.Sniper, BasicAttackCardCatalog.SniperCardId)]
         [TestCase(StandardWeaponIds.Rifle, BasicAttackCardCatalog.RifleCardId)]
         [TestCase(
             StandardWeaponIds.Flamethrower,
@@ -379,7 +379,7 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void Create_BlankEquipmentAndFailedStart_RollsBackWithoutPistolRecovery()
+        public void Create_BlankEquipmentAndFailedStart_RollsBackWithoutSniperRecovery()
         {
             Fixture fixture = CreateFixture();
             EnemyCardPatternData pattern = CreateEnemyCardPattern();
@@ -447,7 +447,7 @@ namespace Game.Tests.EditMode
             };
             BasicAttackCardCatalog catalog = CreateCatalog();
             var inventory = new WeaponInventory();
-            inventory.TryRegister(StandardWeaponIds.Pistol);
+            inventory.TryRegister(StandardWeaponIds.Sniper);
             inventory.TryRegister(StandardWeaponIds.Rifle);
             inventory.TryRegister(StandardWeaponIds.Flamethrower);
             return new Fixture(
@@ -512,7 +512,7 @@ namespace Game.Tests.EditMode
             catalog.BasicAttackSlotCard = CreateSlotDefinition();
             catalog.WeaponMappings = new[]
             {
-                CreateMapping(StandardWeaponIds.Pistol, BasicAttackCardCatalog.PistolCardId),
+                CreateMapping(StandardWeaponIds.Sniper, BasicAttackCardCatalog.SniperCardId),
                 CreateMapping(StandardWeaponIds.Rifle, BasicAttackCardCatalog.RifleCardId),
                 CreateMapping(
                     StandardWeaponIds.Flamethrower,

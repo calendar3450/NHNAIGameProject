@@ -15,7 +15,7 @@ namespace Game.Cards
     public sealed class BasicAttackCardCatalog : ScriptableObject
     {
         public const string SlotCardId = "card.slot.basic_attack";
-        public const string PistolCardId = "card.basic_attack.pistol";
+        public const string SniperCardId = "card.basic_attack.sniper";
         public const string RifleCardId = "card.basic_attack.rifle";
         public const string FlamethrowerCardId = "card.basic_attack.flamethrower";
         public const string ShotgunCardId = "card.basic_attack.shotgun";
@@ -26,7 +26,7 @@ namespace Game.Cards
 
         private static readonly string[] SupportedWeaponIds =
         {
-            StandardWeaponIds.Pistol,
+            StandardWeaponIds.Sniper,
             StandardWeaponIds.Rifle,
             StandardWeaponIds.Flamethrower,
             StandardWeaponIds.Shotgun,
@@ -207,7 +207,7 @@ namespace Game.Cards
                        cardId,
                        LegacyHyphenBasicAttackCardId,
                        StringComparison.Ordinal)
-                   || string.Equals(cardId, PistolCardId, StringComparison.Ordinal)
+                   || string.Equals(cardId, SniperCardId, StringComparison.Ordinal)
                    || string.Equals(cardId, RifleCardId, StringComparison.Ordinal)
                    || string.Equals(
                        cardId,
@@ -239,9 +239,9 @@ namespace Game.Cards
 
         private static string GetExpectedCardId(string weaponId)
         {
-            if (string.Equals(weaponId, StandardWeaponIds.Pistol, StringComparison.Ordinal))
+            if (string.Equals(weaponId, StandardWeaponIds.Sniper, StringComparison.Ordinal))
             {
-                return PistolCardId;
+                return SniperCardId;
             }
 
             if (string.Equals(weaponId, StandardWeaponIds.Rifle, StringComparison.Ordinal))

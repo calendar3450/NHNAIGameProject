@@ -347,7 +347,7 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator DevActionEnemy_PistolSessionResolvesAllSlots()
+        public IEnumerator DevActionEnemy_SniperSessionResolvesAllSlots()
         {
             yield return LoadScene("Dev_ActionEnemy");
             ActionBattleController battle = FindBattle();
@@ -361,21 +361,21 @@ namespace Game.Tests.PlayMode
             Assert.That(session, Is.Not.Null);
             Assert.That(
                 session.EffectiveWeaponId,
-                Is.EqualTo(Game.Weapons.StandardWeaponIds.Pistol));
-            int pistolCount =
+                Is.EqualTo(Game.Weapons.StandardWeaponIds.Sniper));
+            int sniperCount =
                 CountRuntimeCards(
                     session.DeckRuntime.Hand,
-                    BasicAttackCardCatalog.PistolCardId)
+                    BasicAttackCardCatalog.SniperCardId)
                 + CountRuntimeCards(
                     session.DeckRuntime.DrawPile,
-                    BasicAttackCardCatalog.PistolCardId)
+                    BasicAttackCardCatalog.SniperCardId)
                 + CountRuntimeCards(
                     session.DeckRuntime.DiscardPile,
-                    BasicAttackCardCatalog.PistolCardId)
+                    BasicAttackCardCatalog.SniperCardId)
                 + CountRuntimeCards(
                     session.DeckRuntime.ExhaustPile,
-                    BasicAttackCardCatalog.PistolCardId);
-            Assert.That(pistolCount, Is.EqualTo(4));
+                    BasicAttackCardCatalog.SniperCardId);
+            Assert.That(sniperCount, Is.EqualTo(4));
             Assert.That(
                 CountRuntimeCards(
                     session.DeckRuntime.Hand,
@@ -524,7 +524,7 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator DebugWeaponHotkey_PistolRestoresAuthority()
+        public IEnumerator DebugWeaponHotkey_SniperRestoresAuthority()
         {
             Keyboard keyboard = null;
             try
@@ -552,7 +552,7 @@ namespace Game.Tests.PlayMode
                 yield return null;
                 Assert.That(
                     battle.WeaponInventory.EquippedWeaponId,
-                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Pistol));
+                    Is.EqualTo(Game.Weapons.StandardWeaponIds.Sniper));
             }
             finally
             {

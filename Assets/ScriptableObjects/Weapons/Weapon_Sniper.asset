@@ -10,9 +10,9 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: aa39f499fa3b2e34cbedefd1df2e4135, type: 3}
-  m_Name: Weapon_Basic
+  m_Name: Weapon_Sniper
   m_EditorClassIdentifier: Game::Game.Weapons.WeaponData
-  Id: weapon.pistol
+  Id: weapon.sniper
   DisplayName: "\uC800\uACA9\uCD1D"
   Damage: 8
   FireRate: 0.8
@@ -20,7 +20,7 @@ MonoBehaviour:
   Spread: 0
   PierceCount: 2
   MagazineCapacity: 5
-  MaxReserveAmmo: 999
+  MaxReserveAmmo: 64
   ReloadTime: 2.5
   ProjectilePrefab: {fileID: 0}
   ProjectileVisual:

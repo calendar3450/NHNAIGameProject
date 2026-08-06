@@ -24,7 +24,7 @@ namespace Game.Cards
             WeaponInventory weaponInventory,
             WeaponInventorySnapshot weaponSnapshot,
             string effectiveWeaponId,
-            bool requiresPistolRecovery)
+            bool requiresSniperRecovery)
         {
             DeckRuntime = deckRuntime ?? throw new ArgumentNullException(nameof(deckRuntime));
             CardBattleController = cardBattleController
@@ -48,7 +48,7 @@ namespace Game.Cards
                 : throw new ArgumentException(
                     "Effective weapon ID is required.",
                     nameof(effectiveWeaponId));
-            RequiresPistolRecovery = requiresPistolRecovery;
+            RequiresSniperRecovery = requiresSniperRecovery;
         }
 
         public DeckRuntime DeckRuntime { get; }
@@ -74,7 +74,7 @@ namespace Game.Cards
 
         public string EffectiveWeaponId { get; }
 
-        public bool RequiresPistolRecovery { get; }
+        public bool RequiresSniperRecovery { get; }
 
         public bool IsDisposed => _isDisposed;
 
@@ -90,7 +90,7 @@ namespace Game.Cards
                 return false;
             }
 
-            if (!RequiresPistolRecovery)
+            if (!RequiresSniperRecovery)
             {
                 error = string.Empty;
                 return true;
@@ -103,9 +103,9 @@ namespace Game.Cards
                 return false;
             }
 
-            if (!WeaponInventory.TryEquip(StandardWeaponIds.Pistol))
+            if (!WeaponInventory.TryEquip(StandardWeaponIds.Sniper))
             {
-                error = "Pistol recovery could not be committed.";
+                error = "Sniper recovery could not be committed.";
                 return false;
             }
 
