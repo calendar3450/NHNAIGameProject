@@ -87,6 +87,14 @@ namespace Game.ActionMode
                 return;
             }
 
+            // 절차 생성 방이 아직 크기 확정 전이면(기본 1×1 콜라이더) 빌드를 미룬다 —
+            // Update가 확정될 때까지 재시도한다. 1×1 기준으로 빌드하면 배치가 전부
+            // 뭉개지고, 먼지 순환 길이(_size.y - 1)가 0이 되어 NaN 좌표가 나온다.
+            if (box.size.x <= 1f || box.size.y <= 1f)
+            {
+                return;
+            }
+
             _isBuilt = true;
             _center = (Vector2)transform.position + box.offset;
             _size = box.size;
@@ -107,7 +115,11 @@ namespace Game.ActionMode
         {
             if (!_isBuilt)
             {
-                return;
+                Build();
+                if (!_isBuilt)
+                {
+                    return;
+                }
             }
 
             // 카메라에서 먼 방은 애니메이션과 라이트를 쉰다 (라이트 수 절약)
@@ -228,7 +240,7 @@ namespace Game.ActionMode
                 float phase = _dustPhases[i];
 
                 // 느리게 위로 떠오르며 좌우로 흔들리고, 방 높이 안에서 순환한다
-                float rise = Mathf.Repeat(time * 0.12f + phase, _size.y - 1f);
+                float rise = Mathf.Repeat(time * 0.12f + phase, Mathf.Max(1f, _size.y - 1f));
                 float sway = Mathf.Sin(time * 0.35f + phase) * 0.45f;
                 Vector2 origin = _dustOrigins[i];
                 float bottom = _center.y - _size.y * 0.5f + 0.5f;
