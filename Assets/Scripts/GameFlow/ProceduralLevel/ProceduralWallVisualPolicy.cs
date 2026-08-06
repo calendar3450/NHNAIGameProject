@@ -219,12 +219,14 @@ namespace Game.GameFlow.ProceduralLevel
             SuppressLargeWearComponents(
                 roles,
                 roles.Keys,
+                agedClusterCells,
                 ProceduralWallVisualRole.Crack,
                 seed,
                 3);
             SuppressLargeWearComponents(
                 roles,
                 roles.Keys,
+                agedClusterCells,
                 ProceduralWallVisualRole.Moss,
                 seed,
                 3);
@@ -409,12 +411,14 @@ namespace Game.GameFlow.ProceduralLevel
             SuppressLargeWearComponents(
                 roles,
                 nonClusterCells,
+                clusterCells,
                 ProceduralWallVisualRole.Crack,
                 seed,
                 2);
             SuppressLargeWearComponents(
                 roles,
                 nonClusterCells,
+                clusterCells,
                 ProceduralWallVisualRole.Moss,
                 seed,
                 2);
@@ -423,6 +427,7 @@ namespace Game.GameFlow.ProceduralLevel
         private static void SuppressLargeWearComponents(
             IDictionary<DungeonCell, ProceduralWallVisualRole> roles,
             IEnumerable<DungeonCell> candidateCells,
+            ISet<DungeonCell> clusterCells,
             ProceduralWallVisualRole role,
             int seed,
             int maximumComponentSize)
@@ -447,7 +452,9 @@ namespace Game.GameFlow.ProceduralLevel
                 {
                     if (!keep.Contains(cell))
                     {
-                        roles[cell] = ProceduralWallVisualRole.Basic;
+                        roles[cell] = clusterCells.Contains(cell)
+                            ? ProceduralWallVisualRole.Collapsed
+                            : ProceduralWallVisualRole.Basic;
                     }
                 }
             }

@@ -131,8 +131,10 @@ namespace Game.Tests.EditMode
                 pillarRoomCoverage: 0f);
 
             ProceduralWallVisualPlan result = new ProceduralWallVisualPolicy(tuning).Create(plan, 31);
-            HashSet<DungeonCell> clustered = result.Decisions.Values
+            ProceduralWallVisualDecision[] clusteredDecisions = result.Decisions.Values
                 .Where(decision => decision.IsAgedCluster)
+                .ToArray();
+            HashSet<DungeonCell> clustered = clusteredDecisions
                 .Select(decision => decision.Cell)
                 .ToHashSet();
             HashSet<DungeonCell> outside = result.Decisions.Values
@@ -146,6 +148,16 @@ namespace Game.Tests.EditMode
 
             Assert.That(clustered.Any(cell => HasNeighbour(cell, outside)), Is.True,
                 "The fixture must join cluster and outside assignments across a wall boundary.");
+            Assert.That(clusteredDecisions.All(decision =>
+                    decision.Role == ProceduralWallVisualRole.Crack
+                    || decision.Role == ProceduralWallVisualRole.Moss
+                    || decision.Role == ProceduralWallVisualRole.Collapsed),
+                Is.True,
+                "Aged-cluster cells must retain an aged visual role after global component capping.");
+            Assert.That(clusteredDecisions.Any(decision =>
+                    decision.Role == ProceduralWallVisualRole.Collapsed),
+                Is.True,
+                "Forced cluster wear must exercise the aged-cluster overflow correction.");
             Assert.That(roleCells, Is.Not.Empty);
             Assert.That(Components(roleCells).All(component => component.Count <= 3), Is.True);
         }
