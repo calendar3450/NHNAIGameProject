@@ -130,5 +130,116 @@ namespace Game.Tests.EditMode
 
             Assert.That(fired, Is.EqualTo(1));
         }
+
+        [Test]
+        public void PendingReservation_WithNoActualEnemies_BlocksCompletion()
+        {
+            var enemy = new EnemyState("initial", 30);
+            using var tracker = new RoomBattleTracker(new[] { enemy }, 1);
+            int fired = 0;
+            tracker.OnAllEnemiesDead += () => fired++;
+
+            Kill(enemy);
+
+            Assert.That(tracker.AliveEnemyCount, Is.Zero);
+            Assert.That(tracker.PlannedEnemyCount, Is.EqualTo(1));
+            Assert.That(tracker.IsComplete, Is.False);
+            Assert.That(fired, Is.Zero);
+        }
+
+        [Test]
+        public void ReservationConsumedAfterCommit_CompletesExactlyOnceAfterSpawnedEnemyDies()
+        {
+            var initial = new EnemyState("initial", 30);
+            var reinforcement = new EnemyState("reinforcement", 30);
+            using var tracker = new RoomBattleTracker(new[] { initial }, 1);
+            int fired = 0;
+            tracker.OnAllEnemiesDead += () => fired++;
+            Kill(initial);
+
+            Assert.That(tracker.TryRegisterBatch(new[] { reinforcement }), Is.True);
+            tracker.ConsumePlannedEnemies(1);
+            Assert.That(fired, Is.Zero);
+
+            Kill(reinforcement);
+            tracker.CancelPlannedEnemies();
+
+            Assert.That(tracker.IsComplete, Is.True);
+            Assert.That(fired, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void CancelLastReservation_WhenNoLiveEnemies_FiresCompletionOnce()
+        {
+            var enemy = new EnemyState("initial", 30);
+            using var tracker = new RoomBattleTracker(new[] { enemy }, 1);
+            int fired = 0;
+            tracker.OnAllEnemiesDead += () => fired++;
+            Kill(enemy);
+
+            Assert.That(tracker.CancelPlannedEnemies(), Is.True);
+            Assert.That(tracker.CancelPlannedEnemies(), Is.False);
+
+            Assert.That(tracker.IsComplete, Is.True);
+            Assert.That(fired, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void BatchRegister_InvalidElement_PerformsNoPartialRegistration()
+        {
+            var initial = new EnemyState("initial", 30);
+            var valid = new EnemyState("valid", 30);
+            var dead = new EnemyState("dead", 30);
+            Kill(dead);
+            using var tracker = new RoomBattleTracker(new[] { initial }, 1);
+
+            Assert.That(tracker.TryRegisterBatch(new[] { valid, dead }), Is.False);
+            Assert.That(tracker.AliveEnemyCount, Is.EqualTo(1));
+
+            Kill(valid);
+            Assert.That(tracker.AliveEnemyCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void BatchRegister_DuplicateWithinBatch_PerformsNoMutation()
+        {
+            var initial = new EnemyState("initial", 30);
+            var reinforcement = new EnemyState("reinforcement", 30);
+            using var tracker = new RoomBattleTracker(new[] { initial }, 1);
+
+            Assert.That(tracker.TryRegisterBatch(new[] { reinforcement, reinforcement }), Is.False);
+            Assert.That(tracker.AliveEnemyCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void BatchUnregister_RollsBackWithoutPublishingCompletion()
+        {
+            var initial = new EnemyState("initial", 30);
+            var reinforcement = new EnemyState("reinforcement", 30);
+            using var tracker = new RoomBattleTracker(new[] { initial }, 1);
+            int fired = 0;
+            tracker.OnAllEnemiesDead += () => fired++;
+            Assert.That(tracker.TryRegisterBatch(new[] { reinforcement }), Is.True);
+
+            Assert.That(tracker.TryUnregisterBatch(new[] { reinforcement }), Is.True);
+            Assert.That(tracker.AliveEnemyCount, Is.EqualTo(1));
+            Assert.That(fired, Is.Zero);
+
+            Kill(reinforcement);
+            Assert.That(tracker.AliveEnemyCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void BatchOperations_AfterDispose_ThrowBeforeMutation()
+        {
+            var initial = new EnemyState("initial", 30);
+            var reinforcement = new EnemyState("reinforcement", 30);
+            var tracker = new RoomBattleTracker(new[] { initial }, 1);
+            tracker.Dispose();
+
+            Assert.Throws<ObjectDisposedException>(() => tracker.TryRegisterBatch(new[] { reinforcement }));
+            Assert.Throws<ObjectDisposedException>(() => tracker.TryUnregisterBatch(new[] { initial }));
+            Assert.That(tracker.IsComplete, Is.False);
+        }
     }
 }

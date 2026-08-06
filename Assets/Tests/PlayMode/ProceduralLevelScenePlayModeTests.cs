@@ -78,6 +78,12 @@ namespace Game.Tests.PlayMode
 
             Assert.That(Object.FindAnyObjectByType<ProceduralLevelLoadingPresenter>().IsVisible, Is.False);
             Assert.That(battle.Player.SuppressCombatInput, Is.False);
+            OffscreenEnemyIndicatorPresenter indicators =
+                Object.FindAnyObjectByType<OffscreenEnemyIndicatorPresenter>();
+            Assert.That(indicators, Is.Not.Null);
+            Assert.That(indicators.PoolSize, Is.EqualTo(30));
+            Assert.That(GameObject.Find("OffscreenEnemyIndicatorTemplate"), Is.Null,
+                "Inactive template must not render as an indicator.");
             FloorPortal portal = Object.FindAnyObjectByType<FloorPortal>();
             DungeonCell bossExit = coordinator.CurrentPlan.Geometry
                 .RoomById(coordinator.CurrentPlan.BossRoomId).BossExitAnchor.Value;

@@ -68,6 +68,31 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void Generate_PreservesSeedAndReplaysInitialCombatPlacements()
+        {
+            const int seed = 65;
+            DungeonFloorPlan plan = Generate(seed);
+            NormalEnemyEncounterTuning tuning = NormalEnemyEncounterTuning.CreateDefault();
+
+            Assert.That(plan.GenerationSeed, Is.EqualTo(seed));
+            Assert.That(plan.StructuralVariantSeed, Is.EqualTo(seed));
+            foreach (DungeonRoomPlan roomPlan in plan.Rooms.Where(room =>
+                         room.Kind == DungeonRoomKind.DirectCombat
+                         || room.Kind == DungeonRoomKind.BranchCombat))
+            {
+                DungeonRoomGeometryPlan room = plan.Geometry.RoomById(roomPlan.Id);
+                RoomEncounterPlan encounter = NormalEnemyEncounterPolicy.CreatePlan(
+                    room.WalkableCells.Count,
+                    roomPlan.EncounterBand,
+                    tuning);
+
+                Assert.That(TryPlaceInitial(plan, room, encounter.InitialEnemyCount, tuning, out var first), Is.True);
+                Assert.That(TryPlaceInitial(plan, room, encounter.InitialEnemyCount, tuning, out var replay), Is.True);
+                CollectionAssert.AreEqual(first, replay, roomPlan.Id);
+            }
+        }
+
+        [Test]
         public void Generate_SeedCorpus_CoversFifteenAndTwentyRoomBounds()
         {
             var observedRoomCounts = new HashSet<int>();
@@ -75,7 +100,7 @@ namespace Game.Tests.EditMode
             var observedCompositeSizes = new HashSet<string>();
             bool observedTwoDoorsOnSameWall = false;
 
-            for (int seed = 0; seed < 64; seed++)
+            for (int seed = 0; seed < 72; seed++)
             {
                 DungeonFloorPlan plan = Generate(seed);
                 observedRoomCounts.Add(plan.Rooms.Count);
@@ -208,5 +233,26 @@ namespace Game.Tests.EditMode
         {
             return new DungeonPlanGenerator(new SessionRandomProvider(seed), seed).Generate();
         }
+
+        private static bool TryPlaceInitial(
+            DungeonFloorPlan plan,
+            DungeonRoomGeometryPlan room,
+            int waveSize,
+            NormalEnemyEncounterTuning tuning,
+            out IReadOnlyList<DungeonCell> placements) =>
+            EnemySpawnPlacementPolicy.TryPlaceWave(
+                room.WalkableCells,
+                room.StaticWallAndPitCells,
+                room.DoorEntranceCells,
+                room.InteractionCells,
+                null,
+                System.Array.Empty<DungeonCell>(),
+                waveSize,
+                plan.GenerationSeed,
+                room.RoomId,
+                0,
+                tuning,
+                out placements,
+                out _);
     }
 }

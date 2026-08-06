@@ -75,10 +75,35 @@ namespace Game.Tests.EditMode
             AssertReference(coordinatorObject, "_minimapPresenter");
             AssertReference(coordinatorObject, "_fogPresenter");
             AssertReference(coordinatorObject, "_loadingPresenter");
+            AssertReference(coordinatorObject, "_normalEnemyEncounterSettings");
+            Assert.That(
+                AssetDatabase.GetAssetPath(coordinatorObject
+                    .FindProperty("_normalEnemyEncounterSettings").objectReferenceValue),
+                Is.EqualTo("Assets/ScriptableObjects/Combat/NormalEnemyEncounterSettings.asset"));
             AssertReference(coordinatorObject, "_bossEnemyPrefab");
             AssertArrayReferences(coordinatorObject, "_earlyEnemyPrefabs");
             AssertArrayReferences(coordinatorObject, "_midEnemyPrefabs");
             AssertArrayReferences(coordinatorObject, "_lateEnemyPrefabs");
+
+            OffscreenEnemyIndicatorPresenter indicators =
+                FindComponents<OffscreenEnemyIndicatorPresenter>(scene).Single();
+            var indicatorObject = new SerializedObject(indicators);
+            AssertReference(indicatorObject, "_battle");
+            AssertReference(indicatorObject, "_camera");
+            AssertReference(indicatorObject, "_root");
+            AssertReference(indicatorObject, "_template");
+            AssertReference(indicatorObject, "_settings");
+            Assert.That(
+                indicatorObject.FindProperty("_settings").objectReferenceValue,
+                Is.SameAs(coordinatorObject.FindProperty("_normalEnemyEncounterSettings").objectReferenceValue));
+            GameObject indicatorRoot = FindByName(scene, "OffscreenEnemyIndicators");
+            GameObject indicatorTemplate = FindByName(scene, "OffscreenEnemyIndicatorTemplate");
+            Assert.That(indicatorRoot, Is.Not.Null);
+            Assert.That(indicatorTemplate, Is.Not.Null);
+            Assert.That(indicatorTemplate.GetComponentsInChildren<Image>(true), Has.Length.EqualTo(4));
+            Assert.That(indicatorRoot.transform.GetSiblingIndex(),
+                Is.LessThan(FindByName(scene, "M3CardBattlePanel").transform.GetSiblingIndex()));
+            Assert.That(FindComponents<OffscreenEnemyIndicatorPresenter>(scene), Has.Length.EqualTo(1));
 
             var minimapObject = new SerializedObject(
                 FindComponents<ProceduralMinimapPresenter>(scene).Single());

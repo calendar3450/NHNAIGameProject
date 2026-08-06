@@ -12,6 +12,7 @@ namespace Game.Core.Runtime
     public sealed class BattleContext
     {
         private readonly List<EnemyState> _enemyStates;
+        private IBattleCompletionGate _completionGate;
 
         public BattleContext(PlayerState player, IReadOnlyList<EnemyState> enemies)
             : this(player, enemies, new StatusTimingConfig())
@@ -22,6 +23,15 @@ namespace Game.Core.Runtime
             PlayerState player,
             IReadOnlyList<EnemyState> enemies,
             StatusTimingConfig statusTimingConfig)
+            : this(player, enemies, statusTimingConfig, null)
+        {
+        }
+
+        public BattleContext(
+            PlayerState player,
+            IReadOnlyList<EnemyState> enemies,
+            StatusTimingConfig statusTimingConfig,
+            IBattleCompletionGate completionGate)
         {
             if (player == null)
             {
@@ -42,6 +52,7 @@ namespace Game.Core.Runtime
             BattleStatistics = new BattleStatistics();
             CurrentBattleMode = BattleMode.BattleInitializing;
             BattleResult = BattleResult.None;
+            _completionGate = completionGate;
         }
 
         public PlayerState PlayerState { get; }
@@ -101,6 +112,8 @@ namespace Game.Core.Runtime
         public List<StatusEffectRuntime> ActiveStatusEffects { get; }
 
         public BattleStatistics BattleStatistics { get; }
+
+        public IBattleCompletionGate CompletionGate => _completionGate;
 
         /// <summary>Grants the one-shot cooldown bypass idempotently.</summary>
         public void GrantCardModeCooldownBypass()
@@ -178,6 +191,108 @@ namespace Game.Core.Runtime
             _enemyStates.Add(enemy);
         }
 
+        /// <summary>
+        /// Attaches the active encounter gate. Passing null restores the legacy
+        /// completion rule that considers only registered enemy states.
+        /// </summary>
+        public void AttachBattleCompletionGate(IBattleCompletionGate completionGate)
+        {
+            _completionGate = completionGate;
+        }
+
+        /// <summary>
+        /// Detaches only the expected gate so teardown from an old encounter
+        /// cannot clear a newer encounter's gate.
+        /// </summary>
+        public bool DetachBattleCompletionGate(IBattleCompletionGate completionGate)
+        {
+            if (!ReferenceEquals(_completionGate, completionGate))
+            {
+                return false;
+            }
+
+            _completionGate = null;
+            return true;
+        }
+
+        /// <summary>
+        /// Registers a materialized batch after validating every element. A
+        /// failed preflight leaves the context unchanged.
+        /// </summary>
+        public bool TryRegisterEnemies(IReadOnlyList<EnemyState> enemies)
+        {
+            if (!CanRegisterEnemies(enemies))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                _enemyStates.Add(enemies[i]);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Removes a previously committed batch for cross-owner rollback. The
+        /// complete batch must still be registered or no state is changed.
+        /// </summary>
+        public bool TryUnregisterEnemies(IReadOnlyList<EnemyState> enemies)
+        {
+            if (!CanUnregisterEnemies(enemies))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                _enemyStates.Remove(enemies[i]);
+            }
+
+            return true;
+        }
+
+        public bool CanRegisterEnemies(IReadOnlyList<EnemyState> enemies)
+        {
+            if (enemies == null || enemies.Count == 0)
+            {
+                return false;
+            }
+
+            var batch = new HashSet<EnemyState>();
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                EnemyState enemy = enemies[i];
+                if (enemy == null || enemy.IsDead || _enemyStates.Contains(enemy) || !batch.Add(enemy))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public bool CanUnregisterEnemies(IReadOnlyList<EnemyState> enemies)
+        {
+            if (enemies == null || enemies.Count == 0)
+            {
+                return false;
+            }
+
+            var batch = new HashSet<EnemyState>();
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                EnemyState enemy = enemies[i];
+                if (enemy == null || !_enemyStates.Contains(enemy) || !batch.Add(enemy))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         public bool AreAllEnemiesDead()
         {
             for (int i = 0; i < _enemyStates.Count; i++)
@@ -220,7 +335,7 @@ namespace Game.Core.Runtime
             {
                 BattleResult = BattleResult.Defeat;
             }
-            else if (AreAllEnemiesDead())
+            else if (AreAllEnemiesDead() && (_completionGate == null || _completionGate.IsComplete))
             {
                 BattleResult = BattleResult.Victory;
             }

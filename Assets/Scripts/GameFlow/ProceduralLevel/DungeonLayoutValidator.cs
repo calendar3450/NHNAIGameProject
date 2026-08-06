@@ -9,12 +9,33 @@ namespace Game.GameFlow.ProceduralLevel
         private const int MaxWorldAxis = 256;
         private const float MinimumAspectRatio = 1f / 1.4f;
         private const float MaximumAspectRatio = 1.4f;
+        private static readonly NormalEnemyEncounterTuning DefaultEncounterTuning =
+            NormalEnemyEncounterTuning.CreateDefault();
 
-        public static bool TryValidate(DungeonFloorPlan plan, out string error)
+        public static bool TryValidate(DungeonFloorPlan plan, out string error) =>
+            TryValidate(plan, DefaultEncounterTuning, out error);
+
+        public static bool TryValidate(
+            DungeonFloorPlan plan,
+            NormalEnemyEncounterTuning encounterTuning,
+            out string error) =>
+            TryValidate(plan, encounterTuning, null, out error);
+
+        public static bool TryValidate(
+            DungeonFloorPlan plan,
+            NormalEnemyEncounterTuning encounterTuning,
+            IReadOnlyList<EnemyCompositionProfile> enemyProfiles,
+            out string error)
         {
             if (plan == null)
             {
                 error = "Dungeon plan is null.";
+                return false;
+            }
+
+            if (encounterTuning == null)
+            {
+                error = "Normal enemy encounter tuning is null.";
                 return false;
             }
 
@@ -47,9 +68,111 @@ namespace Game.GameFlow.ProceduralLevel
                 || !ValidateCorridors(plan, out error)
                 || !ValidateWallEnvelope(plan, out error)
                 || !ValidateWalkableConnectivity(plan, out error)
-                || !ValidateCornerRoles(plan, out error))
+                || !ValidateCornerRoles(plan, out error)
+                || !ValidateInitialCombatEncounters(
+                    plan,
+                    encounterTuning,
+                    enemyProfiles == null ? null : Array.AsReadOnly(enemyProfiles.ToArray()),
+                    out error))
             {
                 return false;
+            }
+
+            error = null;
+            return true;
+        }
+
+        private static bool ValidateInitialCombatEncounters(
+            DungeonFloorPlan plan,
+            NormalEnemyEncounterTuning tuning,
+            IReadOnlyList<EnemyCompositionProfile> enemyProfiles,
+            out string error)
+        {
+            foreach (DungeonRoomPlan roomPlan in plan.Rooms
+                         .Where(room => room.Kind == DungeonRoomKind.DirectCombat
+                             || room.Kind == DungeonRoomKind.BranchCombat)
+                         .OrderBy(room => room.Id, StringComparer.Ordinal))
+            {
+                DungeonRoomGeometryPlan room = plan.Geometry.RoomById(roomPlan.Id);
+                RoomEncounterPlan encounter;
+                try
+                {
+                    encounter = NormalEnemyEncounterPolicy.CreatePlan(
+                        room.WalkableCells.Count,
+                        roomPlan.EncounterBand,
+                        tuning);
+                }
+                catch (Exception exception) when (
+                    exception is ArgumentException || exception is InvalidOperationException)
+                {
+                    error = $"initial-placement-invalid: seed={plan.GenerationSeed}; room={roomPlan.Id}; "
+                        + $"area={room.WalkableCells.Count}; band={roomPlan.EncounterBand}; "
+                        + $"stage=encounter-plan; invariant={exception.Message}";
+                    return false;
+                }
+
+                if (enemyProfiles != null)
+                {
+                    var waveSeeds = new ulong[encounter.WaveEnemyCounts.Count];
+                    for (int waveIndex = 0; waveIndex < waveSeeds.Length; waveIndex++)
+                    {
+                        waveSeeds[waveIndex] = DeterministicSeedDeriver.DeriveCompositionSeed(
+                            plan.GenerationSeed,
+                            roomPlan.Id,
+                            waveIndex);
+                    }
+
+                    try
+                    {
+                        EnemyWaveCompositionPolicy.ComposeEncounter(
+                            enemyProfiles,
+                            roomPlan.EncounterBand,
+                            encounter.WaveEnemyCounts,
+                            waveSeeds,
+                            tuning);
+                    }
+                    catch (Exception exception) when (
+                        exception is ArgumentException || exception is InvalidOperationException)
+                    {
+                        error = $"encounter-composition-invalid: seed={plan.GenerationSeed}; "
+                            + $"room={roomPlan.Id}; area={room.WalkableCells.Count}; "
+                            + $"band={roomPlan.EncounterBand}; stage=composition; "
+                            + $"invariant={exception.Message}";
+                        return false;
+                    }
+                }
+
+                bool placed = EnemySpawnPlacementPolicy.TryPlaceWave(
+                    new EnemySpawnPlacementRequest(
+                        room.WalkableCells,
+                        room.StaticWallAndPitCells,
+                        room.DoorEntranceCells,
+                        room.InteractionCells,
+                        playerOccupiedCell: null,
+                        occupiedEnemyCells: Array.Empty<DungeonCell>(),
+                        waveSize: encounter.InitialEnemyCount,
+                        dungeonSeed: plan.GenerationSeed,
+                        stableRoomId: roomPlan.Id,
+                        waveIndex: 0,
+                        tuning),
+                    out IReadOnlyList<DungeonCell> placements,
+                    out EnemySpawnPlacementFailure failure);
+                if (!placed)
+                {
+                    error = $"initial-placement-invalid: seed={plan.GenerationSeed}; room={roomPlan.Id}; "
+                        + $"area={room.WalkableCells.Count}; size={encounter.RoomSize}; "
+                        + $"band={roomPlan.EncounterBand}; required={encounter.InitialEnemyCount}; "
+                        + $"available={failure.ValidCandidateCount}; compatible={failure.CompatiblePlacementCount}; "
+                        + $"stage={failure.Stage}";
+                    return false;
+                }
+
+                if (placements.Count != encounter.InitialEnemyCount)
+                {
+                    error = $"initial-placement-invalid: seed={plan.GenerationSeed}; room={roomPlan.Id}; "
+                        + $"stage=atomic-result; required={encounter.InitialEnemyCount}; actual={placements.Count}";
+                    return false;
+                }
             }
 
             error = null;

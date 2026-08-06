@@ -27,6 +27,8 @@ namespace Game.EditorTools
     public static class ProceduralLevelSceneBuilder
     {
         public const string ScenePath = "Assets/Scenes/Development/Dev_ProceduralLevel.unity";
+        public const string EncounterSettingsPath =
+            "Assets/ScriptableObjects/Combat/NormalEnemyEncounterSettings.asset";
 
         private const string InputPath = "Assets/Settings/Input/GameControls.inputactions";
         private const string WeaponPath = "Assets/ScriptableObjects/Weapons/Weapon_Basic.asset";
@@ -75,6 +77,7 @@ namespace Game.EditorTools
             EnemyController[] mid = LoadEnemyPrefabs("Enemy_Sentinel1", "Enemy_Wisp1", "Enemy_BarrierMonk");
             EnemyController[] late = LoadEnemyPrefabs("Enemy_BallistaStatue", "Enemy_ChillCenser", "Enemy_BronzeColossus", "Enemy_StoneTortoise");
             EnemyController boss = LoadEnemyPrefabs("BossWarlord").Single();
+            NormalEnemyEncounterSettings encounterSettings = LoadOrCreateEncounterSettings();
 
             Camera camera = CreateCamera(out ActionCameraController cameraController);
             CreateGlobalLight();
@@ -96,6 +99,8 @@ namespace Game.EditorTools
             ActionHudPresenter hud = DevActionEnemySceneSetup.CreateHud(uiRoot);
             ActionHudSceneBuilder.BuildHud(hud);
             GameObject cardModePanel = CreateModernCardModePanel(hud.gameObject, out CardBattleHudPresenter cardHud);
+            OffscreenEnemyIndicatorPresenter enemyIndicators =
+                CreateOffscreenEnemyIndicators(hud.gameObject, cardModePanel, encounterSettings);
             TMP_Text hint = DevActionEnemySceneSetup.CreateHudText(
                 hud.gameObject,
                 "ModeHintText",
@@ -115,6 +120,8 @@ namespace Game.EditorTools
             SetObjectReference(battle, "_playerProjectilePool", playerPool);
             SetObjectReference(battle, "_enemyProjectilePool", enemyPool);
             SetObjectReference(battle, "_hud", hud);
+            SetObjectReference(enemyIndicators, "_battle", battle);
+            SetObjectReference(enemyIndicators, "_camera", camera);
 
             var timeScale = Child(systems, "TimeScaleController").AddComponent<TimeScaleController>();
             var cardDuel = Child(systems, "CardDuelRunner").AddComponent<CardDuelRunner>();
@@ -177,6 +184,7 @@ namespace Game.EditorTools
             SetObjectReference(coordinator, "_minimapPresenter", minimap);
             SetObjectReference(coordinator, "_fogPresenter", fog);
             SetObjectReference(coordinator, "_loadingPresenter", loading);
+            SetObjectReference(coordinator, "_normalEnemyEncounterSettings", encounterSettings);
             SetObjectArray(coordinator, "_earlyEnemyPrefabs", early);
             SetObjectArray(coordinator, "_midEnemyPrefabs", mid);
             SetObjectArray(coordinator, "_lateEnemyPrefabs", late);
@@ -187,6 +195,27 @@ namespace Game.EditorTools
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
             Debug.Log($"[ProceduralLevelSceneBuilder] Created empty-based scene at {ScenePath}.", coordinator);
+        }
+
+        public static NormalEnemyEncounterSettings LoadOrCreateEncounterSettings()
+        {
+            NormalEnemyEncounterSettings existing =
+                AssetDatabase.LoadAssetAtPath<NormalEnemyEncounterSettings>(EncounterSettingsPath);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            const string combatFolder = "Assets/ScriptableObjects/Combat";
+            if (!AssetDatabase.IsValidFolder(combatFolder))
+            {
+                AssetDatabase.CreateFolder("Assets/ScriptableObjects", "Combat");
+            }
+
+            var settings = ScriptableObject.CreateInstance<NormalEnemyEncounterSettings>();
+            AssetDatabase.CreateAsset(settings, EncounterSettingsPath);
+            EditorUtility.SetDirty(settings);
+            return settings;
         }
 
         private static Camera CreateCamera(out ActionCameraController controller)
@@ -245,6 +274,57 @@ namespace Game.EditorTools
             cardHud = CardModeDemoSceneBuilder.BuildSharedDemoHierarchy(panel);
             panel.SetActive(false);
             return panel;
+        }
+
+        private static OffscreenEnemyIndicatorPresenter CreateOffscreenEnemyIndicators(
+            GameObject hudRoot,
+            GameObject cardModePanel,
+            NormalEnemyEncounterSettings settings)
+        {
+            Transform existing = hudRoot.transform.Find("OffscreenEnemyIndicators");
+            if (existing != null)
+            {
+                UnityEngine.Object.DestroyImmediate(existing.gameObject);
+            }
+
+            var rootObject = new GameObject("OffscreenEnemyIndicators", typeof(RectTransform));
+            rootObject.transform.SetParent(hudRoot.transform, false);
+            rootObject.transform.SetSiblingIndex(cardModePanel.transform.GetSiblingIndex());
+            RectTransform root = rootObject.GetComponent<RectTransform>();
+            root.anchorMin = Vector2.zero;
+            root.anchorMax = Vector2.one;
+            root.offsetMin = Vector2.zero;
+            root.offsetMax = Vector2.zero;
+
+            var template = new GameObject("OffscreenEnemyIndicatorTemplate", typeof(RectTransform));
+            template.transform.SetParent(root, false);
+            RectTransform templateRect = template.GetComponent<RectTransform>();
+            templateRect.anchorMin = new Vector2(0.5f, 0.5f);
+            templateRect.anchorMax = new Vector2(0.5f, 0.5f);
+            templateRect.sizeDelta = Vector2.zero;
+            CreateIndicatorArm(template.transform, "OutlineUpper");
+            CreateIndicatorArm(template.transform, "OutlineLower");
+            CreateIndicatorArm(template.transform, "ArmUpper");
+            CreateIndicatorArm(template.transform, "ArmLower");
+            template.SetActive(false);
+
+            var presenter = rootObject.AddComponent<OffscreenEnemyIndicatorPresenter>();
+            SetObjectReference(presenter, "_root", root);
+            SetObjectReference(presenter, "_template", template);
+            SetObjectReference(presenter, "_settings", settings);
+            return presenter;
+        }
+
+        private static void CreateIndicatorArm(Transform parent, string name)
+        {
+            var armObject = new GameObject(
+                name,
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(Image));
+            armObject.transform.SetParent(parent, false);
+            Image image = armObject.GetComponent<Image>();
+            image.raycastTarget = false;
         }
 
         private static TileBase[] LoadTiles(string prefix)

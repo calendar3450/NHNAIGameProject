@@ -34,6 +34,7 @@ namespace Game.GameFlow.ProceduralLevel
         [SerializeField] private ProceduralMinimapPresenter _minimapPresenter;
         [SerializeField] private ProceduralFogPresenter _fogPresenter;
         [SerializeField] private ProceduralLevelLoadingPresenter _loadingPresenter;
+        [SerializeField] private NormalEnemyEncounterSettings _normalEnemyEncounterSettings;
         [SerializeField] private EnemyController[] _earlyEnemyPrefabs;
         [SerializeField] private EnemyController[] _midEnemyPrefabs;
         [SerializeField] private EnemyController[] _lateEnemyPrefabs;
@@ -61,6 +62,9 @@ namespace Game.GameFlow.ProceduralLevel
         private bool _generationErrorVisible;
         private int? _lastFailedSeed;
         private string _lastGenerationError;
+        private NormalEnemyEncounterTuning _encounterTuning;
+        private IReadOnlyList<EnemyCompositionProfile> _enemyProfiles;
+        private Dictionary<string, EnemyController> _enemyPrefabById;
 #if UNITY_INCLUDE_TESTS
         private Action<DungeonFloorPlan> _commitValidationForTests;
 #endif
@@ -197,7 +201,13 @@ namespace Game.GameFlow.ProceduralLevel
             {
                 seed = seedOverride ?? new SessionRandomProvider().Seed;
                 candidateRandom = new SessionRandomProvider(seed);
-                candidatePlan = new DungeonPlanGenerator(candidateRandom, seed).Generate();
+                candidatePlan = new DungeonPlanGenerator(
+                    candidateRandom,
+                    seed,
+                    new DungeonGenerationSettings(),
+                    new DungeonSafeLayoutProvider(),
+                    _encounterTuning,
+                    _enemyProfiles).Generate();
                 candidateMaterialization = _materializer.Prepare(candidatePlan, seed);
                 candidateRuntime = PrepareRuntime(
                     candidatePlan,
@@ -512,6 +522,12 @@ namespace Game.GameFlow.ProceduralLevel
                 return false;
             }
 
+            if (!room.IsBossRoom && !room.CanPrepareInitialBatch(_battle.Player.transform, out Room.BatchPreparationFailure failure))
+            {
+                RecordRoomMaterializationFailure(roomId, 0, failure);
+                return false;
+            }
+
             return EnterRoom(roomId);
         }
 
@@ -641,9 +657,6 @@ namespace Game.GameFlow.ProceduralLevel
             room.UseProceduralEntryRelays();
             CreateCombatEntryVolumes(room, roomObject.transform, center, materialized.EntryVolumeRects);
             room.ConfigureProceduralDoors(materialized.DoorBlockers.Values.ToArray());
-            room.ConfigureProceduralSpawnAnchors(
-                ToLocalAnchors(geometry.InitialSpawnAnchors, center),
-                ToLocalAnchors(geometry.ReinforcementSpawnAnchors, center));
             if (roomPlan.Kind == DungeonRoomKind.Boss)
             {
                 room.ConfigureProceduralCombat(new[] { _bossEnemyPrefab }, null, true);
@@ -651,12 +664,27 @@ namespace Game.GameFlow.ProceduralLevel
             else
             {
                 RoomEncounterPlan encounter = NormalEnemyEncounterPolicy.CreatePlan(
-                    _plan.GetShortestGraphDistance(_plan.StartRoomId, roomPlan.Id),
-                    roomPlan.EncounterBand);
-                room.ConfigureProceduralCombat(
-                    BuildInitialEnemies(encounter),
-                    BuildReinforcements(encounter),
-                    false);
+                    geometry.WalkableCells.Count,
+                    roomPlan.EncounterBand,
+                    _encounterTuning);
+                ulong[] compositionSeeds = Enumerable.Range(0, encounter.WaveEnemyCounts.Count)
+                    .Select(waveIndex => DeterministicSeedDeriver.DeriveCompositionSeed(
+                        _plan.GenerationSeed, roomPlan.Id, waveIndex))
+                    .ToArray();
+                IReadOnlyList<EnemyWaveComposition> compositions = EnemyWaveCompositionPolicy.ComposeEncounter(
+                    _enemyProfiles,
+                    roomPlan.EncounterBand,
+                    encounter.WaveEnemyCounts,
+                    compositionSeeds,
+                    _encounterTuning);
+                room.ConfigureProceduralEncounter(
+                    compositions.Select(MapWavePrefabs).ToArray(),
+                    geometry,
+                    _encounterTuning,
+                    _plan.GenerationSeed,
+                    roomPlan.Id,
+                    reinforcementTriggerAliveCount: encounter.ReinforcementTriggerAliveCount);
+                room.OnBatchPreparationFailed += HandleRoomBatchPreparationFailed;
             }
 
             room.OnCleared += NotifyCombatRoomCleared;
@@ -714,48 +742,32 @@ namespace Game.GameFlow.ProceduralLevel
             }
         }
 
-        private EnemyController[] BuildInitialEnemies(RoomEncounterPlan encounter)
+        private EnemyController[] MapWavePrefabs(EnemyWaveComposition wave)
         {
-            var result = new List<EnemyController>();
-            for (int index = 0; index < encounter.InitialWeakEnemyCount; index++)
-            {
-                result.Add(PickPrefab(_earlyEnemyPrefabs));
-            }
-
-            if (encounter.EliteBand == NormalEnemyEncounterBand.Mid)
-            {
-                result.Add(PickPrefab(_midEnemyPrefabs));
-            }
-            else if (encounter.EliteBand == NormalEnemyEncounterBand.Late)
-            {
-                result.Add(PickPrefab(_lateEnemyPrefabs));
-            }
-
-            return result.ToArray();
-        }
-
-        private EnemyController[] BuildReinforcements(RoomEncounterPlan encounter)
-        {
-            var result = new EnemyController[encounter.ReinforcementWeakEnemyCount];
+            var result = new EnemyController[wave.Enemies.Count];
             for (int index = 0; index < result.Length; index++)
             {
-                result[index] = PickPrefab(_earlyEnemyPrefabs);
+                if (!_enemyPrefabById.TryGetValue(wave.Enemies[index].Id, out result[index]))
+                    throw new InvalidOperationException($"Enemy profile '{wave.Enemies[index].Id}' has no prefab mapping.");
             }
-
             return result;
         }
 
-        private EnemyController PickPrefab(EnemyController[] prefabs)
+        private void HandleRoomBatchPreparationFailed(Room room, Room.BatchPreparationFailure failure)
         {
-            if (prefabs == null || prefabs.Length == 0)
+            RecordRoomMaterializationFailure(FindCombatRoomId(room), room.CommittedWaveCount, failure);
+            if (failure.Stage != "compatible-spacing")
             {
-                throw new InvalidOperationException("Procedural enemy prefab band is empty.");
+                // Keep the current encounter owned and locked until the coordinator's
+                // transactional floor swap reaches its successful commit point.
+                GenerateNewFloor();
             }
+        }
 
-            EnemyController prefab = prefabs[_random.Range(0, prefabs.Length)];
-            return prefab != null
-                ? prefab
-                : throw new InvalidOperationException("Procedural enemy prefab band contains null.");
+        private void RecordRoomMaterializationFailure(string roomId, int waveIndex, Room.BatchPreparationFailure failure)
+        {
+            _lastGenerationError = $"room-wave-materialization-failed: seed={_plan?.GenerationSeed}; room={roomId}; wave={waveIndex}; required={failure.Required}; available={failure.Available}; compatible={failure.Compatible}; stage={failure.Stage}.";
+            Debug.LogError($"[ProceduralLevelCoordinator] {_lastGenerationError}", this);
         }
 
         private void ApplyExplorationPresentation()
@@ -767,9 +779,10 @@ namespace Game.GameFlow.ProceduralLevel
         private bool TryValidateRuntimeDependencies(out string error)
         {
             if (_battle == null || _battle.Player == null || _materializer == null
-                || _rewardFlow == null || _cardDuel == null || _bossEnemyPrefab == null)
+                || _rewardFlow == null || _cardDuel == null || _bossEnemyPrefab == null
+                || _normalEnemyEncounterSettings == null)
             {
-                error = "Battle, player, reward flow, boss prefab, or materializer is not configured.";
+                error = "Battle, player, reward flow, boss prefab, encounter settings, or materializer is not configured.";
                 return false;
             }
 
@@ -779,6 +792,12 @@ namespace Game.GameFlow.ProceduralLevel
                 error = "One or more procedural enemy prefab bands are empty or contain null.";
                 return false;
             }
+
+            if (!_normalEnemyEncounterSettings.TryToTuning(out _encounterTuning, out error))
+                return false;
+
+            if (!TryBuildEnemyProfiles(out _enemyProfiles, out _enemyPrefabById, out error))
+                return false;
 
             try
             {
@@ -796,6 +815,72 @@ namespace Game.GameFlow.ProceduralLevel
 
         private static bool IsValidBand(EnemyController[] prefabs) =>
             prefabs != null && prefabs.Length > 0 && Array.TrueForAll(prefabs, prefab => prefab != null);
+
+        private bool TryBuildEnemyProfiles(
+            out IReadOnlyList<EnemyCompositionProfile> profiles,
+            out Dictionary<string, EnemyController> prefabById,
+            out string error)
+        {
+            var result = new List<EnemyCompositionProfile>();
+            prefabById = new Dictionary<string, EnemyController>(StringComparer.Ordinal);
+            if (!TryAppendProfiles(_earlyEnemyPrefabs, NormalEnemyEncounterBand.Early, result, prefabById, out error)
+                || !TryAppendProfiles(_midEnemyPrefabs, NormalEnemyEncounterBand.Mid, result, prefabById, out error)
+                || !TryAppendProfiles(_lateEnemyPrefabs, NormalEnemyEncounterBand.Late, result, prefabById, out error))
+            {
+                profiles = null;
+                return false;
+            }
+
+            profiles = result.AsReadOnly();
+            error = null;
+            return true;
+        }
+
+        private static bool TryAppendProfiles(
+            IReadOnlyList<EnemyController> prefabs,
+            NormalEnemyEncounterBand band,
+            List<EnemyCompositionProfile> profiles,
+            Dictionary<string, EnemyController> prefabById,
+            out string error)
+        {
+            for (int index = 0; index < prefabs.Count; index++)
+            {
+                EnemyController prefab = prefabs[index];
+                EnemyData data = prefab != null ? prefab.Data : null;
+                if (data == null || string.IsNullOrWhiteSpace(data.Id) || data.ActionList == null || data.ActionList.Length == 0)
+                {
+                    error = $"Enemy prefab band {band}[{index}] lacks stable EnemyData or ActionList.";
+                    return false;
+                }
+
+                bool canFireProjectile = false;
+                for (int actionIndex = 0; actionIndex < data.ActionList.Length; actionIndex++)
+                {
+                    EnemyActionData action = data.ActionList[actionIndex];
+                    if (action == null)
+                    {
+                        error = $"Enemy '{data.Id}' ActionList[{actionIndex}] is null.";
+                        return false;
+                    }
+                    canFireProjectile |= action.BulletPattern != null;
+                }
+
+                if (!prefabById.TryAdd(data.Id, prefab))
+                {
+                    error = $"Duplicate stable EnemyData ID '{data.Id}'.";
+                    return false;
+                }
+
+                profiles.Add(new EnemyCompositionProfile(
+                    data.Id,
+                    band,
+                    data.MovePattern == MovePatternType.Stationary,
+                    canFireProjectile));
+            }
+
+            error = null;
+            return true;
+        }
 
         private string FindCombatRoomId(Room room)
         {
@@ -849,6 +934,7 @@ namespace Game.GameFlow.ProceduralLevel
                 }
 
                 room.OnCleared -= NotifyCombatRoomCleared;
+                room.OnBatchPreparationFailed -= HandleRoomBatchPreparationFailed;
                 _battle?.UnregisterRoom(room);
             }
 
@@ -881,6 +967,7 @@ namespace Game.GameFlow.ProceduralLevel
                 }
 
                 room.OnCleared -= NotifyCombatRoomCleared;
+                room.OnBatchPreparationFailed -= HandleRoomBatchPreparationFailed;
             }
 
             DestroyRuntimeRoot(root);
@@ -928,11 +1015,6 @@ namespace Game.GameFlow.ProceduralLevel
         {
             Vector2 center = ProceduralGeometryProjection.CellCenter(cell);
             return new Vector3(center.x, center.y, 0f);
-        }
-
-        private static Vector2[] ToLocalAnchors(IEnumerable<DungeonCell> anchors, Vector2 roomCenter)
-        {
-            return anchors.Select(anchor => ProceduralGeometryProjection.CellCenter(anchor) - roomCenter).ToArray();
         }
 
         public static Vector2 CalculateCombatEntryTriggerSize(float roomWidth, float roomHeight)

@@ -191,6 +191,36 @@ namespace Game.GameFlow.ProceduralLevel
             string startRoomId,
             string bossRoomId,
             DungeonFloorGeometryPlan geometry)
+            : this(rooms, connections, startRoomId, bossRoomId, geometry, 0)
+        {
+        }
+
+        internal DungeonFloorPlan(
+            IEnumerable<DungeonRoomPlan> rooms,
+            IEnumerable<DungeonConnectionPlan> connections,
+            string startRoomId,
+            string bossRoomId,
+            DungeonFloorGeometryPlan geometry,
+            int generationSeed)
+            : this(
+                rooms,
+                connections,
+                startRoomId,
+                bossRoomId,
+                geometry,
+                generationSeed,
+                generationSeed)
+        {
+        }
+
+        internal DungeonFloorPlan(
+            IEnumerable<DungeonRoomPlan> rooms,
+            IEnumerable<DungeonConnectionPlan> connections,
+            string startRoomId,
+            string bossRoomId,
+            DungeonFloorGeometryPlan geometry,
+            int generationSeed,
+            int structuralVariantSeed)
         {
             _rooms = rooms?.ToList() ?? throw new ArgumentNullException(nameof(rooms));
             _roomsById = _rooms.ToDictionary(room => room.Id, StringComparer.Ordinal);
@@ -201,6 +231,8 @@ namespace Game.GameFlow.ProceduralLevel
             StartRoomId = startRoomId ?? throw new ArgumentNullException(nameof(startRoomId));
             BossRoomId = bossRoomId ?? throw new ArgumentNullException(nameof(bossRoomId));
             Geometry = geometry ?? throw new ArgumentNullException(nameof(geometry));
+            GenerationSeed = generationSeed;
+            StructuralVariantSeed = structuralVariantSeed;
         }
 
         public IReadOnlyList<DungeonRoomPlan> Rooms => _rooms;
@@ -208,6 +240,8 @@ namespace Game.GameFlow.ProceduralLevel
         public string StartRoomId { get; }
         public string BossRoomId { get; }
         public DungeonFloorGeometryPlan Geometry { get; }
+        public int GenerationSeed { get; }
+        public int StructuralVariantSeed { get; }
         public DungeonGenerationSource GenerationSource { get; private set; }
 
         internal void MarkAsSafeFallback()
@@ -339,6 +373,8 @@ namespace Game.GameFlow.ProceduralLevel
         {
             var builder = new StringBuilder();
             builder.Append("SOURCE|").Append((int)GenerationSource).AppendLine();
+            builder.Append("SEED|").Append(GenerationSeed).AppendLine();
+            builder.Append("STRUCTURE|").Append(StructuralVariantSeed).AppendLine();
             foreach (DungeonRoomPlan room in _rooms.OrderBy(room => room.Id, StringComparer.Ordinal))
             {
                 builder.Append(room.Id).Append('|').Append((int)room.Kind).Append('|')
@@ -451,7 +487,14 @@ namespace Game.GameFlow.ProceduralLevel
 
     public static class DungeonPlanValidator
     {
-        public static bool TryValidate(DungeonFloorPlan plan, out string error)
+        public static bool TryValidate(DungeonFloorPlan plan, out string error) =>
+            TryValidate(plan, NormalEnemyEncounterTuning.CreateDefault(), null, out error);
+
+        public static bool TryValidate(
+            DungeonFloorPlan plan,
+            NormalEnemyEncounterTuning encounterTuning,
+            IReadOnlyList<EnemyCompositionProfile> enemyProfiles,
+            out string error)
         {
             if (plan == null)
             {
@@ -509,7 +552,11 @@ namespace Game.GameFlow.ProceduralLevel
                 return false;
             }
 
-            return DungeonLayoutValidator.TryValidate(plan, out error);
+            return DungeonLayoutValidator.TryValidate(
+                plan,
+                encounterTuning,
+                enemyProfiles,
+                out error);
         }
     }
 
@@ -524,8 +571,11 @@ namespace Game.GameFlow.ProceduralLevel
 
         private readonly IRandomProvider _random;
         private readonly int _seed;
+        private readonly int _encounterSeed;
         private readonly DungeonGenerationSettings _settings;
         private readonly DungeonSafeLayoutProvider _safeLayoutProvider;
+        private readonly NormalEnemyEncounterTuning _encounterTuning;
+        private readonly IReadOnlyList<EnemyCompositionProfile> _enemyProfiles;
 
         public DungeonPlanGenerator(IRandomProvider random)
             : this(random, 0, new DungeonGenerationSettings(), new DungeonSafeLayoutProvider())
@@ -542,11 +592,46 @@ namespace Game.GameFlow.ProceduralLevel
             int seed,
             DungeonGenerationSettings settings,
             DungeonSafeLayoutProvider safeLayoutProvider)
+            : this(
+                random,
+                seed,
+                settings,
+                safeLayoutProvider,
+                NormalEnemyEncounterTuning.CreateDefault(),
+                null,
+                seed)
+        {
+        }
+
+        public DungeonPlanGenerator(
+            IRandomProvider random,
+            int seed,
+            DungeonGenerationSettings settings,
+            DungeonSafeLayoutProvider safeLayoutProvider,
+            NormalEnemyEncounterTuning encounterTuning,
+            IReadOnlyList<EnemyCompositionProfile> enemyProfiles)
+            : this(random, seed, settings, safeLayoutProvider, encounterTuning, enemyProfiles, seed)
+        {
+        }
+
+        public DungeonPlanGenerator(
+            IRandomProvider random,
+            int structuralSeed,
+            DungeonGenerationSettings settings,
+            DungeonSafeLayoutProvider safeLayoutProvider,
+            NormalEnemyEncounterTuning encounterTuning,
+            IReadOnlyList<EnemyCompositionProfile> enemyProfiles,
+            int encounterSeed)
         {
             _random = random ?? throw new ArgumentNullException(nameof(random));
-            _seed = seed;
+            _seed = structuralSeed;
+            _encounterSeed = encounterSeed;
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             _safeLayoutProvider = safeLayoutProvider;
+            _encounterTuning = encounterTuning ?? throw new ArgumentNullException(nameof(encounterTuning));
+            _enemyProfiles = enemyProfiles == null
+                ? null
+                : Array.AsReadOnly(enemyProfiles.ToArray());
         }
 
         public int LastAttemptCount { get; private set; }
@@ -569,7 +654,11 @@ namespace Game.GameFlow.ProceduralLevel
                     try
                     {
                         DungeonFloorPlan plan = GenerateCandidate();
-                        if (DungeonPlanValidator.TryValidate(plan, out string error))
+                        if (DungeonPlanValidator.TryValidate(
+                                plan,
+                                _encounterTuning,
+                                _enemyProfiles,
+                                out string error))
                         {
                             return plan;
                         }
@@ -586,7 +675,10 @@ namespace Game.GameFlow.ProceduralLevel
                 if (_safeLayoutProvider != null)
                 {
                     UsedFallback = true;
-                    return _safeLayoutProvider.Create(_seed);
+                    return _safeLayoutProvider.Create(
+                        _encounterSeed,
+                        _encounterTuning,
+                        _enemyProfiles);
                 }
 
                 throw new InvalidOperationException(
@@ -603,7 +695,11 @@ namespace Game.GameFlow.ProceduralLevel
         internal DungeonFloorPlan GenerateValidatedSingleCandidate()
         {
             DungeonFloorPlan plan = GenerateCandidate();
-            if (!DungeonPlanValidator.TryValidate(plan, out string error))
+            if (!DungeonPlanValidator.TryValidate(
+                    plan,
+                    _encounterTuning,
+                    _enemyProfiles,
+                    out string error))
             {
                 throw new InvalidOperationException(error);
             }
@@ -663,7 +759,14 @@ namespace Game.GameFlow.ProceduralLevel
             TryAddSameWallConnection(rooms, occupied, connections);
 
             DungeonFloorGeometryPlan geometry = CreateGeometry(rooms, connections);
-            var plan = new DungeonFloorPlan(rooms, connections, "Start", "Boss", geometry);
+            var plan = new DungeonFloorPlan(
+                rooms,
+                connections,
+                "Start",
+                "Boss",
+                geometry,
+                _encounterSeed,
+                _seed);
             AssignEncounterBands(plan);
             return plan;
         }

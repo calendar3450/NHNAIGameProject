@@ -34,6 +34,9 @@ namespace Game.GameFlow.ProceduralLevel
         private readonly HashSet<DungeonCell> _blockedCells;
         private readonly HashSet<DungeonCell> _walkableCells;
         private readonly HashSet<DungeonCell> _boundaryWallCells;
+        private readonly HashSet<DungeonCell> _staticWallAndPitCells;
+        private readonly HashSet<DungeonCell> _doorEntranceCells;
+        private readonly HashSet<DungeonCell> _interactionCells;
         private readonly HashSet<DungeonCell> _reservedApproachCells;
         private readonly List<DungeonCell> _initialSpawnAnchors;
         private readonly List<DungeonCell> _reinforcementSpawnAnchors;
@@ -100,6 +103,10 @@ namespace Game.GameFlow.ProceduralLevel
             _walkableCells = new HashSet<DungeonCell>(_baseFloorCells);
             _walkableCells.ExceptWith(_blockedCells);
             _boundaryWallCells = BuildBoundaryWallCells(_baseFloorCells);
+            _staticWallAndPitCells = new HashSet<DungeonCell>(_boundaryWallCells);
+            _staticWallAndPitCells.UnionWith(_blockedCells);
+            _doorEntranceCells = new HashSet<DungeonCell>(
+                _doors.SelectMany(door => door.Socket.Cells));
             _reservedApproachCells = new HashSet<DungeonCell>(
                 reservedApproachCells ?? throw new ArgumentNullException(nameof(reservedApproachCells)));
             CenterAnchor = centerAnchor;
@@ -109,6 +116,9 @@ namespace Game.GameFlow.ProceduralLevel
                 ?? throw new ArgumentNullException(nameof(reinforcementSpawnAnchors));
             ChestAnchor = chestAnchor;
             BossExitAnchor = bossExitAnchor;
+            _interactionCells = new HashSet<DungeonCell>();
+            if (chestAnchor.HasValue) _interactionCells.Add(chestAnchor.Value);
+            if (bossExitAnchor.HasValue) _interactionCells.Add(bossExitAnchor.Value);
         }
 
         public string RoomId { get; }
@@ -118,6 +128,9 @@ namespace Game.GameFlow.ProceduralLevel
         public IReadOnlyCollection<DungeonCell> BlockedCells => _blockedCells;
         public IReadOnlyCollection<DungeonCell> WalkableCells => _walkableCells;
         public IReadOnlyCollection<DungeonCell> BoundaryWallCells => _boundaryWallCells;
+        public IReadOnlyCollection<DungeonCell> StaticWallAndPitCells => _staticWallAndPitCells;
+        public IReadOnlyCollection<DungeonCell> DoorEntranceCells => _doorEntranceCells;
+        public IReadOnlyCollection<DungeonCell> InteractionCells => _interactionCells;
         public IReadOnlyCollection<DungeonCell> ReservedApproachCells => _reservedApproachCells;
         public IReadOnlyList<DungeonDoorGeometryPlan> Doors => _doors;
         public IReadOnlyDictionary<CardinalDirection, DungeonCellRect> DoorSockets => _doorSockets;
