@@ -35,10 +35,7 @@ namespace Game.GameFlow.ProceduralLevel
         [SerializeField] private ProceduralFogPresenter _fogPresenter;
         [SerializeField] private ProceduralLevelLoadingPresenter _loadingPresenter;
         [SerializeField] private NormalEnemyEncounterSettings _normalEnemyEncounterSettings;
-        [SerializeField] private EnemyController[] _earlyEnemyPrefabs;
-        [SerializeField] private EnemyController[] _midEnemyPrefabs;
-        [SerializeField] private EnemyController[] _lateEnemyPrefabs;
-        [SerializeField] private EnemyController _bossEnemyPrefab;
+        [SerializeField] private NormalEnemyEncounterCatalog _normalEnemyEncounterCatalog;
 
         private readonly Dictionary<string, Room> _combatRooms = new Dictionary<string, Room>(StringComparer.Ordinal);
         private readonly Dictionary<string, bool> _safeChestConsumed =
@@ -64,7 +61,7 @@ namespace Game.GameFlow.ProceduralLevel
         private string _lastGenerationError;
         private NormalEnemyEncounterTuning _encounterTuning;
         private IReadOnlyList<EnemyCompositionProfile> _enemyProfiles;
-        private Dictionary<string, EnemyController> _enemyPrefabById;
+        private IReadOnlyDictionary<string, EnemyController> _enemyPrefabById;
 #if UNITY_INCLUDE_TESTS
         private Action<DungeonFloorPlan> _commitValidationForTests;
 #endif
@@ -659,7 +656,10 @@ namespace Game.GameFlow.ProceduralLevel
             room.ConfigureProceduralDoors(materialized.DoorBlockers.Values.ToArray());
             if (roomPlan.Kind == DungeonRoomKind.Boss)
             {
-                room.ConfigureProceduralCombat(new[] { _bossEnemyPrefab }, null, true);
+                room.ConfigureProceduralCombat(
+                    new[] { _normalEnemyEncounterCatalog.BossPrefab },
+                    null,
+                    true);
             }
             else
             {
@@ -779,24 +779,20 @@ namespace Game.GameFlow.ProceduralLevel
         private bool TryValidateRuntimeDependencies(out string error)
         {
             if (_battle == null || _battle.Player == null || _materializer == null
-                || _rewardFlow == null || _cardDuel == null || _bossEnemyPrefab == null
-                || _normalEnemyEncounterSettings == null)
+                || _rewardFlow == null || _cardDuel == null
+                || _normalEnemyEncounterSettings == null || _normalEnemyEncounterCatalog == null)
             {
-                error = "Battle, player, reward flow, boss prefab, encounter settings, or materializer is not configured.";
-                return false;
-            }
-
-            if (!IsValidBand(_earlyEnemyPrefabs) || !IsValidBand(_midEnemyPrefabs)
-                || !IsValidBand(_lateEnemyPrefabs))
-            {
-                error = "One or more procedural enemy prefab bands are empty or contain null.";
+                error = "Battle, player, reward flow, encounter settings, enemy catalog, or materializer is not configured.";
                 return false;
             }
 
             if (!_normalEnemyEncounterSettings.TryToTuning(out _encounterTuning, out error))
                 return false;
 
-            if (!TryBuildEnemyProfiles(out _enemyProfiles, out _enemyPrefabById, out error))
+            if (!_normalEnemyEncounterCatalog.TryBuildRuntimeData(
+                    out _enemyProfiles,
+                    out _enemyPrefabById,
+                    out error))
                 return false;
 
             try
@@ -807,75 +803,6 @@ namespace Game.GameFlow.ProceduralLevel
             {
                 error = exception.Message;
                 return false;
-            }
-
-            error = null;
-            return true;
-        }
-
-        private static bool IsValidBand(EnemyController[] prefabs) =>
-            prefabs != null && prefabs.Length > 0 && Array.TrueForAll(prefabs, prefab => prefab != null);
-
-        private bool TryBuildEnemyProfiles(
-            out IReadOnlyList<EnemyCompositionProfile> profiles,
-            out Dictionary<string, EnemyController> prefabById,
-            out string error)
-        {
-            var result = new List<EnemyCompositionProfile>();
-            prefabById = new Dictionary<string, EnemyController>(StringComparer.Ordinal);
-            if (!TryAppendProfiles(_earlyEnemyPrefabs, NormalEnemyEncounterBand.Early, result, prefabById, out error)
-                || !TryAppendProfiles(_midEnemyPrefabs, NormalEnemyEncounterBand.Mid, result, prefabById, out error)
-                || !TryAppendProfiles(_lateEnemyPrefabs, NormalEnemyEncounterBand.Late, result, prefabById, out error))
-            {
-                profiles = null;
-                return false;
-            }
-
-            profiles = result.AsReadOnly();
-            error = null;
-            return true;
-        }
-
-        private static bool TryAppendProfiles(
-            IReadOnlyList<EnemyController> prefabs,
-            NormalEnemyEncounterBand band,
-            List<EnemyCompositionProfile> profiles,
-            Dictionary<string, EnemyController> prefabById,
-            out string error)
-        {
-            for (int index = 0; index < prefabs.Count; index++)
-            {
-                EnemyController prefab = prefabs[index];
-                EnemyData data = prefab != null ? prefab.Data : null;
-                if (data == null || string.IsNullOrWhiteSpace(data.Id) || data.ActionList == null || data.ActionList.Length == 0)
-                {
-                    error = $"Enemy prefab band {band}[{index}] lacks stable EnemyData or ActionList.";
-                    return false;
-                }
-
-                bool canFireProjectile = false;
-                for (int actionIndex = 0; actionIndex < data.ActionList.Length; actionIndex++)
-                {
-                    EnemyActionData action = data.ActionList[actionIndex];
-                    if (action == null)
-                    {
-                        error = $"Enemy '{data.Id}' ActionList[{actionIndex}] is null.";
-                        return false;
-                    }
-                    canFireProjectile |= action.BulletPattern != null;
-                }
-
-                if (!prefabById.TryAdd(data.Id, prefab))
-                {
-                    error = $"Duplicate stable EnemyData ID '{data.Id}'.";
-                    return false;
-                }
-
-                profiles.Add(new EnemyCompositionProfile(
-                    data.Id,
-                    band,
-                    data.MovePattern == MovePatternType.Stationary,
-                    canFireProjectile));
             }
 
             error = null;

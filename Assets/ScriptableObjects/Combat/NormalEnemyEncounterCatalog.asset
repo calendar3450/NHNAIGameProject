@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c27c329d3f0df6a4996d809d6478730c, type: 3}
+  m_Name: NormalEnemyEncounterCatalog
+  m_EditorClassIdentifier: Game::Game.GameFlow.NormalEnemyEncounterCatalog
+  _earlyEnemyPrefabs:
+  - {fileID: 6234765242501889865, guid: 70271c3cefc854bb0871e07bf13bb05b, type: 3}
+  - {fileID: 8842530977144260775, guid: 4a03fb51129d947a38b36dd3ee0078a2, type: 3}
+  - {fileID: 8493009136406486497, guid: e413f982c7e634c689e42c9cf3bc2a04, type: 3}
+  _midEnemyPrefabs:
+  - {fileID: 5175764301200257701, guid: c103ecb3b5ac54917808f54391c81e2c, type: 3}
+  - {fileID: 2859687049254304358, guid: fa5f7122cbbb5450ca149bd4b55febbd, type: 3}
+  - {fileID: 2113489515475517576, guid: 0a7b7289bebc1a64990bc5456c3b87d4, type: 3}
+  _lateEnemyPrefabs:
+  - {fileID: 4285835385984945371, guid: abfef9032bd488a4c9376fda3db112d5, type: 3}
+  - {fileID: 8821837546645373625, guid: c8992dc06f2e3924bbed34d3d88b6435, type: 3}
+  - {fileID: 8315206448635736904, guid: 9097c23a71fda5c489433bfba9cf6d50, type: 3}
+  - {fileID: 4914351429728115000, guid: e8b449192ff76884db353ed30afc3947, type: 3}
+  _bossEnemyPrefab: {fileID: 1091948208600455531, guid: d92c9a9a525cc644d87e141e28ae9250, type: 3}
