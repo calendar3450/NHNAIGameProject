@@ -190,6 +190,9 @@ namespace Game.Battle
             // 피격 게임필 리액션(표현 전용)을 런타임 부착한다 — 씬 수동 배선 불필요
             PlayerHitReaction.Attach(_player, _playerState);
 
+            // FPS식 저격 스코프 크로스헤어 — 액션 모드에서 OS 커서를 대체한다
+            CrosshairCursorVisual.Attach(this, _player, () => Context);
+
             if (_hud != null)
             {
                 _hud.SetAmmoProfile(equippedData.Id);
