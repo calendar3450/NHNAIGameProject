@@ -220,6 +220,7 @@ namespace Game.GameFlow.ProceduralLevel
                 roles,
                 roles.Keys,
                 agedClusterCells,
+                inwardDirections,
                 ProceduralWallVisualRole.Crack,
                 seed,
                 3);
@@ -227,6 +228,7 @@ namespace Game.GameFlow.ProceduralLevel
                 roles,
                 roles.Keys,
                 agedClusterCells,
+                inwardDirections,
                 ProceduralWallVisualRole.Moss,
                 seed,
                 3);
@@ -361,8 +363,9 @@ namespace Game.GameFlow.ProceduralLevel
                     : index == 1
                         ? ProceduralWallVisualRole.Moss
                         : ProceduralWallVisualRole.Collapsed;
-                if (role == ProceduralWallVisualRole.Collapsed && !inwardDirections[cell].HasValue)
+                if (!inwardDirections[cell].HasValue)
                 {
+                    // Alternating opaque roles keep adjacent directionless aged cells separable.
                     role = ((cell.X ^ cell.Y ^ seed) & 1) == 0
                         ? ProceduralWallVisualRole.Crack
                         : ProceduralWallVisualRole.Moss;
@@ -411,14 +414,12 @@ namespace Game.GameFlow.ProceduralLevel
             SuppressLargeWearComponents(
                 roles,
                 nonClusterCells,
-                clusterCells,
                 ProceduralWallVisualRole.Crack,
                 seed,
                 2);
             SuppressLargeWearComponents(
                 roles,
                 nonClusterCells,
-                clusterCells,
                 ProceduralWallVisualRole.Moss,
                 seed,
                 2);
@@ -427,7 +428,6 @@ namespace Game.GameFlow.ProceduralLevel
         private static void SuppressLargeWearComponents(
             IDictionary<DungeonCell, ProceduralWallVisualRole> roles,
             IEnumerable<DungeonCell> candidateCells,
-            ISet<DungeonCell> clusterCells,
             ProceduralWallVisualRole role,
             int seed,
             int maximumComponentSize)
@@ -448,6 +448,53 @@ namespace Game.GameFlow.ProceduralLevel
                     .ThenBy(cell => cell)
                     .Take(maximumComponentSize)
                     .ToArray();
+                foreach (DungeonCell cell in component)
+                {
+                    if (!keep.Contains(cell))
+                    {
+                        roles[cell] = ProceduralWallVisualRole.Basic;
+                    }
+                }
+            }
+        }
+
+        private static void SuppressLargeWearComponents(
+            IDictionary<DungeonCell, ProceduralWallVisualRole> roles,
+            IEnumerable<DungeonCell> candidateCells,
+            ISet<DungeonCell> clusterCells,
+            IReadOnlyDictionary<DungeonCell, CardinalDirection?> inwardDirections,
+            ProceduralWallVisualRole role,
+            int seed,
+            int maximumComponentSize)
+        {
+            DungeonCell[] orderedCandidates = candidateCells.OrderBy(cell => cell).ToArray();
+            var remaining = new HashSet<DungeonCell>(
+                orderedCandidates.Where(cell => roles[cell] == role));
+            foreach (DungeonCell start in orderedCandidates)
+            {
+                if (!remaining.Contains(start))
+                {
+                    continue;
+                }
+
+                HashSet<DungeonCell> component = CollectComponent(start, remaining);
+                var protectedCells = new HashSet<DungeonCell>(component.Where(cell =>
+                    clusterCells.Contains(cell) && !inwardDirections[cell].HasValue));
+                // Protected cells cannot safely become Collapsed; only add neighbours while the cap holds.
+                var keep = new HashSet<DungeonCell>(protectedCells);
+                foreach (DungeonCell candidate in component
+                             .Where(cell => !protectedCells.Contains(cell))
+                             .OrderBy(cell => MixedCellRank(seed, cell, (ulong)role))
+                             .ThenBy(cell => cell))
+                {
+                    keep.Add(candidate);
+                    if (CountConnected(candidate, keep, maximumComponentSize + 1)
+                        > maximumComponentSize)
+                    {
+                        keep.Remove(candidate);
+                    }
+                }
+
                 foreach (DungeonCell cell in component)
                 {
                     if (!keep.Contains(cell))

@@ -158,8 +158,83 @@ namespace Game.Tests.EditMode
                     decision.Role == ProceduralWallVisualRole.Collapsed),
                 Is.True,
                 "Forced cluster wear must exercise the aged-cluster overflow correction.");
+            Assert.That(result.Decisions.Values
+                    .Where(decision => decision.Role == ProceduralWallVisualRole.Collapsed)
+                    .All(decision => decision.InwardDirection.HasValue),
+                Is.True,
+                "Collapsed walls must always have a safe inward direction.");
             Assert.That(roleCells, Is.Not.Empty);
             Assert.That(Components(roleCells).All(component => component.Count <= 3), Is.True);
+        }
+
+        [TestCase(1, 0)]
+        [TestCase(0, 1)]
+        public void Create_DirectionlessForcedClusterWear_ReassignsOpaqueRolesWithinGlobalCaps(
+            int clusterCrackWeight,
+            int clusterMossWeight)
+        {
+            var directionlessBoundary = new DungeonDoorGeometryPlan(
+                "directionless-boundary",
+                "directionless-boundary",
+                CardinalDirection.North,
+                new DungeonCellRect(-1, -1, 14, 10));
+            DungeonFloorPlan plan = CreateSingleRoomPlan(
+                new DungeonCellRect(0, 0, 12, 8).Cells,
+                Array.Empty<DungeonCellRect>(),
+                new[] { directionlessBoundary });
+            var tuning = new ProceduralWallVisualTuning(
+                agedCoverage: 0.5f,
+                minimumClusterSize: 4,
+                maximumClusterSize: 4,
+                clusterCrackWeight: clusterCrackWeight,
+                clusterMossWeight: clusterMossWeight,
+                clusterCollapsedWeight: 0,
+                outsideBasicWeight: 1,
+                outsideCrackWeight: 0,
+                outsideMossWeight: 0,
+                largeHoleCoverage: 0f,
+                pillarRoomCoverage: 0f);
+            var policy = new ProceduralWallVisualPolicy(tuning);
+
+            ProceduralWallVisualPlan result = policy.Create(plan, 31);
+            ProceduralWallVisualPlan repeated = policy.Create(plan, 31);
+            ProceduralWallVisualDecision[] clustered = result.Decisions.Values
+                .Where(decision => decision.IsAgedCluster)
+                .ToArray();
+
+            Assert.That(repeated.ToSnapshot(), Is.EqualTo(result.ToSnapshot()));
+            Assert.That(Components(clustered.Select(decision => decision.Cell).ToHashSet())
+                    .Any(component => component.Count == 4),
+                Is.True,
+                "The fixture must exercise a forced four-cell aged cluster.");
+            Assert.That(clustered.All(decision => !decision.InwardDirection.HasValue), Is.True);
+            Assert.That(clustered.All(decision =>
+                    decision.Role == ProceduralWallVisualRole.Crack
+                    || decision.Role == ProceduralWallVisualRole.Moss),
+                Is.True,
+                "Directionless aged cells must retain a safe opaque aged role.");
+            Assert.That(clustered.Select(decision => decision.Role),
+                Does.Contain(ProceduralWallVisualRole.Crack));
+            Assert.That(clustered.Select(decision => decision.Role),
+                Does.Contain(ProceduralWallVisualRole.Moss));
+            foreach (ProceduralWallVisualRole role in new[]
+                     {
+                         ProceduralWallVisualRole.Crack,
+                         ProceduralWallVisualRole.Moss
+                     })
+            {
+                HashSet<DungeonCell> cells = result.Decisions.Values
+                    .Where(decision => decision.Role == role)
+                    .Select(decision => decision.Cell)
+                    .ToHashSet();
+                Assert.That(Components(cells).All(component => component.Count <= 3), Is.True,
+                    $"Global {role} components must contain at most three connected cells.");
+            }
+
+            Assert.That(result.Decisions.Values
+                    .Where(decision => decision.Role == ProceduralWallVisualRole.Collapsed)
+                    .All(decision => decision.InwardDirection.HasValue),
+                Is.True);
         }
 
         [Test]
