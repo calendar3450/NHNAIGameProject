@@ -548,16 +548,18 @@ namespace Game.GameFlow.ProceduralLevel
                 0f,
                 0f,
                 decision.QuarterTurnsCounterClockwise * 90f);
-            bool preserveWallRunTangent =
-                (decision.Role == ProceduralWallVisualRole.Collapsed
-                    || decision.Role == ProceduralWallVisualRole.LargeHole)
+            bool isDirectionalOpening = decision.Role == ProceduralWallVisualRole.Collapsed
+                || decision.Role == ProceduralWallVisualRole.LargeHole;
+            bool reverseWallNormal = decision.Role != ProceduralWallVisualRole.Pillar
                 && (decision.InwardDirection == CardinalDirection.South
                     || decision.InwardDirection == CardinalDirection.East);
-            // The opening and brick courses share one sprite. Opposite-facing sides need
-            // a reflection so the opening turns inward without reversing the wall-run tangent.
-            Vector3 scale = preserveWallRunTangent
-                ? new Vector3(-1f, 1f, 1f)
-                : Vector3.one;
+            // Opposite-facing wall sides reverse the normal for every wall-course sprite.
+            // Opening roles use the equivalent X reflection because their quarter-turn differs.
+            Vector3 scale = !reverseWallNormal
+                ? Vector3.one
+                : isDirectionalOpening
+                    ? new Vector3(-1f, 1f, 1f)
+                    : new Vector3(1f, -1f, 1f);
             SetAlignedTile(tilemap, decision.Cell, tile, rotation, scale);
         }
 

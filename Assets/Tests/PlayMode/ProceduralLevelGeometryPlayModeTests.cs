@@ -66,6 +66,25 @@ namespace Game.Tests.PlayMode
                 Assert.That(tile.name, Is.EqualTo($"temple_wall_{(int)decision.Role}"));
             }
 
+            Dictionary<CardinalDirection, Matrix4x4> basicWallTransforms = visualPlan.Decisions.Values
+                .Where(decision => decision.Role == ProceduralWallVisualRole.Basic
+                    && decision.InwardDirection.HasValue)
+                .GroupBy(decision => decision.InwardDirection.Value)
+                .ToDictionary(
+                    group => group.Key,
+                    group => result.WallTilemap.GetTransformMatrix(
+                        ProceduralGeometryProjection.TileCell(group.First().Cell)));
+            CollectionAssert.AreEquivalent(
+                new[]
+                {
+                    CardinalDirection.North,
+                    CardinalDirection.East,
+                    CardinalDirection.South,
+                    CardinalDirection.West
+                },
+                basicWallTransforms.Keys,
+                "Seed 42 must provide a Basic wall transform reference for every room side.");
+
             var observedOpeningDirections = new HashSet<CardinalDirection>();
             foreach (ProceduralWallVisualDecision directionalOpening in visualPlan.Decisions.Values
                          .Where(decision => decision.Role == ProceduralWallVisualRole.Collapsed
@@ -83,6 +102,22 @@ namespace Game.Tests.PlayMode
                 Assert.That(Vector3.Distance(wallRunTangent, WallRunTangent(inwardDirection)),
                     Is.LessThan(0.001f),
                     $"The remaining brick courses must keep the wall-run orientation: {directionalOpening.Cell}");
+                Matrix4x4 basicWallTransform = basicWallTransforms[inwardDirection];
+                Assert.That(Vector3.Distance(
+                        wallTransform.MultiplyVector(Vector3.right),
+                        basicWallTransform.MultiplyVector(Vector3.right)),
+                    Is.LessThan(0.001f),
+                    $"Opening and Basic wall tangents must use the same sprite basis: {directionalOpening.Cell}");
+                Assert.That(Vector3.Distance(
+                        wallTransform.MultiplyVector(Vector3.up),
+                        basicWallTransform.MultiplyVector(Vector3.up)),
+                    Is.LessThan(0.001f),
+                    $"Opening and Basic wall normals must preserve the same brick-row phase: {directionalOpening.Cell}");
+                Assert.That(Vector3.Distance(
+                        wallTransform.MultiplyPoint3x4(Vector3.zero),
+                        basicWallTransform.MultiplyPoint3x4(Vector3.zero)),
+                    Is.LessThan(0.001f),
+                    $"Opening and Basic wall anchors must align: {directionalOpening.Cell}");
                 if (directionalOpening.Role != ProceduralWallVisualRole.Collapsed)
                 {
                     continue;
