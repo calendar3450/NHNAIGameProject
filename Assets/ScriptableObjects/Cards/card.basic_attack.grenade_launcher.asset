@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: card.basic_attack.grenade_launcher
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.basic_attack.grenade_launcher
-  DisplayName: "유탄 사격"
-  Description: "적에게 피해 5를 줍니다."
+  DisplayName: "\uC720\uD0C4 \uC0AC\uACA9"
+  Description: "\uC801\uC5D0\uAC8C \uD53C\uD574 5\uB97C \uC90D\uB2C8\uB2E4."
   Cost: 1
   CardType: 0
   TargetType: 0
@@ -23,4 +23,4 @@ MonoBehaviour:
   Rarity: 0
   Tags:
   - weapon.grenade_launcher
-  Artwork: {fileID: 21300000, guid: 7d830f7e7dea400e8e065f6ace0ba9bc, type: 3}
+  Artwork: {fileID: 21300000, guid: cb11fc070c299e843a745cd822a58ba2, type: 3}

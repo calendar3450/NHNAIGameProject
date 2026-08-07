@@ -68,10 +68,49 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void TryValidate_DuplicateCardReference_Fails()
+        {
+            RewardTableData table = CreateValidTable();
+            CardData card = table.CardPool[0];
+            table.CardPool = new[] { card, card };
+
+            Assert.That(table.TryValidate(out string error), Is.False);
+            Assert.That(error, Does.Contain("CardPool[1]"));
+            Assert.That(error, Does.Contain(card.Id));
+        }
+
+        [Test]
+        public void TryValidate_DistinctCardsWithSameId_Fails()
+        {
+            RewardTableData table = CreateValidTable();
+            CardData duplicate = ScriptableObject.CreateInstance<CardData>();
+            duplicate.Id = table.CardPool[0].Id;
+            duplicate.DisplayName = "duplicate";
+            _createdObjects.Add(duplicate);
+            table.CardPool = new[] { table.CardPool[0], duplicate };
+
+            Assert.That(table.TryValidate(out string error), Is.False);
+            Assert.That(error, Does.Contain("CardPool[1]"));
+            Assert.That(error, Does.Contain(duplicate.Id));
+        }
+
+        [Test]
         public void TryValidate_ProbabilityOutOfRange_Fails()
         {
             RewardTableData table = CreateValidTable();
             table.CardProbability = 1.5f;
+
+            Assert.That(table.TryValidate(out string error), Is.False);
+            Assert.That(error, Does.Contain("CardProbability"));
+        }
+
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        [TestCase(float.NegativeInfinity)]
+        public void TryValidate_NonFiniteCardProbability_Fails(float probability)
+        {
+            RewardTableData table = CreateValidTable();
+            table.CardProbability = probability;
 
             Assert.That(table.TryValidate(out string error), Is.False);
             Assert.That(error, Does.Contain("CardProbability"));
@@ -93,6 +132,10 @@ namespace Game.Tests.EditMode
         [TestCase(BasicAttackCardCatalog.SniperCardId)]
         [TestCase(BasicAttackCardCatalog.RifleCardId)]
         [TestCase(BasicAttackCardCatalog.FlamethrowerCardId)]
+        [TestCase(BasicAttackCardCatalog.ShotgunCardId)]
+        [TestCase(BasicAttackCardCatalog.GrenadeLauncherCardId)]
+        [TestCase(BasicAttackCardCatalog.HandgunCardId)]
+        [TestCase("card.basic_defense")]
         public void TryValidate_ForbiddenBasicAttackContent_Fails(string cardId)
         {
             RewardTableData table = CreateValidTable();
@@ -104,6 +147,16 @@ namespace Game.Tests.EditMode
 
             Assert.That(table.TryValidate(out string error), Is.False);
             Assert.That(error, Does.Contain(cardId));
+        }
+
+        [Test]
+        public void TryValidate_OrdinaryCard_ReturnsTrue()
+        {
+            RewardTableData table = CreateValidTable();
+            table.CardPool[0].Id = "card.ordinary.reward";
+            table.CardPool[0].CardType = CardType.Attack;
+
+            Assert.That(table.TryValidate(out string error), Is.True, error);
         }
 
         [Test]
@@ -136,6 +189,16 @@ namespace Game.Tests.EditMode
 
             Assert.That(table.TryValidate(out string error), Is.False);
             Assert.That(error, Does.Contain("GuaranteedGunSlots"));
+        }
+
+        [Test]
+        public void TryValidate_GuaranteedGunSlotsLeaveNoRemovalSlot_Fails()
+        {
+            RewardTableData table = CreateValidTable();
+            table.GuaranteedGunSlots = table.SlotCount;
+
+            Assert.That(table.TryValidate(out string error), Is.False);
+            Assert.That(error, Does.Contain("제거 예약 슬롯"));
         }
 
         [Test]

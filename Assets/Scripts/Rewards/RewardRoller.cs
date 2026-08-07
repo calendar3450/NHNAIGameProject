@@ -16,6 +16,8 @@ namespace Game.Rewards
     /// </summary>
     public sealed class RewardRoller
     {
+        public const int MaxRemovalSlots = 1;
+
         private readonly IRandomProvider _random;
         private readonly IReadOnlyList<CardData> _cardPool;
         private readonly IReadOnlyList<WeaponData> _gunPool;
@@ -48,6 +50,7 @@ namespace Game.Rewards
                 throw new ArgumentException("카드 풀에는 하나 이상의 카드가 필요합니다.", nameof(cardPool));
             }
 
+            var seenCardIds = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < cardPool.Count; i++)
             {
                 if (cardPool[i] == null)
@@ -63,6 +66,13 @@ namespace Game.Rewards
                         $"카드 풀 [{i}]는 보상으로 사용할 수 없습니다: {reason}.",
                         nameof(cardPool));
                 }
+
+                if (!seenCardIds.Add(cardPool[i].Id))
+                {
+                    throw new ArgumentException(
+                        $"카드 풀 [{i}]의 카드 ID가 중복되었습니다: {cardPool[i].Id}.",
+                        nameof(cardPool));
+                }
             }
 
             if (gunPool != null)
@@ -76,7 +86,9 @@ namespace Game.Rewards
                 }
             }
 
-            if (cardProbability < 0f || cardProbability > 1f)
+            if (float.IsNaN(cardProbability)
+                || cardProbability < 0f
+                || cardProbability > 1f)
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(cardProbability), cardProbability, "카드 확률은 0과 1 사이여야 합니다.");
@@ -114,6 +126,19 @@ namespace Game.Rewards
         /// </summary>
         public IReadOnlyList<RewardCandidate> Roll()
         {
+            return Roll(includeRemoval: false);
+        }
+
+        public IReadOnlyList<RewardCandidate> Roll(bool includeRemoval)
+        {
+            int reservedSlotCount = _guaranteedGunSlots
+                + (includeRemoval ? MaxRemovalSlots : 0);
+            if (reservedSlotCount > _slotCount)
+            {
+                throw new InvalidOperationException(
+                    $"Reserved reward slots ({reservedSlotCount}) exceed slot count ({_slotCount}).");
+            }
+
             var candidates = new RewardCandidate[_slotCount];
             var remainingCards = new List<CardData>(_cardPool);
             var remainingGuns = _gunPool != null
@@ -128,6 +153,14 @@ namespace Game.Rewards
                 openSlots.Add(slot);
             }
 
+            if (includeRemoval)
+            {
+                int pick = NextIndex(openSlots.Count);
+                int removalSlot = openSlots[pick];
+                candidates[removalSlot] = RewardCandidate.ForCardRemoval();
+                openSlots.RemoveAt(pick);
+            }
+
             for (int i = 0; i < _guaranteedGunSlots; i++)
             {
                 int pick = NextIndex(openSlots.Count);
@@ -137,6 +170,11 @@ namespace Game.Rewards
 
             for (int slot = 0; slot < _slotCount; slot++)
             {
+                if (candidates[slot].Kind == RewardSlotKind.CardRemoval)
+                {
+                    continue;
+                }
+
                 if (isGuaranteedGunSlot[slot])
                 {
                     candidates[slot] = TakeGunOrBlank(remainingGuns);

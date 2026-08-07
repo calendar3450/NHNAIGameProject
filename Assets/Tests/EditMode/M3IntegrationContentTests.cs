@@ -32,6 +32,13 @@ namespace Game.Tests.EditMode
             "Assets/Scenes/Development/Dev_CardGame.unity";
         private const string ActionScenePath =
             "Assets/Scenes/Development/Dev_ActionEnemy.unity";
+        private const string GameScenePath = "Assets/Scenes/Game.unity";
+        private const string RewardRemovalPolicyPath =
+            "Assets/ScriptableObjects/Rewards/RewardRemovalPolicy.asset";
+        private const string CardRemovalOverlayPrefabPath =
+            "Assets/Prefabs/UI/CardRemovalOverlay.prefab";
+        private const string CardRemovalCardPrefabPath =
+            "Assets/Prefabs/UI/CardRemovalCardView.prefab";
         private const string CardsFolder = "Assets/ScriptableObjects/Cards/";
         private const string EffectsFolder = "Assets/ScriptableObjects/CardEffects/";
         private const string BasicEnemyActionPath =
@@ -42,6 +49,8 @@ namespace Game.Tests.EditMode
             "Game.EditorTools.M3IntegrationSceneBuilder, Assembly-CSharp-Editor";
         private const string IntegrationPatcherTypeName =
             "Game.EditorTools.CardModeUiScenePatcher, Assembly-CSharp-Editor";
+        private const string CardRemovalPatcherTypeName =
+            "Game.EditorTools.CardRemovalRewardScenePatcher, Assembly-CSharp-Editor";
 
         private static readonly ExpectedCard[] ExpectedCards =
         {
@@ -306,8 +315,8 @@ namespace Game.Tests.EditMode
                     boss,
                     Is.SameAs(AssetDatabase.LoadAssetAtPath<RewardTableData>(
                         "Assets/ScriptableObjects/Rewards/RewardTable_Boss.asset")));
-                Assert.That(normal.CardPool, Has.Length.EqualTo(13));
-                Assert.That(boss.CardPool, Has.Length.EqualTo(13));
+                AssertRewardPool(normal.CardPool);
+                AssertRewardPool(boss.CardPool);
                 Assert.That(normal.SlotCount, Is.EqualTo(3));
                 Assert.That(boss.SlotCount, Is.EqualTo(5));
                 Assert.That(boss.GuaranteedGunSlots, Is.EqualTo(1));
@@ -363,6 +372,141 @@ namespace Game.Tests.EditMode
                         Is.Not.Null,
                         propertyName + " must be wired.");
                 }
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        [Test]
+        public void ProductionRewardRemovalPolicy_UsesApprovedProbabilities()
+        {
+            RewardRemovalPolicyData policy =
+                AssetDatabase.LoadAssetAtPath<RewardRemovalPolicyData>(
+                    RewardRemovalPolicyPath);
+
+            Assert.That(policy, Is.Not.Null);
+            Assert.That(
+                AssetDatabase.GetAssetPath(policy),
+                Is.EqualTo(RewardRemovalPolicyPath));
+            Assert.That(policy.NormalCombatProbability, Is.EqualTo(0.15f));
+            Assert.That(policy.BossCombatProbability, Is.EqualTo(1f));
+            Assert.That(policy.SafeChestProbability, Is.EqualTo(0.5f));
+            Assert.That(
+                policy.TryValidate(out string policyError),
+                Is.True,
+                policyError);
+        }
+
+        [Test]
+        public void Game_UsesProductionCardRemovalPolicyAndPanelWiring()
+        {
+            Scene scene = EditorSceneManager.OpenPreviewScene(GameScenePath);
+            try
+            {
+                List<RewardFlowController> rewardFlows =
+                    FindComponents<RewardFlowController>(scene);
+                Assert.That(rewardFlows, Has.Count.EqualTo(1));
+
+                RewardFlowController rewardFlow = rewardFlows[0];
+                RewardRemovalPolicyData expectedPolicy =
+                    AssetDatabase.LoadAssetAtPath<RewardRemovalPolicyData>(
+                        RewardRemovalPolicyPath);
+                Assert.That(expectedPolicy, Is.Not.Null);
+
+                var serializedRewardFlow = new SerializedObject(rewardFlow);
+                serializedRewardFlow.UpdateIfRequiredOrScript();
+                SerializedProperty removalPolicyProperty =
+                    serializedRewardFlow.FindProperty("_removalPolicy");
+                Assert.That(removalPolicyProperty, Is.Not.Null);
+                Assert.That(
+                    removalPolicyProperty.objectReferenceValue,
+                    Is.SameAs(expectedPolicy));
+                Assert.That(
+                    AssetDatabase.GetAssetPath(
+                        removalPolicyProperty.objectReferenceValue),
+                    Is.EqualTo(RewardRemovalPolicyPath));
+
+                List<CardRemovalPanelPresenter> removalPanels =
+                    FindComponents<CardRemovalPanelPresenter>(scene);
+                Assert.That(removalPanels, Has.Count.EqualTo(1));
+                CardRemovalPanelPresenter expectedPanel = removalPanels[0];
+                Assert.That(expectedPanel.gameObject.scene.path, Is.EqualTo(GameScenePath));
+                Assert.That(
+                    PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(
+                        expectedPanel.gameObject),
+                    Is.EqualTo(CardRemovalOverlayPrefabPath));
+
+                SerializedProperty removalPanelProperty =
+                    serializedRewardFlow.FindProperty("_cardRemovalPanel");
+                Assert.That(removalPanelProperty, Is.Not.Null);
+                Assert.That(
+                    removalPanelProperty.objectReferenceValue,
+                    Is.SameAs(expectedPanel));
+
+                GameObject overlay = FindGameObject(scene, "CardRemovalOverlay");
+                Assert.That(overlay, Is.Not.Null);
+                Assert.That(overlay.activeSelf, Is.False);
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        [Test]
+        public void CardRemovalRewardScenePatcher_RepairsExistingBrokenOverlay()
+        {
+            Scene scene = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var parent = new GameObject("RewardCanvas", typeof(RectTransform));
+                SceneManager.MoveGameObjectToScene(parent, scene);
+                var brokenOverlay = new GameObject(
+                    "CardRemovalOverlay",
+                    typeof(RectTransform),
+                    typeof(CardRemovalPanelPresenter));
+                brokenOverlay.transform.SetParent(parent.transform, false);
+                CardRemovalPanelPresenter brokenPresenter =
+                    brokenOverlay.GetComponent<CardRemovalPanelPresenter>();
+                MethodInfo hasReferences = typeof(CardRemovalPanelPresenter).GetMethod(
+                    "HasReferences",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.That(hasReferences, Is.Not.Null);
+                Assert.That(hasReferences.Invoke(brokenPresenter, null), Is.False);
+
+                Type patcher = Type.GetType(CardRemovalPatcherTypeName);
+                Assert.That(patcher, Is.Not.Null);
+                MethodInfo ensureOverlay = patcher.GetMethod(
+                    "EnsureOverlay",
+                    BindingFlags.Static | BindingFlags.NonPublic);
+                Assert.That(ensureOverlay, Is.Not.Null);
+                CardRemovalPanelPresenter repaired =
+                    ensureOverlay.Invoke(null, new object[] { brokenOverlay })
+                    as CardRemovalPanelPresenter;
+
+                Assert.That(repaired, Is.SameAs(brokenPresenter));
+                Assert.That(hasReferences.Invoke(repaired, null), Is.True);
+                Assert.That(
+                    ReadPrivateField<CardRemovalEntryView[]>(repaired, "_entries"),
+                    Has.Length.EqualTo(24));
+
+                GameObject removalCardPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                    CardRemovalCardPrefabPath);
+                Assert.That(removalCardPrefab, Is.Not.Null);
+                Assert.That(
+                    removalCardPrefab.GetComponent<Game.UI.Cards.CardView>().enabled,
+                    Is.False);
+                Assert.That(
+                    removalCardPrefab.GetComponent<CardRemovalEntryView>(),
+                    Is.Not.Null);
             }
             finally
             {
@@ -773,6 +917,31 @@ namespace Game.Tests.EditMode
             }
 
             return count;
+        }
+
+        private static void AssertRewardPool(IReadOnlyList<CardData> cards)
+        {
+            string[] expectedIds =
+            {
+                "card.extra_draw",
+                "card.slow",
+                "card.snipe",
+                "card.flame_shield",
+                "card.shield_bash",
+                "card.shield_throw",
+                "card.titanium_shield",
+                "card.ballistic_plate_upgrade",
+                "card.incendiary_round",
+                "card.fuel_injection",
+                "card.ignite",
+                "card.incinerate"
+            };
+            Assert.That(cards.Count, Is.EqualTo(expectedIds.Length));
+            for (int index = 0; index < expectedIds.Length; index++)
+            {
+                Assert.That(cards[index], Is.Not.Null);
+                Assert.That(cards[index].Id, Is.EqualTo(expectedIds[index]));
+            }
         }
 
         private static int CountSpawnVisual<T>(List<EnemySpawnPoint> spawnPoints) where T : Component

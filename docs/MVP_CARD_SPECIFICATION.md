@@ -5,10 +5,10 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 승인 명세 · 구현 및 자동화 검증 반영 |
-| 버전 | 1.5.0 |
+| 버전 | 1.6.0 |
 | 큰 기능 단위 | MVP 카드 및 공통 카드 키워드 |
 | 최초 작성일 | 2026-07-31 |
-| 최종 수정 시간 | 2026-08-07 02:25 KST |
+| 최종 수정 시간 | 2026-08-07 05:17 KST |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 모드 투사체·공유 상태 연계) |
 | 관련 상위 문서 | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `TECH_ARCHITECTURE.md`, `CONTENT_DATA.md`, `TEST_PLAN.md` |
@@ -25,8 +25,8 @@ Block 연계 규칙을 정의한다.
 확인할 수 있게 하여 구현 계획에서 새로운 게임 규칙을 임의로 결정하지
 않게 하는 것이 목적이다.
 
-기본 공격은 논리 카드 1종이지만 장착 무기에 따라 권총, 소총,
-화염방사기 세션 카드 3종으로 구체화된다.
+기본 공격은 논리 카드 1종이지만 장착 무기에 따라 저격총, 소총,
+화염방사기, 샷건, 유탄발사기, 권총의 공식 세션 카드 6종으로 구체화된다.
 
 ---
 
@@ -133,7 +133,7 @@ Block 연계 규칙을 정의한다.
 
 | 명세 ID | 콘텐츠 ID | 카드 | 비용 | 분류 | 대상 | 효과 |
 |---|---|---|---:|---|---|---|
-| `CARD-SPEC-001` | `card.slot.basic_attack` 및 무기별 세션 ID | 기본 공격 | 1 | 공격 | 선택 적 | 장착 무기 스냅샷에 따라 권총 피해 4, 소총 피해 7, 화염방사기 피해 2 후 생존 대상에게 화상 1 적용 |
+| `CARD-SPEC-001` | `card.slot.basic_attack` 및 무기별 세션 ID | 기본 공격 | 1 | 공격 | 선택 적 | 장착 무기 스냅샷에 따라 sniper/rifle/flamethrower/shotgun/grenade_launcher/handgun 6종의 공식 세션 카드로 치환 |
 | `CARD-SPEC-002` | `card.basic_defense` | 기본 방어 | 1 | 방어 | 자신 | Block 5 획득, 부분 진행 초기화, 남은 수명 `max(현재, 1)` |
 | `CARD-SPEC-003` | `card.extra_draw` | 추가 드로우 | 1 | 유틸 | 자신 | 카드 최대 2장 드로우 |
 | `CARD-SPEC-004` | `card.slow` | 할로포인트 탄 | 1 | 공격·둔화 | 선택 적 | 공격 피해 3 후 생존 대상에게 Slow 1 적용 |
@@ -210,8 +210,9 @@ Block 연계 규칙을 정의한다.
 | 할로포인트 탄 | 1 |
 | 합계 | 10 |
 
-기본 공격 슬롯 4장은 카드 모드 진입 시 장착 무기 스냅샷에 대응하는
-세션 전용 기본 공격 카드로 원자적으로 치환한다.
+시작 프로필의 기본 공격 슬롯은 최소 4장이다. 런타임에는 제거로 최소 1장까지
+줄어들 수 있고 총 덱 장수 하한은 없다. 카드 모드 진입 시 현재 남은 슬롯만
+장착 무기 스냅샷에 대응하는 세션 전용 기본 공격 카드로 원자적으로 치환한다.
 
 실제 새 런과 `Game.unity`는 위 common 10장으로만 `PlayerDeck`을
 생성한다. 방밀 비교 덱은 공통 골격에 방패 밀치기, 방패 던지기, 티타늄 방패,
@@ -267,10 +268,18 @@ Block 연계 규칙을 정의한다.
 
 ---
 
-## 8. 변경 이력
+## 8. 획득·제거 경계 명세
+
+- 카드 획득 풀은 `card.extra_draw`, `card.slow`, `card.snipe`, `card.flame_shield`, `card.shield_bash`, `card.shield_throw`, `card.titanium_shield`, `card.ballistic_plate_upgrade`, `card.incendiary_round`, `card.fuel_injection`, `card.ignite`, `card.incinerate`의 정확한 12종이다.
+- `card.basic_defense`, `card.slot.basic_attack`, 모든 무기별 `card.basic_attack.*`는 획득 풀에서 제외한다. 기본 방어와 기본 공격 계열은 영구 덱에서 제거 대상으로는 선택할 수 있으나 마지막 기본 공격 슬롯은 제거할 수 없다.
+- 공식 세션 매핑은 `weapon.sniper`→`card.basic_attack.sniper`, `weapon.rifle`→`card.basic_attack.rifle`, `weapon.flamethrower`→`card.basic_attack.flamethrower`, `weapon.shotgun`→`card.basic_attack.shotgun`, `weapon.grenade_launcher`→`card.basic_attack.grenade_launcher`, `weapon.handgun`→`card.basic_attack.handgun`이다. `weapon.pistol`과 `card.basic_attack.pistol`은 폐기한다.
+- 제거 선택은 영구 덱의 안정 인덱스를 사용하고 최종 확인에서 같은 카드 참조와 최소 슬롯을 재검증한다. 취소·기술 실패는 동일 후보와 무변경을 보장하고, 정상 제거와 보상 완료는 정확히 한 번 함께 반영한다.
+
+## 9. 변경 이력
 
 | 버전 | 수정 시간 | 담당자 | 변경 내용 |
 |---|---|---|---|
+| 1.6.0 | 2026-08-07 05:17 KST | 시작·런타임 슬롯 계약 분리, 정확한 12종 획득 풀, 제거 경계와 공식 6종 세션 매핑 확정 | 이서영 |
 | 1.5.0 | 2026-08-07 02:25 KST | 이서영 | 실제 런·보상 성장 기준을 `Game.unity`로 정정하고 `Dev_CardGame`을 특수 비교 하네스로 재분류 |
 | 1.0.0 | 2026-07-31 14:50 KST | 이서영 | 논리 카드 14종, 공통 시작 덱 8장, 화상·둔화·Block 연계와 수용 예시 확정 |
 | 1.0.1 | 2026-07-31 15:13 KST | 이서영 | 문서 리뷰에서 확인된 둔화 적용 대상 용어와 점화 수용 예시의 생존 조건 정합성 수정 |

@@ -463,10 +463,10 @@ namespace Game.Cards
                 throw new ArgumentNullException(nameof(weaponInventory));
             }
 
-            if (starterDeck.Count < CardTurnController.CardsPerTurn)
+            if (starterDeck.Count < 1)
             {
                 throw new ArgumentException(
-                    "A card-mode starter deck must contain at least five cards.",
+                    "A card-mode deck must contain at least one card.",
                     nameof(starterDeck));
             }
 
