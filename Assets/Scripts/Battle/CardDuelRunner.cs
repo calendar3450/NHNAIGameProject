@@ -36,9 +36,11 @@ namespace Game.Battle
         public bool CanStartDuel =>
             !IsRunning
             && _playerDeck != null
-            && _playerDeck.Cards.Count >= CardTurnController.CardsPerTurn;
+            && _playerDeck.Cards.Count >= 1
+            && _playerDeck.BasicAttackSlotCount >= 1;
         public string SelectedDeckProfileId { get; private set; } = string.Empty;
-        public int RequiredBasicAttackSlotCount { get; private set; }
+        public int RequiredBasicAttackSlotCount =>
+            _playerDeck != null ? _playerDeck.BasicAttackSlotCount : 0;
 
         public CardModeSession Session { get; private set; }
 
@@ -61,8 +63,6 @@ namespace Game.Battle
             {
                 _playerDeck = new PlayerDeck(carried.Cards);
                 SelectedDeckProfileId = carried.ProfileId;
-                RequiredBasicAttackSlotCount =
-                    carried.RequiredBasicAttackSlotCount;
                 return;
             }
 
@@ -148,8 +148,6 @@ namespace Game.Battle
 
             _playerDeck = new PlayerDeck(snapshot.Cards);
             SelectedDeckProfileId = snapshot.ProfileId;
-            RequiredBasicAttackSlotCount =
-                snapshot.RequiredBasicAttackSlotCount;
             return true;
         }
 
@@ -218,7 +216,8 @@ namespace Game.Battle
 
             if (_hud == null
                 || _playerDeck == null
-                || _playerDeck.Cards.Count < CardTurnController.CardsPerTurn)
+                || _playerDeck.Cards.Count < 1
+                || _playerDeck.BasicAttackSlotCount < 1)
             {
                 Debug.LogError(
                     "[CardDuelRunner] HUD 또는 시작 덱 구성이 올바르지 않습니다",
@@ -237,49 +236,26 @@ namespace Game.Battle
                 IRandomProvider randomProvider = _useFixedSessionSeed
                     ? new SessionRandomProvider(_fixedSessionSeed)
                     : new SessionRandomProvider();
-                session = RequiredBasicAttackSlotCount > 0
-                    ? enemyCardPattern != null
-                        ? initializer.Create(
-                            context,
-                            _playerDeck.Cards,
-                            RequiredBasicAttackSlotCount,
-                            weaponInventory,
-                            target,
-                            enemyAction,
-                            enemyCardPattern,
-                            randomProvider,
-                            playerBlockRuntime,
-                            enemyBlockRuntime)
-                        : initializer.Create(
-                            context,
-                            _playerDeck.Cards,
-                            RequiredBasicAttackSlotCount,
-                            weaponInventory,
-                            target,
-                            enemyAction,
-                            randomProvider,
-                            playerBlockRuntime,
-                            enemyBlockRuntime)
-                    : enemyCardPattern != null
-                        ? initializer.Create(
-                            context,
-                            _playerDeck.Cards,
-                            weaponInventory,
-                            target,
-                            enemyAction,
-                            enemyCardPattern,
-                            randomProvider,
-                            playerBlockRuntime,
-                            enemyBlockRuntime)
-                        : initializer.Create(
-                            context,
-                            _playerDeck.Cards,
-                            weaponInventory,
-                            target,
-                            enemyAction,
-                            randomProvider,
-                            playerBlockRuntime,
-                            enemyBlockRuntime);
+                session = enemyCardPattern != null
+                    ? initializer.Create(
+                        context,
+                        _playerDeck.Cards,
+                        weaponInventory,
+                        target,
+                        enemyAction,
+                        enemyCardPattern,
+                        randomProvider,
+                        playerBlockRuntime,
+                        enemyBlockRuntime)
+                    : initializer.Create(
+                        context,
+                        _playerDeck.Cards,
+                        weaponInventory,
+                        target,
+                        enemyAction,
+                        randomProvider,
+                        playerBlockRuntime,
+                        enemyBlockRuntime);
 
                 if (!_hud.Bind(
                         context,

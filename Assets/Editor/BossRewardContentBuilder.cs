@@ -37,6 +37,9 @@ namespace Game.EditorTools
         [MenuItem("Game/Setup/8. Build Boss Weapon Reward Content")]
         public static void Build()
         {
+            // Keep both reward tables on the same exact 12-card approved pool even
+            // when this builder is run independently or repeatedly.
+            MvpCardContentBuilder.EnsureContent();
             WeaponData sniper = AssetDatabase.LoadAssetAtPath<WeaponData>(SniperAssetPath);
             RewardTableData normalTable = AssetDatabase.LoadAssetAtPath<RewardTableData>(NormalTablePath);
             if (sniper == null || normalTable == null)
@@ -60,7 +63,7 @@ namespace Game.EditorTools
             {
                 created.Id = "reward-boss";
             });
-            bossTable.CardPool = normalTable.CardPool;
+            bossTable.CardPool = (Game.Cards.CardData[])normalTable.CardPool.Clone();
             bossTable.CardProbability = 0.95f;
             bossTable.SlotCount = BossSlotCount;
             bossTable.GunPool = gunPool;

@@ -9,8 +9,10 @@ using Game.Core.Runtime;
 using Game.Development;
 using Game.Enemies;
 using Game.GameFlow;
+using Game.Rewards;
 using Game.UI.Cards;
 using Game.UI.Cards.Demo;
+using Game.Weapons;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -37,6 +39,8 @@ namespace Game.Tests.PlayMode
         [UnitySetUp]
         public IEnumerator SetUp()
         {
+            SceneManager.sceneLoaded -= RemoveStaleRewardCoordinator;
+            SceneManager.sceneLoaded += RemoveStaleRewardCoordinator;
             RunProgress.ResetRun();
             Time.timeScale = 1f;
             previousBackgroundBehavior = InputSystem.settings.backgroundBehavior;
@@ -53,6 +57,7 @@ namespace Game.Tests.PlayMode
         [UnityTearDown]
         public IEnumerator TearDown()
         {
+            SceneManager.sceneLoaded -= RemoveStaleRewardCoordinator;
             Time.timeScale = 1f;
             InputSystem.settings.backgroundBehavior = previousBackgroundBehavior;
             InputSystem.settings.editorInputBehaviorInPlayMode =
@@ -77,13 +82,9 @@ namespace Game.Tests.PlayMode
                 error);
             RunProgress.AdvanceFloor(
                 snapshot.Cards,
-                deckProfileId: snapshot.ProfileId,
-                requiredBasicAttackSlotCount:
-                    snapshot.RequiredBasicAttackSlotCount);
+                deckProfileId: snapshot.ProfileId);
 
-            Scene scene = EditorSceneManager.LoadSceneInPlayMode(
-                ScenePath,
-                new LoadSceneParameters(LoadSceneMode.Single));
+            Scene scene = LoadCardHarnessScene();
             yield return null;
             yield return null;
 
@@ -113,9 +114,7 @@ namespace Game.Tests.PlayMode
             InputActionAsset uiInputActions = null;
             try
             {
-                Scene scene = EditorSceneManager.LoadSceneInPlayMode(
-                    ScenePath,
-                    new LoadSceneParameters(LoadSceneMode.Single));
+                Scene scene = LoadCardHarnessScene();
                 yield return null;
                 Assert.That(scene.IsValid(), Is.True);
 
@@ -518,9 +517,7 @@ namespace Game.Tests.PlayMode
 
         private static IEnumerator LoadScene(bool selectBurn = false)
         {
-            Scene scene = EditorSceneManager.LoadSceneInPlayMode(
-                ScenePath,
-                new LoadSceneParameters(LoadSceneMode.Single));
+            Scene scene = LoadCardHarnessScene();
             yield return null;
             Assert.That(scene.IsValid(), Is.True);
             Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("Dev_CardGame"));
@@ -556,9 +553,12 @@ namespace Game.Tests.PlayMode
                     BasicAttackCardCatalog.SlotCardId),
                 Is.Zero);
             Assert.That(
+                runner.Session.EffectiveWeaponId,
+                Is.EqualTo(StandardWeaponIds.GrenadeLauncher));
+            Assert.That(
                 CountRuntimeCards(
                     runner.Deck,
-                    BasicAttackCardCatalog.SniperCardId),
+                    BasicAttackCardCatalog.GrenadeLauncherCardId),
                 Is.EqualTo(4));
 
             CardDeckProfileSelector selector = Find<CardDeckProfileSelector>();
@@ -571,6 +571,43 @@ namespace Game.Tests.PlayMode
                     out string selectionError),
                 Is.False);
             Assert.That(selectionError, Does.Contain("active card session"));
+        }
+
+        private static Scene LoadCardHarnessScene()
+        {
+            return EditorSceneManager.LoadSceneInPlayMode(
+                ScenePath,
+                new LoadSceneParameters(LoadSceneMode.Single));
+        }
+
+        private static void RemoveStaleRewardCoordinator(
+            Scene loadedScene,
+            LoadSceneMode _)
+        {
+            if (loadedScene.path != ScenePath)
+            {
+                return;
+            }
+
+            // Dev_CardGame remains a focused card-combat harness. Game.unity owns
+            // final reward wiring, so stale coordinators must not start in this fixture.
+            var rewardFlows = new List<RewardFlowController>();
+            GameObject[] roots = loadedScene.GetRootGameObjects();
+            for (int rootIndex = 0; rootIndex < roots.Length; rootIndex++)
+            {
+                rewardFlows.AddRange(
+                    roots[rootIndex]
+                        .GetComponentsInChildren<RewardFlowController>(true));
+            }
+
+            Assert.That(
+                rewardFlows.Count,
+                Is.EqualTo(1),
+                "Dev_CardGame must contain exactly one stale reward coordinator.");
+            for (int index = 0; index < rewardFlows.Count; index++)
+            {
+                Object.DestroyImmediate(rewardFlows[index]);
+            }
         }
 
         private static int CountCards(

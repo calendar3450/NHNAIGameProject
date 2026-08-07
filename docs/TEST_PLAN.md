@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 1.8.0 |
-| 최종 수정일 | 2026-08-07 02:25 KST |
+| 버전 | 1.9.0 |
+| 최종 수정일 | 2026-08-07 05:17 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 및 액션 회귀 검토) |
@@ -2178,20 +2178,20 @@ Window
 
 | ID | 테스트 | 기대 결과 |
 |---|---|---|
-| WEAPON-CARD-E-001 | Inventory 초기화 | 권총 등록·기본 장착 |
+| WEAPON-CARD-E-001 | Inventory 초기화 | 저격총(`weapon.sniper`) 등록·기본 장착 |
 | WEAPON-CARD-E-002 | 등록 무기 장착 | `EquippedWeaponId` 변경 이벤트 정확히 1회 |
 | WEAPON-CARD-E-003 | 미등록 ID | 변경 실패와 기존 장착 유지 |
-| WEAPON-CARD-E-004 | null·빈 ID | 오류 후 권총으로 복구 |
-| WEAPON-CARD-E-005 | 권총 등록 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
-| WEAPON-CARD-E-006 | 권총 매핑 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
-| WEAPON-CARD-E-010 | 권총 snapshot | 프로필 슬롯 4장이 비용 1·피해 4 권총 카드로 치환 |
+| WEAPON-CARD-E-004 | null·blank ID | 오류 후 저격총(`weapon.sniper`)으로 복구 |
+| WEAPON-CARD-E-005 | 저격총 등록 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
+| WEAPON-CARD-E-006 | 저격총 매핑 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
+| WEAPON-CARD-E-010 | 저격총 snapshot | 현재 영구 덱의 슬롯이 비용 1·피해 4 저격총 카드로 치환 |
 | WEAPON-CARD-E-011 | 소총 snapshot | 프로필 슬롯 4장이 비용 1·피해 7 소총 카드로 치환 |
 | WEAPON-CARD-E-012 | 화염방사기 snapshot | 프로필 슬롯 4장이 비용 1·피해 2+화상 1 카드로 치환 |
 | WEAPON-CARD-E-013 | 영구 덱·출력 보존 | 입력 덱 불변, 출력 세션 덱의 비슬롯 참조·상대 순서와 원래 슬롯 위치를 유지하고 슬롯 참조만 교체 |
 | WEAPON-CARD-E-014 | 세션 중 장착 변경 | 현재 세션 불변, 다음 진입부터 새 카드 반영 |
-| WEAPON-CARD-E-015 | 슬롯 수 오류 | 선택 프로필이 선언한 슬롯 수와 실제 수량이 다르면 실패, raw 배열 개발 Scene은 한시적 호환 |
+| WEAPON-CARD-E-015 | 슬롯 수 경계 | 시작 프로필 4장 미만은 실패, 런타임 1장 이상은 성공하고 0장은 실패, 총 덱 최소 없음 |
 | WEAPON-CARD-E-016 | Catalog 중복·누락 | 부분 세션 없이 원자적 진입 실패 |
-| WEAPON-CARD-E-017 | 보상 후보 | 슬롯·레거시·세션 전용 공격 카드는 제외하고 기본 방어·추가 드로우·둔화·신규 MVP 카드 10종의 정확한 13종 포함 |
+| WEAPON-CARD-E-017 | 보상 후보 | 기본 방어·슬롯·모든 기본 공격 계열을 제외하고 추가 드로우·둔화·신규 MVP 카드 10종의 정확한 12종 포함 |
 | WEAPON-CARD-E-018 | 카드 공격 전후 | 탄창·예비 탄약·재장전·쿨다운 불변 |
 | CARD-E-070 | 복합 효과 선검증 실패 | 에너지·카드 영역·체력·Block·상태 불변 |
 | CARD-E-071 | 화염 즉시 피해 후 생존 | 피해 2 후 화상 적용, 자원 정산 1회 |
@@ -2211,7 +2211,7 @@ Window
 
 | ID | 테스트 | 형태 | 기대 결과 |
 |---|---|---|---|
-| WEAPON-CARD-P-001 | 네 진입 상태 | PlayMode | 권총·소총·화염방사기·미장착 권총 fallback 표시 |
+| WEAPON-CARD-P-001 | 공식 진입 상태 | PlayMode | 공식 6종 무기 카드와 null/blank 저격총 fallback 표시 |
 | WEAPON-CARD-P-002 | 진입 오류 | PlayMode | 액션 모드·입력·덱·턴 상태 복원 |
 | WEAPON-CARD-P-003 | 개발 Scene 구성 | PlayMode | 레거시 `card.basic_attack` 없이 선택 프로필 슬롯 4장 사용 |
 
@@ -2280,7 +2280,7 @@ Window
 | UI-E-103 | 보상 3개·5개 반응형 배치 | 1920×1080·1280×720에서 중앙 정렬, 외곽 24px·간격 12px 이상, 슬롯 겹침 없음 |
 | UI-E-104 | 간결 의도 tooltip | 공격·방어·준비·상태 exact 문장과 고정 수치 영역의 단발·다단·복합·Block 형식 일치 |
 | UI-E-105 | 일반 적 초상 catalog | 일반 적 11종 ID가 각 action idle 첫 frame을 조회하고 fallback·중복·누락 없음 |
-| REWARD-E-100 | 카드 보상 풀 | 일반·보스 `CardPool`이 승인된 13종을 정확히 포함하고 재생성에도 확률·총기 풀 불변 |
+| REWARD-E-100 | 카드 보상 풀 | 일반·보스 `CardPool`이 승인된 12종을 정확히 포함하고 재생성에도 확률·총기 풀 불변 |
 | ART-E-100 | 신규 원화 ID·경로 매핑 | 신규 카드 10종이 카탈로그의 정확한 `CardData.Id → Artwork 경로`와 일치 |
 | ART-E-101 | 원화 파일·Sprite 고유성 | 10개 PNG와 Sprite 경로·GUID가 모두 서로 다름 |
 | ART-E-102 | 원화 규격과 Import | 각 파일 512×336, Sprite/Single, PPU 100, Point, mipmap Off, compression None, Full Rect, alpha transparency On, Clamp, sRGB |
@@ -2541,10 +2541,36 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
   확인하고 수동 Gate 완료를 보고했다. 시간 범위는 관찰값이지 자동 합격 기준이 아니다.
 - Web 빌드·브라우저 검증은 요청되지 않아 실행하지 않았다.
 
-## 41. 변경 이력
+## 41. 카드 제거 보상 검증 계약
+
+#### EditMode
+
+| ID | 조건 | 기대 결과 |
+|---|---|---|
+| REMOVE-E-001 | 시작 프로필 기본 공격 슬롯 3장/4장 | 3장은 거부, 4장은 허용 |
+| REMOVE-E-002 | 런타임 기본 공격 슬롯 2장 중 1장 제거 | 1장 유지, 총 덱 수와 무관하게 성공 |
+| REMOVE-E-003 | 마지막 기본 공격 슬롯 제거 | 선택과 최종 확인에서 모두 거부, 덱 불변 |
+| REMOVE-E-004 | 같은 `CardData` 참조가 여러 장인 덱의 안정 인덱스 선택 | 선택한 원래 인덱스의 정확한 복사본만 제거 |
+| REMOVE-E-005 | 일반·보스·안전 상자 고정 난수 경계 | 각각 15%·100%·50%, 후보 최대 1 |
+| REMOVE-E-006 | 보스·안전 상자 제거 성공 | 제거와 총기 보장 슬롯이 서로 다른 슬롯으로 공존 |
+| REMOVE-E-007 | 적격 카드 없음 | 제거 확률을 소비하거나 슬롯을 비우지 않고 기존 후보 규칙으로 채움 |
+| REMOVE-E-008 | 취소·stale 인덱스·예상 카드 불일치·기술 실패 | 동일 최초 후보 복구, 덱과 완료 토큰 불변 |
+| REMOVE-E-009 | 정상 확인·중복 확인·중복 콜백 | 제거 1회와 완료 1회만 반영 |
+| REMOVE-E-010 | 획득 풀 중앙 검증 | 정확한 12종이며 기본 방어와 모든 기본 공격 계열 없음 |
+| REMOVE-E-011 | 공식 Catalog 검증 | 6종 매핑 일치, `weapon.pistol`·`card.basic_attack.pistol` 없음, null/blank만 `weapon.sniper` 복구 |
+
+#### PlayMode·수동
+
+- 1~4장 덱에서 카드 세션 진입, 5장 최대 드로우와 버린 더미 재순환을 검증한다.
+- 제거 선택, 카드 이름 최종 확인, 선택·확인 취소, 기술 실패 복구, 빠른 이중 확인을 검증한다.
+- 일반·보스·안전 상자에서 제거 슬롯과 총기 보장 슬롯의 배치 및 완료 후 다음 전투·층 이동을 검증한다.
+- U1은 문서 전용이며 `behavior_changed=false`다. 자동·Unity 테스트는 의도적으로 실행하지 않고 `rg` 기반 정적 문서 검색만 수행한다.
+
+## 42. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.9.0 | 2026-08-07 05:17 KST | 카드 제거의 최소 슬롯·안정 인덱스·출처별 확률·12종 풀·복구·exactly-once·6종 매핑 검증 계약 추가 | 이서영 |
 | 1.8.0 | 2026-08-07 02:25 KST | 고정 Dev Scene 검증 단계를 제거하고 Game 기반 임시 Scene, 특수 하네스 범위와 `Game.unity` 최종 인수 Gate 정립 | 이서영 |
 | 1.7.2 | 2026-08-07 00:01 KST | 사용자 직접 Game 수동 플레이·두 해상도 시각·최대 예산 성능 Gate 완료 반영 | 이서영 |
 | 1.7.1 | 2026-08-06 23:38 KST | 리뷰 수정 뒤 실제 portal 물리 진입·Scene 정리 회귀 통과와 최종 유휴 Console cursor 이후 오류 0건 반영 | 이서영 |

@@ -54,6 +54,175 @@ namespace Game.Tests.EditMode
             }
         }
 
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(4)]
+        [TestCase(5)]
+        public void Create_SmallCurrentDeck_DrawsAvailableCardsAndRecyclesNextTurn(
+            int deckSize)
+        {
+            Fixture fixture = CreateFixture();
+            IReadOnlyList<CardData> currentDeck = CreateDeckWithOneSlot(
+                fixture.Catalog,
+                deckSize);
+
+            using (CardModeSession session = fixture.Initializer.Create(
+                       fixture.Context,
+                       currentDeck,
+                       fixture.Inventory,
+                       fixture.Target,
+                       fixture.EnemyAction,
+                       new FixedRandom()))
+            {
+                CardRuntime firstRuntime = session.DeckRuntime.Hand[0];
+                Assert.That(session.DeckRuntime.Hand, Has.Count.EqualTo(deckSize));
+                Assert.That(session.DeckRuntime.DrawPile, Is.Empty);
+                var sourceIndices = new HashSet<int>();
+                for (int index = 0; index < session.DeckRuntime.Hand.Count; index++)
+                {
+                    Assert.That(
+                        session.DeckRuntime.TryGetPermanentSourceIndex(
+                            session.DeckRuntime.Hand[index],
+                            out int sourceIndex),
+                        Is.True);
+                    sourceIndices.Add(sourceIndex);
+                }
+                Assert.That(sourceIndices, Has.Count.EqualTo(deckSize));
+
+                Assert.That(session.CardTurnController.RequestEndTurn().Succeeded, Is.True);
+                Assert.That(session.CardTurnController.CompleteEnemyTurn().Succeeded, Is.True);
+
+                Assert.That(session.DeckRuntime.Hand, Has.Count.EqualTo(deckSize));
+                Assert.That(session.DeckRuntime.Hand, Does.Contain(firstRuntime));
+                Assert.That(session.DeckRuntime.DiscardPile, Is.Empty);
+            }
+        }
+
+        [TestCase(DeckRuntime.PermanentCardZone.DrawPile)]
+        [TestCase(DeckRuntime.PermanentCardZone.Hand)]
+        [TestCase(DeckRuntime.PermanentCardZone.DiscardPile)]
+        [TestCase(DeckRuntime.PermanentCardZone.ExhaustPile)]
+        public void PermanentRemovalTransaction_AllZones_RestoresExactRuntimeAndOrder(
+            DeckRuntime.PermanentCardZone requestedZone)
+        {
+            CardData duplicate = CreateDefenseCard();
+            var deck = new DeckRuntime(
+                new[] { duplicate, duplicate, duplicate },
+                new FixedRandom());
+            CardRuntime target = MoveSourceIndexOneToZone(deck, requestedZone);
+            IReadOnlyList<CardRuntime> zone = GetZone(deck, requestedZone);
+            CardRuntime[] before = Copy(zone);
+
+            Assert.That(
+                deck.TryPreparePermanentRemoval(
+                    1,
+                    out DeckRuntime.PermanentRemovalTransaction transaction),
+                Is.True);
+            Assert.That(transaction.SourceIndex, Is.EqualTo(1));
+            Assert.That(transaction.Card, Is.SameAs(target));
+            Assert.That(transaction.Zone, Is.EqualTo(requestedZone));
+            Assert.That(deck.TryApplyPermanentRemoval(transaction), Is.True);
+            Assert.That(
+                IndexOfReference(GetZone(deck, requestedZone), target),
+                Is.EqualTo(-1));
+
+            Assert.That(deck.TryRollbackPermanentRemoval(transaction), Is.True);
+            Assert.That(GetZone(deck, requestedZone), Is.EqualTo(before));
+            Assert.That(
+                deck.TryGetPermanentSourceIndex(target, out int sourceIndex),
+                Is.True);
+            Assert.That(sourceIndex, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PermanentRemovalTransaction_CommitRemovesOnlyDesignatedDuplicate()
+        {
+            CardData duplicate = CreateDefenseCard();
+            var deck = new DeckRuntime(
+                new[] { duplicate, duplicate, duplicate },
+                new FixedRandom());
+            CardRuntime designated = deck.DrawPile[1];
+            int changedEvents = 0;
+            deck.OnCardsChanged += () => changedEvents++;
+
+            Assert.That(
+                deck.TryPreparePermanentRemoval(
+                    1,
+                    out DeckRuntime.PermanentRemovalTransaction transaction),
+                Is.True);
+            Assert.That(deck.TryApplyPermanentRemoval(transaction), Is.True);
+            Assert.That(changedEvents, Is.Zero);
+            Assert.That(deck.TryCommitPermanentRemoval(transaction), Is.True);
+
+            Assert.That(deck.DrawPile, Has.Count.EqualTo(2));
+            Assert.That(
+                IndexOfReference(deck.DrawPile, designated),
+                Is.EqualTo(-1));
+            Assert.That(changedEvents, Is.Zero);
+            deck.PublishPermanentRemovalCommitted(transaction);
+            Assert.That(changedEvents, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PermanentRemovalCommit_ThrowingObserverCannotTurnCommitIntoFailure()
+        {
+            CardData card = CreateDefenseCard();
+            var deck = new DeckRuntime(new[] { card }, new FixedRandom());
+            deck.OnCardsChanged += () =>
+                throw new InvalidOperationException("observer failure");
+            Assert.That(
+                deck.TryPreparePermanentRemoval(
+                    0,
+                    out DeckRuntime.PermanentRemovalTransaction transaction),
+                Is.True);
+            Assert.That(deck.TryApplyPermanentRemoval(transaction), Is.True);
+
+            Assert.DoesNotThrow(() =>
+                Assert.That(deck.TryCommitPermanentRemoval(transaction), Is.True));
+            Assert.That(deck.DrawPile, Is.Empty);
+            Assert.Throws<InvalidOperationException>(() =>
+                deck.PublishPermanentRemovalCommitted(transaction));
+            Assert.That(
+                deck.TryPreparePermanentRemoval(0, out _),
+                Is.False,
+                "The committed source entry must already be gone even if publishing fails.");
+        }
+
+        [Test]
+        public void PermanentRemovalCommit_ShiftsSourceIndicesForSequentialRemoval()
+        {
+            CardData duplicate = CreateDefenseCard();
+            var deck = new DeckRuntime(
+                new[] { duplicate, duplicate, duplicate },
+                new FixedRandom());
+            CardRuntime first = deck.DrawPile[0];
+            CardRuntime shifted = deck.DrawPile[2];
+
+            Assert.That(
+                deck.TryPreparePermanentRemoval(
+                    0,
+                    out DeckRuntime.PermanentRemovalTransaction firstRemoval),
+                Is.True);
+            Assert.That(deck.TryApplyPermanentRemoval(firstRemoval), Is.True);
+            Assert.That(deck.TryCommitPermanentRemoval(firstRemoval), Is.True);
+            Assert.That(deck.TryGetPermanentSourceIndex(first, out _), Is.False);
+            Assert.That(
+                deck.TryGetPermanentSourceIndex(shifted, out int shiftedIndex),
+                Is.True);
+            Assert.That(shiftedIndex, Is.EqualTo(1));
+
+            Assert.That(
+                deck.TryPreparePermanentRemoval(
+                    1,
+                    out DeckRuntime.PermanentRemovalTransaction secondRemoval),
+                Is.True);
+            Assert.That(secondRemoval.Card, Is.SameAs(shifted));
+            Assert.That(deck.TryApplyPermanentRemoval(secondRemoval), Is.True);
+            Assert.That(deck.TryCommitPermanentRemoval(secondRemoval), Is.True);
+            Assert.That(deck.TryGetPermanentSourceIndex(shifted, out _), Is.False);
+            Assert.That(deck.DrawPile, Has.Count.EqualTo(1));
+        }
+
         [Test]
         public void Create_DuringCardTransition_AllowsAtomicSessionPreparation()
         {
@@ -456,10 +625,110 @@ namespace Game.Tests.EditMode
                 CreateStarterDeck(catalog),
                 CreateEnemyAction(),
                 inventory,
+                catalog,
                 new CardModeSessionInitializer(
                     new DamageResolver(),
                     catalog,
                     new BasicAttackDeckResolver()));
+        }
+
+        private IReadOnlyList<CardData> CreateDeckWithOneSlot(
+            BasicAttackCardCatalog catalog,
+            int deckSize)
+        {
+            var cards = new List<CardData> { catalog.BasicAttackSlotCard };
+            while (cards.Count < deckSize)
+            {
+                cards.Add(CreateDefenseCard());
+            }
+
+            return cards;
+        }
+
+        private static CardRuntime MoveSourceIndexOneToZone(
+            DeckRuntime deck,
+            DeckRuntime.PermanentCardZone zone)
+        {
+            CardRuntime target = deck.DrawPile[1];
+            if (zone == DeckRuntime.PermanentCardZone.DrawPile)
+            {
+                return target;
+            }
+
+            if (zone == DeckRuntime.PermanentCardZone.Hand
+                || zone == DeckRuntime.PermanentCardZone.DiscardPile)
+            {
+                deck.Draw(2);
+                Assert.That(deck.Hand[1], Is.SameAs(target));
+                if (zone == DeckRuntime.PermanentCardZone.DiscardPile)
+                {
+                    Assert.That(deck.TryDiscardFromHand(target), Is.True);
+                }
+
+                return target;
+            }
+
+            List<CardRuntime> drawPile = ReadZoneList(deck, "_drawPile");
+            List<CardRuntime> exhaustPile = ReadZoneList(deck, "_exhaustPile");
+            Assert.That(drawPile.Remove(target), Is.True);
+            exhaustPile.Add(target);
+            return target;
+        }
+
+        private static IReadOnlyList<CardRuntime> GetZone(
+            DeckRuntime deck,
+            DeckRuntime.PermanentCardZone zone)
+        {
+            switch (zone)
+            {
+                case DeckRuntime.PermanentCardZone.DrawPile:
+                    return deck.DrawPile;
+                case DeckRuntime.PermanentCardZone.Hand:
+                    return deck.Hand;
+                case DeckRuntime.PermanentCardZone.DiscardPile:
+                    return deck.DiscardPile;
+                case DeckRuntime.PermanentCardZone.ExhaustPile:
+                    return deck.ExhaustPile;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(zone), zone, null);
+            }
+        }
+
+        private static List<CardRuntime> ReadZoneList(
+            DeckRuntime deck,
+            string fieldName)
+        {
+            FieldInfo field = typeof(DeckRuntime).GetField(
+                fieldName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null);
+            return (List<CardRuntime>)field.GetValue(deck);
+        }
+
+        private static CardRuntime[] Copy(IReadOnlyList<CardRuntime> cards)
+        {
+            var copy = new CardRuntime[cards.Count];
+            for (int index = 0; index < cards.Count; index++)
+            {
+                copy[index] = cards[index];
+            }
+
+            return copy;
+        }
+
+        private static int IndexOfReference(
+            IReadOnlyList<CardRuntime> cards,
+            CardRuntime target)
+        {
+            for (int index = 0; index < cards.Count; index++)
+            {
+                if (ReferenceEquals(cards[index], target))
+                {
+                    return index;
+                }
+            }
+
+            return -1;
         }
 
         private IReadOnlyList<CardData> CreateStarterDeck(
@@ -613,6 +882,7 @@ namespace Game.Tests.EditMode
                 IReadOnlyList<CardData> starterDeck,
                 EnemyActionData enemyAction,
                 WeaponInventory inventory,
+                BasicAttackCardCatalog catalog,
                 CardModeSessionInitializer initializer)
             {
                 Context = context;
@@ -620,6 +890,7 @@ namespace Game.Tests.EditMode
                 StarterDeck = starterDeck;
                 EnemyAction = enemyAction;
                 Inventory = inventory;
+                Catalog = catalog;
                 Initializer = initializer;
             }
 
@@ -628,6 +899,7 @@ namespace Game.Tests.EditMode
             public IReadOnlyList<CardData> StarterDeck { get; }
             public EnemyActionData EnemyAction { get; }
             public WeaponInventory Inventory { get; }
+            public BasicAttackCardCatalog Catalog { get; }
             public CardModeSessionInitializer Initializer { get; }
         }
     }

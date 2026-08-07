@@ -70,6 +70,43 @@ namespace Game.Tests.PlayMode
             Assert.That(artwork.preserveAspect, Is.True);
         }
 
+        [Test]
+        public void Show_CardRemovalSlotIsNeutralVisibleAndSelectable()
+        {
+            GameObject panelObject = Create("RewardPanel", typeof(RectTransform));
+            RewardPanelPresenter presenter = panelObject.AddComponent<RewardPanelPresenter>();
+            RewardSlotView slot = CreateSlot(panelObject.transform, 0);
+            Button skip = CreateButton(panelObject.transform, "Skip");
+            RewardCandidate selected = default;
+            bool selectedCalled = false;
+            Assert.That(presenter.Initialize(new[] { slot }, skip), Is.True);
+
+            Assert.That(
+                presenter.Show(
+                    new[] { RewardCandidate.ForCardRemoval() },
+                    candidate =>
+                    {
+                        selected = candidate;
+                        selectedCalled = true;
+                    },
+                    () => { }),
+                Is.True);
+
+            Assert.That(slot.Selectable.interactable, Is.True);
+            Assert.That(
+                slot.transform.Find("Name").GetComponent<Text>().text,
+                Is.EqualTo("카드 제거"));
+            Assert.That(
+                slot.transform.Find("Description").GetComponent<Text>().text,
+                Does.Contain("영구 덱"));
+            Assert.That(
+                slot.transform.Find("Name").GetComponent<Text>().text,
+                Is.Not.EqualTo("???"));
+            slot.Selectable.GetComponent<Button>().onClick.Invoke();
+            Assert.That(selectedCalled, Is.True);
+            Assert.That(selected.Kind, Is.EqualTo(RewardSlotKind.CardRemoval));
+        }
+
         private RewardSlotView CreateSlot(Transform parent, int index)
         {
             GameObject slotObject = Create(

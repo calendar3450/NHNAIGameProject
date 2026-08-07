@@ -141,6 +141,54 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void CompletionPrevalidation_DoesNotConsumeActiveTokenOrIncrementCounter()
+        {
+            RewardOpportunityCompletionToken token = RunProgress.BeginRewardOpportunity();
+
+            Assert.That(
+                RunProgress.CanCompleteRewardOpportunity(
+                    token,
+                    RewardOpportunityCompletionKind.RewardSelected),
+                Is.True);
+            Assert.That(
+                RunProgress.CanCompleteRewardOpportunity(
+                    token,
+                    RewardOpportunityCompletionKind.RewardSelected),
+                Is.True);
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.Zero);
+            Assert.That(
+                RunProgress.TryCompleteRewardOpportunity(
+                    token,
+                    RewardOpportunityCompletionKind.RewardSelected),
+                Is.True);
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void CompletionPrevalidation_RejectsStaleAndTechnicalTokensWithoutMutation()
+        {
+            RewardOpportunityCompletionToken stale = RunProgress.BeginRewardOpportunity();
+            RewardOpportunityCompletionToken active = RunProgress.BeginRewardOpportunity();
+
+            Assert.That(
+                RunProgress.CanCompleteRewardOpportunity(
+                    stale,
+                    RewardOpportunityCompletionKind.RewardSelected),
+                Is.False);
+            Assert.That(
+                RunProgress.CanCompleteRewardOpportunity(
+                    active,
+                    RewardOpportunityCompletionKind.TechnicalFailure),
+                Is.False);
+            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.Zero);
+            Assert.That(
+                RunProgress.TryCompleteRewardOpportunity(
+                    active,
+                    RewardOpportunityCompletionKind.ExplicitSkip),
+                Is.True);
+        }
+
+        [Test]
         public void CancelledTechnicalFailure_CannotBecomeLaterNormalCompletion()
         {
             RewardOpportunityCompletionToken token =
@@ -196,6 +244,19 @@ namespace Game.Tests.EditMode
                     oldRunToken,
                     RewardOpportunityCompletionKind.RewardSelected),
                 Is.False);
+        }
+
+        [Test]
+        public void CurrentRunGeneration_IsStableWithinRunAndChangesOnReset()
+        {
+            long generation = RunProgress.CurrentRunGeneration;
+            RunProgress.BeginRewardOpportunity();
+
+            Assert.That(RunProgress.CurrentRunGeneration, Is.EqualTo(generation));
+
+            RunProgress.ResetRun();
+
+            Assert.That(RunProgress.CurrentRunGeneration, Is.Not.EqualTo(generation));
         }
 
         [Test]
@@ -302,15 +363,13 @@ namespace Game.Tests.EditMode
             CardData card = CreateCard("a");
             RunProgress.AdvanceFloor(
                 new[] { card },
-                deckProfileId: "deck.starter.block",
-                requiredBasicAttackSlotCount: 4);
+                deckProfileId: "deck.starter.block");
 
             CarriedDeckState carried = RunProgress.ConsumeCarriedDeckState();
 
             Assert.That(carried, Is.Not.Null);
             Assert.That(carried.Cards, Is.EqualTo(new[] { card }));
             Assert.That(carried.ProfileId, Is.EqualTo("deck.starter.block"));
-            Assert.That(carried.RequiredBasicAttackSlotCount, Is.EqualTo(4));
             Assert.That(RunProgress.ConsumeCarriedDeckState(), Is.Null);
         }
 
@@ -319,8 +378,7 @@ namespace Game.Tests.EditMode
         {
             RunProgress.AdvanceFloor(
                 new[] { CreateCard("a") },
-                deckProfileId: "deck.starter.burn",
-                requiredBasicAttackSlotCount: 4);
+                deckProfileId: "deck.starter.burn");
 
             RunProgress.ResetRun();
 

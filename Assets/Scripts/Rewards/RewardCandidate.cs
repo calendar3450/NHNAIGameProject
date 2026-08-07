@@ -29,7 +29,8 @@ namespace Game.Rewards
         /// <summary>빈 총기 슬롯은 선택할 수 없다 (요구사항: 빈칸 표시).</summary>
         public bool IsSelectable =>
             (Kind == RewardSlotKind.Card && Card != null)
-            || (Kind == RewardSlotKind.Gun && Item != null);
+            || (Kind == RewardSlotKind.Gun && Item != null)
+            || Kind == RewardSlotKind.CardRemoval;
 
         public static RewardCandidate ForCard(CardData card)
         {
@@ -56,6 +57,11 @@ namespace Game.Rewards
             }
 
             return new RewardCandidate(RewardSlotKind.Gun, null, item);
+        }
+
+        public static RewardCandidate ForCardRemoval()
+        {
+            return new RewardCandidate(RewardSlotKind.CardRemoval, null, null);
         }
     }
 }

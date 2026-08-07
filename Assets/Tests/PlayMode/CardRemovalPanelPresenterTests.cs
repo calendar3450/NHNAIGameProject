@@ -1,0 +1,557 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using Game.Cards;
+using Game.UI.Rewards;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+namespace Game.Tests.PlayMode
+{
+    public sealed class CardRemovalPanelPresenterTests
+    {
+        private readonly List<UnityEngine.Object> created =
+            new List<UnityEngine.Object>();
+
+        [TearDown]
+        public void TearDown()
+        {
+            for (int index = created.Count - 1; index >= 0; index--)
+            {
+                UnityEngine.Object.DestroyImmediate(created[index]);
+            }
+
+            created.Clear();
+        }
+
+        [Test]
+        public void Show_PreservesDuplicateRowsStableIndexesAndInformationHierarchy()
+        {
+            CardRemovalPanelPresenter presenter = CreatePresenter(6, out Harness ui);
+            CardData slot = CreateSlotCard();
+            CardData duplicate = CreateCard(
+                "card.duplicate",
+                "중복 카드",
+                "중복이어도 각각 제거할 수 있습니다.",
+                2,
+                CardType.Utility);
+            CardData[] deck = { slot, duplicate, duplicate };
+            PermanentDeckRemovalEvaluation[] entries = Evaluate(deck);
+            int confirmedIndex = -1;
+            CardData confirmedCard = null;
+
+            Assert.That(
+                presenter.Show(
+                    entries,
+                    (index, card) =>
+                    {
+                        confirmedIndex = index;
+                        confirmedCard = card;
+                    },
+                    () => { }),
+                Is.True);
+
+            Assert.That(ui.Rows[1].Index, Is.EqualTo(1));
+            Assert.That(ui.Rows[2].Index, Is.EqualTo(2));
+            Assert.That(ui.Rows[1].Card, Is.SameAs(duplicate));
+            Assert.That(ui.Rows[2].Card, Is.SameAs(duplicate));
+            Assert.That(ChildText(ui.Rows[1], "Name").text, Is.EqualTo("중복 카드"));
+            Assert.That(ChildText(ui.Rows[1], "Cost").text, Is.EqualTo("비용 2"));
+            Assert.That(ChildText(ui.Rows[1], "Type").text, Is.EqualTo("타입 Utility"));
+            Assert.That(
+                ChildText(ui.Rows[1], "Description").text,
+                Is.EqualTo("중복이어도 각각 제거할 수 있습니다."));
+
+            ui.Rows[2].Selectable.GetComponent<Button>().onClick.Invoke();
+            Assert.That(
+                ui.ConfirmationText.text,
+                Does.Contain("중복 카드").And.Contain("영구 제거"));
+            ui.Confirm.onClick.Invoke();
+            ui.Confirm.onClick.Invoke();
+
+            Assert.That(confirmedIndex, Is.EqualTo(2));
+            Assert.That(confirmedCard, Is.SameAs(duplicate));
+        }
+
+        [Test]
+        public void Show_DisablesLastBasicAttackSlotWithVisibleReason()
+        {
+            CardRemovalPanelPresenter presenter = CreatePresenter(4, out Harness ui);
+            CardData[] deck =
+            {
+                CreateSlotCard(),
+                CreateCard("card.other", "다른 카드", "효과", 1, CardType.Attack)
+            };
+
+            Assert.That(presenter.Show(Evaluate(deck), (_, __) => { }, () => { }), Is.True);
+
+            Assert.That(ui.Rows[0].Card, Is.SameAs(deck[0]));
+            Assert.That(ui.Rows[0].IsEligible, Is.False);
+            Assert.That(ui.Rows[0].Selectable.interactable, Is.False);
+            Assert.That(
+                ChildText(ui.Rows[0], "DisabledReason").text,
+                Does.Contain("기본 공격 슬롯").And.Contain("최소 1장"));
+        }
+
+        [Test]
+        public void Cancel_FromSelectionAndConfirmation_UsesOriginalCancellationCallback()
+        {
+            CardRemovalPanelPresenter presenter = CreatePresenter(4, out Harness ui);
+            CardData[] deck =
+            {
+                CreateSlotCard(),
+                CreateCard("card.remove", "제거 대상", "효과", 1, CardType.Attack)
+            };
+            int cancelled = 0;
+            Assert.That(
+                presenter.Show(Evaluate(deck), (_, __) => { }, () => cancelled++),
+                Is.True);
+            ui.SelectionCancel.onClick.Invoke();
+            ui.SelectionCancel.onClick.Invoke();
+            Assert.That(cancelled, Is.EqualTo(1));
+
+            Assert.That(
+                presenter.Show(Evaluate(deck), (_, __) => { }, () => cancelled++),
+                Is.True);
+            ui.Rows[1].Selectable.GetComponent<Button>().onClick.Invoke();
+            ui.ConfirmationCancel.onClick.Invoke();
+            ui.ConfirmationCancel.onClick.Invoke();
+            Assert.That(cancelled, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void Show_WithConfirmationCallback_NotifiesOncePerDisplayedSelection()
+        {
+            CardRemovalPanelPresenter presenter = CreatePresenter(4, out Harness ui);
+            CardData[] deck =
+            {
+                CreateSlotCard(),
+                CreateCard("card.notify", "확인 진입 대상", "효과", 1, CardType.Utility)
+            };
+            int confirmationStarted = 0;
+            int confirmed = 0;
+            int cancelled = 0;
+            Action onConfirmationStarted = () =>
+            {
+                Assert.That(ui.SelectionPanel.activeSelf, Is.False);
+                Assert.That(ui.ConfirmationPanel.activeSelf, Is.True);
+                confirmationStarted++;
+            };
+
+            Assert.That(
+                presenter.Show(
+                    Evaluate(deck),
+                    (_, __) => confirmed++,
+                    () => cancelled++,
+                    onConfirmationStarted),
+                Is.True);
+            ui.Rows[1].Selectable.GetComponent<Button>().onClick.Invoke();
+            ui.Rows[1].Selectable.GetComponent<Button>().onClick.Invoke();
+            Assert.That(confirmationStarted, Is.EqualTo(1));
+            ui.ConfirmationCancel.onClick.Invoke();
+            ui.ConfirmationCancel.onClick.Invoke();
+            Assert.That(cancelled, Is.EqualTo(1));
+            Assert.That(confirmationStarted, Is.EqualTo(1));
+
+            Assert.That(
+                presenter.Show(
+                    Evaluate(deck),
+                    (_, __) => confirmed++,
+                    () => cancelled++,
+                    onConfirmationStarted),
+                Is.True);
+            ui.Rows[1].Selectable.GetComponent<Button>().onClick.Invoke();
+            Assert.That(confirmationStarted, Is.EqualTo(2));
+            ui.Confirm.onClick.Invoke();
+            ui.Confirm.onClick.Invoke();
+            Assert.That(confirmed, Is.EqualTo(1));
+            Assert.That(confirmationStarted, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void Focus_StartsAtFirstEligibleAndIsConfinedToActiveOverlay()
+        {
+            GameObject eventSystemObject = Create("EventSystem", typeof(EventSystem));
+            var outside = Create("Outside", typeof(RectTransform), typeof(Button));
+            CardRemovalPanelPresenter presenter = CreatePresenter(4, out Harness ui);
+            CardData[] deck =
+            {
+                CreateSlotCard(),
+                CreateCard("card.first", "첫 대상", "효과", 1, CardType.Attack),
+                CreateCard("card.second", "둘째 대상", "효과", 1, CardType.Defense)
+            };
+
+            Assert.That(presenter.Show(Evaluate(deck), (_, __) => { }, () => { }), Is.True);
+            Assert.That(
+                eventSystemObject.GetComponent<EventSystem>().currentSelectedGameObject,
+                Is.SameAs(ui.Rows[1].Selectable.gameObject));
+            Assert.That(
+                ui.Rows[1].Selectable.navigation.selectOnDown,
+                Is.SameAs(ui.Rows[2].Selectable));
+
+            EventSystem.current.SetSelectedGameObject(outside);
+            InvokePrivate(presenter, "EnsureFocusInsideActivePanel");
+            Assert.That(
+                EventSystem.current.currentSelectedGameObject,
+                Is.SameAs(ui.Rows[1].Selectable.gameObject));
+
+            ui.Rows[1].Selectable.GetComponent<Button>().onClick.Invoke();
+            Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(ui.Confirm.gameObject));
+            EventSystem.current.SetSelectedGameObject(outside);
+            InvokePrivate(presenter, "EnsureFocusInsideActivePanel");
+            Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(ui.Confirm.gameObject));
+        }
+
+        [UnityTest]
+        public IEnumerator InputSystemSubmit_AdvancesOneStageAtATimeWhileEscapeCancels()
+        {
+            GameObject eventSystemObject = Create(
+                "EventSystem",
+                typeof(EventSystem),
+                typeof(InputSystemUIInputModule));
+            InputSystemUIInputModule inputModule =
+                eventSystemObject.GetComponent<InputSystemUIInputModule>();
+            inputModule.AssignDefaultActions();
+            CardRemovalPanelPresenter presenter = CreatePresenter(4, out Harness ui);
+            CardData[] deck =
+            {
+                CreateSlotCard(),
+                CreateCard("card.keyboard", "키보드 대상", "효과", 1, CardType.Utility)
+            };
+            int confirmed = 0;
+            int cancelled = 0;
+            Keyboard keyboard = null;
+            try
+            {
+                keyboard = InputSystem.AddDevice<Keyboard>();
+                keyboard.MakeCurrent();
+                yield return null;
+                Assert.That(
+                    presenter.Show(
+                        Evaluate(deck),
+                        (_, __) => confirmed++,
+                        () => cancelled++),
+                    Is.True);
+
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
+                yield return null;
+                Assert.That(ui.ConfirmationPanel.activeSelf, Is.True);
+                Assert.That(ui.ConfirmationText.text, Does.Contain("키보드 대상"));
+                Assert.That(confirmed, Is.Zero);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
+                yield return null;
+                Assert.That(confirmed, Is.EqualTo(1));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+
+                Assert.That(
+                    presenter.Show(
+                        Evaluate(deck),
+                        (_, __) => confirmed++,
+                        () => cancelled++),
+                    Is.True);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+                Assert.That(cancelled, Is.EqualTo(1));
+            }
+            finally
+            {
+                if (keyboard != null && keyboard.added)
+                {
+                    InputSystem.RemoveDevice(keyboard);
+                }
+            }
+        }
+
+        [Test]
+        public void ShowFailure_CanDisplayBannerWithoutReopeningBlockingOverlay()
+        {
+            CardRemovalPanelPresenter presenter = CreatePresenter(4, out Harness ui);
+            presenter.Hide();
+
+            presenter.ShowFailure("카드 상태가 변경되었습니다. 다시 선택해 주세요.");
+
+            Assert.That(presenter.gameObject.activeSelf, Is.True);
+            Assert.That(ui.SelectionPanel.activeSelf, Is.False);
+            Assert.That(ui.ConfirmationPanel.activeSelf, Is.False);
+            Assert.That(ui.FailureBanner.activeSelf, Is.True);
+            Assert.That(ui.FailureText.text, Does.Contain("다시 선택"));
+            Assert.That(ui.FailureText.text, Does.Not.Contain("card."));
+
+            presenter.ShowFailure("card.internal_id transaction mismatch");
+            Assert.That(ui.FailureText.text, Does.Not.Contain("card.internal_id"));
+            Assert.That(ui.FailureText.text, Does.Contain("다시 시도"));
+        }
+
+        [TestCase(1280f, 720f)]
+        [TestCase(1920f, 1080f)]
+        public void Show_UsesScrollableResponsiveRows(float width, float height)
+        {
+            CardRemovalPanelPresenter presenter = CreatePresenter(12, out Harness ui);
+            ((RectTransform)presenter.transform).sizeDelta = new Vector2(width, height);
+            var deck = new List<CardData> { CreateSlotCard() };
+            for (int index = 0; index < 10; index++)
+            {
+                deck.Add(CreateCard(
+                    "card." + index,
+                    "긴 카드 이름 표시 검증 " + index,
+                    "긴 비활성 사유와 카드 설명이 행 경계를 넘지 않고 표시되는지 검증합니다.",
+                    1,
+                    CardType.Utility));
+            }
+
+            Assert.That(
+                presenter.Show(Evaluate(deck), (_, __) => { }, () => { }),
+                Is.True);
+
+            RectTransform first = (RectTransform)ui.Rows[0].transform;
+            RectTransform last = (RectTransform)ui.Rows[9].transform;
+            Assert.That(first.anchorMin.x, Is.EqualTo(0f));
+            Assert.That(first.anchorMax.x, Is.EqualTo(1f));
+            Assert.That(first.rect.width, Is.GreaterThan(0f));
+            Assert.That(last.anchoredPosition.y, Is.LessThan(first.anchoredPosition.y));
+            Assert.That(ui.Scroll.vertical, Is.True);
+            Assert.That(ui.Content.rect.height, Is.GreaterThanOrEqualTo(ui.Scroll.viewport.rect.height));
+        }
+
+        private CardRemovalPanelPresenter CreatePresenter(
+            int rowCapacity,
+            out Harness ui)
+        {
+            GameObject root = Create("CardRemovalOverlay", typeof(RectTransform));
+            ((RectTransform)root.transform).sizeDelta = new Vector2(1280f, 720f);
+            CardRemovalPanelPresenter presenter =
+                root.AddComponent<CardRemovalPanelPresenter>();
+            GameObject selection = CreateChild(root.transform, "SelectionPanel");
+            GameObject viewportObject = CreateChild(selection.transform, "Viewport");
+            var viewport = (RectTransform)viewportObject.transform;
+            viewport.sizeDelta = new Vector2(1000f, 520f);
+            GameObject contentObject = CreateChild(viewport, "Content");
+            var content = (RectTransform)contentObject.transform;
+            var scroll = selection.AddComponent<ScrollRect>();
+            scroll.viewport = viewport;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            var rows = new CardRemovalEntryView[rowCapacity];
+            for (int index = 0; index < rows.Length; index++)
+            {
+                rows[index] = CreateRow(content, index);
+            }
+
+            Button selectionCancel = CreateButton(selection.transform, "SelectionCancel");
+            GameObject confirmation = CreateChild(root.transform, "ConfirmationPanel");
+            Text confirmationText = CreateText(confirmation.transform, "ConfirmationText");
+            Button confirm = CreateButton(confirmation.transform, "Confirm");
+            Button confirmationCancel = CreateButton(confirmation.transform, "ConfirmationCancel");
+            GameObject failureBanner = CreateChild(root.transform, "FailureBanner");
+            Text failureText = CreateText(failureBanner.transform, "FailureText");
+            Assert.That(
+                presenter.Initialize(
+                    selection,
+                    scroll,
+                    content,
+                    rows,
+                    selectionCancel,
+                    confirmation,
+                    confirmationText,
+                    confirm,
+                    confirmationCancel,
+                    failureBanner,
+                    failureText),
+                Is.True);
+            ui = new Harness(
+                selection,
+                scroll,
+                content,
+                rows,
+                selectionCancel,
+                confirmation,
+                confirmationText,
+                confirm,
+                confirmationCancel,
+                failureBanner,
+                failureText);
+            return presenter;
+        }
+
+        private CardRemovalEntryView CreateRow(Transform parent, int index)
+        {
+            GameObject row = Create(
+                "Entry_" + index,
+                typeof(RectTransform),
+                typeof(Image),
+                typeof(Button));
+            row.transform.SetParent(parent, false);
+            CardRemovalEntryView view = row.AddComponent<CardRemovalEntryView>();
+            Assert.That(
+                view.Initialize(
+                    row.GetComponent<Button>(),
+                    CreateText(row.transform, "Name"),
+                    CreateText(row.transform, "Cost"),
+                    CreateText(row.transform, "Type"),
+                    CreateText(row.transform, "Description"),
+                    CreateText(row.transform, "DisabledReason")),
+                Is.True);
+            return view;
+        }
+
+        private static PermanentDeckRemovalEvaluation[] Evaluate(
+            IReadOnlyList<CardData> deck)
+        {
+            var entries = new PermanentDeckRemovalEvaluation[deck.Count];
+            for (int index = 0; index < entries.Length; index++)
+            {
+                entries[index] = PermanentDeckRemovalPolicy.Evaluate(deck, index);
+            }
+
+            return entries;
+        }
+
+        private CardData CreateSlotCard()
+        {
+            CardData card = ScriptableObject.CreateInstance<CardData>();
+            created.Add(card);
+            card.Id = BasicAttackCardCatalog.SlotCardId;
+            card.DisplayName = "기본 공격 슬롯";
+            card.Description = "장착 무기에 따라 기본 공격으로 변환됩니다.";
+            card.Cost = 0;
+            card.CardType = CardType.Slot;
+            card.TargetType = CardTargetType.Self;
+            card.Effects = Array.Empty<CardEffectData>();
+            card.Tags = Array.Empty<string>();
+            return card;
+        }
+
+        private CardData CreateCard(
+            string id,
+            string name,
+            string description,
+            int cost,
+            CardType type)
+        {
+            var effect = ScriptableObject.CreateInstance<CardEffectData>();
+            created.Add(effect);
+            effect.EffectType = type == CardType.Defense
+                ? CardEffectType.GainBlock
+                : CardEffectType.Draw;
+            effect.TargetRule = CardTargetRule.Self;
+            effect.BaseValue = 1;
+            effect.StackCount = 1;
+            var card = ScriptableObject.CreateInstance<CardData>();
+            created.Add(card);
+            card.Id = id;
+            card.DisplayName = name;
+            card.Description = description;
+            card.Cost = cost;
+            card.CardType = type;
+            card.TargetType = CardTargetType.Self;
+            card.Effects = new[] { effect };
+            card.Tags = Array.Empty<string>();
+            return card;
+        }
+
+        private Text CreateText(Transform parent, string name)
+        {
+            GameObject target = Create(
+                name,
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(Text));
+            target.transform.SetParent(parent, false);
+            return target.GetComponent<Text>();
+        }
+
+        private Button CreateButton(Transform parent, string name)
+        {
+            GameObject target = Create(
+                name,
+                typeof(RectTransform),
+                typeof(Image),
+                typeof(Button));
+            target.transform.SetParent(parent, false);
+            return target.GetComponent<Button>();
+        }
+
+        private GameObject CreateChild(Transform parent, string name)
+        {
+            GameObject target = Create(name, typeof(RectTransform));
+            target.transform.SetParent(parent, false);
+            return target;
+        }
+
+        private GameObject Create(string name, params Type[] components)
+        {
+            var target = new GameObject(name, components);
+            created.Add(target);
+            return target;
+        }
+
+        private static Text ChildText(Component component, string name)
+        {
+            return component.transform.Find(name).GetComponent<Text>();
+        }
+
+        private static void InvokePrivate(object target, string methodName)
+        {
+            MethodInfo method = target.GetType().GetMethod(
+                methodName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null, methodName);
+            method.Invoke(target, null);
+        }
+
+        private readonly struct Harness
+        {
+            public Harness(
+                GameObject selectionPanel,
+                ScrollRect scroll,
+                RectTransform content,
+                CardRemovalEntryView[] rows,
+                Button selectionCancel,
+                GameObject confirmationPanel,
+                Text confirmationText,
+                Button confirm,
+                Button confirmationCancel,
+                GameObject failureBanner,
+                Text failureText)
+            {
+                SelectionPanel = selectionPanel;
+                Scroll = scroll;
+                Content = content;
+                Rows = rows;
+                SelectionCancel = selectionCancel;
+                ConfirmationPanel = confirmationPanel;
+                ConfirmationText = confirmationText;
+                Confirm = confirm;
+                ConfirmationCancel = confirmationCancel;
+                FailureBanner = failureBanner;
+                FailureText = failureText;
+            }
+
+            public GameObject SelectionPanel { get; }
+            public ScrollRect Scroll { get; }
+            public RectTransform Content { get; }
+            public CardRemovalEntryView[] Rows { get; }
+            public Button SelectionCancel { get; }
+            public GameObject ConfirmationPanel { get; }
+            public Text ConfirmationText { get; }
+            public Button Confirm { get; }
+            public Button ConfirmationCancel { get; }
+            public GameObject FailureBanner { get; }
+            public Text FailureText { get; }
+        }
+    }
+}

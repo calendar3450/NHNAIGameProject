@@ -17,8 +17,10 @@ namespace Game.Cards
         private readonly List<CardRuntime> _hand;
         private readonly List<CardRuntime> _discardPile;
         private readonly List<CardRuntime> _exhaustPile;
+        private readonly List<CardRuntime> _runtimeCardsBySourceIndex;
         private readonly IRandomProvider _randomProvider;
         private CardRuntime _reservedCardPlay;
+        private PermanentRemovalTransaction _activePermanentRemoval;
 
         public IReadOnlyList<CardRuntime> DrawPile { get; }
         public IReadOnlyList<CardRuntime> Hand { get; }
@@ -82,6 +84,7 @@ namespace Game.Cards
             _hand = new List<CardRuntime>();
             _discardPile = new List<CardRuntime>();
             _exhaustPile = new List<CardRuntime>();
+            _runtimeCardsBySourceIndex = new List<CardRuntime>();
 
             int index = 0;
             foreach (CardData card in cards)
@@ -95,7 +98,9 @@ namespace Game.Cards
 
                 try
                 {
-                    _drawPile.Add(new CardRuntime(card));
+                    var runtimeCard = new CardRuntime(card);
+                    _drawPile.Add(runtimeCard);
+                    _runtimeCardsBySourceIndex.Add(runtimeCard);
                 }
                 catch (ArgumentException exception)
                 {
@@ -113,6 +118,210 @@ namespace Game.Cards
             Hand = new ReadOnlyCollection<CardRuntime>(_hand);
             DiscardPile = new ReadOnlyCollection<CardRuntime>(_discardPile);
             ExhaustPile = new ReadOnlyCollection<CardRuntime>(_exhaustPile);
+        }
+
+        public bool TryGetPermanentSourceIndex(
+            CardRuntime card,
+            out int sourceIndex)
+        {
+            sourceIndex = card == null
+                ? -1
+                : _runtimeCardsBySourceIndex.IndexOf(card);
+            return sourceIndex >= 0;
+        }
+
+        public bool TryPreparePermanentRemoval(
+            int sourceIndex,
+            out PermanentRemovalTransaction transaction)
+        {
+            transaction = null;
+            if (_activePermanentRemoval != null
+                || _reservedCardPlay != null
+                || sourceIndex < 0
+                || sourceIndex >= _runtimeCardsBySourceIndex.Count)
+            {
+                return false;
+            }
+
+            CardRuntime card = _runtimeCardsBySourceIndex[sourceIndex];
+            if (!TryFindZone(
+                    card,
+                    out PermanentCardZone zone,
+                    out int zoneIndex))
+            {
+                return false;
+            }
+
+            transaction = new PermanentRemovalTransaction(
+                this,
+                sourceIndex,
+                card,
+                zone,
+                zoneIndex);
+            _activePermanentRemoval = transaction;
+            return true;
+        }
+
+        public bool TryApplyPermanentRemoval(
+            PermanentRemovalTransaction transaction)
+        {
+            if (!OwnsActive(transaction)
+                || transaction.State != PermanentRemovalState.Prepared)
+            {
+                return false;
+            }
+
+            List<CardRuntime> zone = GetZoneList(transaction.Zone);
+            if (transaction.ZoneIndex < 0
+                || transaction.ZoneIndex >= zone.Count
+                || !ReferenceEquals(zone[transaction.ZoneIndex], transaction.Card))
+            {
+                return false;
+            }
+
+            zone.RemoveAt(transaction.ZoneIndex);
+            transaction.State = PermanentRemovalState.Applied;
+            return true;
+        }
+
+        public bool TryCommitPermanentRemoval(
+            PermanentRemovalTransaction transaction)
+        {
+            if (!OwnsActive(transaction)
+                || transaction.State != PermanentRemovalState.Applied)
+            {
+                return false;
+            }
+
+            if (transaction.SourceIndex < 0
+                || transaction.SourceIndex >= _runtimeCardsBySourceIndex.Count
+                || !ReferenceEquals(
+                    _runtimeCardsBySourceIndex[transaction.SourceIndex],
+                    transaction.Card))
+            {
+                return false;
+            }
+
+            _runtimeCardsBySourceIndex.RemoveAt(transaction.SourceIndex);
+            transaction.State = PermanentRemovalState.Committed;
+            _activePermanentRemoval = null;
+            return true;
+        }
+
+        /// <summary>
+        /// Publishes a previously committed removal after the owning composite
+        /// transaction has finished. Observer exceptions cannot change commit state.
+        /// </summary>
+        public void PublishPermanentRemovalCommitted(
+            PermanentRemovalTransaction transaction)
+        {
+            if (transaction == null
+                || !ReferenceEquals(transaction.Owner, this)
+                || transaction.State != PermanentRemovalState.Committed
+                || transaction.WasPublished)
+            {
+                throw new InvalidOperationException(
+                    "Only an unpublished committed permanent removal can be published.");
+            }
+
+            transaction.WasPublished = true;
+            OnCardsChanged?.Invoke();
+        }
+
+        public bool TryRollbackPermanentRemoval(
+            PermanentRemovalTransaction transaction)
+        {
+            if (!OwnsActive(transaction))
+            {
+                return false;
+            }
+
+            if (transaction.State == PermanentRemovalState.Applied)
+            {
+                List<CardRuntime> zone = GetZoneList(transaction.Zone);
+                if (transaction.ZoneIndex < 0
+                    || transaction.ZoneIndex > zone.Count)
+                {
+                    return false;
+                }
+
+                zone.Insert(transaction.ZoneIndex, transaction.Card);
+            }
+            else if (transaction.State != PermanentRemovalState.Prepared)
+            {
+                return false;
+            }
+
+            transaction.State = PermanentRemovalState.RolledBack;
+            _activePermanentRemoval = null;
+            return true;
+        }
+
+        private bool OwnsActive(PermanentRemovalTransaction transaction)
+        {
+            return transaction != null
+                && ReferenceEquals(transaction.Owner, this)
+                && ReferenceEquals(_activePermanentRemoval, transaction);
+        }
+
+        private bool TryFindZone(
+            CardRuntime card,
+            out PermanentCardZone zone,
+            out int zoneIndex)
+        {
+            if (TryFindInZone(_drawPile, card, out zoneIndex))
+            {
+                zone = PermanentCardZone.DrawPile;
+                return true;
+            }
+
+            if (TryFindInZone(_hand, card, out zoneIndex))
+            {
+                zone = PermanentCardZone.Hand;
+                return true;
+            }
+
+            if (TryFindInZone(_discardPile, card, out zoneIndex))
+            {
+                zone = PermanentCardZone.DiscardPile;
+                return true;
+            }
+
+            if (TryFindInZone(_exhaustPile, card, out zoneIndex))
+            {
+                zone = PermanentCardZone.ExhaustPile;
+                return true;
+            }
+
+            zone = default;
+            zoneIndex = -1;
+            return false;
+        }
+
+        private static bool TryFindInZone(
+            List<CardRuntime> zone,
+            CardRuntime card,
+            out int index)
+        {
+            index = zone.IndexOf(card);
+            return index >= 0;
+        }
+
+        private List<CardRuntime> GetZoneList(PermanentCardZone zone)
+        {
+            switch (zone)
+            {
+                case PermanentCardZone.DrawPile:
+                    return _drawPile;
+                case PermanentCardZone.Hand:
+                    return _hand;
+                case PermanentCardZone.DiscardPile:
+                    return _discardPile;
+                case PermanentCardZone.ExhaustPile:
+                    return _exhaustPile;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(zone), zone, null);
+            }
         }
 
         /// <summary>
@@ -177,6 +386,7 @@ namespace Game.Cards
             }
 
             if (card == null
+                || _activePermanentRemoval != null
                 || energyCost > CurrentEnergy
                 || (_reservedCardPlay != null
                     && !ReferenceEquals(_reservedCardPlay, card)))
@@ -218,6 +428,7 @@ namespace Game.Cards
 
             if (card == null
                 || preparedDraw == null
+                || _activePermanentRemoval != null
                 || energyCost > CurrentEnergy
                 || (_reservedCardPlay != null
                     && !ReferenceEquals(_reservedCardPlay, card)))
@@ -247,6 +458,7 @@ namespace Game.Cards
         internal bool TryReserveCardPlay(CardRuntime card)
         {
             if (card == null
+                || _activePermanentRemoval != null
                 || _reservedCardPlay != null
                 || !_hand.Contains(card))
             {
@@ -287,7 +499,9 @@ namespace Game.Cards
         /// </summary>
         public void ShuffleDrawPile()
         {
-            if (_reservedCardPlay != null || _drawPile.Count < 2)
+            if (_activePermanentRemoval != null
+                || _reservedCardPlay != null
+                || _drawPile.Count < 2)
             {
                 return;
             }
@@ -313,7 +527,7 @@ namespace Game.Cards
                     "Draw count cannot be negative.");
             }
 
-            if (_reservedCardPlay != null)
+            if (_activePermanentRemoval != null || _reservedCardPlay != null)
             {
                 return 0;
             }
@@ -327,6 +541,11 @@ namespace Game.Cards
         /// </summary>
         internal int Draw(int count, Action beforeCommit)
         {
+            if (_activePermanentRemoval != null)
+            {
+                return 0;
+            }
+
             PreparedDraw preparedDraw = PrepareDraw(count);
             beforeCommit?.Invoke();
             if (preparedDraw.DrawnCount > 0)
@@ -348,6 +567,15 @@ namespace Game.Cards
                     nameof(count),
                     count,
                     "Draw count cannot be negative.");
+            }
+
+            if (_activePermanentRemoval != null)
+            {
+                return new PreparedDraw(
+                    new List<CardRuntime>(_drawPile),
+                    new List<CardRuntime>(_hand),
+                    new List<CardRuntime>(_discardPile),
+                    0);
             }
 
             List<CardRuntime> nextDrawPile = new List<CardRuntime>(_drawPile);
@@ -391,7 +619,9 @@ namespace Game.Cards
         /// </summary>
         public bool TryDiscardFromHand(CardRuntime card)
         {
-            if (_reservedCardPlay != null || card == null)
+            if (_activePermanentRemoval != null
+                || _reservedCardPlay != null
+                || card == null)
             {
                 return false;
             }
@@ -413,7 +643,7 @@ namespace Game.Cards
         /// </summary>
         public int DiscardHand()
         {
-            if (_reservedCardPlay != null)
+            if (_activePermanentRemoval != null || _reservedCardPlay != null)
             {
                 return 0;
             }
@@ -477,6 +707,49 @@ namespace Game.Cards
             internal List<CardRuntime> DiscardPile { get; }
 
             public int DrawnCount { get; }
+        }
+
+        public enum PermanentCardZone
+        {
+            DrawPile,
+            Hand,
+            DiscardPile,
+            ExhaustPile
+        }
+
+        internal enum PermanentRemovalState
+        {
+            Prepared,
+            Applied,
+            Committed,
+            RolledBack
+        }
+
+        public sealed class PermanentRemovalTransaction
+        {
+            internal PermanentRemovalTransaction(
+                DeckRuntime owner,
+                int sourceIndex,
+                CardRuntime card,
+                PermanentCardZone zone,
+                int zoneIndex)
+            {
+                Owner = owner;
+                SourceIndex = sourceIndex;
+                Card = card;
+                Zone = zone;
+                ZoneIndex = zoneIndex;
+                State = PermanentRemovalState.Prepared;
+            }
+
+            internal DeckRuntime Owner { get; }
+            internal PermanentRemovalState State { get; set; }
+            internal bool WasPublished { get; set; }
+
+            public int SourceIndex { get; }
+            public CardRuntime Card { get; }
+            public PermanentCardZone Zone { get; }
+            public int ZoneIndex { get; }
         }
     }
 }

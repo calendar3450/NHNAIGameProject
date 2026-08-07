@@ -14,20 +14,18 @@ namespace Game.Tests.PlayMode
         public IEnumerator Awake_RestoresCarriedDeckProfileContract()
         {
             RunProgress.ResetRun();
-            CardData card = ScriptableObject.CreateInstance<CardData>();
+            CardData slot = ScriptableObject.CreateInstance<CardData>();
+            CardData other = ScriptableObject.CreateInstance<CardData>();
             GameObject gameObject = null;
             try
             {
-                var cards = new CardData[14];
-                for (int i = 0; i < cards.Length; i++)
-                {
-                    cards[i] = card;
-                }
+                slot.Id = BasicAttackCardCatalog.SlotCardId;
+                slot.CardType = CardType.Slot;
+                var cards = new[] { slot, other };
 
                 RunProgress.AdvanceFloor(
                     cards,
-                    deckProfileId: "deck.starter.burn",
-                    requiredBasicAttackSlotCount: 4);
+                    deckProfileId: "deck.starter.burn");
 
                 gameObject = new GameObject("CarriedDeckRunner");
                 gameObject.SetActive(false);
@@ -35,11 +33,12 @@ namespace Game.Tests.PlayMode
                 gameObject.SetActive(true);
                 yield return null;
 
-                Assert.That(runner.PlayerDeck.Cards, Has.Count.EqualTo(14));
+                Assert.That(runner.PlayerDeck.Cards, Has.Count.EqualTo(2));
                 Assert.That(
                     runner.SelectedDeckProfileId,
                     Is.EqualTo("deck.starter.burn"));
-                Assert.That(runner.RequiredBasicAttackSlotCount, Is.EqualTo(4));
+                Assert.That(runner.RequiredBasicAttackSlotCount, Is.EqualTo(1));
+                Assert.That(runner.CanStartDuel, Is.True);
                 Assert.That(RunProgress.ConsumeCarriedDeckState(), Is.Null);
             }
             finally
@@ -48,7 +47,8 @@ namespace Game.Tests.PlayMode
                 {
                     Object.DestroyImmediate(gameObject);
                 }
-                Object.DestroyImmediate(card);
+                Object.DestroyImmediate(slot);
+                Object.DestroyImmediate(other);
                 RunProgress.ResetRun();
             }
         }

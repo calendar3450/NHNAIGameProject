@@ -1,5 +1,8 @@
+using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using Game.Battle;
+using Game.Cards;
 using Game.Core.Runtime;
 using Game.GameFlow;
 using Game.GameFlow.ProceduralLevel;
@@ -34,6 +37,8 @@ namespace Game.Rewards
         [SerializeField] private RewardTableData _bossRewardTable;
 
         [SerializeField] private RewardPanelPresenter _panel;
+        [SerializeField] private CardRemovalPanelPresenter _cardRemovalPanel;
+        [SerializeField] private RewardRemovalPolicyData _removalPolicy;
 
         [Tooltip("클리어된 방 중앙에 등장하는 보상 상자 — 접촉 시 선택 패널이 열린다")]
         [SerializeField] private RewardChest _chest;
@@ -44,19 +49,92 @@ namespace Game.Rewards
         private BattleContext _panelContext;
         private Vector3 _armedChestPosition;
         private bool _pendingIsBossRoom;
+        private RewardSourceKind _pendingRewardSource;
         private int _pendingReadyFrames;
         private bool _isPanelOpen;
         private RewardOpportunityCompletionToken _rewardOpportunityToken;
         private string _armedSafeChestRoomId;
         private Vector3 _armedSafeChestPosition;
         private System.Action _safeChestCompleted;
+        private ActiveRewardContext _activeReward;
+        private static readonly Queue<PendingCompletionDelivery>
+            PendingCompletionDeliveries =
+                new Queue<PendingCompletionDelivery>();
+        private static bool _isDeliveringCompletionNotifications;
+        private System.Action _beforeTokenCommitForTests;
+        private System.Action _afterTokenCommitForTests;
+        private PlayerDeck _playerDeckOverrideForTests;
+        private DeckRuntime _deckRuntimeOverrideForTests;
 
         public event System.Action OnBossRewardCompleted;
+
+        private enum RewardUiState
+        {
+            Offering,
+            SelectingRemoval,
+            ConfirmingRemoval,
+            Resolving,
+            Closed
+        }
+
+        private sealed class ActiveRewardContext
+        {
+            public ActiveRewardContext(
+                RewardOpportunityCompletionToken token,
+                RewardSourceKind source,
+                BattleContext battleContext,
+                string safeChestRoomId,
+                Action safeChestCompleted)
+            {
+                Token = token;
+                Source = source;
+                BattleContext = battleContext;
+                SafeChestRoomId = safeChestRoomId;
+                SafeChestCompleted = safeChestCompleted;
+                UiState = RewardUiState.Offering;
+            }
+
+            public RewardOpportunityCompletionToken Token { get; }
+            public RewardSourceKind Source { get; }
+            public BattleContext BattleContext { get; }
+            public string SafeChestRoomId { get; }
+            public Action SafeChestCompleted { get; }
+            public IReadOnlyList<RewardCandidate> Candidates { get; set; }
+            public RewardUiState UiState { get; set; }
+            public bool InputLatched { get; set; }
+            public bool TokenCommitted { get; set; }
+            public bool InternalCommitCompleted { get; set; }
+        }
+
+        private readonly struct PendingCompletionDelivery
+        {
+            public PendingCompletionDelivery(long runGeneration, Action callback)
+            {
+                RunGeneration = runGeneration;
+                Callback = callback;
+            }
+
+            public long RunGeneration { get; }
+            public Action Callback { get; }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetPendingCompletionDeliveries()
+        {
+            PendingCompletionDeliveries.Clear();
+            _isDeliveringCompletionNotifications = false;
+        }
+
+        private void OnEnable()
+        {
+            RetryPendingCompletionNotifications();
+        }
 
         private void Start()
         {
             if (_battle == null || _cardDuel == null || _timeScale == null
-                || _inputActions == null || _rewardTable == null || _panel == null)
+                || _inputActions == null || _rewardTable == null || _panel == null
+                || _cardRemovalPanel == null || _removalPolicy == null)
             {
                 Debug.LogError("[RewardFlowController] 필수 참조 미설정 — 씬 셋업 메뉴를 다시 실행하세요", this);
                 enabled = false;
@@ -75,6 +153,15 @@ namespace Game.Rewards
             {
                 Debug.LogError(
                     $"[RewardFlowController] 보스 보상 테이블 검증 실패: {bossTableError}", this);
+                enabled = false;
+                return;
+            }
+
+            if (!_removalPolicy.TryValidate(out string removalPolicyError))
+            {
+                Debug.LogError(
+                    $"[RewardFlowController] 카드 제거 보상 정책 검증 실패: {removalPolicyError}",
+                    this);
                 enabled = false;
                 return;
             }
@@ -109,6 +196,7 @@ namespace Game.Rewards
                 || _isPanelOpen
                 || _pendingContext != null
                 || _armedContext != null
+                || _activeReward != null
                 || !string.IsNullOrEmpty(_armedSafeChestRoomId)
                 || _chest == null
                 || _bossRewardTable == null)
@@ -120,7 +208,14 @@ namespace Game.Rewards
             _armedSafeChestPosition = chestPosition;
             _safeChestCompleted = onCompleted;
             _pendingIsBossRoom = true;
+            _pendingRewardSource = RewardSourceKind.SafeChest;
             _rewardOpportunityToken = RunProgress.BeginRewardOpportunity();
+            _activeReward = new ActiveRewardContext(
+                _rewardOpportunityToken,
+                RewardSourceKind.SafeChest,
+                null,
+                roomId,
+                onCompleted);
             _chest.AppearAt(chestPosition);
             ResumePlay();
             return true;
@@ -142,7 +237,7 @@ namespace Game.Rewards
                 RewardOpportunityCompletionKind.UnopenedChestAbandoned);
             if (completed)
             {
-                CompleteSafeChest();
+                CloseCommittedContextAndQueueNotification(notifyBoss: false);
             }
 
             return completed;
@@ -155,7 +250,10 @@ namespace Game.Rewards
         /// </summary>
         public bool TrySkipCurrentReward()
         {
-            if (!_isPanelOpen || !_rewardOpportunityToken.IsValid)
+            if (!_isPanelOpen || !_rewardOpportunityToken.IsValid
+                || _activeReward == null
+                || _activeReward.UiState != RewardUiState.Offering
+                || _activeReward.InputLatched)
             {
                 return false;
             }
@@ -170,7 +268,9 @@ namespace Game.Rewards
         /// </summary>
         public void NotifyRoomTransition()
         {
-            if (!_isPanelOpen && _armedContext != null && !_pendingIsBossRoom)
+            if (!_isPanelOpen && _armedContext != null
+                && _activeReward != null
+                && _activeReward.Source == RewardSourceKind.NormalCombat)
             {
                 CompleteArmedOpportunityAsAbandoned();
             }
@@ -182,29 +282,17 @@ namespace Game.Rewards
         /// </summary>
         public void CancelPendingRewardForFloorRegeneration()
         {
-            if (_rewardOpportunityToken.IsValid)
-            {
-                RunProgress.TryCancelRewardOpportunity(_rewardOpportunityToken);
-            }
+            CancelActiveRewardFlow();
+        }
 
-            _pendingContext = null;
-            _armedContext = null;
-            _panelContext = null;
-            _pendingReadyFrames = 0;
-            _armedSafeChestRoomId = null;
-            _armedSafeChestPosition = default;
-            _safeChestCompleted = null;
-            _rewardOpportunityToken = default;
-            _pendingIsBossRoom = false;
-            _isPanelOpen = false;
-            _panel?.Hide();
-            _chest?.Hide();
-            ResumePlay();
+        private void OnDisable()
+        {
+            CancelActiveRewardFlow();
         }
 
         private void OnDestroy()
         {
-            CompleteArmedOpportunityAsAbandoned();
+            CancelActiveRewardFlow();
 
             if (_battle != null)
             {
@@ -219,8 +307,11 @@ namespace Game.Rewards
 
         private void Update()
         {
+            RetryPendingCompletionNotifications();
+
             if (_armedContext != null
-                && !_pendingIsBossRoom
+                && _activeReward != null
+                && _activeReward.Source == RewardSourceKind.NormalCombat
                 && _battle != null
                 && _battle.ActiveRoom != null
                 && _battle.LastClearedRoom != null
@@ -259,26 +350,40 @@ namespace Game.Rewards
 
         private void HandleRoomCleared(BattleContext context)
         {
-            if (context == null || context.RewardGranted || _isPanelOpen)
+            if (context == null || context.RewardGranted || _activeReward != null
+                || _isPanelOpen)
             {
                 return;
             }
 
             _pendingContext = context;
             // 상자·패널이 클리어보다 늦게 나오므로 방 종류는 클리어 시점에 붙잡아 둔다.
-            _pendingIsBossRoom =
+            bool isBossRoom =
                 _battle.LastClearedRoom != null && _battle.LastClearedRoom.IsBossRoom;
+            _pendingRewardSource = isBossRoom
+                ? RewardSourceKind.BossCombat
+                : RewardSourceKind.NormalCombat;
+            _pendingIsBossRoom = isBossRoom;
             _pendingReadyFrames = 0;
         }
 
         private void SpawnChest(BattleContext context)
         {
+            RewardSourceKind source = _pendingRewardSource;
             CompleteArmedOpportunityAsAbandoned();
 
             // 상자가 등장한 순간부터 하나의 보상 기회다. 다음 상자가 이를 대체하면
             // 열지 않은 이전 상자는 정상적인 포기로 정확히 한 번 완료된다.
             _armedContext = context;
             _rewardOpportunityToken = RunProgress.BeginRewardOpportunity();
+            _pendingIsBossRoom = source == RewardSourceKind.BossCombat;
+            _pendingRewardSource = source;
+            _activeReward = new ActiveRewardContext(
+                _rewardOpportunityToken,
+                source,
+                context,
+                safeChestRoomId: null,
+                safeChestCompleted: null);
 
             Room cleared = _battle.LastClearedRoom;
             Vector3 position = cleared != null
@@ -308,12 +413,11 @@ namespace Game.Rewards
             _armedContext = null;
             if (completed)
             {
-                CompleteSafeChest();
+                CloseCommittedContextAndQueueNotification(notifyBoss: false);
             }
             else
             {
-                _rewardOpportunityToken = default;
-                _chest?.Hide();
+                CancelActiveRewardFlow();
             }
         }
 
@@ -332,7 +436,9 @@ namespace Game.Rewards
 
         private void OpenPanel(BattleContext context)
         {
-            if (!_rewardOpportunityToken.IsValid)
+            if (_activeReward == null
+                || !_activeReward.Token.IsValid
+                || _activeReward.UiState != RewardUiState.Offering)
             {
                 return;
             }
@@ -345,7 +451,8 @@ namespace Game.Rewards
             _panelContext = context;
 
             // 보스 방은 보스 테이블(5칸, 총기 1 확정 — CONTENT_DATA 9.2)을 사용한다.
-            RewardTableData table = _pendingIsBossRoom && _bossRewardTable != null
+            RewardTableData table = _activeReward.Source != RewardSourceKind.NormalCombat
+                && _bossRewardTable != null
                 ? _bossRewardTable
                 : _rewardTable;
 
@@ -354,33 +461,39 @@ namespace Game.Rewards
             List<WeaponData> gunPool = BuildUnownedGunPool(table.GunPool);
             int guaranteedGunSlots = gunPool.Count > 0 ? table.GuaranteedGunSlots : 0;
 
+            var random = new UnityRandomProvider();
+            bool hasEligibleRemoval = HasEligibleRemoval(GetPlayerDeck());
+            bool includeRemoval = new CardRemovalOfferPolicy(random, _removalPolicy)
+                .ShouldInclude(_activeReward.Source, hasEligibleRemoval);
+
             var roller = new RewardRoller(
-                new UnityRandomProvider(),
+                random,
                 table.CardPool,
                 table.CardProbability,
                 table.SlotCount,
                 gunPool,
                 guaranteedGunSlots);
-            var candidates = roller.Roll();
+            IReadOnlyList<RewardCandidate> rolled = roller.Roll(includeRemoval);
+            _activeReward.Candidates = new ReadOnlyCollection<RewardCandidate>(
+                new List<RewardCandidate>(rolled));
 
             // 카드 모드와 동일한 일시정지: 액션 입력 차단 + 월드 보존 정지 (TECH 16.2). UI는 unscaled로 동작.
             _actionMap.Disable();
             _timeScale.RequestWorldFreeze();
 
-            if (!_panel.Show(candidates, HandleSelected, HandleSkipped))
+            if (!ShowOriginalCandidates())
             {
                 Debug.LogError("[RewardFlowController] 보상 패널 표시 실패 — 흐름을 건너뜁니다", this);
-                CancelTechnicalFailureOpportunity();
-                ResumePlay();
+                CancelActiveRewardFlow();
                 return;
             }
 
             _isPanelOpen = true;
 
             int selectableCount = 0;
-            for (int i = 0; i < candidates.Count; i++)
+            for (int i = 0; i < _activeReward.Candidates.Count; i++)
             {
-                if (candidates[i].IsSelectable)
+                if (_activeReward.Candidates[i].IsSelectable)
                 {
                     selectableCount++;
                 }
@@ -393,32 +506,40 @@ namespace Game.Rewards
                     RewardOpportunityCompletionKind.EmptyCandidateAutoComplete);
                 if (completed)
                 {
-                    CompleteSafeChest();
+                    CloseCommittedContextAndQueueNotification();
                 }
-                ClosePanel();
                 return;
             }
 
-            Debug.Log($"[RewardFlowController] 보상 선택 시작 — 후보 {candidates.Count}개");
+            Debug.Log($"[RewardFlowController] 보상 선택 시작 — 후보 {_activeReward.Candidates.Count}개");
         }
 
-        private void CompleteSafeChest()
+        private bool ShowOriginalCandidates()
         {
-            if (string.IsNullOrEmpty(_armedSafeChestRoomId))
+            return _activeReward != null
+                && _activeReward.Candidates != null
+                && _panel.Show(
+                    _activeReward.Candidates,
+                    HandleSelected,
+                    HandleSkipped);
+        }
+
+        private static bool HasEligibleRemoval(PlayerDeck deck)
+        {
+            if (deck == null)
             {
-                _rewardOpportunityToken = default;
-                _pendingIsBossRoom = false;
-                _chest?.Hide();
-                return;
+                return false;
             }
 
-            System.Action completed = _safeChestCompleted;
-            _armedSafeChestRoomId = null;
-            _safeChestCompleted = null;
-            _rewardOpportunityToken = default;
-            _pendingIsBossRoom = false;
-            _chest?.Hide();
-            completed?.Invoke();
+            for (int i = 0; i < deck.Cards.Count; i++)
+            {
+                if (deck.EvaluateRemovalAt(i).IsEligible)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private List<WeaponData> BuildUnownedGunPool(WeaponData[] gunPool)
@@ -444,10 +565,34 @@ namespace Game.Rewards
 
         private void HandleSelected(RewardCandidate candidate)
         {
-            if (!_isPanelOpen || !_rewardOpportunityToken.IsValid)
+            if (!_isPanelOpen || _activeReward == null
+                || !_activeReward.Token.IsValid
+                || _activeReward.UiState != RewardUiState.Offering
+                || _activeReward.InputLatched)
             {
                 return;
             }
+
+            if (candidate.Kind == RewardSlotKind.CardRemoval)
+            {
+                if (!ContainsRemovalCandidate(_activeReward.Candidates))
+                {
+                    return;
+                }
+
+                BeginRemovalSelection();
+                return;
+            }
+
+            if (!RunProgress.CanCompleteRewardOpportunity(
+                    _activeReward.Token,
+                    RewardOpportunityCompletionKind.RewardSelected))
+            {
+                CancelActiveRewardFlow();
+                return;
+            }
+
+            _activeReward.InputLatched = true;
 
             bool applied = false;
             if (candidate.Kind == RewardSlotKind.Card && candidate.Card != null)
@@ -477,81 +622,566 @@ namespace Game.Rewards
                     RewardOpportunityCompletionKind.RewardSelected);
                 if (completed)
                 {
-                    CompleteSafeChest();
+                    CloseCommittedContextAndQueueNotification();
                 }
             }
             else
             {
-                CancelTechnicalFailureOpportunity();
+                CancelActiveRewardFlow();
+            }
+        }
+
+        private void BeginRemovalSelection()
+        {
+            PlayerDeck deck = GetPlayerDeck();
+            ActiveRewardContext context = _activeReward;
+            if (deck == null || context == null)
+            {
+                ReturnToOriginalCandidates("카드 제거를 준비하지 못했습니다. 다시 시도해 주세요.");
+                return;
             }
 
-            ClosePanel();
+            var entries = new PermanentDeckRemovalEvaluation[deck.Cards.Count];
+            for (int i = 0; i < entries.Length; i++)
+            {
+                entries[i] = deck.EvaluateRemovalAt(i);
+            }
+
+            _panel.Hide();
+            _activeReward.UiState = RewardUiState.SelectingRemoval;
+            if (!_cardRemovalPanel.Show(
+                    entries,
+                    ConfirmRemoval,
+                    CancelRemovalSelection,
+                    () => HandleRemovalConfirmationStartedForContext(context)))
+            {
+                ReturnToOriginalCandidates("카드 제거 화면을 열지 못했습니다. 다시 시도해 주세요.");
+            }
+        }
+
+        private void HandleRemovalConfirmationStarted()
+        {
+            HandleRemovalConfirmationStartedForContext(_activeReward);
+        }
+
+        private void HandleRemovalConfirmationStartedForContext(
+            ActiveRewardContext expectedContext)
+        {
+            ActiveRewardContext context = _activeReward;
+            if (context == null
+                || !ReferenceEquals(context, expectedContext)
+                || !_isPanelOpen
+                || context.InputLatched
+                || context.UiState != RewardUiState.SelectingRemoval)
+            {
+                return;
+            }
+
+            if (!RunProgress.CanCompleteRewardOpportunity(
+                    context.Token,
+                    RewardOpportunityCompletionKind.RewardSelected))
+            {
+                ReturnToOriginalCandidates(
+                    "보상 상태가 변경되었습니다. 동일 후보에서 다시 시도해 주세요.");
+                return;
+            }
+
+            context.UiState = RewardUiState.ConfirmingRemoval;
+        }
+
+        private static bool ContainsRemovalCandidate(
+            IReadOnlyList<RewardCandidate> candidates)
+        {
+            for (int i = 0; candidates != null && i < candidates.Count; i++)
+            {
+                if (candidates[i].Kind == RewardSlotKind.CardRemoval)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void CancelRemovalSelection()
+        {
+            if (_activeReward == null
+                || (_activeReward.UiState != RewardUiState.SelectingRemoval
+                    && _activeReward.UiState != RewardUiState.ConfirmingRemoval))
+            {
+                return;
+            }
+
+            ReturnToOriginalCandidates(message: null);
+        }
+
+        private void ConfirmRemoval(int index, CardData expectedCard)
+        {
+            ActiveRewardContext context = _activeReward;
+            if (context == null
+                || context.InputLatched
+                || context.UiState != RewardUiState.ConfirmingRemoval)
+            {
+                return;
+            }
+
+            context.InputLatched = true;
+            context.UiState = RewardUiState.Resolving;
+            PlayerDeck playerDeck = GetPlayerDeck();
+            DeckRuntime runtime = GetActiveDeckRuntime();
+            PlayerDeck.PreparedRemoval playerTransaction = null;
+            DeckRuntime.PermanentRemovalTransaction runtimeTransaction = null;
+
+            try
+            {
+                if (!RunProgress.CanCompleteRewardOpportunity(
+                        context.Token,
+                        RewardOpportunityCompletionKind.RewardSelected)
+                    || playerDeck == null
+                    || !playerDeck.EvaluateRemovalAt(index, expectedCard).IsEligible)
+                {
+                    ReturnToOriginalCandidates("카드 상태가 변경되었습니다. 다시 선택해 주세요.");
+                    return;
+                }
+
+                if (runtime != null)
+                {
+                    if (!TryGetRuntimeCardAtSourceIndex(
+                            runtime,
+                            index,
+                            out CardRuntime runtimeCard)
+                        || runtimeCard == null
+                        || !runtime.TryPreparePermanentRemoval(
+                            index,
+                            out runtimeTransaction))
+                    {
+                        ReturnToOriginalCandidates("카드 제거를 완료하지 못했습니다. 다시 시도해 주세요.");
+                        return;
+                    }
+                }
+
+                if (!playerDeck.TryPrepareRemoveAt(
+                        index,
+                        expectedCard,
+                        out playerTransaction,
+                        out _))
+                {
+                    RollbackRemoval(playerDeck, playerTransaction, runtime, runtimeTransaction);
+                    ReturnToOriginalCandidates("카드 상태가 변경되었습니다. 다시 선택해 주세요.");
+                    return;
+                }
+
+                if (!playerDeck.TryApplyRemoval(playerTransaction, out _)
+                    || runtimeTransaction != null
+                        && !runtime.TryApplyPermanentRemoval(runtimeTransaction))
+                {
+                    RollbackRemoval(playerDeck, playerTransaction, runtime, runtimeTransaction);
+                    ReturnToOriginalCandidates("카드 제거를 완료하지 못했습니다. 다시 시도해 주세요.");
+                    return;
+                }
+
+                _beforeTokenCommitForTests?.Invoke();
+                if (!RunProgress.TryCompleteRewardOpportunity(
+                        context.Token,
+                        RewardOpportunityCompletionKind.RewardSelected))
+                {
+                    RollbackRemoval(playerDeck, playerTransaction, runtime, runtimeTransaction);
+                    ReturnToOriginalCandidates("보상 상태가 변경되었습니다. 다시 시도해 주세요.");
+                    return;
+                }
+
+                context.TokenCommitted = true;
+                Exception committedFailure = null;
+                try
+                {
+                    _afterTokenCommitForTests?.Invoke();
+                }
+                catch (Exception exception)
+                {
+                    committedFailure = exception;
+                }
+
+                bool playerCommitted = false;
+                bool runtimeCommitted = runtimeTransaction == null;
+                try
+                {
+                    playerCommitted = playerDeck.TryCommitRemoval(playerTransaction, out _);
+                }
+                catch (Exception exception)
+                {
+                    committedFailure = committedFailure ?? exception;
+                }
+
+                if (runtimeTransaction != null)
+                {
+                    try
+                    {
+                        runtimeCommitted =
+                            runtime.TryCommitPermanentRemoval(runtimeTransaction);
+                    }
+                    catch (Exception exception)
+                    {
+                        committedFailure = committedFailure ?? exception;
+                    }
+                }
+
+                if (!playerCommitted || !runtimeCommitted)
+                {
+                    committedFailure = committedFailure
+                        ?? new InvalidOperationException(
+                            "A prevalidated removal failed during deterministic commit.");
+                }
+
+                context.InternalCommitCompleted = playerCommitted && runtimeCommitted;
+                RewardSourceKind source = context.Source;
+                Action safeChestCompleted = context.SafeChestCompleted;
+                List<PendingCompletionDelivery> completionDeliveries =
+                    CaptureCompletionDeliveries(source, safeChestCompleted);
+                CloseCommittedContext();
+                if (runtimeTransaction != null && runtimeCommitted)
+                {
+                    try
+                    {
+                        runtime.PublishPermanentRemovalCommitted(runtimeTransaction);
+                    }
+                    catch (Exception observerException)
+                    {
+                        Debug.LogException(observerException, this);
+                    }
+                }
+
+                QueueCompletionNotifications(completionDeliveries);
+                if (committedFailure != null)
+                {
+                    Debug.LogException(
+                        new InvalidOperationException(
+                            "Reward removal crossed the completion-token boundary and terminated with a fatal diagnostic.",
+                            committedFailure),
+                        this);
+                }
+            }
+            catch (Exception exception)
+            {
+                if (!context.TokenCommitted)
+                {
+                    RollbackRemoval(playerDeck, playerTransaction, runtime, runtimeTransaction);
+                    Debug.LogException(exception, this);
+                    ReturnToOriginalCandidates("카드 제거를 완료하지 못했습니다. 다시 시도해 주세요.");
+                    return;
+                }
+
+                List<PendingCompletionDelivery> completionDeliveries =
+                    CaptureCompletionDeliveries(
+                        context.Source,
+                        context.SafeChestCompleted);
+                CloseCommittedContext();
+                QueueCompletionNotifications(completionDeliveries);
+                Debug.LogException(
+                    new InvalidOperationException(
+                        "Reward removal failed after the completion token committed. Rollback is forbidden.",
+                        exception),
+                    this);
+            }
+        }
+
+        private static void RollbackRemoval(
+            PlayerDeck playerDeck,
+            PlayerDeck.PreparedRemoval playerTransaction,
+            DeckRuntime runtime,
+            DeckRuntime.PermanentRemovalTransaction runtimeTransaction)
+        {
+            if (runtime != null && runtimeTransaction != null)
+            {
+                runtime.TryRollbackPermanentRemoval(runtimeTransaction);
+            }
+
+            if (playerDeck != null && playerTransaction != null)
+            {
+                playerDeck.TryRollbackRemoval(playerTransaction, out _);
+            }
+        }
+
+        private static bool TryGetRuntimeCardAtSourceIndex(
+            DeckRuntime runtime,
+            int sourceIndex,
+            out CardRuntime card)
+        {
+            if (TryGetRuntimeCardAtSourceIndex(runtime, runtime.DrawPile, sourceIndex, out card)
+                || TryGetRuntimeCardAtSourceIndex(runtime, runtime.Hand, sourceIndex, out card)
+                || TryGetRuntimeCardAtSourceIndex(runtime, runtime.DiscardPile, sourceIndex, out card)
+                || TryGetRuntimeCardAtSourceIndex(runtime, runtime.ExhaustPile, sourceIndex, out card))
+            {
+                return true;
+            }
+
+            card = null;
+            return false;
+        }
+
+        private static bool TryGetRuntimeCardAtSourceIndex(
+            DeckRuntime runtime,
+            IReadOnlyList<CardRuntime> zone,
+            int sourceIndex,
+            out CardRuntime card)
+        {
+            for (int i = 0; i < zone.Count; i++)
+            {
+                if (runtime.TryGetPermanentSourceIndex(zone[i], out int candidateIndex)
+                    && candidateIndex == sourceIndex)
+                {
+                    card = zone[i];
+                    return true;
+                }
+            }
+
+            card = null;
+            return false;
+        }
+
+        private void ReturnToOriginalCandidates(string message)
+        {
+            if (_activeReward == null || _activeReward.InternalCommitCompleted)
+            {
+                return;
+            }
+
+            _activeReward.InputLatched = false;
+            _activeReward.UiState = RewardUiState.Offering;
+            _cardRemovalPanel?.Hide();
+            _panel?.Hide();
+            if (_panel != null && !ShowOriginalCandidates())
+            {
+                CancelActiveRewardFlow();
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(message))
+            {
+                _cardRemovalPanel?.ShowFailure(message);
+            }
+        }
+
+        private void ConfigureRemovalFlowForTests(
+            PlayerDeck playerDeck,
+            DeckRuntime runtime,
+            RewardOpportunityCompletionToken token,
+            RewardSourceKind source,
+            IReadOnlyList<RewardCandidate> candidates,
+            Action safeChestCompleted)
+        {
+            _playerDeckOverrideForTests = playerDeck;
+            _deckRuntimeOverrideForTests = runtime;
+            _rewardOpportunityToken = token;
+            _activeReward = new ActiveRewardContext(
+                token,
+                source,
+                null,
+                source == RewardSourceKind.SafeChest ? "test" : null,
+                safeChestCompleted)
+            {
+                Candidates = new ReadOnlyCollection<RewardCandidate>(
+                    new List<RewardCandidate>(candidates)),
+                UiState = RewardUiState.SelectingRemoval
+            };
+            _isPanelOpen = true;
+        }
+
+        private IReadOnlyList<RewardCandidate> GetCandidateSnapshotForTests()
+        {
+            return _activeReward != null ? _activeReward.Candidates : null;
         }
 
         private void HandleSkipped()
         {
-            if (!_isPanelOpen || !_rewardOpportunityToken.IsValid)
+            if (!_isPanelOpen || _activeReward == null
+                || !_activeReward.Token.IsValid
+                || _activeReward.UiState != RewardUiState.Offering
+                || _activeReward.InputLatched)
             {
                 return;
             }
 
             Debug.Log("[RewardFlowController] 보상 건너뛰기");
+            _activeReward.InputLatched = true;
             bool completed = CompleteOpportunity(
                 RewardOpportunityCompletionKind.ExplicitSkip);
             if (completed)
             {
-                CompleteSafeChest();
+                CloseCommittedContextAndQueueNotification();
             }
-            ClosePanel();
         }
 
-        private void ClosePanel()
+        private PlayerDeck GetPlayerDeck()
         {
-            _panel.Hide();
-            _isPanelOpen = false;
-            _panelContext = null;
-            if (string.IsNullOrEmpty(_armedSafeChestRoomId) && _armedContext == null)
+            return _playerDeckOverrideForTests
+                ?? (_cardDuel != null ? _cardDuel.PlayerDeck : null);
+        }
+
+        private DeckRuntime GetActiveDeckRuntime()
+        {
+            return _deckRuntimeOverrideForTests
+                ?? (_cardDuel != null && _cardDuel.Session != null
+                    ? _cardDuel.Session.DeckRuntime
+                    : null);
+        }
+
+        private void CloseCommittedContextAndQueueNotification(bool notifyBoss = true)
+        {
+            ActiveRewardContext context = _activeReward;
+            if (context == null)
             {
-                _rewardOpportunityToken = default;
+                return;
             }
-            ResumePlay();
+
+            RewardSourceKind source = context.Source;
+            Action safeChestCompleted = context.SafeChestCompleted;
+            List<PendingCompletionDelivery> deliveries = !notifyBoss
+                && source == RewardSourceKind.BossCombat
+                    ? new List<PendingCompletionDelivery>()
+                    : CaptureCompletionDeliveries(source, safeChestCompleted);
+            CloseCommittedContext();
+            QueueCompletionNotifications(deliveries);
         }
 
-        private void CancelTechnicalFailureOpportunity()
+        private void CloseCommittedContext()
         {
-            RunProgress.TryCancelRewardOpportunity(_rewardOpportunityToken);
+            _activeReward = null;
+            _pendingContext = null;
+            _armedContext = null;
+            _panelContext = null;
+            _pendingReadyFrames = 0;
+            _armedSafeChestRoomId = null;
+            _armedSafeChestPosition = default;
+            _safeChestCompleted = null;
             _rewardOpportunityToken = default;
-            if (_panelContext != null)
+            _pendingIsBossRoom = false;
+            _pendingRewardSource = RewardSourceKind.NormalCombat;
+            _isPanelOpen = false;
+            _playerDeckOverrideForTests = null;
+            _deckRuntimeOverrideForTests = null;
+            _beforeTokenCommitForTests = null;
+            _afterTokenCommitForTests = null;
+            TryCleanupAction(() => _panel?.Hide());
+            TryCleanupAction(() => _cardRemovalPanel?.Hide());
+            TryCleanupAction(() => _chest?.Hide());
+            TryCleanupAction(ResumePlay);
+        }
+
+        private void TryCleanupAction(Action cleanup)
+        {
+            try
             {
-                _panelContext.RewardGranted = false;
-                _armedContext = _panelContext;
-                _rewardOpportunityToken = RunProgress.BeginRewardOpportunity();
-                _chest.AppearAt(_armedChestPosition);
+                cleanup.Invoke();
             }
-            else if (!string.IsNullOrEmpty(_armedSafeChestRoomId))
+            catch (Exception exception)
             {
-                _rewardOpportunityToken = RunProgress.BeginRewardOpportunity();
-                _chest.AppearAt(_armedSafeChestPosition);
+                Debug.LogException(exception, this);
+            }
+        }
+
+        private void CancelActiveRewardFlow()
+        {
+            ActiveRewardContext context = _activeReward;
+            if (context != null)
+            {
+                if (!context.TokenCommitted)
+                {
+                    RunProgress.TryCancelRewardOpportunity(context.Token);
+                    if (context.BattleContext != null)
+                    {
+                        context.BattleContext.RewardGranted = false;
+                    }
+                }
+            }
+            else if (_rewardOpportunityToken.IsValid)
+            {
+                RunProgress.TryCancelRewardOpportunity(_rewardOpportunityToken);
             }
 
-            _panelContext = null;
+            CloseCommittedContext();
+        }
+
+        private List<PendingCompletionDelivery> CaptureCompletionDeliveries(
+            RewardSourceKind source,
+            Action safeChestCompleted)
+        {
+            long runGeneration = RunProgress.CurrentRunGeneration;
+            var deliveries = new List<PendingCompletionDelivery>();
+            if (source == RewardSourceKind.BossCombat)
+            {
+                Delegate[] subscribers = OnBossRewardCompleted?.GetInvocationList();
+                for (int i = 0; subscribers != null && i < subscribers.Length; i++)
+                {
+                    deliveries.Add(new PendingCompletionDelivery(
+                        runGeneration,
+                        (Action)subscribers[i]));
+                }
+            }
+            else if (source == RewardSourceKind.SafeChest
+                && safeChestCompleted != null)
+            {
+                deliveries.Add(new PendingCompletionDelivery(
+                    runGeneration,
+                    safeChestCompleted));
+            }
+
+            return deliveries;
+        }
+
+        private void QueueCompletionNotifications(
+            IReadOnlyList<PendingCompletionDelivery> deliveries)
+        {
+            for (int i = 0; deliveries != null && i < deliveries.Count; i++)
+            {
+                PendingCompletionDeliveries.Enqueue(deliveries[i]);
+            }
+
+            RetryPendingCompletionNotifications();
+        }
+
+        public void RetryPendingCompletionNotifications()
+        {
+            if (_isDeliveringCompletionNotifications)
+            {
+                return;
+            }
+
+            _isDeliveringCompletionNotifications = true;
+            try
+            {
+                int deliveryCount = PendingCompletionDeliveries.Count;
+                for (int i = 0; i < deliveryCount; i++)
+                {
+                    PendingCompletionDelivery delivery =
+                        PendingCompletionDeliveries.Dequeue();
+                    if (delivery.RunGeneration != RunProgress.CurrentRunGeneration)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        delivery.Callback.Invoke();
+                    }
+                    catch (Exception exception)
+                    {
+                        PendingCompletionDeliveries.Enqueue(delivery);
+                        Debug.LogException(exception, this);
+                    }
+                }
+            }
+            finally
+            {
+                _isDeliveringCompletionNotifications = false;
+            }
         }
 
         private bool CompleteOpportunity(RewardOpportunityCompletionKind completionKind)
         {
-            bool bossCombatReward = _pendingIsBossRoom
-                && string.IsNullOrEmpty(_armedSafeChestRoomId);
-            bool completed = RunProgress.TryCompleteRewardOpportunity(
-                _rewardOpportunityToken,
-                completionKind);
-            if (completed
-                && bossCombatReward
-                && completionKind != RewardOpportunityCompletionKind.UnopenedChestAbandoned)
-            {
-                OnBossRewardCompleted?.Invoke();
-            }
-
-            return completed;
+            return _activeReward != null
+                && RunProgress.TryCompleteRewardOpportunity(
+                    _activeReward.Token,
+                    completionKind);
         }
 
         private void ResumePlay()
@@ -560,7 +1190,7 @@ namespace Game.Rewards
             // GameplayAction 맵(이동)과 SuppressCombatInput(사격). 전투 사이 구간은 클리어 전과
             // 동일하게 사격이 가능해야 한다 — 잠금 유지 시 다음 전투 시작까지 총이 나가지 않는다 (#17).
             _actionMap?.Enable();
-            if (_battle.Player != null)
+            if (_battle != null && _battle.Player != null)
             {
                 _battle.Player.SuppressCombatInput = false;
             }
