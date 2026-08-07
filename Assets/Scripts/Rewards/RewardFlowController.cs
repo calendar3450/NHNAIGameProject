@@ -64,7 +64,6 @@ namespace Game.Rewards
         private System.Action _beforeTokenCommitForTests;
         private System.Action _afterTokenCommitForTests;
         private PlayerDeck _playerDeckOverrideForTests;
-        private DeckRuntime _deckRuntimeOverrideForTests;
 
         public event System.Action OnBossRewardCompleted;
 
@@ -728,9 +727,7 @@ namespace Game.Rewards
             context.InputLatched = true;
             context.UiState = RewardUiState.Resolving;
             PlayerDeck playerDeck = GetPlayerDeck();
-            DeckRuntime runtime = GetActiveDeckRuntime();
             PlayerDeck.PreparedRemoval playerTransaction = null;
-            DeckRuntime.PermanentRemovalTransaction runtimeTransaction = null;
 
             try
             {
@@ -744,38 +741,20 @@ namespace Game.Rewards
                     return;
                 }
 
-                if (runtime != null)
-                {
-                    if (!TryGetRuntimeCardAtSourceIndex(
-                            runtime,
-                            index,
-                            out CardRuntime runtimeCard)
-                        || runtimeCard == null
-                        || !runtime.TryPreparePermanentRemoval(
-                            index,
-                            out runtimeTransaction))
-                    {
-                        ReturnToOriginalCandidates("카드 제거를 완료하지 못했습니다. 다시 시도해 주세요.");
-                        return;
-                    }
-                }
-
                 if (!playerDeck.TryPrepareRemoveAt(
                         index,
                         expectedCard,
                         out playerTransaction,
                         out _))
                 {
-                    RollbackRemoval(playerDeck, playerTransaction, runtime, runtimeTransaction);
+                    RollbackRemoval(playerDeck, playerTransaction);
                     ReturnToOriginalCandidates("카드 상태가 변경되었습니다. 다시 선택해 주세요.");
                     return;
                 }
 
-                if (!playerDeck.TryApplyRemoval(playerTransaction, out _)
-                    || runtimeTransaction != null
-                        && !runtime.TryApplyPermanentRemoval(runtimeTransaction))
+                if (!playerDeck.TryApplyRemoval(playerTransaction, out _))
                 {
-                    RollbackRemoval(playerDeck, playerTransaction, runtime, runtimeTransaction);
+                    RollbackRemoval(playerDeck, playerTransaction);
                     ReturnToOriginalCandidates("카드 제거를 완료하지 못했습니다. 다시 시도해 주세요.");
                     return;
                 }
@@ -785,7 +764,7 @@ namespace Game.Rewards
                         context.Token,
                         RewardOpportunityCompletionKind.RewardSelected))
                 {
-                    RollbackRemoval(playerDeck, playerTransaction, runtime, runtimeTransaction);
+                    RollbackRemoval(playerDeck, playerTransaction);
                     ReturnToOriginalCandidates("보상 상태가 변경되었습니다. 다시 시도해 주세요.");
                     return;
                 }
@@ -802,7 +781,6 @@ namespace Game.Rewards
                 }
 
                 bool playerCommitted = false;
-                bool runtimeCommitted = runtimeTransaction == null;
                 try
                 {
                     playerCommitted = playerDeck.TryCommitRemoval(playerTransaction, out _);
@@ -812,44 +790,19 @@ namespace Game.Rewards
                     committedFailure = committedFailure ?? exception;
                 }
 
-                if (runtimeTransaction != null)
-                {
-                    try
-                    {
-                        runtimeCommitted =
-                            runtime.TryCommitPermanentRemoval(runtimeTransaction);
-                    }
-                    catch (Exception exception)
-                    {
-                        committedFailure = committedFailure ?? exception;
-                    }
-                }
-
-                if (!playerCommitted || !runtimeCommitted)
+                if (!playerCommitted)
                 {
                     committedFailure = committedFailure
                         ?? new InvalidOperationException(
                             "A prevalidated removal failed during deterministic commit.");
                 }
 
-                context.InternalCommitCompleted = playerCommitted && runtimeCommitted;
+                context.InternalCommitCompleted = playerCommitted;
                 RewardSourceKind source = context.Source;
                 Action safeChestCompleted = context.SafeChestCompleted;
                 List<PendingCompletionDelivery> completionDeliveries =
                     CaptureCompletionDeliveries(source, safeChestCompleted);
                 CloseCommittedContext();
-                if (runtimeTransaction != null && runtimeCommitted)
-                {
-                    try
-                    {
-                        runtime.PublishPermanentRemovalCommitted(runtimeTransaction);
-                    }
-                    catch (Exception observerException)
-                    {
-                        Debug.LogException(observerException, this);
-                    }
-                }
-
                 QueueCompletionNotifications(completionDeliveries);
                 if (committedFailure != null)
                 {
@@ -864,7 +817,7 @@ namespace Game.Rewards
             {
                 if (!context.TokenCommitted)
                 {
-                    RollbackRemoval(playerDeck, playerTransaction, runtime, runtimeTransaction);
+                    RollbackRemoval(playerDeck, playerTransaction);
                     Debug.LogException(exception, this);
                     ReturnToOriginalCandidates("카드 제거를 완료하지 못했습니다. 다시 시도해 주세요.");
                     return;
@@ -886,56 +839,12 @@ namespace Game.Rewards
 
         private static void RollbackRemoval(
             PlayerDeck playerDeck,
-            PlayerDeck.PreparedRemoval playerTransaction,
-            DeckRuntime runtime,
-            DeckRuntime.PermanentRemovalTransaction runtimeTransaction)
+            PlayerDeck.PreparedRemoval playerTransaction)
         {
-            if (runtime != null && runtimeTransaction != null)
-            {
-                runtime.TryRollbackPermanentRemoval(runtimeTransaction);
-            }
-
             if (playerDeck != null && playerTransaction != null)
             {
                 playerDeck.TryRollbackRemoval(playerTransaction, out _);
             }
-        }
-
-        private static bool TryGetRuntimeCardAtSourceIndex(
-            DeckRuntime runtime,
-            int sourceIndex,
-            out CardRuntime card)
-        {
-            if (TryGetRuntimeCardAtSourceIndex(runtime, runtime.DrawPile, sourceIndex, out card)
-                || TryGetRuntimeCardAtSourceIndex(runtime, runtime.Hand, sourceIndex, out card)
-                || TryGetRuntimeCardAtSourceIndex(runtime, runtime.DiscardPile, sourceIndex, out card)
-                || TryGetRuntimeCardAtSourceIndex(runtime, runtime.ExhaustPile, sourceIndex, out card))
-            {
-                return true;
-            }
-
-            card = null;
-            return false;
-        }
-
-        private static bool TryGetRuntimeCardAtSourceIndex(
-            DeckRuntime runtime,
-            IReadOnlyList<CardRuntime> zone,
-            int sourceIndex,
-            out CardRuntime card)
-        {
-            for (int i = 0; i < zone.Count; i++)
-            {
-                if (runtime.TryGetPermanentSourceIndex(zone[i], out int candidateIndex)
-                    && candidateIndex == sourceIndex)
-                {
-                    card = zone[i];
-                    return true;
-                }
-            }
-
-            card = null;
-            return false;
         }
 
         private void ReturnToOriginalCandidates(string message)
@@ -963,14 +872,12 @@ namespace Game.Rewards
 
         private void ConfigureRemovalFlowForTests(
             PlayerDeck playerDeck,
-            DeckRuntime runtime,
             RewardOpportunityCompletionToken token,
             RewardSourceKind source,
             IReadOnlyList<RewardCandidate> candidates,
             Action safeChestCompleted)
         {
             _playerDeckOverrideForTests = playerDeck;
-            _deckRuntimeOverrideForTests = runtime;
             _rewardOpportunityToken = token;
             _activeReward = new ActiveRewardContext(
                 token,
@@ -1017,14 +924,6 @@ namespace Game.Rewards
                 ?? (_cardDuel != null ? _cardDuel.PlayerDeck : null);
         }
 
-        private DeckRuntime GetActiveDeckRuntime()
-        {
-            return _deckRuntimeOverrideForTests
-                ?? (_cardDuel != null && _cardDuel.Session != null
-                    ? _cardDuel.Session.DeckRuntime
-                    : null);
-        }
-
         private void CloseCommittedContextAndQueueNotification(bool notifyBoss = true)
         {
             ActiveRewardContext context = _activeReward;
@@ -1058,7 +957,6 @@ namespace Game.Rewards
             _pendingRewardSource = RewardSourceKind.NormalCombat;
             _isPanelOpen = false;
             _playerDeckOverrideForTests = null;
-            _deckRuntimeOverrideForTests = null;
             _beforeTokenCommitForTests = null;
             _afterTokenCommitForTests = null;
             TryCleanupAction(() => _panel?.Hide());

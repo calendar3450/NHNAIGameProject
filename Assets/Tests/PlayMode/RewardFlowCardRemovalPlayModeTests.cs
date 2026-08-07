@@ -43,22 +43,20 @@ namespace Game.Tests.PlayMode
         }
 
         [Test]
-        public void StaleToken_DoesNotMutateEitherDeck_AndPreservesCandidateSnapshot()
+        public void StaleToken_DoesNotMutateDeck_AndPreservesCandidateSnapshot()
         {
             CardData slot = CreateSlot();
             CardData removable = CreateCard("removable");
             var playerDeck = new PlayerDeck(new[] { slot, removable });
-            var runtime = new DeckRuntime(new[] { CreateCard("resolved-slot"), removable });
             RewardFlowController controller = CreateController();
             RewardOpportunityCompletionToken stale = RunProgress.BeginRewardOpportunity();
             RunProgress.BeginRewardOpportunity();
             IReadOnlyList<RewardCandidate> candidates = CreateCandidates(removable);
-            Configure(controller, playerDeck, runtime, stale, candidates);
+            Configure(controller, playerDeck, stale, candidates);
 
             Confirm(controller, 1, removable);
 
             Assert.That(playerDeck.Cards, Is.EqualTo(new[] { slot, removable }));
-            Assert.That(RuntimeCardCount(runtime), Is.EqualTo(2));
             AssertCandidateSnapshot(controller, candidates);
             Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.Zero);
         }
@@ -73,7 +71,7 @@ namespace Game.Tests.PlayMode
             RewardFlowController controller = CreateController();
             RewardOpportunityCompletionToken token = RunProgress.BeginRewardOpportunity();
             IReadOnlyList<RewardCandidate> candidates = CreateCandidates(removable);
-            Configure(controller, playerDeck, null, token, candidates);
+            Configure(controller, playerDeck, token, candidates);
 
             Confirm(controller, 1, staleReference);
 
@@ -88,40 +86,14 @@ namespace Game.Tests.PlayMode
         }
 
         [Test]
-        public void ActiveRuntimeMissingSource_FailsBeforePlayerMutationAndPreservesToken()
-        {
-            CardData slot = CreateSlot();
-            CardData removable = CreateCard("removable");
-            var playerDeck = new PlayerDeck(new[] { slot, removable });
-            var runtime = new DeckRuntime(new[] { CreateCard("resolved-slot") });
-            RewardFlowController controller = CreateController();
-            RewardOpportunityCompletionToken token = RunProgress.BeginRewardOpportunity();
-            IReadOnlyList<RewardCandidate> candidates = CreateCandidates(removable);
-            Configure(controller, playerDeck, runtime, token, candidates);
-
-            Confirm(controller, 1, removable);
-
-            Assert.That(playerDeck.Cards, Is.EqualTo(new[] { slot, removable }));
-            Assert.That(RuntimeCardCount(runtime), Is.EqualTo(1));
-            AssertCandidateSnapshot(controller, candidates);
-            Assert.That(
-                RunProgress.CanCompleteRewardOpportunity(
-                    token,
-                    RewardOpportunityCompletionKind.RewardSelected),
-                Is.True);
-        }
-
-        [Test]
-        public void ExceptionBeforeTokenCommit_RollsBackPlayerAndRuntimeExactly()
+        public void ExceptionBeforeTokenCommit_RollsBackPlayerExactly()
         {
             CardData slot = CreateSlot();
             CardData duplicate = CreateCard("duplicate");
             var playerDeck = new PlayerDeck(new[] { slot, duplicate, duplicate });
-            var runtime = new DeckRuntime(
-                new[] { CreateCard("resolved-slot"), duplicate, duplicate });
             RewardFlowController controller = CreateController();
             RewardOpportunityCompletionToken token = RunProgress.BeginRewardOpportunity();
-            Configure(controller, playerDeck, runtime, token, CreateCandidates(duplicate));
+            Configure(controller, playerDeck, token, CreateCandidates(duplicate));
             SetPrivateField<Action>(
                 controller,
                 "_beforeTokenCommitForTests",
@@ -133,7 +105,6 @@ namespace Game.Tests.PlayMode
             Confirm(controller, 2, duplicate);
 
             Assert.That(playerDeck.Cards, Is.EqualTo(new[] { slot, duplicate, duplicate }));
-            Assert.That(RuntimeCardCount(runtime), Is.EqualTo(3));
             Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.Zero);
             Assert.That(
                 RunProgress.CanCompleteRewardOpportunity(
@@ -148,16 +119,14 @@ namespace Game.Tests.PlayMode
             CardData slot = CreateSlot();
             CardData removable = CreateCard("removable");
             var playerDeck = new PlayerDeck(new[] { slot, removable });
-            var runtime = new DeckRuntime(new[] { CreateCard("resolved-slot"), removable });
             RewardFlowController controller = CreateController();
             RewardOpportunityCompletionToken token = RunProgress.BeginRewardOpportunity();
-            Configure(controller, playerDeck, runtime, token, CreateCandidates(removable));
+            Configure(controller, playerDeck, token, CreateCandidates(removable));
 
             Confirm(controller, 1, removable);
             Confirm(controller, 1, removable);
 
             Assert.That(playerDeck.Cards, Is.EqualTo(new[] { slot }));
-            Assert.That(RuntimeCardCount(runtime), Is.EqualTo(1));
             Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(1));
         }
 
@@ -171,7 +140,6 @@ namespace Game.Tests.PlayMode
             Configure(
                 controller,
                 playerDeck,
-                null,
                 RunProgress.BeginRewardOpportunity(),
                 CreateCandidates(removable));
 
@@ -196,7 +164,7 @@ namespace Game.Tests.PlayMode
             RewardOpportunityCompletionToken stale = RunProgress.BeginRewardOpportunity();
             RunProgress.BeginRewardOpportunity();
             IReadOnlyList<RewardCandidate> candidates = CreateCandidates(removable);
-            Configure(controller, playerDeck, null, stale, candidates);
+            Configure(controller, playerDeck, stale, candidates);
 
             InvokePrivate(controller, "HandleRemovalConfirmationStarted");
 
@@ -216,13 +184,13 @@ namespace Game.Tests.PlayMode
             RewardOpportunityCompletionToken previous =
                 RunProgress.BeginRewardOpportunity();
             IReadOnlyList<RewardCandidate> candidates = CreateCandidates(removable);
-            Configure(controller, playerDeck, null, previous, candidates);
+            Configure(controller, playerDeck, previous, candidates);
             object previousContext = GetActiveRewardContext(controller);
 
             RewardOpportunityCompletionToken current =
                 RunProgress.BeginRewardOpportunity();
 
-            Configure(controller, playerDeck, null, current, candidates);
+            Configure(controller, playerDeck, current, candidates);
             InvokePrivate(
                 controller,
                 "HandleRemovalConfirmationStartedForContext",
@@ -252,7 +220,6 @@ namespace Game.Tests.PlayMode
             Configure(
                 controller,
                 playerDeck,
-                null,
                 token,
                 CreateCandidates(removable));
 
@@ -274,10 +241,9 @@ namespace Game.Tests.PlayMode
             CardData slot = CreateSlot();
             CardData removable = CreateCard("removable");
             var playerDeck = new PlayerDeck(new[] { slot, removable });
-            var runtime = new DeckRuntime(new[] { CreateCard("resolved-slot"), removable });
             RewardFlowController controller = CreateController();
             RewardOpportunityCompletionToken token = RunProgress.BeginRewardOpportunity();
-            Configure(controller, playerDeck, runtime, token, CreateCandidates(removable));
+            Configure(controller, playerDeck, token, CreateCandidates(removable));
             SetPrivateField<Action>(
                 controller,
                 "_afterTokenCommitForTests",
@@ -303,7 +269,6 @@ namespace Game.Tests.PlayMode
                 Confirm(controller, 1, removable);
 
                 Assert.That(playerDeck.Cards, Is.EqualTo(new[] { slot }));
-                Assert.That(RuntimeCardCount(runtime), Is.EqualTo(1));
                 Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(1));
                 Assert.That(
                     InvokePrivate(controller, "GetCandidateSnapshotForTests"),
@@ -328,7 +293,7 @@ namespace Game.Tests.PlayMode
             RewardFlowController controller = CreateController();
             RewardOpportunityCompletionToken token = RunProgress.BeginRewardOpportunity();
             IReadOnlyList<RewardCandidate> candidates = CreateCandidates(rewardCard);
-            Configure(controller, playerDeck, null, token, candidates);
+            Configure(controller, playerDeck, token, candidates);
 
             InvokePrivate(controller, "CancelRemovalSelection");
 
@@ -345,7 +310,7 @@ namespace Game.Tests.PlayMode
             var playerDeck = new PlayerDeck(new[] { slot, removable });
             RewardFlowController controller = CreateController();
             RewardOpportunityCompletionToken token = RunProgress.BeginRewardOpportunity();
-            Configure(controller, playerDeck, null, token, CreateCandidates(removable));
+            Configure(controller, playerDeck, token, CreateCandidates(removable));
 
             controller.enabled = false;
 
@@ -385,7 +350,6 @@ namespace Game.Tests.PlayMode
             Configure(
                 controller,
                 playerDeck,
-                null,
                 token,
                 CreateCandidates(removable),
                 RewardSourceKind.SafeChest,
@@ -427,7 +391,6 @@ namespace Game.Tests.PlayMode
             Configure(
                 firstController,
                 playerDeck,
-                null,
                 RunProgress.BeginRewardOpportunity(),
                 CreateCandidates(removable),
                 RewardSourceKind.SafeChest,
@@ -463,7 +426,6 @@ namespace Game.Tests.PlayMode
             Configure(
                 firstController,
                 playerDeck,
-                null,
                 RunProgress.BeginRewardOpportunity(),
                 CreateCandidates(removable),
                 RewardSourceKind.SafeChest,
@@ -506,7 +468,6 @@ namespace Game.Tests.PlayMode
             Configure(
                 controller,
                 playerDeck,
-                null,
                 RunProgress.BeginRewardOpportunity(),
                 CreateCandidates(removable),
                 RewardSourceKind.BossCombat);
@@ -533,7 +494,6 @@ namespace Game.Tests.PlayMode
             Configure(
                 controller,
                 playerDeck,
-                null,
                 RunProgress.BeginRewardOpportunity(),
                 CreateCandidates(removable));
 
@@ -556,7 +516,6 @@ namespace Game.Tests.PlayMode
         private void Configure(
             RewardFlowController controller,
             PlayerDeck playerDeck,
-            DeckRuntime runtime,
             RewardOpportunityCompletionToken token,
             IReadOnlyList<RewardCandidate> candidates,
             RewardSourceKind source = RewardSourceKind.NormalCombat,
@@ -566,7 +525,6 @@ namespace Game.Tests.PlayMode
                 controller,
                 "ConfigureRemovalFlowForTests",
                 playerDeck,
-                runtime,
                 token,
                 source,
                 candidates,
@@ -636,14 +594,6 @@ namespace Game.Tests.PlayMode
             card.Effects = new[] { effect };
             _createdObjects.Add(card);
             return card;
-        }
-
-        private static int RuntimeCardCount(DeckRuntime runtime)
-        {
-            return runtime.DrawPile.Count
-                + runtime.Hand.Count
-                + runtime.DiscardPile.Count
-                + runtime.ExhaustPile.Count;
         }
 
         private static object InvokePrivate(
