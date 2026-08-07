@@ -242,6 +242,7 @@ namespace Game.UI.Rewards
             }
 
             EnsureFocusInsideActivePanel();
+            EnsureFocusedEntryVisible();
             Keyboard keyboard = Keyboard.current;
             if (keyboard == null)
             {
@@ -367,6 +368,67 @@ namespace Game.UI.Rewards
             {
                 SelectFirstEligible();
             }
+        }
+
+        private void EnsureFocusedEntryVisible()
+        {
+            if (!_selectionPanel.activeSelf
+                || _scrollRect == null
+                || _scrollRect.viewport == null
+                || _entryContent == null
+                || EventSystem.current == null)
+            {
+                return;
+            }
+
+            GameObject current = EventSystem.current.currentSelectedGameObject;
+            if (current == null)
+            {
+                return;
+            }
+
+            RectTransform focusedRow = null;
+            for (int index = 0; index < _visibleEntryCount; index++)
+            {
+                CardRemovalEntryView entry = _entries[index];
+                if (entry != null
+                    && (current.transform == entry.transform
+                        || current.transform.IsChildOf(entry.transform)))
+                {
+                    focusedRow = entry.transform as RectTransform;
+                    break;
+                }
+            }
+
+            if (focusedRow == null)
+            {
+                return;
+            }
+
+            float viewportHeight = _scrollRect.viewport.rect.height;
+            float contentHeight = _entryContent.rect.height;
+            float overflow = Mathf.Max(0f, contentHeight - viewportHeight);
+            if (overflow <= 0f)
+            {
+                return;
+            }
+
+            float currentOffset =
+                (1f - Mathf.Clamp01(_scrollRect.verticalNormalizedPosition)) * overflow;
+            float rowTop = -focusedRow.anchoredPosition.y;
+            float rowBottom = rowTop + focusedRow.rect.height;
+            float desiredOffset = currentOffset;
+            if (rowTop < currentOffset)
+            {
+                desiredOffset = rowTop;
+            }
+            else if (rowBottom > currentOffset + viewportHeight)
+            {
+                desiredOffset = rowBottom - viewportHeight;
+            }
+
+            desiredOffset = Mathf.Clamp(desiredOffset, 0f, overflow);
+            _scrollRect.verticalNormalizedPosition = 1f - desiredOffset / overflow;
         }
 
         private void ConfigureSelectionNavigation()

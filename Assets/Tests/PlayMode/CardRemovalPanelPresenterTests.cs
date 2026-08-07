@@ -209,6 +209,34 @@ namespace Game.Tests.PlayMode
             Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(ui.Confirm.gameObject));
         }
 
+        [Test]
+        public void FocusedEntry_BelowViewport_AutoScrollsIntoView()
+        {
+            Create("EventSystem", typeof(EventSystem));
+            CardRemovalPanelPresenter presenter = CreatePresenter(12, out Harness ui);
+            var deck = new List<CardData> { CreateSlotCard() };
+            for (int index = 0; index < 10; index++)
+            {
+                deck.Add(CreateCard(
+                    "card.focus." + index,
+                    "포커스 대상 " + index,
+                    "효과",
+                    1,
+                    CardType.Utility));
+            }
+
+            Assert.That(
+                presenter.Show(Evaluate(deck), (_, __) => { }, () => { }),
+                Is.True);
+            Canvas.ForceUpdateCanvases();
+            ui.Scroll.verticalNormalizedPosition = 1f;
+            EventSystem.current.SetSelectedGameObject(ui.Rows[10].Selectable.gameObject);
+
+            InvokePrivate(presenter, "Update");
+
+            Assert.That(ui.Scroll.verticalNormalizedPosition, Is.LessThan(1f));
+        }
+
         [UnityTest]
         public IEnumerator InputSystemSubmit_AdvancesOneStageAtATimeWhileEscapeCancels()
         {
