@@ -104,8 +104,7 @@ namespace Game.Rewards
         private void Start()
         {
             if (_battle == null || _cardDuel == null || _timeScale == null
-                || _inputActions == null || _rewardTable == null || _panel == null
-                || _cardRemovalPanel == null || _removalPolicy == null)
+                || _inputActions == null || _rewardTable == null || _panel == null)
             {
                 Debug.LogError("[RewardFlowController] 필수 참조 미설정 — 씬 셋업 메뉴를 다시 실행하세요", this);
                 enabled = false;
@@ -128,7 +127,8 @@ namespace Game.Rewards
                 return;
             }
 
-            if (!_removalPolicy.TryValidate(out string removalPolicyError))
+            if (_removalPolicy != null
+                && !_removalPolicy.TryValidate(out string removalPolicyError))
             {
                 Debug.LogError(
                     $"[RewardFlowController] 카드 제거 보상 정책 검증 실패: {removalPolicyError}",
@@ -258,12 +258,24 @@ namespace Game.Rewards
 
         private void OnDisable()
         {
-            CancelActiveRewardFlow();
+            // Disabling an open panel is an explicit interruption. An unopened armed
+            // chest is left intact so OnDestroy can record its abandonment exactly once.
+            if (_isPanelOpen)
+            {
+                CancelActiveRewardFlow();
+            }
         }
 
         private void OnDestroy()
         {
-            CancelActiveRewardFlow();
+            if (_armedContext != null || !string.IsNullOrEmpty(_armedSafeChestRoomId))
+            {
+                CompleteArmedOpportunityAsAbandoned();
+            }
+            else
+            {
+                CancelActiveRewardFlow();
+            }
 
             if (_battle != null)
             {
@@ -390,6 +402,49 @@ namespace Game.Rewards
             }
         }
 
+        private void RetryTechnicalFailureOpportunity()
+        {
+            ActiveRewardContext context = _activeReward;
+            if (context == null || context.TokenCommitted)
+            {
+                CancelActiveRewardFlow();
+                return;
+            }
+
+            RunProgress.TryCancelRewardOpportunity(context.Token);
+            if (context.BattleContext != null)
+            {
+                context.BattleContext.RewardGranted = false;
+            }
+
+            _rewardOpportunityToken = RunProgress.BeginRewardOpportunity();
+            _activeReward = new ActiveRewardContext(
+                _rewardOpportunityToken,
+                context.Source,
+                context.BattleContext,
+                context.SafeChestRoomId,
+                context.SafeChestCompleted);
+            _isPanelOpen = false;
+            _panelContext = null;
+            _panel.Hide();
+            if (_cardRemovalPanel != null)
+            {
+                _cardRemovalPanel.Hide();
+            }
+
+            if (context.Source == RewardSourceKind.SafeChest)
+            {
+                _chest.AppearAt(_armedSafeChestPosition);
+            }
+            else
+            {
+                _armedContext = context.BattleContext;
+                _chest.AppearAt(_armedChestPosition);
+            }
+
+            ResumePlay();
+        }
+
         private void HandleChestOpened()
         {
             if ((_armedContext == null && string.IsNullOrEmpty(_armedSafeChestRoomId))
@@ -432,8 +487,10 @@ namespace Game.Rewards
 
             var random = new UnityRandomProvider();
             bool hasEligibleRemoval = HasEligibleRemoval(GetPlayerDeck());
-            bool includeRemoval = new CardRemovalOfferPolicy(random, _removalPolicy)
-                .ShouldInclude(_activeReward.Source, hasEligibleRemoval);
+            bool includeRemoval = _cardRemovalPanel != null
+                && _removalPolicy != null
+                && new CardRemovalOfferPolicy(random, _removalPolicy)
+                    .ShouldInclude(_activeReward.Source, hasEligibleRemoval);
 
             var roller = new RewardRoller(
                 random,
@@ -596,7 +653,7 @@ namespace Game.Rewards
             }
             else
             {
-                CancelActiveRewardFlow();
+                RetryTechnicalFailureOpportunity();
             }
         }
 
@@ -604,7 +661,7 @@ namespace Game.Rewards
         {
             PlayerDeck deck = GetPlayerDeck();
             ActiveRewardContext context = _activeReward;
-            if (deck == null || context == null)
+            if (deck == null || context == null || _cardRemovalPanel == null)
             {
                 ReturnToOriginalCandidates("카드 제거를 준비하지 못했습니다. 다시 시도해 주세요.");
                 return;
@@ -934,9 +991,27 @@ namespace Game.Rewards
             _playerDeckOverrideForTests = null;
             _beforeTokenCommitForTests = null;
             _afterTokenCommitForTests = null;
-            TryCleanupAction(() => _panel?.Hide());
-            TryCleanupAction(() => _cardRemovalPanel?.Hide());
-            TryCleanupAction(() => _chest?.Hide());
+            TryCleanupAction(() =>
+            {
+                if (_panel != null)
+                {
+                    _panel.Hide();
+                }
+            });
+            TryCleanupAction(() =>
+            {
+                if (_cardRemovalPanel != null)
+                {
+                    _cardRemovalPanel.Hide();
+                }
+            });
+            TryCleanupAction(() =>
+            {
+                if (_chest != null)
+                {
+                    _chest.Hide();
+                }
+            });
             TryCleanupAction(ResumePlay);
         }
 
