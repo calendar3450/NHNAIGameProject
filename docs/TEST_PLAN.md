@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 1.9.2 |
-| 최종 수정일 | 2026-08-07 15:39 KST |
+| 버전 | 1.9.3 |
+| 최종 수정일 | 2026-08-07 17:33 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 및 액션 회귀 검토) |
@@ -2509,8 +2509,9 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
   인접하지 않는 경계 fixture를 포함한다.
 - `ProceduralLevelGeometryPlayModeTests`는 북·서 wall의 반대편 opening 보정에서 벽 진행
   방향을 보존하고 남·동 wall의 기존 방향을 회귀하지 않는지, 네 방향 Collapsed·LargeHole의
-  열린 면, Collapsed wall·underlay의 동일 basis·anchor transform, `WallUnderlayTilemap`
-  sorting `-5`와 wall `-4`의 순서, Tilemap·Collider geometry 불변을 검증한다.
+  열린 면과 같은 벽면 Basic wall의 full right/up/anchor basis 일치, Collapsed underlay의
+  world X/Y basis 유지와 무회전·무반사, `WallUnderlayTilemap` sorting `-5`와 wall `-4`의
+  순서, Tilemap·Collider geometry 불변을 검증한다.
 - 실제 `Game.unity` Seed 42에서 여섯 벽 역할의 참조·타일 수, 언더레이 수, 누락 참조와
   Console 오류를 확인한다.
 - 1280×720과 1920×1080 캡처에서 한 화면의 큰 구멍이 최대 하나로 보이는지, 통행 가능한
@@ -2566,6 +2567,7 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.9.3 | 2026-08-07 17:33 KST | 벽면 opening·Basic full basis 연속성과 floor underlay world-aligned 회귀 계약 분리 | 이서영 |
 | 1.9.2 | 2026-08-07 15:39 KST | 방향성 벽의 열린 면·벽 진행 방향 보존과 Collapsed wall·underlay 동일 transform 회귀 계약 반영 | 이서영 |
 | 1.9.1 | 2026-08-07 07:12 KST | Crack·Moss 전역 연결 성분 최대 3셀 회귀 계약과 강제 경계 fixture 반영 | 이서영 |
 | 1.9.0 | 2026-08-07 06:42 KST | Temple 벽 역할·확정 튜닝·결정성·geometry 불변 자동 검증과 두 해상도 수동 시각 Gate 추가 | 이서영 |

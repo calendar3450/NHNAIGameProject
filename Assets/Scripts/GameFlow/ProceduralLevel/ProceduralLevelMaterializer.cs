@@ -535,7 +535,7 @@ namespace Game.GameFlow.ProceduralLevel
                     salt,
                     weights,
                     totalWeight);
-                SetWallVisualTile(tilemap, decision, tiles[index]);
+                SetAlignedTile(tilemap, decision.Cell, tiles[index], Quaternion.identity);
             }
         }
 
