@@ -4,9 +4,9 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 상태 | 구현 완료, 정규화 후보 Unity 재검증 대기 |
-| 버전 | 1.5.2 |
-| 최종 수정일 | 2026-08-07 15:39 KST |
+| 문서 상태 | 구현·검증 결과 반영 |
+| 버전 | 1.5.3 |
+| 최종 수정일 | 2026-08-08 03:12 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 통합 및 회귀 검토) |
@@ -1030,6 +1030,7 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 | DUNGEON-015 | action 전용 읽기 전용 화면 밖 적 꺾쇠와 최대 30개 pool | 이서영·민정기 | DUNGEON-013~014 | 구현 예정 | EditMode·PlayMode·시각 예정 |
 | DUNGEON-016 | 8~24 리밸런스, 반복 임계 회귀, 컴파일·Console·focused/회귀 테스트·두 해상도·최대 전체 24체/동시 12체 성능 관측과 progress | 이서영·민정기 | DUNGEON-010~015 | 구현 진행 | 완료 Gate 예정 |
 | DUNGEON-017 | 공용 일반 조우 catalog, Coordinator 전환, Dev 갱신, 실제 Game 멱등 delta 승격과 다음 층 통합 | 이서영 | DUNGEON-010~016 | 구현·집중 자동 검증 완료 | 수동 Game·시각·성능 대기 |
+| DUNGEON-018 | Temple 벽 역할별 결정론적 시각 계획, Collapsed 언더레이와 Game 시각 다양화 | 이서영 | DUNGEON-002, DUNGEON-009 | 구현 완료 | 집중 EditMode·PlayMode, Game·두 해상도 시각 검증 완료 |
 
 기존 기반의 권장 구현 순서는 `001 → 002 → 003·004 → 005`이며, 승인된 공간 확장은
 `006 → 007·008 → 009` 순서다. `Dev_Integration.unity`는 수정하지 않는다. `Game.unity`는
@@ -1048,6 +1049,12 @@ rollback, 플레이어 사망 우선의 공유 완료 Gate, 취소·teardown 정
 동시 최대 12체의 frame time은 수동 관측으로 기록하며 자동 완료 임계값으로 사용하지
 않는다. 30개 indicator pool은 적 예산과 독립된 여유 용량으로 유지한다. indicator와
 pending retry의 warm-up 후 managed allocation 0 B/frame, pool 상한, Console 오류 없음은 필수다.
+
+`DUNGEON-018`은 기존 tranche가 정확히 포괄하지 않은 벽 시각 다양화 단위다. 확정된
+여섯 역할과 시각 전용 정책·언더레이만 추가하며 방 topology, floor/wall geometry,
+Collider, 장애물 생성과 통행 규칙을 확장하지 않는다. 관련 집중 자동 검증과 실제
+`Game.unity` Seed 42의 두 해상도 수동 시각 검토를 완료했으며 Web 빌드·브라우저 검증은
+요청 범위가 아니어서 실행하지 않았다.
 
 ## 11.5 모드 전환
 
@@ -1557,9 +1564,11 @@ Unity authoring과 통합 검증 순이다. U1 문서 변경은 동작을 바꾸
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.5.3 | 2026-08-08 03:12 KST | 카드 제거 tranche와 DUNGEON-018 Temple 벽 시각 다양화 구현·검증 기록의 병합 정합 | 이서영 |
 | 1.5.2 | 2026-08-07 15:39 KST | production 제거 정책 값·Game serialized 배선 회귀 test 보강과 정규화 후보 root-finalization·Unity 재검증 대기 상태 반영 | 이서영 |
 | 1.5.1 | 2026-08-07 14:45 KST | CARD-REMOVE-002~005 구현과 집중 자동·Game 배선 검증 결과, 완료 Gate·수동 검증 잔여 상태 반영 | 이서영 |
 | 1.5.0 | 2026-08-07 05:17 KST | 카드 제거 보상의 명세·덱 규칙·offer·transaction·UI·Unity 통합 의존 tranche와 문서 전용 검증 상태 추가 | 이서영 |
+| 1.5.0 | 2026-08-07 06:42 KST | 기존 tranche와 겹치지 않는 DUNGEON-018 Temple 벽 시각 다양화 구현·검증 완료 단위 추가 | 이서영 |
 | 1.4.0 | 2026-08-07 02:25 KST | 고정 Dev Scene 분업·중간 통합 단계를 폐지하고 `Game.unity` 기준 작업별 임시 Scene, 특수 하네스와 역사 기록 경계 반영 | 이서영 |
 | 1.3.1 | 2026-08-06 23:38 KST | 원자적 Game 선행 preflight authoring 경로와 최종 유휴 Console 0건 확인 반영 | 이서영 |
 | 1.3.0 | 2026-08-06 22:45 KST | DUNGEON-017 공용 catalog·실제 Game delta 승격·다음 층 흐름과 집중 자동 통과·잔여 수동 Gate 반영 | 이서영 |
