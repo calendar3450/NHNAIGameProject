@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 1.7.2 |
-| 최종 수정일 | 2026-08-07 17:33 KST |
+| 버전 | 1.7.3 |
+| 최종 수정일 | 2026-08-08 03:12 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체 피해, 일반 조우 상태기·배치·꺾쇠 통합) |
@@ -629,9 +629,9 @@ WeaponInventory
 ```
 
 - `EquippedWeaponId`는 현재 장착 무기의 단일 권위 값이다.
-- 런 시작 시 `weapon.pistol`을 등록·장착한다.
+- 런 시작 시 `weapon.sniper`를 등록·장착한다.
 - `null` 또는 빈 ID는 정상 미장착 상태가 아니라 복구 대상 오류다.
-- 미장착 오류는 등록된 권총으로 복구한다. 권총 등록 또는 카드 매핑이
+- 미장착 오류는 등록된 저격총으로 복구한다. 저격총 등록 또는 카드 매핑이
   없으면 상태를 부분 변경하지 않고 카드 모드 진입을 실패시킨다.
 - 현재 구현에서는 전투 조립자가 순수 C# 인스턴스를 소유·주입한다.
   `RunState`가 구현되면 동일 객체의 소유 위치만 `RunState`로 이동한다.
@@ -796,8 +796,8 @@ BasicAttackCardCatalog
   - AttackCard
 ```
 
-`WeaponData`는 `CardData`를 직접 참조하지 않는다. Catalog는 권총·소총·
-화염방사기의 구체 `CardData`를 영구 참조하지만, 해당 카드는 영구
+`WeaponData`는 `CardData`를 직접 참조하지 않는다. Catalog는 저격총·소총·
+화염방사기·샷건·유탄발사기·권총의 구체 `CardData`를 영구 참조하지만, 해당 카드는 영구
 `PlayerDeck`이나 보상 풀에 들어가지 않고 카드 세션에서만 사용한다.
 
 순수 C# `BasicAttackDeckResolver`는 영구 덱과 장착 ID snapshot을 입력받아
@@ -2117,7 +2117,7 @@ snapshot을 조회한다.
 ### 30.6 총기 탄약
 
 - `WeaponInventory.EquippedWeaponId`가 장착 권위이며 런 시작값은
-  `weapon.pistol`이다.
+  `weapon.sniper`다.
 - 유한한 예비 탄약과 탄창을 사용한다.
 - 테스트 데이터는 예비 탄약 최대치를 높게 설정한다.
 - 카드 모드 중 재장전과 발사 쿨다운은 진행한다.
@@ -2369,7 +2369,7 @@ Block 기반 피해는 카드 해결 시작 시 현재 Block을 스냅샷한다.
 `Dev_ActionEnemy.unity`는 카드 작업 수정 범위가 아니다.
 방밀·화상 프로필을 미리 선택하는 `CardDeckProfileSelector`는
 `Dev_CardGame.unity`에만 둔다. `Dev_Integration.unity`는 협업자의 최신
-`main` 변경을 대조·병합한 뒤 더미·보상 UI와 13종 카드 보상 풀을 반영하며,
+`main` 변경을 대조·병합한 뒤 더미·보상 UI와 12종 카드 보상 풀을 반영하며,
 실제 보상 선택이 `PlayerDeck`에 카드를 추가해 다음 전투로 이어지는 흐름을
 검증한다. 액션 전용 구성은 재생성하거나 `Dev_ActionEnemy.unity`에서 복사하지
 않는다. 통합 반영 전에는 변경된 `main`과의 Scene·Builder·테스트 충돌을
@@ -2609,10 +2609,22 @@ runtime profile·prefab map을 파생하며 누락·중복·잘못된 연결은 
 이 경로에 `GameClear` 상태를 추가하지 않는다. 이후 무한 층 확장은 후속 작업이며 현재
 공유 체력·덱·런 진행 소유권을 바꾸지 않는다.
 
-## 38. 변경 이력
+## 38. 카드 제거 보상 소유권과 원자성
+
+- `PermanentDeckRemovalPolicy`는 안정 인덱스, 예상 `CardData` 참조, 기본 공격 슬롯 최소 1장을 순수 C#으로 검증한다. 이 런타임 불변조건의 결과로 영구 덱은 비어 있을 수 없지만, 그 외의 총 덱 장수 하한은 두지 않는다. 실제 제거 거부는 단일 기본 공격 슬롯의 `LastBasicAttackSlot`과 기본 공격 슬롯이 없는 손상 덱의 `NoBasicAttackSlot`이 담당한다. `WouldEmptyDeck`은 enum과 UI 메시지 호환을 위해 남긴 예약 결과로 현재 producer가 없다. 시작 프로필의 기본 공격 슬롯 최소 4장 검증은 `CardDeckProfileData`에만 적용한다.
+- `CardRemovalOfferPolicy`는 보상 출처와 제거 적격 여부를 입력받아 일반 15%, 보스 100%, 안전 상자 50%를 한 번 판정하고 제거 후보를 최대 1개 예약한다. 총기 보장 슬롯은 별도 예약이다.
+- `RewardFlowController`는 최초 후보 목록, 안정 인덱스, 활성 보상 토큰을 단일 컨텍스트로 소유한다. `CardRemovalPanelPresenter`는 표시와 입력 전달만 담당하며 `PlayerDeck`을 직접 변경하지 않는다.
+- `RunProgress`의 보상 transaction gate가 제거와 완료를 하나의 원자적 command로 처리한다. 취소·기술 실패·stale 입력은 변경 없이 같은 후보를 복원하고, 중복 입력·콜백은 exactly-once guard로 거절한다.
+- `BasicAttackCardCatalog`의 공식 매핑은 sniper/rifle/flamethrower/shotgun/grenade_launcher/handgun 6종이다. `weapon.pistol`과 `card.basic_attack.pistol`은 폐기하며, null/blank weapon ID만 `weapon.sniper`로 복구한다.
+
+## 39. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.7.3 | 2026-08-08 03:12 KST | 카드 제거 원자성·6종 Catalog와 Temple 벽 basis·underlay 구조 계약의 병합 정합 | 이서영 |
+| 1.7.2 | 2026-08-07 18:36 KST | `WouldEmptyDeck`을 producer 없는 호환용 예약 결과로 정정하고 실제 제거 거부 소유권을 `LastBasicAttackSlot`·`NoBasicAttackSlot`으로 명시 | 이서영 |
+| 1.7.1 | 2026-08-07 14:45 KST | 런타임 기본 공격 슬롯 최소 1장의 빈 덱 금지 귀결과 `WouldEmptyDeck` 방어 검증의 소유권 경계 명확화 | 이서영 |
+| 1.7.0 | 2026-08-07 05:17 KST | 카드 제거 정책·offer·UI·transaction 소유권, 안정 인덱스와 exactly-once 경계, 공식 6종 Catalog 계약 반영 | 이서영 |
 | 1.7.2 | 2026-08-07 17:33 KST | 벽면 opening·인접 벽 무늬 동일 basis와 floor underlay world-aligned 계약 분리 | 이서영 |
 | 1.7.1 | 2026-08-07 15:39 KST | 방향성 Collapsed wall·underlay 동일 transform과 벽 진행 무늬 연속성 계약 반영 | 이서영 |
 | 1.7.0 | 2026-08-07 06:42 KST | 결정론적 `ProceduralWallVisualPolicy`, 벽 역할 fail-fast 검증과 `WallUnderlayTilemap` 투영·geometry 불변 소유권 추가 | 이서영 |

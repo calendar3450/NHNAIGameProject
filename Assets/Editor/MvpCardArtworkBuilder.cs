@@ -28,7 +28,12 @@ namespace Game.EditorTools
             Binding("card.incendiary_round", "art_card_incendiary_round.png"),
             Binding("card.fuel_injection", "art_card_fuel_injection.png"),
             Binding("card.ignite", "art_card_ignite.png"),
-            Binding("card.incinerate", "art_card_incinerate.png")
+            Binding("card.incinerate", "art_card_incinerate.png"),
+            Binding("card.basic_attack.shotgun", "art_card_basic_attack_shotgun.png"),
+            Binding("card.basic_attack.sniper", "art_card_basic_attack_sniper.png"),
+            Binding(
+                "card.basic_attack.grenade_launcher",
+                "art_card_basic_attack_grenade_launcher.png")
         };
 
         [MenuItem("Game/Setup/7. Import and Link MVP Card Artwork")]
@@ -39,7 +44,7 @@ namespace Game.EditorTools
                 throw new InvalidOperationException(error);
             }
 
-            Debug.Log("[MvpCardArtworkBuilder] Imported and linked 10 MVP card artworks.");
+            Debug.Log("[MvpCardArtworkBuilder] Imported and linked 13 card artworks.");
         }
 
         public static bool TryBuildForTests(
@@ -88,6 +93,11 @@ namespace Game.EditorTools
                 {
                     throw new InvalidOperationException(
                         "Artwork Sprite path and GUID must be unique: " + path);
+                }
+
+                if (!TryValidateImportedArtwork(path, out error))
+                {
+                    return false;
                 }
 
                 sprites[index] = sprite;
@@ -242,6 +252,46 @@ namespace Game.EditorTools
             settings.spriteMeshType = SpriteMeshType.FullRect;
             importer.SetTextureSettings(settings);
             importer.SaveAndReimport();
+        }
+
+        private static bool TryValidateImportedArtwork(
+            string artworkPath,
+            out string error)
+        {
+            Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(artworkPath);
+            if (texture == null || texture.width != 512 || texture.height != 336)
+            {
+                error = "Artwork must be exactly 512x336: " + artworkPath;
+                return false;
+            }
+
+            TextureImporter importer = AssetImporter.GetAtPath(artworkPath) as TextureImporter;
+            if (importer == null)
+            {
+                error = "Missing TextureImporter for artwork: " + artworkPath;
+                return false;
+            }
+
+            var settings = new TextureImporterSettings();
+            importer.ReadTextureSettings(settings);
+            bool valid = importer.textureType == TextureImporterType.Sprite
+                && importer.spriteImportMode == SpriteImportMode.Single
+                && Mathf.Approximately(importer.spritePixelsPerUnit, 100f)
+                && importer.filterMode == FilterMode.Point
+                && !importer.mipmapEnabled
+                && importer.textureCompression == TextureImporterCompression.Uncompressed
+                && importer.alphaIsTransparency
+                && importer.wrapMode == TextureWrapMode.Clamp
+                && importer.sRGBTexture
+                && settings.spriteMeshType == SpriteMeshType.FullRect;
+            if (!valid)
+            {
+                error = "Artwork importer contract is invalid: " + artworkPath;
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
         }
 
         private static ArtworkBinding Binding(string cardId, string fileName) =>

@@ -54,6 +54,38 @@ namespace Game.Tests.EditMode
             }
         }
 
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(4)]
+        [TestCase(5)]
+        public void Create_SmallCurrentDeck_DrawsAvailableCardsAndRecyclesNextTurn(
+            int deckSize)
+        {
+            Fixture fixture = CreateFixture();
+            IReadOnlyList<CardData> currentDeck = CreateDeckWithOneSlot(
+                fixture.Catalog,
+                deckSize);
+
+            using (CardModeSession session = fixture.Initializer.Create(
+                       fixture.Context,
+                       currentDeck,
+                       fixture.Inventory,
+                       fixture.Target,
+                       fixture.EnemyAction,
+                       new FixedRandom()))
+            {
+                CardRuntime firstRuntime = session.DeckRuntime.Hand[0];
+                Assert.That(session.DeckRuntime.Hand, Has.Count.EqualTo(deckSize));
+                Assert.That(session.DeckRuntime.DrawPile, Is.Empty);
+                Assert.That(session.CardTurnController.RequestEndTurn().Succeeded, Is.True);
+                Assert.That(session.CardTurnController.CompleteEnemyTurn().Succeeded, Is.True);
+
+                Assert.That(session.DeckRuntime.Hand, Has.Count.EqualTo(deckSize));
+                Assert.That(session.DeckRuntime.Hand, Does.Contain(firstRuntime));
+                Assert.That(session.DeckRuntime.DiscardPile, Is.Empty);
+            }
+        }
+
         [Test]
         public void Create_DuringCardTransition_AllowsAtomicSessionPreparation()
         {
@@ -456,10 +488,24 @@ namespace Game.Tests.EditMode
                 CreateStarterDeck(catalog),
                 CreateEnemyAction(),
                 inventory,
+                catalog,
                 new CardModeSessionInitializer(
                     new DamageResolver(),
                     catalog,
                     new BasicAttackDeckResolver()));
+        }
+
+        private IReadOnlyList<CardData> CreateDeckWithOneSlot(
+            BasicAttackCardCatalog catalog,
+            int deckSize)
+        {
+            var cards = new List<CardData> { catalog.BasicAttackSlotCard };
+            while (cards.Count < deckSize)
+            {
+                cards.Add(CreateDefenseCard());
+            }
+
+            return cards;
         }
 
         private IReadOnlyList<CardData> CreateStarterDeck(
@@ -613,6 +659,7 @@ namespace Game.Tests.EditMode
                 IReadOnlyList<CardData> starterDeck,
                 EnemyActionData enemyAction,
                 WeaponInventory inventory,
+                BasicAttackCardCatalog catalog,
                 CardModeSessionInitializer initializer)
             {
                 Context = context;
@@ -620,6 +667,7 @@ namespace Game.Tests.EditMode
                 StarterDeck = starterDeck;
                 EnemyAction = enemyAction;
                 Inventory = inventory;
+                Catalog = catalog;
                 Initializer = initializer;
             }
 
@@ -628,6 +676,7 @@ namespace Game.Tests.EditMode
             public IReadOnlyList<CardData> StarterDeck { get; }
             public EnemyActionData EnemyAction { get; }
             public WeaponInventory Inventory { get; }
+            public BasicAttackCardCatalog Catalog { get; }
             public CardModeSessionInitializer Initializer { get; }
         }
     }

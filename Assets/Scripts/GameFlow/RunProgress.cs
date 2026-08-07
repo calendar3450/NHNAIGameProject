@@ -65,17 +65,14 @@ namespace Game.GameFlow
     {
         internal CarriedDeckState(
             List<CardData> cards,
-            string profileId,
-            int requiredBasicAttackSlotCount)
+            string profileId)
         {
             Cards = new ReadOnlyCollection<CardData>(cards);
             ProfileId = profileId ?? string.Empty;
-            RequiredBasicAttackSlotCount = requiredBasicAttackSlotCount;
         }
 
         public IReadOnlyList<CardData> Cards { get; }
         public string ProfileId { get; }
-        public int RequiredBasicAttackSlotCount { get; }
     }
 
     public readonly struct DungeonRunObservation
@@ -127,6 +124,13 @@ namespace Game.GameFlow
 
         /// <summary>Number of reward opportunities normally completed during the current run.</summary>
         public static int CompletedRewardOpportunityCount { get; private set; }
+
+        /// <summary>
+        /// Read-only identity for the current run. Long-lived observers can use it to
+        /// discard work captured before <see cref="ResetRun"/> without coupling reset
+        /// logic to those observers.
+        /// </summary>
+        public static long CurrentRunGeneration => _runGeneration;
 
         /// <summary>
         /// The active floor's internally recorded generation seed. It is exposed for
@@ -205,6 +209,20 @@ namespace Game.GameFlow
         }
 
         /// <summary>
+        /// Checks whether the supplied token could complete the active opportunity without
+        /// consuming it or changing the completed-opportunity counter.
+        /// </summary>
+        public static bool CanCompleteRewardOpportunity(
+            RewardOpportunityCompletionToken token,
+            RewardOpportunityCompletionKind completionKind)
+        {
+            return IsNormalCompletion(completionKind)
+                && token.IsValid
+                && token.RunGeneration == _runGeneration
+                && token.OpportunityId == _activeRewardOpportunityId;
+        }
+
+        /// <summary>
         /// Completes the active opportunity exactly once for a normal terminal outcome.
         /// Technical failures, stale tokens, duplicate callbacks and default tokens are rejected.
         /// </summary>
@@ -212,10 +230,7 @@ namespace Game.GameFlow
             RewardOpportunityCompletionToken token,
             RewardOpportunityCompletionKind completionKind)
         {
-            if (!IsNormalCompletion(completionKind)
-                || !token.IsValid
-                || token.RunGeneration != _runGeneration
-                || token.OpportunityId != _activeRewardOpportunityId)
+            if (!CanCompleteRewardOpportunity(token, completionKind))
             {
                 return false;
             }
@@ -264,15 +279,13 @@ namespace Game.GameFlow
             string equippedWeaponId = null,
             int? magazineAmmo = null,
             int? reserveAmmo = null,
-            string deckProfileId = null,
-            int requiredBasicAttackSlotCount = 0)
+            string deckProfileId = null)
         {
             CurrentFloor++;
             _carriedDeckState = deckCards != null
                 ? new CarriedDeckState(
                     new List<CardData>(deckCards),
-                    deckProfileId,
-                    requiredBasicAttackSlotCount)
+                    deckProfileId)
                 : null;
             _carriedPlayerHealth = playerHealth;
             _carriedWeaponIds = weaponIds != null ? new List<string>(weaponIds) : null;

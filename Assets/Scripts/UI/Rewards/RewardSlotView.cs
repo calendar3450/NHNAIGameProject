@@ -27,6 +27,8 @@ namespace Game.UI.Rewards
         private bool _isBound;
         private bool _isClickListenerRegistered;
 
+        public Selectable Selectable => _selectButton;
+
         public bool Initialize(
             Button button,
             Image artwork,
@@ -191,6 +193,17 @@ namespace Game.UI.Rewards
                 Sprite gunArtwork = WeaponRewardArtLibrary.Resolve(_candidate.Item.Id);
                 _artworkImage.sprite = gunArtwork;
                 _artworkImage.enabled = gunArtwork != null;
+                return;
+            }
+
+            if (_candidate.Kind == RewardSlotKind.CardRemoval)
+            {
+                _costText.text = string.Empty;
+                _nameText.text = "카드 제거";
+                _descriptionText.text = "영구 덱에서 카드 1장을 선택해 제거합니다.";
+                _typeText.text = "덱 정리";
+                _artworkImage.sprite = null;
+                _artworkImage.enabled = false;
                 return;
             }
 

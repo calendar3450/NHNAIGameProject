@@ -14,7 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Rewards.RewardTableData
   Id: reward-normal
   CardPool:
-  - {fileID: 11400000, guid: 601e9909d81e4ed2865f889d12a6d012, type: 2}
   - {fileID: 11400000, guid: 601e9909d81e4ed2865f889d12a6d013, type: 2}
   - {fileID: 11400000, guid: 2f723e16bdaa44da9f26dbe817d38cf9, type: 2}
   - {fileID: 11400000, guid: 54aea034c43191646a331e885a0d0779, type: 2}

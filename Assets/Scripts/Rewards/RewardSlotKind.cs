@@ -4,6 +4,7 @@ namespace Game.Rewards
     public enum RewardSlotKind
     {
         Card,
-        Gun
+        Gun,
+        CardRemoval
     }
 }

@@ -24,6 +24,22 @@ namespace Game.EditorTools
         private const string BossRewardTablePath =
             "Assets/ScriptableObjects/Rewards/RewardTable_Boss.asset";
 
+        private static readonly string[] ApprovedRewardCardIds =
+        {
+            "card.extra_draw",
+            "card.slow",
+            "card.snipe",
+            "card.flame_shield",
+            "card.shield_bash",
+            "card.shield_throw",
+            "card.titanium_shield",
+            "card.ballistic_plate_upgrade",
+            "card.incendiary_round",
+            "card.fuel_injection",
+            "card.ignite",
+            "card.incinerate"
+        };
+
         [MenuItem("Game/Setup/5. Build MVP Card Content")]
         public static void Build()
         {
@@ -172,11 +188,7 @@ namespace Game.EditorTools
                     "Normal and boss reward tables must exist before building MVP cards.");
             }
 
-            CardData[] approvedPool = new CardData[cards.Count];
-            for (int index = 0; index < cards.Count; index++)
-            {
-                approvedPool[index] = cards[index];
-            }
+            CardData[] approvedPool = BuildApprovedRewardPool(cards);
 
             CardData[] oldNormalPool = normal.CardPool;
             CardData[] oldBossPool = boss.CardPool;
@@ -194,6 +206,48 @@ namespace Game.EditorTools
 
             EditorUtility.SetDirty(normal);
             EditorUtility.SetDirty(boss);
+        }
+
+        internal static CardData[] BuildApprovedRewardPool(
+            IReadOnlyList<CardData> cards)
+        {
+            if (cards == null)
+            {
+                throw new ArgumentNullException(nameof(cards));
+            }
+
+            var byId = new Dictionary<string, CardData>(StringComparer.Ordinal);
+            for (int index = 0; index < cards.Count; index++)
+            {
+                CardData card = cards[index];
+                if (card == null || string.IsNullOrEmpty(card.Id))
+                {
+                    continue;
+                }
+
+                if (byId.ContainsKey(card.Id))
+                {
+                    throw new InvalidOperationException(
+                        $"Duplicate generated card id: {card.Id}");
+                }
+
+                byId.Add(card.Id, card);
+            }
+
+            var approved = new CardData[ApprovedRewardCardIds.Length];
+            for (int index = 0; index < ApprovedRewardCardIds.Length; index++)
+            {
+                string id = ApprovedRewardCardIds[index];
+                if (!byId.TryGetValue(id, out CardData card))
+                {
+                    throw new InvalidOperationException(
+                        $"Approved reward card is missing: {id}");
+                }
+
+                approved[index] = card;
+            }
+
+            return approved;
         }
 
         internal static CardData LoadCard(string id)

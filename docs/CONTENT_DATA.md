@@ -9,8 +9,8 @@
 | 항목     | 내용                                                          |
 | ------ | ----------------------------------------------------------- |
 | 문서 상태  | 초안 (갱신)                                                     |
-| 버전     | 1.5.1                                                       |
-| 최종 수정일 | 2026-08-07 07:12 KST                                |
+| 버전     | 1.5.2                                                       |
+| 최종 수정일 | 2026-08-08 03:12 KST                                |
 | 관련 문서  | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자    | 이서영                                                    |
 | 필수 공유 대상 | 민정기 (액션 무기·탄막과 일반 조우 예산·적 역할 데이터 계약) |
@@ -121,17 +121,18 @@
 | Id | 이름 | 비용 | 종류 | 효과 (카드 모드) | 영구 시작 덱 수량 | 보상 | 상태 |
 |---|---|---:|---|---|---:|---|---|
 | `card.slot.basic_attack` | 기본 공격 슬롯 | 사용 불가 | 슬롯 | 세션 생성 전 무기별 카드로 치환 | 4 | 제외 | 확정 |
-| `card.basic_defense` | 기본 방어 | 1 | 방어 | 공유 Block 5 획득, 부분 진행 초기화, 수명 `max(현재, 1)` | 4 | 포함 | 확정 |
+| `card.basic_defense` | 기본 방어 | 1 | 방어 | 공유 Block 5 획득, 부분 진행 초기화, 수명 `max(현재, 1)` | 4 | 제외 | 확정 |
 | `card.extra_draw` | 추가 드로우 | 1 | 유틸 | 카드 2장 드로우 | 1 | 포함 | 확정 |
 | `card.slow` | 할로포인트 탄 | 1 | 공격·디버프 | 공격 피해 3 후 생존 대상에게 둔화 1 적용 | 1 | 포함 | 구현 |
 
 | 무기 ID | 세션 전용 카드 ID | 한글명 | 비용 | 효과 | 영구 덱·보상 |
 |---|---|---|---:|---|---|
-| `weapon.pistol` | `card.basic_attack.pistol` | 저격 사격 | 1 | 단일 피해 4 | 포함하지 않음 |
+| `weapon.sniper` | `card.basic_attack.sniper` | 저격 사격 | 1 | 단일 피해 4 | 포함하지 않음 |
 | `weapon.rifle` | `card.basic_attack.rifle` | 소총 사격 | 1 | 단일 피해 7 | 포함하지 않음 |
 | `weapon.flamethrower` | `card.basic_attack.flamethrower` | 화염 방사 | 1 | 즉시 피해 2 후 생존 대상에게 화상 1 적용 | 포함하지 않음 |
 | `weapon.shotgun` | `card.basic_attack.shotgun` | 샷건 사격 | 1 | 단일 피해 6 | 포함하지 않음 |
 | `weapon.grenade_launcher` | `card.basic_attack.grenade_launcher` | 유탄 사격 | 1 | 단일 피해 5 (전체 대상은 다중 적 카드 전투 도입 시 확장) | 포함하지 않음 |
+| `weapon.handgun` | `card.basic_attack.handgun` | 권총 사격 | 1 | 단일 피해 4 | 포함하지 않음 |
 
 레거시 `card.basic_attack`은 활성 시작 덱, 보상과 Scene 생성 경로에서
 사용하지 않는다. 최초 아키타입 시작 덱의 기본 공격 슬롯은 4장으로 제한하며 이번
@@ -244,11 +245,12 @@
 
 | Id | 이름 | 액션 모드 확정 수치 | WeaponData 상태 |
 |---|---|---|---|
-| `weapon.pistol` | 저격총 (구 권총 — 표시명·수치만 교체, ID 유지) | 직접 피해 15 | `Weapon_Basic.asset` (연사 0.8, 탄창 5, 재장전 2.5초) |
+| `weapon.sniper` | 저격총 | 직접 피해 15 | `Weapon_Basic.asset` (연사 0.8, 탄창 5, 재장전 2.5초) |
 | `weapon.rifle` | 소총 | 직접 피해 8 | `Weapon_Rifle.asset` (연사 6, 탄창 30, 재장전 1.8초 — 피해 외 임시 확정) |
 | `weapon.flamethrower` | 화염방사기 | 즉시 피해 3, 화상 부여 스택은 후속 결정 | `Weapon_Flamethrower.asset` (연사 10, 탄창 60, 재장전 2초 — 피해 외 임시 확정, 화상 부여는 후속) |
 | `weapon.shotgun` | 샷건 | 산탄 5발 × 피해 4 (확산 30° 균등 부채꼴) | `Weapon_Shotgun.asset` (연사 1.2, PelletCount 5, 탄창 2, 재장전 1.5초 — 임시 확정) |
 | `weapon.grenade_launcher` | 유탄발사기 | 폭발 피해 12 (자폭 거리 4.5, 폭발 반경 1.6 — 반경 내 적 전원) | `Weapon_GrenadeLauncher.asset` (연사 1, 탄속 7, 탄창 6, 재장전 2초 — 임시 확정) |
+| `weapon.handgun` | 권총 | 직접 피해 4 | `Weapon_Handgun.asset` (세부 액션 수치는 후속 검증) |
 
 런 초기 장착 무기는 씬의 ActionBattleController `_weaponData`가 지정한다
 (현재 유탄발사기). 나머지 구현 총기는 보상(9.1/9.2)으로 획득한다. 획득 시 즉시 장착되고 탄창은 가득 찬 상태로 시작한다. 액션 공격
@@ -507,10 +509,20 @@
 `card.slot.basic_attack`, 레거시 `card.basic_attack`과 세 무기별 세션 전용
 기본 공격 카드는 일반·보스 카드 보상 풀에서 제외한다.
 
-일반·보스 카드 풀은 `card.basic_defense`, `card.extra_draw`, `card.slow`와
-3.2의 신규 카드 10종을 합친 고유 13장으로 동일하다. 카드 유형이 선택된
-뒤에는 이 13장 안에서 균등 선택하며 한 offer 안에서 같은 카드를 중복
+일반·보스 카드 풀은 `card.extra_draw`, `card.slow`와 3.2의 신규 카드 10종을
+합친 정확한 고유 12장으로 동일하다. `card.basic_defense`, `card.slot.basic_attack`,
+모든 `card.basic_attack.*` 계열은 제외한다. 카드 유형이 선택된 뒤에는 이 12장
+안에서 균등 선택하며 한 offer 안에서 같은 카드를 중복
 제시하지 않는다.
+
+정확한 12종 ID는 `card.extra_draw`, `card.slow`, `card.snipe`,
+`card.flame_shield`, `card.shield_bash`, `card.shield_throw`,
+`card.titanium_shield`, `card.ballistic_plate_upgrade`,
+`card.incendiary_round`, `card.fuel_injection`, `card.ignite`,
+`card.incinerate`다.
+
+카드 제거 후보의 출처별 확률은 일반 전투 15%, 보스 100%, 안전 상자 50%다.
+제거 후보는 최대 1개이며 보스·안전 상자의 총기 보장과 별도 슬롯으로 생성한다.
 
 
 > 확률 적용 단위는 `DEVELOPMENT_PLAN.md` 20절이 "슬롯별"로 정의 → `COMBAT_RULES.md` 14.4의 TODO를 이 값으로 맞출 것.
@@ -773,7 +785,9 @@ profile과 prefab map을 파생하고, 잘못된 pool·누락 prefab·중복 ID�
 
 | 버전    | 날짜         | 변경 내용                                              | 작성자 |
 | ----- | ---------- | -------------------------------------------------- | --- |
+| 1.5.2 | 2026-08-08 03:12 KST | 카드 제거·6종 무기 카드 데이터와 Temple 벽 시각 역할·연결 성분 계약의 병합 정합 | 이서영 |
 | 1.5.1 | 2026-08-07 07:12 KST | Crack·Moss의 cluster·군집 밖 통합 4방향 연결 성분을 역할별 최대 3셀로 명확화 | 이서영 |
+| 1.5.0 | 2026-08-07 05:17 KST | 기본 방어·기본 공격 계열을 제외한 정확한 12종 획득 풀, 제거 확률·별도 슬롯과 공식 6종 무기-카드 ID 확정 | 이서영 |
 | 1.5.0 | 2026-08-07 06:42 KST | Temple 벽 6종 역할, 노후 군집·군집 밖 가중치, 큰 구멍 0.05%와 기둥 방 35% 확정 | 이서영 |
 | 1.4.1 | 2026-08-07 02:25 KST | 실제 시작 덱의 Scene 기준을 최종 `Game.unity`로 정정하고 Dev 비교 데이터를 특수 하네스 범위로 유지 | 이서영 |
 | 1.4.0 | 2026-08-06 22:45 KST | Game·Dev 공용 `NormalEnemyEncounterCatalog.asset`의 pool·prefab 소유권과 `EnemyData`·`ActionList`·settings 데이터 경계 동기화 | 이서영 |
