@@ -7,6 +7,16 @@ namespace Game.GameFlow.ProceduralLevel
     [Serializable]
     public sealed class ProceduralLevelTheme
     {
+        private static readonly string[] WallRoleTileNames =
+        {
+            "temple_wall_0",
+            "temple_wall_1",
+            "temple_wall_2",
+            "temple_wall_3",
+            "temple_wall_4",
+            "temple_wall_5"
+        };
+
         [SerializeField] private TileBase[] _floorTiles;
         [SerializeField] private int[] _floorTileWeights;
         [SerializeField] private TileBase[] _wallTiles;
@@ -18,6 +28,17 @@ namespace Game.GameFlow.ProceduralLevel
         public TileBase[] WallTiles => _wallTiles;
         public TileBase[] PitTiles => _pitTiles;
         public Sprite DoorSprite => _doorSprite;
+
+        public TileBase WallTileFor(ProceduralWallVisualRole role)
+        {
+            int index = (int)role;
+            if (index < 0 || index >= WallRoleTileNames.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(role));
+            }
+
+            return _wallTiles[index];
+        }
 
         public void Configure(
             TileBase[] floorTiles,
@@ -38,10 +59,29 @@ namespace Game.GameFlow.ProceduralLevel
             ValidateTiles(_floorTiles, "floor");
             ValidateFloorTileWeights();
             ValidateTiles(_wallTiles, "wall");
+            ValidateWallRoleTiles();
             ValidateTiles(_pitTiles, "pit");
             if (_doorSprite == null)
             {
                 throw new InvalidOperationException("Procedural level theme is missing the door sprite.");
+            }
+        }
+
+        private void ValidateWallRoleTiles()
+        {
+            if (_wallTiles.Length != WallRoleTileNames.Length)
+            {
+                throw new InvalidOperationException(
+                    "Procedural level theme requires temple_wall_0 through temple_wall_5 in role order.");
+            }
+
+            for (int index = 0; index < WallRoleTileNames.Length; index++)
+            {
+                if (!string.Equals(_wallTiles[index].name, WallRoleTileNames[index], StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(
+                        $"Procedural level theme wall role {index} must use {WallRoleTileNames[index]}.");
+                }
             }
         }
 

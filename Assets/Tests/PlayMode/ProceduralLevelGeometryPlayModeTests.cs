@@ -51,6 +51,113 @@ namespace Game.Tests.PlayMode
                 ReadCells(result.PitTilemap).SetEquals(plan.Geometry.PitCells),
                 Is.True,
                 "Pit tilemap must match the plan cell set.");
+            ProceduralWallVisualPlan visualPlan = new ProceduralWallVisualPolicy().Create(plan, 42);
+            HashSet<DungeonCell> expectedUnderlay = visualPlan.Decisions.Values
+                .Where(decision => decision.HasFloorUnderlay)
+                .Select(decision => decision.Cell)
+                .ToHashSet();
+            Assert.That(expectedUnderlay, Is.Not.Empty,
+                "Seed 42 must exercise collapsed-wall projection.");
+            Assert.That(ReadCells(result.WallUnderlayTilemap).SetEquals(expectedUnderlay), Is.True);
+            foreach (ProceduralWallVisualDecision decision in visualPlan.Decisions.Values)
+            {
+                TileBase tile = result.WallTilemap.GetTile(
+                    ProceduralGeometryProjection.TileCell(decision.Cell));
+                Assert.That(tile.name, Is.EqualTo($"temple_wall_{(int)decision.Role}"));
+            }
+
+            Dictionary<CardinalDirection, Matrix4x4> basicWallTransforms = visualPlan.Decisions.Values
+                .Where(decision => decision.Role == ProceduralWallVisualRole.Basic
+                    && decision.InwardDirection.HasValue)
+                .GroupBy(decision => decision.InwardDirection.Value)
+                .ToDictionary(
+                    group => group.Key,
+                    group => result.WallTilemap.GetTransformMatrix(
+                        ProceduralGeometryProjection.TileCell(group.First().Cell)));
+            CollectionAssert.AreEquivalent(
+                new[]
+                {
+                    CardinalDirection.North,
+                    CardinalDirection.East,
+                    CardinalDirection.South,
+                    CardinalDirection.West
+                },
+                basicWallTransforms.Keys,
+                "Seed 42 must provide a Basic wall transform reference for every room side.");
+
+            var observedOpeningDirections = new HashSet<CardinalDirection>();
+            var observedUnderlayDirections = new HashSet<CardinalDirection>();
+            foreach (ProceduralWallVisualDecision directionalOpening in visualPlan.Decisions.Values
+                         .Where(decision => decision.Role == ProceduralWallVisualRole.Collapsed
+                             || decision.Role == ProceduralWallVisualRole.LargeHole))
+            {
+                CardinalDirection inwardDirection = directionalOpening.InwardDirection.Value;
+                observedOpeningDirections.Add(inwardDirection);
+                Matrix4x4 wallTransform = result.WallTilemap.GetTransformMatrix(
+                    ProceduralGeometryProjection.TileCell(directionalOpening.Cell));
+                Vector3 opening = wallTransform.MultiplyVector(Vector3.up).normalized;
+                Assert.That(Vector3.Distance(opening, DirectionVector(inwardDirection)),
+                    Is.LessThan(0.001f),
+                    $"The source opening must face inward after rotation: {directionalOpening.Cell}");
+                Vector3 wallRunTangent = wallTransform.MultiplyVector(Vector3.right).normalized;
+                Assert.That(Vector3.Distance(wallRunTangent, WallRunTangent(inwardDirection)),
+                    Is.LessThan(0.001f),
+                    $"The remaining brick courses must keep the wall-run orientation: {directionalOpening.Cell}");
+                Matrix4x4 basicWallTransform = basicWallTransforms[inwardDirection];
+                Assert.That(Vector3.Distance(
+                        wallTransform.MultiplyVector(Vector3.right),
+                        basicWallTransform.MultiplyVector(Vector3.right)),
+                    Is.LessThan(0.001f),
+                    $"Opening and Basic wall tangents must use the same sprite basis: {directionalOpening.Cell}");
+                Assert.That(Vector3.Distance(
+                        wallTransform.MultiplyVector(Vector3.up),
+                        basicWallTransform.MultiplyVector(Vector3.up)),
+                    Is.LessThan(0.001f),
+                    $"Opening and Basic wall normals must preserve the same brick-row phase: {directionalOpening.Cell}");
+                Assert.That(Vector3.Distance(
+                        wallTransform.MultiplyPoint3x4(Vector3.zero),
+                        basicWallTransform.MultiplyPoint3x4(Vector3.zero)),
+                    Is.LessThan(0.001f),
+                    $"Opening and Basic wall anchors must align: {directionalOpening.Cell}");
+                if (directionalOpening.Role != ProceduralWallVisualRole.Collapsed)
+                {
+                    continue;
+                }
+
+                observedUnderlayDirections.Add(inwardDirection);
+                Matrix4x4 underlayTransform = result.WallUnderlayTilemap.GetTransformMatrix(
+                    ProceduralGeometryProjection.TileCell(directionalOpening.Cell));
+                Assert.That(Vector3.Distance(
+                        underlayTransform.MultiplyVector(Vector3.right),
+                        Vector3.right),
+                    Is.LessThan(0.001f),
+                    $"Collapsed floor-underlay must remain world-aligned on the X axis: {directionalOpening.Cell}");
+                Assert.That(Vector3.Distance(
+                        underlayTransform.MultiplyVector(Vector3.up),
+                        Vector3.up),
+                    Is.LessThan(0.001f),
+                    $"Collapsed floor-underlay must remain world-aligned on the Y axis: {directionalOpening.Cell}");
+            }
+            CollectionAssert.AreEquivalent(
+                new[]
+                {
+                    CardinalDirection.North,
+                    CardinalDirection.East,
+                    CardinalDirection.South,
+                    CardinalDirection.West
+                },
+                observedOpeningDirections,
+                "Seed 42 must exercise every wall side for directional wall transforms.");
+            CollectionAssert.AreEquivalent(
+                new[]
+                {
+                    CardinalDirection.North,
+                    CardinalDirection.East,
+                    CardinalDirection.South,
+                    CardinalDirection.West
+                },
+                observedUnderlayDirections,
+                "Seed 42 must exercise world-aligned collapsed underlays on every wall side.");
             DungeonCell sampleFloor = plan.Geometry.FloorCells.First();
             Matrix4x4 floorTransform = result.FloorTilemap.GetTransformMatrix(
                 ProceduralGeometryProjection.TileCell(sampleFloor));
@@ -71,8 +178,14 @@ namespace Game.Tests.PlayMode
                 new Vector3Int(world.XMin - 24, world.YMin - 24, 0)), Is.True);
             Assert.That(result.BackdropTilemap.HasTile(
                 new Vector3Int(world.XMax + 23, world.YMax + 23, 0)), Is.True);
+            Vector3Int backdropSample = new Vector3Int(world.XMin - 24, world.YMin - 24, 0);
+            Assert.That(result.BackdropTilemap.GetTile(backdropSample).name, Is.EqualTo("temple_wall_0"));
+            Assert.That(result.FogTilemap.GetTile(backdropSample).name, Is.EqualTo("temple_wall_0"));
             int floorOrder = result.FloorTilemap.GetComponent<TilemapRenderer>().sortingOrder;
+            int underlayOrder = result.WallUnderlayTilemap.GetComponent<TilemapRenderer>().sortingOrder;
             int wallOrder = result.WallTilemap.GetComponent<TilemapRenderer>().sortingOrder;
+            Assert.That(underlayOrder, Is.GreaterThan(floorOrder));
+            Assert.That(underlayOrder, Is.LessThan(wallOrder));
             foreach (ProceduralRoomMaterialization room in result.Rooms.Values)
             {
                 int fogOrder = room.FogTilemap.GetComponent<TilemapRenderer>().sortingOrder;
@@ -194,6 +307,23 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Materialize_SamePlanAndSeed_RepeatsWallAndUnderlaySnapshot()
+        {
+            DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(42), 42).Generate();
+            ProceduralLevelMaterializer materializer = CreateMaterializer();
+
+            ProceduralLevelMaterialization first = materializer.Prepare(plan, 42);
+            ProceduralLevelMaterialization second = materializer.Prepare(plan, 42);
+
+            Assert.That(TilemapSnapshot(second.WallTilemap), Is.EqualTo(TilemapSnapshot(first.WallTilemap)));
+            Assert.That(TilemapSnapshot(second.WallUnderlayTilemap),
+                Is.EqualTo(TilemapSnapshot(first.WallUnderlayTilemap)));
+            materializer.Discard(first);
+            materializer.Discard(second);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator PrepareFailure_KeepsCommittedFloorActive()
         {
             DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(7), 7).Generate();
@@ -247,22 +377,33 @@ namespace Game.Tests.PlayMode
             var host = new GameObject("MaterializerTestHost");
             _createdAssets.Add(host);
             var materializer = host.AddComponent<ProceduralLevelMaterializer>();
-            Tile tile = ScriptableObject.CreateInstance<Tile>();
             var texture = new Texture2D(1, 1);
             texture.SetPixel(0, 0, Color.white);
             texture.Apply();
             Sprite sprite = Sprite.Create(texture, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0f), 1f);
-            tile.sprite = sprite;
-            _createdAssets.Add(tile);
             _createdAssets.Add(texture);
             _createdAssets.Add(sprite);
+            Tile floorTile = CreateTile("floor", sprite);
+            Tile pitTile = CreateTile("pit", sprite);
+            TileBase[] wallTiles = Enumerable.Range(0, 6)
+                .Select(index => (TileBase)CreateTile($"temple_wall_{index}", sprite))
+                .ToArray();
             materializer.ConfigureTheme(
-                new TileBase[] { tile },
+                new TileBase[] { floorTile },
                 new[] { 1 },
-                new TileBase[] { tile },
-                new TileBase[] { tile },
+                wallTiles,
+                new TileBase[] { pitTile },
                 sprite);
             return materializer;
+        }
+
+        private Tile CreateTile(string name, Sprite sprite)
+        {
+            Tile tile = ScriptableObject.CreateInstance<Tile>();
+            tile.name = name;
+            tile.sprite = sprite;
+            _createdAssets.Add(tile);
+            return tile;
         }
 
         private sealed class FixedDoorTimeSource : IDoorCloseTimeSource
@@ -282,6 +423,27 @@ namespace Game.Tests.PlayMode
                 case CardinalDirection.West: return Vector2.left;
                 default: throw new System.ArgumentOutOfRangeException(nameof(direction));
             }
+        }
+
+        private static Vector2 WallRunTangent(CardinalDirection inwardDirection) =>
+            inwardDirection == CardinalDirection.North || inwardDirection == CardinalDirection.South
+                ? Vector2.right
+                : Vector2.up;
+
+        private static string TilemapSnapshot(Tilemap tilemap)
+        {
+            return string.Join(
+                "\n",
+                ReadCells(tilemap)
+                    .OrderBy(cell => cell)
+                    .Select(cell =>
+                    {
+                        Vector3Int tileCell = ProceduralGeometryProjection.TileCell(cell);
+                        Matrix4x4 transform = tilemap.GetTransformMatrix(tileCell);
+                        return $"{cell}|{tilemap.GetTile(tileCell).name}|"
+                            + $"{transform.m00:0.###},{transform.m01:0.###},{transform.m10:0.###},{transform.m11:0.###},"
+                            + $"{transform.m03:0.###},{transform.m13:0.###}";
+                    }));
         }
 
         private static HashSet<DungeonCell> ReadCells(Tilemap map)

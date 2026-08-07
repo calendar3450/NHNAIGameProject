@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 1.6.0 |
-| 최종 수정일 | 2026-08-07 02:25 KST |
+| 버전 | 1.7.2 |
+| 최종 수정일 | 2026-08-07 17:33 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체 피해, 일반 조우 상태기·배치·꺾쇠 통합) |
@@ -2511,6 +2511,21 @@ Collider는 동일 cell과 동일 상태 snapshot에서 생성한다. corridor �
 전역 `UnityEngine.Random` 상태를 변경하지 않는 Seed·cell 좌표 해시 선택기로 결정한다.
 같은 Seed와 cell은 같은 타일을 선택하며 wall·pit·Collider와 plan geometry에는 영향을 주지 않는다.
 
+`ProceduralWallVisualPolicy`는 `DungeonFloorPlan`, 생성 Seed와 확정 튜닝을 입력으로 받아
+각 벽 셀의 역할, 안쪽 방향과 언더레이 여부를 결정하는 순수 C# 시각 계획을 소유한다.
+같은 입력은 같은 계획을 만들며 Unity Tilemap이나 `TileBase`를 참조하지 않는다.
+`ProceduralLevelTheme`는 Basic부터 LargeHole까지 `temple_wall_0..5` 여섯 이름과 순서를
+검증하고, 누락·중복·순서 오류를 조용히 대체하지 않고 fail-fast한다.
+
+`ProceduralLevelMaterializer`는 이 계획을 기존 `WallTilemap`에 투영하고 Collapsed 셀에만
+희소 `WallUnderlayTilemap`을 만든다. 언더레이 sorting order는 `-5`로 floor보다 위,
+wall의 `-4`보다 아래다. 방향성 Collapsed·LargeHole wall visual은 같은 벽면의
+Basic·Crack·Moss와 동일한 최종 회전·반사·anchor basis를 사용해 파손부와 벽 진행 무늬의
+연속성을 유지한다. 반면 floor visual인 언더레이는 기존 바닥 가중치로 선택한 타일을
+벽 회전·반사 없이 world-aligned로 그린다. 이 단계는 `FloorCells`, `WallCells`,
+`WalkableCells`, 내부 장애물과 wall Collider를 변경하지 않는다. Backdrop과 안개에는
+Basic만 사용하고 Pillar는 기존 내부 벽 장애물에만 투영한다.
+
 `ProceduralLevelCoordinator`는 `Game.unity`와 승인된 절차 생성 특수 하네스에서 생성·정리 수명주기와
 기존 전투·보상 서비스 연결과 원자적 활성화만 조정한다. 로딩 중 생성 root와 gameplay
 HUD를 비활성 상태로 구성하고 Tilemap·Collider·trigger·안개·미니맵 참조 검증이 끝난
@@ -2598,6 +2613,9 @@ runtime profile·prefab map을 파생하며 누락·중복·잘못된 연결은 
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.7.2 | 2026-08-07 17:33 KST | 벽면 opening·인접 벽 무늬 동일 basis와 floor underlay world-aligned 계약 분리 | 이서영 |
+| 1.7.1 | 2026-08-07 15:39 KST | 방향성 Collapsed wall·underlay 동일 transform과 벽 진행 무늬 연속성 계약 반영 | 이서영 |
+| 1.7.0 | 2026-08-07 06:42 KST | 결정론적 `ProceduralWallVisualPolicy`, 벽 역할 fail-fast 검증과 `WallUnderlayTilemap` 투영·geometry 불변 소유권 추가 | 이서영 |
 | 1.6.0 | 2026-08-07 02:25 KST | `Game.unity` 단일 최종 권위, 작업별 Game 복제 Scene, 특수 하네스 예외와 기존 Dev Scene 역사·현재 취급 정립 | 이서영 |
 | 1.5.1 | 2026-08-06 23:38 KST | Game 선행 preflight 뒤 Dev·catalog·Game을 적용하는 단일 authoring 진입점과 최초 catalog bootstrap 원자성 보강 | 이서영 |
 | 1.5.0 | 2026-08-06 22:45 KST | 실제 MainMenu·Tutorial·Game 흐름, 공유 일반 조우 catalog 소유권, Game 멱등 delta patch와 다음 층 reload 계약 동기화 | 이서영 |
