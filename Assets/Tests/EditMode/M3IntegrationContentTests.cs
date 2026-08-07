@@ -35,6 +35,8 @@ namespace Game.Tests.EditMode
         private const string GameScenePath = "Assets/Scenes/Game.unity";
         private const string RewardRemovalPolicyPath =
             "Assets/ScriptableObjects/Rewards/RewardRemovalPolicy.asset";
+        private const string CardRemovalOverlayPrefabPath =
+            "Assets/Prefabs/UI/CardRemovalOverlay.prefab";
         private const string CardsFolder = "Assets/ScriptableObjects/Cards/";
         private const string EffectsFolder = "Assets/ScriptableObjects/CardEffects/";
         private const string BasicEnemyActionPath =
@@ -430,6 +432,10 @@ namespace Game.Tests.EditMode
                 Assert.That(removalPanels, Has.Count.EqualTo(1));
                 CardRemovalPanelPresenter expectedPanel = removalPanels[0];
                 Assert.That(expectedPanel.gameObject.scene.path, Is.EqualTo(GameScenePath));
+                Assert.That(
+                    PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(
+                        expectedPanel.gameObject),
+                    Is.EqualTo(CardRemovalOverlayPrefabPath));
 
                 SerializedProperty removalPanelProperty =
                     serializedRewardFlow.FindProperty("_cardRemovalPanel");

@@ -22,6 +22,8 @@ namespace Game.EditorTools
             "Game/Setup/21. Patch Card Removal Reward in Game Scene";
         public const string RemovalPolicyAssetPath =
             "Assets/ScriptableObjects/Rewards/RewardRemovalPolicy.asset";
+        public const string OverlayPrefabPath =
+            "Assets/Prefabs/UI/CardRemovalOverlay.prefab";
 
         private const string OverlayName = "CardRemovalOverlay";
         private const int EntryCapacity = 24;
@@ -43,11 +45,13 @@ namespace Game.EditorTools
             }
 
             RewardRemovalPolicyData policy = LoadOrCreateRemovalPolicy();
-            CardRemovalPanelPresenter removalPanel = EnsureOverlay(
+            CardRemovalPanelPresenter removalPanel = LoadOrCreateOverlay(
                 rewardPanel.transform.parent);
             SetPrivateField(controller, "_removalPolicy", policy);
             SetPrivateField(controller, "_cardRemovalPanel", removalPanel);
 
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene, GameScenePath, false))
             {
@@ -55,10 +59,28 @@ namespace Game.EditorTools
                     "Could not save card-removal reward wiring: " + GameScenePath);
             }
 
-            AssetDatabase.SaveAssets();
-            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            ScheduleFinalSceneSave();
             Debug.Log(
                 "[CardRemovalRewardScenePatcher] Game.unity 카드 제거 보상 UI와 정책 배선 완료.");
+        }
+
+        private static void ScheduleFinalSceneSave()
+        {
+            EditorApplication.delayCall += () =>
+            {
+                Scene scene = SceneManager.GetSceneByPath(GameScenePath);
+                if (!scene.IsValid() || !scene.isLoaded || !scene.isDirty)
+                {
+                    return;
+                }
+
+                if (!EditorSceneManager.SaveScene(scene, GameScenePath, false))
+                {
+                    Debug.LogError(
+                        "Could not finalize card-removal reward wiring: "
+                        + GameScenePath);
+                }
+            };
         }
 
         private static void EnsureNoDirtyLoadedScenes()
@@ -114,6 +136,44 @@ namespace Game.EditorTools
 
             EditorUtility.SetDirty(policy);
             return policy;
+        }
+
+        private static CardRemovalPanelPresenter LoadOrCreateOverlay(
+            Transform parent)
+        {
+            Transform existing = parent.Find(OverlayName);
+            if (existing != null
+                && PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(
+                    existing.gameObject) == OverlayPrefabPath)
+            {
+                CardRemovalPanelPresenter existingPresenter =
+                    existing.GetComponent<CardRemovalPanelPresenter>();
+                if (existingPresenter == null)
+                {
+                    throw new InvalidOperationException(
+                        "Card removal overlay prefab instance has no presenter: "
+                        + OverlayPrefabPath);
+                }
+
+                existing.SetAsLastSibling();
+                return existingPresenter;
+            }
+
+            CardRemovalPanelPresenter presenter = EnsureOverlay(parent);
+            GameObject sceneInstance = presenter.gameObject;
+            GameObject overlayPrefab = PrefabUtility.SaveAsPrefabAssetAndConnect(
+                sceneInstance,
+                OverlayPrefabPath,
+                InteractionMode.AutomatedAction);
+            if (overlayPrefab == null
+                || !sceneInstance.TryGetComponent(out presenter))
+            {
+                throw new InvalidOperationException(
+                    "Card removal overlay prefab could not be saved: "
+                    + OverlayPrefabPath);
+            }
+
+            return presenter;
         }
 
         private static CardRemovalPanelPresenter EnsureOverlay(Transform parent)
