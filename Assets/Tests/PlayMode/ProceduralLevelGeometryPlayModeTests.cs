@@ -66,16 +66,23 @@ namespace Game.Tests.PlayMode
                 Assert.That(tile.name, Is.EqualTo($"temple_wall_{(int)decision.Role}"));
             }
 
+            var observedOpeningDirections = new HashSet<CardinalDirection>();
             foreach (ProceduralWallVisualDecision directionalOpening in visualPlan.Decisions.Values
                          .Where(decision => decision.Role == ProceduralWallVisualRole.Collapsed
                              || decision.Role == ProceduralWallVisualRole.LargeHole))
             {
+                CardinalDirection inwardDirection = directionalOpening.InwardDirection.Value;
+                observedOpeningDirections.Add(inwardDirection);
                 Matrix4x4 wallTransform = result.WallTilemap.GetTransformMatrix(
                     ProceduralGeometryProjection.TileCell(directionalOpening.Cell));
                 Vector3 opening = wallTransform.MultiplyVector(Vector3.up).normalized;
-                Assert.That(Vector3.Distance(opening, DirectionVector(directionalOpening.InwardDirection.Value)),
+                Assert.That(Vector3.Distance(opening, DirectionVector(inwardDirection)),
                     Is.LessThan(0.001f),
                     $"The source opening must face inward after rotation: {directionalOpening.Cell}");
+                Vector3 wallRunTangent = wallTransform.MultiplyVector(Vector3.right).normalized;
+                Assert.That(Vector3.Distance(wallRunTangent, WallRunTangent(inwardDirection)),
+                    Is.LessThan(0.001f),
+                    $"The remaining brick courses must keep the wall-run orientation: {directionalOpening.Cell}");
                 if (directionalOpening.Role != ProceduralWallVisualRole.Collapsed)
                 {
                     continue;
@@ -83,8 +90,32 @@ namespace Game.Tests.PlayMode
 
                 Matrix4x4 underlayTransform = result.WallUnderlayTilemap.GetTransformMatrix(
                     ProceduralGeometryProjection.TileCell(directionalOpening.Cell));
-                Assert.That(underlayTransform.MultiplyVector(Vector3.right), Is.EqualTo(Vector3.right));
+                Assert.That(Vector3.Distance(
+                        underlayTransform.MultiplyVector(Vector3.right),
+                        wallTransform.MultiplyVector(Vector3.right)),
+                    Is.LessThan(0.001f),
+                    $"Collapsed wall and floor-underlay tangent must match: {directionalOpening.Cell}");
+                Assert.That(Vector3.Distance(
+                        underlayTransform.MultiplyVector(Vector3.up),
+                        wallTransform.MultiplyVector(Vector3.up)),
+                    Is.LessThan(0.001f),
+                    $"Collapsed wall and floor-underlay normal must match: {directionalOpening.Cell}");
+                Assert.That(Vector3.Distance(
+                        underlayTransform.MultiplyPoint3x4(Vector3.zero),
+                        wallTransform.MultiplyPoint3x4(Vector3.zero)),
+                    Is.LessThan(0.001f),
+                    $"Collapsed wall and floor-underlay anchor translation must match: {directionalOpening.Cell}");
             }
+            CollectionAssert.AreEquivalent(
+                new[]
+                {
+                    CardinalDirection.North,
+                    CardinalDirection.East,
+                    CardinalDirection.South,
+                    CardinalDirection.West
+                },
+                observedOpeningDirections,
+                "Seed 42 must exercise every wall side for directional wall transforms.");
             DungeonCell sampleFloor = plan.Geometry.FloorCells.First();
             Matrix4x4 floorTransform = result.FloorTilemap.GetTransformMatrix(
                 ProceduralGeometryProjection.TileCell(sampleFloor));
@@ -351,6 +382,11 @@ namespace Game.Tests.PlayMode
                 default: throw new System.ArgumentOutOfRangeException(nameof(direction));
             }
         }
+
+        private static Vector2 WallRunTangent(CardinalDirection inwardDirection) =>
+            inwardDirection == CardinalDirection.North || inwardDirection == CardinalDirection.South
+                ? Vector2.right
+                : Vector2.up;
 
         private static string TilemapSnapshot(Tilemap tilemap)
         {

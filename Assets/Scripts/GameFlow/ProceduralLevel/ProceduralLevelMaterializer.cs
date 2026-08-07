@@ -131,11 +131,9 @@ namespace Game.GameFlow.ProceduralLevel
                     17);
                 Paint(pitMap, plan.Geometry.PitCells, _theme.PitTiles, seed, 31);
                 ProceduralWallVisualPlan wallVisualPlan = new ProceduralWallVisualPolicy().Create(plan, seed);
-                PaintWeighted(
+                PaintWallUnderlays(
                     wallUnderlayMap,
-                    wallVisualPlan.Decisions.Values
-                        .Where(decision => decision.HasFloorUnderlay)
-                        .Select(decision => decision.Cell),
+                    wallVisualPlan,
                     _theme.FloorTiles,
                     _theme.FloorTileWeights,
                     seed,
@@ -514,29 +512,78 @@ namespace Game.GameFlow.ProceduralLevel
         {
             foreach (ProceduralWallVisualDecision decision in visualPlan.Decisions.Values)
             {
-                Quaternion rotation = Quaternion.Euler(
-                    0f,
-                    0f,
-                    decision.QuarterTurnsCounterClockwise * 90f);
-                SetAlignedTile(tilemap, decision.Cell, theme.WallTileFor(decision.Role), rotation);
+                SetWallVisualTile(tilemap, decision, theme.WallTileFor(decision.Role));
             }
+        }
+
+        private static void PaintWallUnderlays(
+            Tilemap tilemap,
+            ProceduralWallVisualPlan visualPlan,
+            TileBase[] tiles,
+            int[] weights,
+            int seed,
+            int salt)
+        {
+            int totalWeight = DeterministicWeightedSelector.ValidateAndTotal(weights);
+            foreach (ProceduralWallVisualDecision decision in visualPlan.Decisions.Values
+                         .Where(value => value.HasFloorUnderlay))
+            {
+                int index = DeterministicWeightedSelector.SelectIndexPrevalidated(
+                    seed,
+                    decision.Cell.X,
+                    decision.Cell.Y,
+                    salt,
+                    weights,
+                    totalWeight);
+                SetWallVisualTile(tilemap, decision, tiles[index]);
+            }
+        }
+
+        private static void SetWallVisualTile(
+            Tilemap tilemap,
+            ProceduralWallVisualDecision decision,
+            TileBase tile)
+        {
+            Quaternion rotation = Quaternion.Euler(
+                0f,
+                0f,
+                decision.QuarterTurnsCounterClockwise * 90f);
+            bool preserveWallRunTangent =
+                (decision.Role == ProceduralWallVisualRole.Collapsed
+                    || decision.Role == ProceduralWallVisualRole.LargeHole)
+                && (decision.InwardDirection == CardinalDirection.South
+                    || decision.InwardDirection == CardinalDirection.East);
+            // The opening and brick courses share one sprite. Opposite-facing sides need
+            // a reflection so the opening turns inward without reversing the wall-run tangent.
+            Vector3 scale = preserveWallRunTangent
+                ? new Vector3(-1f, 1f, 1f)
+                : Vector3.one;
+            SetAlignedTile(tilemap, decision.Cell, tile, rotation, scale);
         }
 
         private static void SetAlignedTile(
             Tilemap tilemap,
             DungeonCell cell,
             TileBase tile,
-            Quaternion rotation)
+            Quaternion rotation) =>
+            SetAlignedTile(tilemap, cell, tile, rotation, Vector3.one);
+
+        private static void SetAlignedTile(
+            Tilemap tilemap,
+            DungeonCell cell,
+            TileBase tile,
+            Quaternion rotation,
+            Vector3 scale)
         {
             Vector3Int tileCell = ProceduralGeometryProjection.TileCell(cell);
             tilemap.SetTile(tileCell, tile);
             Vector3 spriteBoundsCenter = tile is Tile tileAsset && tileAsset.sprite != null
                 ? tileAsset.sprite.bounds.center
                 : Vector3.zero;
-            Vector3 translation = -(rotation * spriteBoundsCenter);
+            Vector3 translation = -(rotation * Vector3.Scale(spriteBoundsCenter, scale));
             tilemap.SetTransformMatrix(
                 tileCell,
-                Matrix4x4.TRS(translation, rotation, Vector3.one));
+                Matrix4x4.TRS(translation, rotation, scale));
         }
     }
 }
