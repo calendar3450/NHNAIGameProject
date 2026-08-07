@@ -262,6 +262,37 @@ namespace Game.Tests.EditMode
                 "Interior obstacle cells with multiple walkable neighbours are ambiguous.");
         }
 
+        [TestCase(CardinalDirection.North, 0)]
+        [TestCase(CardinalDirection.South, 2)]
+        [TestCase(CardinalDirection.East, 3)]
+        [TestCase(CardinalDirection.West, 1)]
+        public void Create_LargeHoleRotation_MapsSourceNorthOpeningToInwardDirection(
+            CardinalDirection inwardDirection,
+            int expectedQuarterTurnsCounterClockwise)
+        {
+            DungeonFloorPlan plan = CreateSingleRoomPlan(
+                new DungeonCellRect(0, 0, 12, 8).Cells,
+                Array.Empty<DungeonCellRect>(),
+                Array.Empty<DungeonDoorGeometryPlan>());
+            var tuning = new ProceduralWallVisualTuning(
+                agedCoverage: 0f,
+                largeHoleCoverage: 1f,
+                pillarRoomCoverage: 0f);
+
+            ProceduralWallVisualDecision[] directionalHoles =
+                new ProceduralWallVisualPolicy(tuning).Create(plan, 19).Decisions.Values
+                    .Where(decision => decision.Role == ProceduralWallVisualRole.LargeHole
+                        && decision.InwardDirection == inwardDirection)
+                    .ToArray();
+
+            Assert.That(directionalHoles, Is.Not.Empty,
+                $"The forced fixture must select a LargeHole facing {inwardDirection}.");
+            Assert.That(directionalHoles.All(decision =>
+                    decision.QuarterTurnsCounterClockwise == expectedQuarterTurnsCounterClockwise),
+                Is.True,
+                $"The source LargeHole opening faces North and must rotate toward {inwardDirection}.");
+        }
+
         [Test]
         public void Create_ForcedLargeHoleSelection_IsNonEmptyAndNonAdjacent()
         {

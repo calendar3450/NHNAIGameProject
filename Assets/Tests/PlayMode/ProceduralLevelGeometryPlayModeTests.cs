@@ -66,17 +66,23 @@ namespace Game.Tests.PlayMode
                 Assert.That(tile.name, Is.EqualTo($"temple_wall_{(int)decision.Role}"));
             }
 
-            foreach (ProceduralWallVisualDecision collapsed in visualPlan.Decisions.Values
-                         .Where(decision => decision.Role == ProceduralWallVisualRole.Collapsed))
+            foreach (ProceduralWallVisualDecision directionalOpening in visualPlan.Decisions.Values
+                         .Where(decision => decision.Role == ProceduralWallVisualRole.Collapsed
+                             || decision.Role == ProceduralWallVisualRole.LargeHole))
             {
                 Matrix4x4 wallTransform = result.WallTilemap.GetTransformMatrix(
-                    ProceduralGeometryProjection.TileCell(collapsed.Cell));
-                Vector3 opening = wallTransform.MultiplyVector(Vector3.down).normalized;
-                Assert.That(Vector3.Distance(opening, DirectionVector(collapsed.InwardDirection.Value)),
+                    ProceduralGeometryProjection.TileCell(directionalOpening.Cell));
+                Vector3 opening = wallTransform.MultiplyVector(Vector3.up).normalized;
+                Assert.That(Vector3.Distance(opening, DirectionVector(directionalOpening.InwardDirection.Value)),
                     Is.LessThan(0.001f),
-                    $"temple_wall_3 base opening is assumed to face South at identity: {collapsed.Cell}");
+                    $"The source opening must face inward after rotation: {directionalOpening.Cell}");
+                if (directionalOpening.Role != ProceduralWallVisualRole.Collapsed)
+                {
+                    continue;
+                }
+
                 Matrix4x4 underlayTransform = result.WallUnderlayTilemap.GetTransformMatrix(
-                    ProceduralGeometryProjection.TileCell(collapsed.Cell));
+                    ProceduralGeometryProjection.TileCell(directionalOpening.Cell));
                 Assert.That(underlayTransform.MultiplyVector(Vector3.right), Is.EqualTo(Vector3.right));
             }
             DungeonCell sampleFloor = plan.Geometry.FloorCells.First();

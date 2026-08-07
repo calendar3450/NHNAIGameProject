@@ -651,13 +651,13 @@ namespace Game.GameFlow.ProceduralLevel
                 if (role == ProceduralWallVisualRole.Collapsed
                     || role == ProceduralWallVisualRole.LargeHole)
                 {
-                    // The source opening in temple_wall_3 and temple_wall_5 faces South.
+                    // The source opening in temple_wall_3 and temple_wall_5 faces North.
                     switch (direction)
                     {
-                        case CardinalDirection.South: return 0;
-                        case CardinalDirection.East: return 1;
-                        case CardinalDirection.North: return 2;
-                        case CardinalDirection.West: return 3;
+                        case CardinalDirection.North: return 0;
+                        case CardinalDirection.West: return 1;
+                        case CardinalDirection.South: return 2;
+                        case CardinalDirection.East: return 3;
                         default: throw new ArgumentOutOfRangeException(nameof(inwardDirection));
                     }
                 }
