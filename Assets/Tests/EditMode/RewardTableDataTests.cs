@@ -192,6 +192,16 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void TryValidate_GuaranteedGunSlotsLeaveNoRemovalSlot_Fails()
+        {
+            RewardTableData table = CreateValidTable();
+            table.GuaranteedGunSlots = table.SlotCount;
+
+            Assert.That(table.TryValidate(out string error), Is.False);
+            Assert.That(error, Does.Contain("제거 예약 슬롯"));
+        }
+
+        [Test]
         public void TryValidate_GuaranteedGunWithoutGunPool_Fails()
         {
             RewardTableData table = CreateValidTable();

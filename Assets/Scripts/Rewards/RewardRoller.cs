@@ -16,6 +16,8 @@ namespace Game.Rewards
     /// </summary>
     public sealed class RewardRoller
     {
+        public const int MaxRemovalSlots = 1;
+
         private readonly IRandomProvider _random;
         private readonly IReadOnlyList<CardData> _cardPool;
         private readonly IReadOnlyList<WeaponData> _gunPool;
@@ -129,7 +131,8 @@ namespace Game.Rewards
 
         public IReadOnlyList<RewardCandidate> Roll(bool includeRemoval)
         {
-            int reservedSlotCount = _guaranteedGunSlots + (includeRemoval ? 1 : 0);
+            int reservedSlotCount = _guaranteedGunSlots
+                + (includeRemoval ? MaxRemovalSlots : 0);
             if (reservedSlotCount > _slotCount)
             {
                 throw new InvalidOperationException(

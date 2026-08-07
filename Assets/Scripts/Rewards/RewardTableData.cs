@@ -104,9 +104,9 @@ namespace Game.Rewards
                 return false;
             }
 
-            if (GuaranteedGunSlots > SlotCount)
+            if (GuaranteedGunSlots + RewardRoller.MaxRemovalSlots > SlotCount)
             {
-                error = $"GuaranteedGunSlots({GuaranteedGunSlots})가 SlotCount({SlotCount})를 초과합니다.";
+                error = $"GuaranteedGunSlots({GuaranteedGunSlots})와 제거 예약 슬롯({RewardRoller.MaxRemovalSlots})의 합이 SlotCount({SlotCount})를 초과합니다.";
                 return false;
             }
 

@@ -47,6 +47,8 @@ namespace Game.Tests.EditMode
             "Game.EditorTools.M3IntegrationSceneBuilder, Assembly-CSharp-Editor";
         private const string IntegrationPatcherTypeName =
             "Game.EditorTools.CardModeUiScenePatcher, Assembly-CSharp-Editor";
+        private const string CardRemovalPatcherTypeName =
+            "Game.EditorTools.CardRemovalRewardScenePatcher, Assembly-CSharp-Editor";
 
         private static readonly ExpectedCard[] ExpectedCards =
         {
@@ -447,6 +449,52 @@ namespace Game.Tests.EditMode
                 GameObject overlay = FindGameObject(scene, "CardRemovalOverlay");
                 Assert.That(overlay, Is.Not.Null);
                 Assert.That(overlay.activeSelf, Is.False);
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        [Test]
+        public void CardRemovalRewardScenePatcher_RepairsExistingBrokenOverlay()
+        {
+            Scene scene = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var parent = new GameObject("RewardCanvas", typeof(RectTransform));
+                SceneManager.MoveGameObjectToScene(parent, scene);
+                var brokenOverlay = new GameObject(
+                    "CardRemovalOverlay",
+                    typeof(RectTransform),
+                    typeof(CardRemovalPanelPresenter));
+                brokenOverlay.transform.SetParent(parent.transform, false);
+                CardRemovalPanelPresenter brokenPresenter =
+                    brokenOverlay.GetComponent<CardRemovalPanelPresenter>();
+                MethodInfo hasReferences = typeof(CardRemovalPanelPresenter).GetMethod(
+                    "HasReferences",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.That(hasReferences, Is.Not.Null);
+                Assert.That(hasReferences.Invoke(brokenPresenter, null), Is.False);
+
+                Type patcher = Type.GetType(CardRemovalPatcherTypeName);
+                Assert.That(patcher, Is.Not.Null);
+                MethodInfo ensureOverlay = patcher.GetMethod(
+                    "EnsureOverlay",
+                    BindingFlags.Static | BindingFlags.NonPublic);
+                Assert.That(ensureOverlay, Is.Not.Null);
+                CardRemovalPanelPresenter repaired =
+                    ensureOverlay.Invoke(null, new object[] { parent.transform })
+                    as CardRemovalPanelPresenter;
+
+                Assert.That(repaired, Is.SameAs(brokenPresenter));
+                Assert.That(hasReferences.Invoke(repaired, null), Is.True);
+                Assert.That(
+                    ReadPrivateField<CardRemovalEntryView[]>(repaired, "_entries"),
+                    Has.Length.EqualTo(24));
             }
             finally
             {

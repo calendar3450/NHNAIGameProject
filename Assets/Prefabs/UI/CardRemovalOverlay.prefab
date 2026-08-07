@@ -771,6 +771,7 @@ GameObject:
   - component: {fileID: 6147038661399207707}
   - component: {fileID: 8191582030147379567}
   - component: {fileID: 4566104603999055110}
+  - component: {fileID: 6260657077297929244}
   m_Layer: 5
   m_Name: CardRemovalEntry_16
   m_TagString: Untagged
@@ -902,6 +903,18 @@ MonoBehaviour:
   _typeText: {fileID: 8682829780266551410}
   _descriptionText: {fileID: 2831337672288352134}
   _disabledReasonText: {fileID: 4128400482533273830}
+--- !u!114 &6260657077297929244
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 622534781379586780}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &626874663918353709
 GameObject:
   m_ObjectHideFlags: 0
@@ -1278,6 +1291,7 @@ GameObject:
   - component: {fileID: 4113571738668739644}
   - component: {fileID: 6975337247813428880}
   - component: {fileID: 1682095986803626488}
+  - component: {fileID: 1722369407164440336}
   m_Layer: 5
   m_Name: CardRemovalEntry_09
   m_TagString: Untagged
@@ -1409,6 +1423,18 @@ MonoBehaviour:
   _typeText: {fileID: 2040594195463913909}
   _descriptionText: {fileID: 2010254062299025346}
   _disabledReasonText: {fileID: 2675093727754085988}
+--- !u!114 &1722369407164440336
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 718968681920825288}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &804236848589045270
 GameObject:
   m_ObjectHideFlags: 0
@@ -1422,6 +1448,7 @@ GameObject:
   - component: {fileID: 8507490076192406865}
   - component: {fileID: 2566846081952509551}
   - component: {fileID: 1795537297091068049}
+  - component: {fileID: 2986373669680444038}
   m_Layer: 5
   m_Name: CardRemovalEntry_06
   m_TagString: Untagged
@@ -1553,6 +1580,18 @@ MonoBehaviour:
   _typeText: {fileID: 3132748317259642746}
   _descriptionText: {fileID: 3979091712621818573}
   _disabledReasonText: {fileID: 7691334115922303424}
+--- !u!114 &2986373669680444038
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 804236848589045270}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &824483661906974879
 GameObject:
   m_ObjectHideFlags: 0
@@ -1645,6 +1684,7 @@ GameObject:
   - component: {fileID: 397197715237533766}
   - component: {fileID: 2435055297553713761}
   - component: {fileID: 6848094511035225155}
+  - component: {fileID: 740912887407161022}
   m_Layer: 5
   m_Name: CardRemovalEntry_12
   m_TagString: Untagged
@@ -1776,6 +1816,18 @@ MonoBehaviour:
   _typeText: {fileID: 4238878116349867422}
   _descriptionText: {fileID: 201278900768641555}
   _disabledReasonText: {fileID: 132674140712976455}
+--- !u!114 &740912887407161022
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 867551009149928170}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &872675618250454107
 GameObject:
   m_ObjectHideFlags: 0
@@ -2026,6 +2078,7 @@ GameObject:
   - component: {fileID: 7736080631884325812}
   - component: {fileID: 3819046691540378016}
   - component: {fileID: 6813947957598436085}
+  - component: {fileID: 1281882670363003337}
   m_Layer: 5
   m_Name: CardRemovalEntry_13
   m_TagString: Untagged
@@ -2157,6 +2210,18 @@ MonoBehaviour:
   _typeText: {fileID: 2033800875838004511}
   _descriptionText: {fileID: 2616186032715761030}
   _disabledReasonText: {fileID: 6632257824466326929}
+--- !u!114 &1281882670363003337
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1079537705409983042}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &1090441170976957200
 GameObject:
   m_ObjectHideFlags: 0
@@ -3334,6 +3399,7 @@ GameObject:
   - component: {fileID: 8054187422856486754}
   - component: {fileID: 7552178186358937331}
   - component: {fileID: 4629319465047891564}
+  - component: {fileID: 1310222583381778362}
   m_Layer: 5
   m_Name: CardRemovalEntry_07
   m_TagString: Untagged
@@ -3465,6 +3531,18 @@ MonoBehaviour:
   _typeText: {fileID: 3231762029948856313}
   _descriptionText: {fileID: 3719232387660091839}
   _disabledReasonText: {fileID: 2599190543628143036}
+--- !u!114 &1310222583381778362
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1938878178463258940}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &1943959845446010185
 GameObject:
   m_ObjectHideFlags: 0
@@ -3498,7 +3576,7 @@ RectTransform:
   m_Father: {fileID: 7104686428427752935}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 1, y: 0.2}
+  m_AnchorMax: {x: 1, y: 1}
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
@@ -3553,6 +3631,7 @@ GameObject:
   - component: {fileID: 3740737559135660409}
   - component: {fileID: 6054091384111074583}
   - component: {fileID: 5657217879249315064}
+  - component: {fileID: 6273193312962289273}
   m_Layer: 5
   m_Name: CardRemovalEntry_04
   m_TagString: Untagged
@@ -3684,6 +3763,18 @@ MonoBehaviour:
   _typeText: {fileID: 6364176665055511836}
   _descriptionText: {fileID: 2528749193712005112}
   _disabledReasonText: {fileID: 3129856798783896357}
+--- !u!114 &6273193312962289273
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2027460509991187115}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &2029489158371340463
 GameObject:
   m_ObjectHideFlags: 0
@@ -3934,6 +4025,7 @@ GameObject:
   - component: {fileID: 3010452684514731041}
   - component: {fileID: 3853498804098106200}
   - component: {fileID: 8343913297727526043}
+  - component: {fileID: 5782877211550738361}
   m_Layer: 5
   m_Name: CardRemovalEntry_21
   m_TagString: Untagged
@@ -4065,6 +4157,18 @@ MonoBehaviour:
   _typeText: {fileID: 5274775472304679364}
   _descriptionText: {fileID: 8603568632017641602}
   _disabledReasonText: {fileID: 7842455084002076580}
+--- !u!114 &5782877211550738361
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2205210900306361296}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &2232207398925246326
 GameObject:
   m_ObjectHideFlags: 0
@@ -4394,6 +4498,7 @@ GameObject:
   - component: {fileID: 8629552600026994322}
   - component: {fileID: 6359166873556674535}
   - component: {fileID: 2324749823239153145}
+  - component: {fileID: 8454875498434382826}
   m_Layer: 5
   m_Name: CardRemovalEntry_01
   m_TagString: Untagged
@@ -4525,6 +4630,18 @@ MonoBehaviour:
   _typeText: {fileID: 6999315103385323280}
   _descriptionText: {fileID: 6960551384156328938}
   _disabledReasonText: {fileID: 5896359587585996770}
+--- !u!114 &8454875498434382826
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2436409860472664003}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &2505739977565038896
 GameObject:
   m_ObjectHideFlags: 0
@@ -5091,6 +5208,7 @@ GameObject:
   - component: {fileID: 214912157799981082}
   - component: {fileID: 4263622454165372826}
   - component: {fileID: 1326700673250592028}
+  - component: {fileID: 7109719236835952350}
   m_Layer: 5
   m_Name: CardRemovalEntry_03
   m_TagString: Untagged
@@ -5222,6 +5340,18 @@ MonoBehaviour:
   _typeText: {fileID: 4996305428753692038}
   _descriptionText: {fileID: 5067722441363494210}
   _disabledReasonText: {fileID: 7958180444019957384}
+--- !u!114 &7109719236835952350
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2885059752907593597}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &2904279777037934963
 GameObject:
   m_ObjectHideFlags: 0
@@ -5866,6 +5996,7 @@ GameObject:
   - component: {fileID: 6712459043924696013}
   - component: {fileID: 4039136738263817305}
   - component: {fileID: 8448594370177069448}
+  - component: {fileID: 2991180397014311443}
   m_Layer: 5
   m_Name: ConfirmationCancelButton
   m_TagString: Untagged
@@ -5975,6 +6106,18 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &2991180397014311443
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3589688765998765186}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &3635650221105292826
 GameObject:
   m_ObjectHideFlags: 0
@@ -6304,6 +6447,7 @@ GameObject:
   - component: {fileID: 3442358310922754797}
   - component: {fileID: 1794829480291084972}
   - component: {fileID: 2834101392136817478}
+  - component: {fileID: 7365895401997482104}
   m_Layer: 5
   m_Name: CardRemovalEntry_05
   m_TagString: Untagged
@@ -6435,6 +6579,18 @@ MonoBehaviour:
   _typeText: {fileID: 1754811730034059433}
   _descriptionText: {fileID: 4494728848094277605}
   _disabledReasonText: {fileID: 4766656458066831111}
+--- !u!114 &7365895401997482104
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4013337048365439285}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &4022563683445378178
 GameObject:
   m_ObjectHideFlags: 0
@@ -6606,6 +6762,7 @@ GameObject:
   - component: {fileID: 6187464957318500793}
   - component: {fileID: 2938869528515891878}
   - component: {fileID: 6288657553431214001}
+  - component: {fileID: 6492096275012670236}
   m_Layer: 5
   m_Name: CardRemovalEntry_10
   m_TagString: Untagged
@@ -6737,6 +6894,18 @@ MonoBehaviour:
   _typeText: {fileID: 3899620172206761447}
   _descriptionText: {fileID: 6064738248375054777}
   _disabledReasonText: {fileID: 8718601400579354784}
+--- !u!114 &6492096275012670236
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4112777907948172532}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &4173051711490353569
 GameObject:
   m_ObjectHideFlags: 0
@@ -6987,6 +7156,7 @@ GameObject:
   - component: {fileID: 482773312403661676}
   - component: {fileID: 6013900225618428286}
   - component: {fileID: 8733129904217719721}
+  - component: {fileID: 6598705457951179001}
   m_Layer: 5
   m_Name: CardRemovalEntry_20
   m_TagString: Untagged
@@ -7118,6 +7288,18 @@ MonoBehaviour:
   _typeText: {fileID: 9133277387779114132}
   _descriptionText: {fileID: 4097332360327575753}
   _disabledReasonText: {fileID: 318317247792951476}
+--- !u!114 &6598705457951179001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4475846901384032124}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &4499083945691093125
 GameObject:
   m_ObjectHideFlags: 0
@@ -7605,6 +7787,7 @@ GameObject:
   - component: {fileID: 874760962085250055}
   - component: {fileID: 4023844378516578797}
   - component: {fileID: 1075388804735408621}
+  - component: {fileID: 8080245944240045099}
   m_Layer: 5
   m_Name: CardRemovalEntry_11
   m_TagString: Untagged
@@ -7736,6 +7919,18 @@ MonoBehaviour:
   _typeText: {fileID: 3540609963742445344}
   _descriptionText: {fileID: 8778983161712371174}
   _disabledReasonText: {fileID: 2309673538402744093}
+--- !u!114 &8080245944240045099
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4667626181934199019}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &4669443232880839754
 GameObject:
   m_ObjectHideFlags: 0
@@ -7985,6 +8180,7 @@ GameObject:
   - component: {fileID: 4595082422667684191}
   - component: {fileID: 1557545222729888124}
   - component: {fileID: 3252101256582621558}
+  - component: {fileID: 8388390225290163622}
   m_Layer: 5
   m_Name: ConfirmRemovalButton
   m_TagString: Untagged
@@ -8094,6 +8290,18 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &8388390225290163622
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4920608071148866781}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &4955565251120250834
 GameObject:
   m_ObjectHideFlags: 0
@@ -8894,6 +9102,7 @@ GameObject:
   - component: {fileID: 8927596795465213931}
   - component: {fileID: 1133524974297667567}
   - component: {fileID: 1095332812792019089}
+  - component: {fileID: 3073192090680951342}
   m_Layer: 5
   m_Name: CardRemovalEntry_23
   m_TagString: Untagged
@@ -9025,6 +9234,18 @@ MonoBehaviour:
   _typeText: {fileID: 5225442602802106317}
   _descriptionText: {fileID: 8676567700110299959}
   _disabledReasonText: {fileID: 2244684133784941797}
+--- !u!114 &3073192090680951342
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5539866179020226674}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &5578692296347997974
 GameObject:
   m_ObjectHideFlags: 0
@@ -9038,6 +9259,7 @@ GameObject:
   - component: {fileID: 2260104804971728660}
   - component: {fileID: 2575751920391965527}
   - component: {fileID: 8636300730826336961}
+  - component: {fileID: 805356428212248098}
   m_Layer: 5
   m_Name: CardRemovalEntry_18
   m_TagString: Untagged
@@ -9169,6 +9391,18 @@ MonoBehaviour:
   _typeText: {fileID: 1441948824614221136}
   _descriptionText: {fileID: 5217884788949797114}
   _disabledReasonText: {fileID: 8934689002549652126}
+--- !u!114 &805356428212248098
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5578692296347997974}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &5719743441301375807
 GameObject:
   m_ObjectHideFlags: 0
@@ -9181,6 +9415,7 @@ GameObject:
   - component: {fileID: 3224404492055248406}
   - component: {fileID: 7140423032827417509}
   - component: {fileID: 7371449572705870917}
+  - component: {fileID: 1705777825036575537}
   m_Layer: 5
   m_Name: SelectionCancelButton
   m_TagString: Untagged
@@ -9290,6 +9525,18 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &1705777825036575537
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5719743441301375807}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &5761694601773824945
 GameObject:
   m_ObjectHideFlags: 0
@@ -9382,6 +9629,7 @@ GameObject:
   - component: {fileID: 6112523992954886602}
   - component: {fileID: 86318378831118609}
   - component: {fileID: 5156857078758357377}
+  - component: {fileID: 5739688586428466923}
   m_Layer: 5
   m_Name: CardRemovalEntry_08
   m_TagString: Untagged
@@ -9513,6 +9761,18 @@ MonoBehaviour:
   _typeText: {fileID: 8118845834933121738}
   _descriptionText: {fileID: 2272740298778671123}
   _disabledReasonText: {fileID: 8361752679466750023}
+--- !u!114 &5739688586428466923
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5762579320064705231}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &5793008121568610440
 GameObject:
   m_ObjectHideFlags: 0
@@ -10000,6 +10260,7 @@ GameObject:
   - component: {fileID: 6541655055752366589}
   - component: {fileID: 7947765629290799339}
   - component: {fileID: 881692065762675672}
+  - component: {fileID: 3629228322204415475}
   m_Layer: 5
   m_Name: CardRemovalEntry_19
   m_TagString: Untagged
@@ -10131,6 +10392,18 @@ MonoBehaviour:
   _typeText: {fileID: 938747672077928298}
   _descriptionText: {fileID: 2012935386050248225}
   _disabledReasonText: {fileID: 2001900324399003782}
+--- !u!114 &3629228322204415475
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6243032429972931559}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &6259291588235857872
 GameObject:
   m_ObjectHideFlags: 0
@@ -10381,6 +10654,7 @@ GameObject:
   - component: {fileID: 4917806347972708530}
   - component: {fileID: 7024433575511327607}
   - component: {fileID: 603300611979253140}
+  - component: {fileID: 635730257456625823}
   m_Layer: 5
   m_Name: CardRemovalEntry_15
   m_TagString: Untagged
@@ -10512,6 +10786,18 @@ MonoBehaviour:
   _typeText: {fileID: 2320353866909802669}
   _descriptionText: {fileID: 1731057876899800032}
   _disabledReasonText: {fileID: 7069883013996856036}
+--- !u!114 &635730257456625823
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6363819553995491717}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &6404219332838613533
 GameObject:
   m_ObjectHideFlags: 0
@@ -12262,6 +12548,7 @@ GameObject:
   - component: {fileID: 1401872864715390621}
   - component: {fileID: 5497072073166789836}
   - component: {fileID: 3533228924550952470}
+  - component: {fileID: 2063912742625513791}
   m_Layer: 5
   m_Name: CardRemovalEntry_17
   m_TagString: Untagged
@@ -12393,6 +12680,18 @@ MonoBehaviour:
   _typeText: {fileID: 4787167012312691821}
   _descriptionText: {fileID: 1649028340576957968}
   _disabledReasonText: {fileID: 5897325352685878373}
+--- !u!114 &2063912742625513791
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8032961450212002299}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &8113816945105836808
 GameObject:
   m_ObjectHideFlags: 0
@@ -12959,6 +13258,7 @@ GameObject:
   - component: {fileID: 2768321723394348036}
   - component: {fileID: 2688383592036521923}
   - component: {fileID: 7037399245674479505}
+  - component: {fileID: 3425845784811634796}
   m_Layer: 5
   m_Name: CardRemovalEntry_00
   m_TagString: Untagged
@@ -13090,6 +13390,18 @@ MonoBehaviour:
   _typeText: {fileID: 8163300710371031057}
   _descriptionText: {fileID: 5961381515650155320}
   _disabledReasonText: {fileID: 8439667360031451718}
+--- !u!114 &3425845784811634796
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8529458873614862590}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &8538768178518360364
 GameObject:
   m_ObjectHideFlags: 0
@@ -13498,6 +13810,7 @@ GameObject:
   - component: {fileID: 5227166778825288681}
   - component: {fileID: 6427147577384678388}
   - component: {fileID: 5769809731784492905}
+  - component: {fileID: 2868118703128939190}
   m_Layer: 5
   m_Name: CardRemovalEntry_02
   m_TagString: Untagged
@@ -13629,6 +13942,18 @@ MonoBehaviour:
   _typeText: {fileID: 3979721306691217877}
   _descriptionText: {fileID: 1231475389829517788}
   _disabledReasonText: {fileID: 5285222450972386376}
+--- !u!114 &2868118703128939190
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8765966884121894034}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &8773575876806473300
 GameObject:
   m_ObjectHideFlags: 0
@@ -14044,6 +14369,7 @@ GameObject:
   - component: {fileID: 8016129268035414446}
   - component: {fileID: 880983858517169710}
   - component: {fileID: 4968632041103175725}
+  - component: {fileID: 1693763221211620845}
   m_Layer: 5
   m_Name: CardRemovalEntry_22
   m_TagString: Untagged
@@ -14175,6 +14501,18 @@ MonoBehaviour:
   _typeText: {fileID: 6952455301257415202}
   _descriptionText: {fileID: 4473231746371448062}
   _disabledReasonText: {fileID: 5525291541067330464}
+--- !u!114 &1693763221211620845
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9038174549102532941}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &9067660793302596474
 GameObject:
   m_ObjectHideFlags: 0
@@ -14188,6 +14526,7 @@ GameObject:
   - component: {fileID: 2972104952505773144}
   - component: {fileID: 6168855513716612110}
   - component: {fileID: 894550167843361434}
+  - component: {fileID: 8265658132803602673}
   m_Layer: 5
   m_Name: CardRemovalEntry_14
   m_TagString: Untagged
@@ -14319,6 +14658,18 @@ MonoBehaviour:
   _typeText: {fileID: 6138488418671704423}
   _descriptionText: {fileID: 2808481390148491506}
   _disabledReasonText: {fileID: 5865965548313864243}
+--- !u!114 &8265658132803602673
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9067660793302596474}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7f5881d41dfd754eb9099a0d91d676f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game::Game.UI.Rewards.CardRemovalCancelRelay
 --- !u!1 &9091878644236220472
 GameObject:
   m_ObjectHideFlags: 0

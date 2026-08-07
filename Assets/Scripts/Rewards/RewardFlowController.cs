@@ -57,10 +57,6 @@ namespace Game.Rewards
         private Vector3 _armedSafeChestPosition;
         private System.Action _safeChestCompleted;
         private ActiveRewardContext _activeReward;
-        private static readonly Queue<PendingCompletionDelivery>
-            PendingCompletionDeliveries =
-                new Queue<PendingCompletionDelivery>();
-        private static bool _isDeliveringCompletionNotifications;
         private System.Action _beforeTokenCommitForTests;
         private System.Action _afterTokenCommitForTests;
         private PlayerDeck _playerDeckOverrideForTests;
@@ -103,30 +99,6 @@ namespace Game.Rewards
             public bool InputLatched { get; set; }
             public bool TokenCommitted { get; set; }
             public bool InternalCommitCompleted { get; set; }
-        }
-
-        private readonly struct PendingCompletionDelivery
-        {
-            public PendingCompletionDelivery(long runGeneration, Action callback)
-            {
-                RunGeneration = runGeneration;
-                Callback = callback;
-            }
-
-            public long RunGeneration { get; }
-            public Action Callback { get; }
-        }
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetPendingCompletionDeliveries()
-        {
-            PendingCompletionDeliveries.Clear();
-            _isDeliveringCompletionNotifications = false;
-        }
-
-        private void OnEnable()
-        {
-            RetryPendingCompletionNotifications();
         }
 
         private void Start()
@@ -306,8 +278,6 @@ namespace Game.Rewards
 
         private void Update()
         {
-            RetryPendingCompletionNotifications();
-
             if (_armedContext != null
                 && _activeReward != null
                 && _activeReward.Source == RewardSourceKind.NormalCombat
@@ -800,10 +770,12 @@ namespace Game.Rewards
                 context.InternalCommitCompleted = playerCommitted;
                 RewardSourceKind source = context.Source;
                 Action safeChestCompleted = context.SafeChestCompleted;
-                List<PendingCompletionDelivery> completionDeliveries =
-                    CaptureCompletionDeliveries(source, safeChestCompleted);
+                List<Action> completionCallbacks = RewardCompletionNotifier.Capture(
+                    source,
+                    OnBossRewardCompleted,
+                    safeChestCompleted);
                 CloseCommittedContext();
-                QueueCompletionNotifications(completionDeliveries);
+                RewardCompletionNotifier.NotifyOnce(completionCallbacks, this);
                 if (committedFailure != null)
                 {
                     Debug.LogException(
@@ -823,12 +795,12 @@ namespace Game.Rewards
                     return;
                 }
 
-                List<PendingCompletionDelivery> completionDeliveries =
-                    CaptureCompletionDeliveries(
-                        context.Source,
-                        context.SafeChestCompleted);
+                List<Action> completionCallbacks = RewardCompletionNotifier.Capture(
+                    context.Source,
+                    OnBossRewardCompleted,
+                    context.SafeChestCompleted);
                 CloseCommittedContext();
-                QueueCompletionNotifications(completionDeliveries);
+                RewardCompletionNotifier.NotifyOnce(completionCallbacks, this);
                 Debug.LogException(
                     new InvalidOperationException(
                         "Reward removal failed after the completion token committed. Rollback is forbidden.",
@@ -934,12 +906,15 @@ namespace Game.Rewards
 
             RewardSourceKind source = context.Source;
             Action safeChestCompleted = context.SafeChestCompleted;
-            List<PendingCompletionDelivery> deliveries = !notifyBoss
+            List<Action> completionCallbacks = !notifyBoss
                 && source == RewardSourceKind.BossCombat
-                    ? new List<PendingCompletionDelivery>()
-                    : CaptureCompletionDeliveries(source, safeChestCompleted);
+                    ? new List<Action>()
+                    : RewardCompletionNotifier.Capture(
+                        source,
+                        OnBossRewardCompleted,
+                        safeChestCompleted);
             CloseCommittedContext();
-            QueueCompletionNotifications(deliveries);
+            RewardCompletionNotifier.NotifyOnce(completionCallbacks, this);
         }
 
         private void CloseCommittedContext()
@@ -997,81 +972,6 @@ namespace Game.Rewards
             }
 
             CloseCommittedContext();
-        }
-
-        private List<PendingCompletionDelivery> CaptureCompletionDeliveries(
-            RewardSourceKind source,
-            Action safeChestCompleted)
-        {
-            long runGeneration = RunProgress.CurrentRunGeneration;
-            var deliveries = new List<PendingCompletionDelivery>();
-            if (source == RewardSourceKind.BossCombat)
-            {
-                Delegate[] subscribers = OnBossRewardCompleted?.GetInvocationList();
-                for (int i = 0; subscribers != null && i < subscribers.Length; i++)
-                {
-                    deliveries.Add(new PendingCompletionDelivery(
-                        runGeneration,
-                        (Action)subscribers[i]));
-                }
-            }
-            else if (source == RewardSourceKind.SafeChest
-                && safeChestCompleted != null)
-            {
-                deliveries.Add(new PendingCompletionDelivery(
-                    runGeneration,
-                    safeChestCompleted));
-            }
-
-            return deliveries;
-        }
-
-        private void QueueCompletionNotifications(
-            IReadOnlyList<PendingCompletionDelivery> deliveries)
-        {
-            for (int i = 0; deliveries != null && i < deliveries.Count; i++)
-            {
-                PendingCompletionDeliveries.Enqueue(deliveries[i]);
-            }
-
-            RetryPendingCompletionNotifications();
-        }
-
-        public void RetryPendingCompletionNotifications()
-        {
-            if (_isDeliveringCompletionNotifications)
-            {
-                return;
-            }
-
-            _isDeliveringCompletionNotifications = true;
-            try
-            {
-                int deliveryCount = PendingCompletionDeliveries.Count;
-                for (int i = 0; i < deliveryCount; i++)
-                {
-                    PendingCompletionDelivery delivery =
-                        PendingCompletionDeliveries.Dequeue();
-                    if (delivery.RunGeneration != RunProgress.CurrentRunGeneration)
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        delivery.Callback.Invoke();
-                    }
-                    catch (Exception exception)
-                    {
-                        PendingCompletionDeliveries.Enqueue(delivery);
-                        Debug.LogException(exception, this);
-                    }
-                }
-            }
-            finally
-            {
-                _isDeliveringCompletionNotifications = false;
-            }
         }
 
         private bool CompleteOpportunity(RewardOpportunityCompletionKind completionKind)

@@ -142,24 +142,18 @@ namespace Game.EditorTools
             Transform parent)
         {
             Transform existing = parent.Find(OverlayName);
-            if (existing != null
+            bool repairsExistingPrefab = existing != null
                 && PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(
-                    existing.gameObject) == OverlayPrefabPath)
+                    existing.gameObject) == OverlayPrefabPath;
+            CardRemovalPanelPresenter presenter = EnsureOverlay(parent);
+            if (repairsExistingPrefab)
             {
-                CardRemovalPanelPresenter existingPresenter =
-                    existing.GetComponent<CardRemovalPanelPresenter>();
-                if (existingPresenter == null)
-                {
-                    throw new InvalidOperationException(
-                        "Card removal overlay prefab instance has no presenter: "
-                        + OverlayPrefabPath);
-                }
-
-                existing.SetAsLastSibling();
-                return existingPresenter;
+                PrefabUtility.ApplyPrefabInstance(
+                    presenter.gameObject,
+                    InteractionMode.AutomatedAction);
+                return presenter;
             }
 
-            CardRemovalPanelPresenter presenter = EnsureOverlay(parent);
             GameObject sceneInstance = presenter.gameObject;
             GameObject overlayPrefab = PrefabUtility.SaveAsPrefabAssetAndConnect(
                 sceneInstance,

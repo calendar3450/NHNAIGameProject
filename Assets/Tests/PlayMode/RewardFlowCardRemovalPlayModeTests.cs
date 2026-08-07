@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -23,7 +24,6 @@ namespace Game.Tests.PlayMode
         public void SetUp()
         {
             RunProgress.ResetRun();
-            ResetPendingDeliveries();
         }
 
         [TearDown]
@@ -39,7 +39,6 @@ namespace Game.Tests.PlayMode
             }
 
             _createdObjects.Clear();
-            ResetPendingDeliveries();
         }
 
         [Test]
@@ -323,147 +322,57 @@ namespace Game.Tests.PlayMode
             Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.Zero);
         }
 
-        [Test]
-        public void SafeChestCallback_ObservesCommittedDeck_AndRetryDoesNotRecommit()
+        [UnityTest]
+        public IEnumerator SafeChestCallback_ObservesCommittedDeck_AndThrowIsNotReplayed()
         {
             CardData slot = CreateSlot();
             CardData removable = CreateCard("removable");
             var playerDeck = new PlayerDeck(new[] { slot, removable });
-            RewardFlowController controller = CreateController();
-            RewardOpportunityCompletionToken token = RunProgress.BeginRewardOpportunity();
-            int attempts = 0;
-            int successfulDeliveries = 0;
-            bool immediateNextRewardSawCommittedDeck = false;
+            RewardFlowController controller = CreateController(suppressLifecycle: true);
+            int callbackCalls = 0;
+            int sideEffects = 0;
             Action completed = () =>
             {
-                attempts++;
+                callbackCalls++;
                 Assert.That(playerDeck.Cards, Is.EqualTo(new[] { slot }));
-                if (attempts == 1)
-                {
-                    throw new InvalidOperationException("first-delivery");
-                }
-
-                successfulDeliveries++;
-                RunProgress.BeginRewardOpportunity();
-                immediateNextRewardSawCommittedDeck = playerDeck.Cards.Count == 1;
+                sideEffects++;
+                throw new InvalidOperationException("single-delivery");
             };
             Configure(
                 controller,
                 playerDeck,
-                token,
+                RunProgress.BeginRewardOpportunity(),
                 CreateCandidates(removable),
                 RewardSourceKind.SafeChest,
                 completed);
             LogAssert.Expect(
                 LogType.Exception,
-                new Regex("InvalidOperationException: first-delivery"));
+                new Regex("InvalidOperationException: single-delivery"));
 
             Confirm(controller, 1, removable);
-            controller.RetryPendingCompletionNotifications();
-            controller.RetryPendingCompletionNotifications();
+            yield return null;
+            yield return null;
 
-            Assert.That(attempts, Is.EqualTo(2));
-            Assert.That(successfulDeliveries, Is.EqualTo(1));
-            Assert.That(immediateNextRewardSawCommittedDeck, Is.True);
+            Assert.That(callbackCalls, Is.EqualTo(1));
+            Assert.That(sideEffects, Is.EqualTo(1));
             Assert.That(playerDeck.Cards, Is.EqualTo(new[] { slot }));
             Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(1));
         }
 
-        [Test]
-        public void FailedSafeDelivery_SurvivesControllerDestroy_AndNewControllerRetries()
+        [UnityTest]
+        public IEnumerator BossSubscribers_AreInvokedOnce_WhenOneThrows()
         {
             CardData slot = CreateSlot();
             CardData removable = CreateCard("removable");
             var playerDeck = new PlayerDeck(new[] { slot, removable });
-            RewardFlowController firstController = CreateController();
-            int attempts = 0;
-            int successfulDeliveries = 0;
-            Action completed = () =>
-            {
-                attempts++;
-                if (attempts == 1)
-                {
-                    throw new InvalidOperationException("destroy-retry");
-                }
-
-                successfulDeliveries++;
-            };
-            Configure(
-                firstController,
-                playerDeck,
-                RunProgress.BeginRewardOpportunity(),
-                CreateCandidates(removable),
-                RewardSourceKind.SafeChest,
-                completed);
-            LogAssert.Expect(
-                LogType.Exception,
-                new Regex("InvalidOperationException: destroy-retry"));
-            Confirm(firstController, 1, removable);
-
-            UnityEngine.Object.DestroyImmediate(firstController.gameObject);
-            RewardFlowController secondController = CreateController();
-            secondController.RetryPendingCompletionNotifications();
-
-            Assert.That(attempts, Is.EqualTo(2));
-            Assert.That(successfulDeliveries, Is.EqualTo(1));
-            Assert.That(playerDeck.Cards, Is.EqualTo(new[] { slot }));
-            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(1));
-        }
-
-        [Test]
-        public void FailedDelivery_FromPreviousRunGeneration_IsDiscardedWithoutRetry()
-        {
-            CardData slot = CreateSlot();
-            CardData removable = CreateCard("removable");
-            var playerDeck = new PlayerDeck(new[] { slot, removable });
-            RewardFlowController firstController = CreateController();
-            int attempts = 0;
-            Action completed = () =>
-            {
-                attempts++;
-                throw new InvalidOperationException("stale-generation");
-            };
-            Configure(
-                firstController,
-                playerDeck,
-                RunProgress.BeginRewardOpportunity(),
-                CreateCandidates(removable),
-                RewardSourceKind.SafeChest,
-                completed);
-            LogAssert.Expect(
-                LogType.Exception,
-                new Regex("InvalidOperationException: stale-generation"));
-            Confirm(firstController, 1, removable);
-
-            RunProgress.ResetRun();
-            UnityEngine.Object.DestroyImmediate(firstController.gameObject);
-            RewardFlowController secondController = CreateController();
-            secondController.RetryPendingCompletionNotifications();
-
-            Assert.That(attempts, Is.EqualTo(1));
-            Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.Zero);
-        }
-
-        [Test]
-        public void BossSubscribers_AreQueuedSeparately_AndOnlyFailureRetries()
-        {
-            CardData slot = CreateSlot();
-            CardData removable = CreateCard("removable");
-            var playerDeck = new PlayerDeck(new[] { slot, removable });
-            RewardFlowController controller = CreateController();
+            RewardFlowController controller = CreateController(suppressLifecycle: true);
             int firstCalls = 0;
-            int secondAttempts = 0;
-            int secondSuccesses = 0;
+            int secondCalls = 0;
             controller.OnBossRewardCompleted += () => firstCalls++;
             controller.OnBossRewardCompleted += () =>
             {
-                secondAttempts++;
-                if (secondAttempts == 1)
-                {
-                    throw new InvalidOperationException("boss-second");
-                }
-
-                secondSuccesses++;
+                secondCalls++;
+                throw new InvalidOperationException("boss-second");
             };
             Configure(
                 controller,
@@ -476,11 +385,11 @@ namespace Game.Tests.PlayMode
                 new Regex("InvalidOperationException: boss-second"));
 
             Confirm(controller, 1, removable);
-            controller.RetryPendingCompletionNotifications();
+            yield return null;
+            yield return null;
 
             Assert.That(firstCalls, Is.EqualTo(1));
-            Assert.That(secondAttempts, Is.EqualTo(2));
-            Assert.That(secondSuccesses, Is.EqualTo(1));
+            Assert.That(secondCalls, Is.EqualTo(1));
             Assert.That(RunProgress.CompletedRewardOpportunityCount, Is.EqualTo(1));
         }
 
@@ -506,10 +415,15 @@ namespace Game.Tests.PlayMode
             Assert.That(playerDeck.Cards, Is.EqualTo(new[] { slot, removable }));
         }
 
-        private RewardFlowController CreateController()
+        private RewardFlowController CreateController(bool suppressLifecycle = false)
         {
             var gameObject = new GameObject("RewardFlowControllerTest");
             _createdObjects.Add(gameObject);
+            if (suppressLifecycle)
+            {
+                gameObject.SetActive(false);
+            }
+
             return gameObject.AddComponent<RewardFlowController>();
         }
 
@@ -641,13 +555,5 @@ namespace Game.Tests.PlayMode
             field.SetValue(target, value);
         }
 
-        private static void ResetPendingDeliveries()
-        {
-            MethodInfo reset = typeof(RewardFlowController).GetMethod(
-                "ResetPendingCompletionDeliveries",
-                BindingFlags.Static | BindingFlags.NonPublic);
-            Assert.That(reset, Is.Not.Null);
-            reset.Invoke(null, null);
-        }
     }
 }

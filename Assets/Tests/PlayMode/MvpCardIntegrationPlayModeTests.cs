@@ -491,6 +491,84 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator PermanentRemoval_RebuildsTheNextCardSessionWithoutRemovedCard()
+        {
+            yield return LoadScene();
+            ActionBattleController battle = Find<ActionBattleController>();
+            BattleModeController mode = Find<BattleModeController>();
+            CardDuelRunner runner = Find<CardDuelRunner>();
+            yield return WaitForBattleContext(battle);
+
+            EnemyController target = battle.ActiveRoom.Enemies[0];
+            EnterCardMode(mode, target);
+            Assert.That(runner.Session, Is.Not.Null);
+
+            int removalIndex = -1;
+            CardData removedCandidate = null;
+            for (int index = 0; index < runner.PlayerDeck.Cards.Count; index++)
+            {
+                CardData candidate = runner.PlayerDeck.Cards[index];
+                if (candidate != null
+                    && candidate.Id != BasicAttackCardCatalog.SlotCardId
+                    && CountCards(runner.PlayerDeck.Cards, candidate.Id) == 1)
+                {
+                    removalIndex = index;
+                    removedCandidate = candidate;
+                    break;
+                }
+            }
+
+            Assert.That(removedCandidate, Is.Not.Null);
+            CardModeSession firstSession = runner.Session;
+            BlockRuntime playerBlock = ReadNonPublicProperty<BlockRuntime>(
+                firstSession,
+                "PlayerBlockRuntime");
+            BlockRuntime enemyBlock = ReadNonPublicProperty<BlockRuntime>(
+                firstSession,
+                "EnemyBlockRuntime");
+            EnemyActionData enemyAction = target.CurrentAction != null
+                ? target.CurrentAction
+                : target.Data.ActionList[0];
+
+            runner.EndDuel();
+            Assert.That(
+                runner.PlayerDeck.TryRemoveAt(
+                    removalIndex,
+                    removedCandidate,
+                    out CardData removedCard,
+                    out PermanentDeckRemovalFailureReason failureReason),
+                Is.True,
+                failureReason.ToString());
+            Assert.That(removedCard, Is.SameAs(removedCandidate));
+
+            Assert.That(
+                runner.StartDuel(
+                    battle.Context,
+                    target.State,
+                    enemyAction,
+                    target.Data.CardPattern,
+                    battle.WeaponInventory,
+                    battle.DamageResolver,
+                    ReadPrivateField<BasicAttackCardCatalog>(
+                        mode,
+                        "_basicAttackCardCatalog"),
+                    ReadPrivateField<BasicAttackDeckResolver>(
+                        mode,
+                        "_basicAttackDeckResolver"),
+                    playerBlock,
+                    enemyBlock),
+                Is.True);
+
+            Assert.That(runner.Session, Is.Not.Null);
+            Assert.That(
+                CountRuntimeCards(runner.Deck, removedCandidate.Id),
+                Is.Zero);
+            Assert.That(
+                CaptureRuntimeDeckOrder(runner.Deck),
+                Has.Count.EqualTo(runner.PlayerDeck.Cards.Count));
+        }
+
+        [UnityTest]
         public IEnumerator PlayerDies_DefeatCleansSessionAndRemainsStable()
         {
             yield return LoadScene();
@@ -844,6 +922,16 @@ namespace Game.Tests.PlayMode
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(field, Is.Not.Null, fieldName + " is missing.");
             return field.GetValue(owner) as T;
+        }
+
+        private static T ReadNonPublicProperty<T>(object owner, string propertyName)
+            where T : class
+        {
+            PropertyInfo property = owner.GetType().GetProperty(
+                propertyName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(property, Is.Not.Null, propertyName + " is missing.");
+            return property.GetValue(owner) as T;
         }
 
         private static void RemoveDevice(InputDevice device)

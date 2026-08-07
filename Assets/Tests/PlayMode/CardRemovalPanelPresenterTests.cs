@@ -5,6 +5,7 @@ using System.Reflection;
 using Game.Cards;
 using Game.UI.Rewards;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -210,6 +211,46 @@ namespace Game.Tests.PlayMode
         }
 
         [Test]
+        public void Show_ExpandsRowsBeyondAuthoredCapacity_AndKeepsStableIndex()
+        {
+            CardRemovalPanelPresenter presenter = CreatePresenter(2, out Harness ui);
+            var deck = new List<CardData> { CreateSlotCard() };
+            for (int index = 1; index < 25; index++)
+            {
+                deck.Add(CreateCard(
+                    "card.dynamic." + index,
+                    "동적 카드 " + index,
+                    "효과",
+                    1,
+                    CardType.Utility));
+            }
+
+            int confirmedIndex = -1;
+            CardData confirmedCard = null;
+            Assert.That(
+                presenter.Show(
+                    Evaluate(deck),
+                    (index, card) =>
+                    {
+                        confirmedIndex = index;
+                        confirmedCard = card;
+                    },
+                    () => { }),
+                Is.True);
+
+            CardRemovalEntryView[] rows =
+                ui.Content.GetComponentsInChildren<CardRemovalEntryView>(true);
+            Assert.That(rows, Has.Length.EqualTo(25));
+            CardRemovalEntryView last = Array.Find(rows, row => row.Index == 24);
+            Assert.That(last, Is.Not.Null);
+            last.Selectable.GetComponent<Button>().onClick.Invoke();
+            ui.Confirm.onClick.Invoke();
+
+            Assert.That(confirmedIndex, Is.EqualTo(24));
+            Assert.That(confirmedCard, Is.SameAs(deck[24]));
+        }
+
+        [Test]
         public void FocusedEntry_BelowViewport_AutoScrollsIntoView()
         {
             Create("EventSystem", typeof(EventSystem));
@@ -301,6 +342,103 @@ namespace Game.Tests.PlayMode
                     InputSystem.RemoveDevice(keyboard);
                 }
             }
+        }
+
+        [UnityTest]
+        public IEnumerator InputSystemGamepadCancel_UsesTheSameCancellationPath()
+        {
+            GameObject eventSystemObject = Create(
+                "EventSystem",
+                typeof(EventSystem),
+                typeof(InputSystemUIInputModule));
+            eventSystemObject.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            CardRemovalPanelPresenter presenter = CreatePresenter(2, out _);
+            CardData[] deck =
+            {
+                CreateSlotCard(),
+                CreateCard("card.gamepad", "게임패드 대상", "효과", 1, CardType.Utility)
+            };
+            int cancelled = 0;
+            Gamepad gamepad = null;
+            try
+            {
+                gamepad = InputSystem.AddDevice<Gamepad>();
+                gamepad.MakeCurrent();
+                yield return null;
+                Assert.That(
+                    presenter.Show(Evaluate(deck), (_, __) => { }, () => cancelled++),
+                    Is.True);
+
+                InputSystem.QueueStateEvent(
+                    gamepad,
+                    new GamepadState().WithButton(GamepadButton.B));
+                yield return null;
+                InputSystem.QueueStateEvent(gamepad, new GamepadState());
+                yield return null;
+
+                Assert.That(cancelled, Is.EqualTo(1));
+            }
+            finally
+            {
+                if (gamepad != null && gamepad.added)
+                {
+                    InputSystem.RemoveDevice(gamepad);
+                }
+            }
+        }
+
+        [Test]
+        public void ProductionPrefab_OpensAndDrivesSerializedRemovalControls()
+        {
+            const string prefabPath = "Assets/Prefabs/UI/CardRemovalOverlay.prefab";
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            Assert.That(prefab, Is.Not.Null);
+            Create("EventSystem", typeof(EventSystem));
+            GameObject instance = UnityEngine.Object.Instantiate(prefab);
+            created.Add(instance);
+            CardRemovalPanelPresenter presenter =
+                instance.GetComponent<CardRemovalPanelPresenter>();
+            Assert.That(presenter, Is.Not.Null);
+
+            CardData[] deck =
+            {
+                CreateSlotCard(),
+                CreateCard("card.production", "실제 Prefab 카드", "효과", 1, CardType.Utility)
+            };
+            int confirmedIndex = -1;
+            CardData confirmedCard = null;
+            int cancelled = 0;
+            Assert.That(
+                presenter.Show(
+                    Evaluate(deck),
+                    (index, card) =>
+                    {
+                        confirmedIndex = index;
+                        confirmedCard = card;
+                    },
+                    () => cancelled++),
+                Is.True);
+
+            CardRemovalEntryView removable = Array.Find(
+                instance.GetComponentsInChildren<CardRemovalEntryView>(true),
+                row => row.Index == 1);
+            Assert.That(removable, Is.Not.Null);
+            removable.Selectable.GetComponent<Button>().onClick.Invoke();
+            Button confirm = ReadPrivateField<Button>(presenter, "_confirmButton");
+            confirm.onClick.Invoke();
+            Assert.That(confirmedIndex, Is.EqualTo(1));
+            Assert.That(confirmedCard, Is.SameAs(deck[1]));
+
+            Assert.That(
+                presenter.Show(Evaluate(deck), (_, __) => { }, () => cancelled++),
+                Is.True);
+            ReadPrivateField<Button>(presenter, "_selectionCancelButton")
+                .onClick.Invoke();
+            Assert.That(cancelled, Is.EqualTo(1));
+            presenter.ShowFailure("카드 상태가 변경되었습니다. 다시 선택해 주세요.");
+            Assert.That(
+                ReadPrivateField<GameObject>(presenter, "_failureBanner").activeSelf,
+                Is.True);
         }
 
         [Test]
@@ -539,6 +677,16 @@ namespace Game.Tests.PlayMode
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(method, Is.Not.Null, methodName);
             method.Invoke(target, null);
+        }
+
+        private static T ReadPrivateField<T>(object target, string fieldName)
+            where T : class
+        {
+            FieldInfo field = target.GetType().GetField(
+                fieldName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null, fieldName);
+            return field.GetValue(target) as T;
         }
 
         private readonly struct Harness

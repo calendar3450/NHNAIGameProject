@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Game.Cards;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace Game.UI.Rewards
@@ -12,7 +11,7 @@ namespace Game.UI.Rewards
     /// Owns only card-removal selection and confirmation presentation. The reward
     /// controller remains responsible for validation, mutation, and completion.
     /// </summary>
-    public sealed class CardRemovalPanelPresenter : MonoBehaviour
+    public sealed class CardRemovalPanelPresenter : MonoBehaviour, ICancelHandler
     {
         private const float CompactRowHeight = 104f;
         private const float StandardRowHeight = 120f;
@@ -70,6 +69,7 @@ namespace Game.UI.Rewards
                 return false;
             }
 
+            EnsureCancelRelays();
             RegisterListeners();
             Hide();
             return true;
@@ -98,14 +98,15 @@ namespace Game.UI.Rewards
                 || onCancelled == null
                 || onConfirmationStarted == null
                 || !HasReferences()
-                || entries.Count == 0
-                || entries.Count > _entries.Length)
+                || entries.Count == 0)
             {
                 Debug.LogError(
                     "[CardRemovalPanelPresenter] 표시 가능한 평가 목록과 콜백이 필요합니다.",
                     this);
                 return false;
             }
+
+            EnsureEntryCapacity(entries.Count);
 
             _onConfirmed = onConfirmed;
             _onCancelled = onCancelled;
@@ -210,6 +211,11 @@ namespace Game.UI.Rewards
 
         private void OnEnable()
         {
+            if (HasReferences())
+            {
+                EnsureCancelRelays();
+            }
+
             RegisterListeners();
         }
 
@@ -243,16 +249,17 @@ namespace Game.UI.Rewards
 
             EnsureFocusInsideActivePanel();
             EnsureFocusedEntryVisible();
-            Keyboard keyboard = Keyboard.current;
-            if (keyboard == null)
+        }
+
+        public void OnCancel(BaseEventData eventData)
+        {
+            if (!_isOverlayOpen || _inputLatched)
             {
                 return;
             }
 
-            if (keyboard.escapeKey.wasPressedThisFrame)
-            {
-                CancelOverlay();
-            }
+            eventData?.Use();
+            CancelOverlay();
         }
 
         private void HandleEntrySelected(int index, CardData card)
@@ -499,6 +506,52 @@ namespace Game.UI.Rewards
                 row.anchoredPosition = new Vector2(0f, -index * rowHeight);
                 row.sizeDelta = new Vector2(0f, rowHeight - 8f);
             }
+        }
+
+        private void EnsureEntryCapacity(int requiredCount)
+        {
+            if (requiredCount <= _entries.Length)
+            {
+                return;
+            }
+
+            int previousCount = _entries.Length;
+            CardRemovalEntryView template = _entries[previousCount - 1];
+            Array.Resize(ref _entries, requiredCount);
+            for (int index = previousCount; index < requiredCount; index++)
+            {
+                CardRemovalEntryView view = Instantiate(template, _entryContent);
+                view.name = $"Entry_{index}";
+                view.Unbind();
+                view.gameObject.SetActive(false);
+                _entries[index] = view;
+                EnsureCancelRelay(view.Selectable);
+            }
+        }
+
+        private void EnsureCancelRelays()
+        {
+            for (int index = 0; index < _entries.Length; index++)
+            {
+                EnsureCancelRelay(_entries[index].Selectable);
+            }
+
+            EnsureCancelRelay(_selectionCancelButton);
+            EnsureCancelRelay(_confirmButton);
+            EnsureCancelRelay(_confirmationCancelButton);
+        }
+
+        private void EnsureCancelRelay(Selectable selectable)
+        {
+            if (selectable == null)
+            {
+                return;
+            }
+
+            CardRemovalCancelRelay relay =
+                selectable.GetComponent<CardRemovalCancelRelay>()
+                ?? selectable.gameObject.AddComponent<CardRemovalCancelRelay>();
+            relay.Bind(CancelOverlay);
         }
 
         private bool HasReferences()
