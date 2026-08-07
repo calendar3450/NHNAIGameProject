@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Game.Battle;
 using Game.ActionMode;
 using Game.Core.Runtime;
+using Game.Enemies;
 using Game.GameFlow;
 using Game.GameFlow.ProceduralLevel;
 using Game.Infrastructure;
@@ -24,6 +25,7 @@ namespace Game.Tests.PlayMode
     public sealed class ProceduralLevelScenePlayModeTests
     {
         private const string ScenePath = "Assets/Scenes/Development/Dev_ProceduralLevel.unity";
+        private const string GameScenePath = "Assets/Scenes/Game.unity";
 
         [UnityTearDown]
         public IEnumerator RestoreGlobalStateAndUnloadScene()
@@ -31,15 +33,18 @@ namespace Game.Tests.PlayMode
             Time.timeScale = 1f;
             RunProgress.ResetRun();
 
-            Scene proceduralScene = SceneManager.GetSceneByPath(ScenePath);
-            if (proceduralScene.IsValid() && proceduralScene.isLoaded)
+            foreach (string scenePath in new[] { ScenePath, GameScenePath })
             {
-                Scene cleanupScene = SceneManager.CreateScene("ProceduralLevelTestCleanup");
-                SceneManager.SetActiveScene(cleanupScene);
-                AsyncOperation unload = SceneManager.UnloadSceneAsync(proceduralScene);
-                if (unload != null)
+                Scene proceduralScene = SceneManager.GetSceneByPath(scenePath);
+                if (proceduralScene.IsValid() && proceduralScene.isLoaded)
                 {
-                    yield return unload;
+                    Scene cleanupScene = SceneManager.CreateScene("ProceduralLevelTestCleanup");
+                    SceneManager.SetActiveScene(cleanupScene);
+                    AsyncOperation unload = SceneManager.UnloadSceneAsync(proceduralScene);
+                    if (unload != null)
+                    {
+                        yield return unload;
+                    }
                 }
             }
 
@@ -446,10 +451,10 @@ namespace Game.Tests.PlayMode
             Assert.That(battle.ActiveRoom.Enemies, Is.Not.Empty);
 
             ProceduralMinimapPresenter minimap = Object.FindAnyObjectByType<ProceduralMinimapPresenter>();
-            Assert.That(minimap.IsVisibleForCurrentMode, Is.True);
+            Assert.That(minimap.IsVisibleForCurrentMode, Is.False);
             CanvasGroup minimapCanvas = GameObject.Find("ProceduralMinimapPanel")
                 .GetComponent<CanvasGroup>();
-            Assert.That(minimapCanvas.alpha, Is.EqualTo(1f));
+            Assert.That(minimapCanvas.alpha, Is.Zero);
 
             BattleModeController mode = Object.FindAnyObjectByType<BattleModeController>();
             MethodInfo enterCardMode = typeof(BattleModeController).GetMethod(
@@ -467,6 +472,75 @@ namespace Game.Tests.PlayMode
             Assert.That(Object.FindObjectsByType<CardView>(FindObjectsInactive.Exclude), Has.Length.EqualTo(5));
             Assert.That(minimap.IsVisibleForCurrentMode, Is.False);
             Assert.That(minimapCanvas.alpha, Is.Zero);
+
+            foreach (EnemyState enemy in battle.Context.EnemyStates.Where(enemy => !enemy.IsDead))
+            {
+                enemy.ApplyDamage(enemy.MaxHealth);
+            }
+
+            for (int frame = 0; frame < 10 && battle.ActiveRoom != null; frame++)
+            {
+                yield return null;
+            }
+
+            Assert.That(battle.ActiveRoom, Is.Null);
+            Assert.That(battle.Context.BattleResult, Is.EqualTo(BattleResult.Victory));
+            Assert.That(minimap.IsVisibleForCurrentMode, Is.True);
+            yield return null;
+            Assert.That(minimapCanvas.alpha, Is.EqualTo(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator GameScene_MinimapUsesVisitedFrontierAndFinalMarkerHierarchy()
+        {
+            Scene scene = EditorSceneManager.LoadSceneInPlayMode(
+                GameScenePath,
+                new LoadSceneParameters(LoadSceneMode.Single));
+            ProceduralLevelCoordinator coordinator = null;
+            for (int frame = 0; frame < 180; frame++)
+            {
+                coordinator = Object.FindObjectsByType<ProceduralLevelCoordinator>(
+                        FindObjectsInactive.Exclude)
+                    .FirstOrDefault(candidate => candidate.gameObject.scene == scene);
+                if (coordinator != null && coordinator.CurrentPlan != null)
+                {
+                    break;
+                }
+
+                yield return null;
+            }
+
+            Assert.That(coordinator, Is.Not.Null);
+            yield return null;
+
+            ProceduralMinimapPresenter minimap = Object.FindObjectsByType<ProceduralMinimapPresenter>(
+                    FindObjectsInactive.Include)
+                .Single(candidate => candidate.gameObject.scene == scene);
+            DungeonFloorPlan plan = coordinator.CurrentPlan;
+            RoomExplorationState exploration = coordinator.Exploration;
+            var expectedRooms = exploration.VisitedRoomIds
+                .Concat(exploration.VisitedRoomIds.SelectMany(plan.NeighbourRoomIds))
+                .ToHashSet();
+            Assert.That(minimap.Snapshot.Rooms.Select(room => room.RoomId), Is.EquivalentTo(expectedRooms));
+            Assert.That(minimap.Snapshot.Corridors.All(corridor =>
+            {
+                DungeonConnectionPlan connection = plan.ConnectionById(corridor.ConnectionId);
+                return exploration.VisitedRoomIds.Contains(connection.FirstRoomId)
+                    || exploration.VisitedRoomIds.Contains(connection.SecondRoomId);
+            }), Is.True);
+
+            Transform markerRoot = scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                .Single(candidate => candidate.name == "Markers");
+            Transform template = markerRoot.Find("UnknownRoomMarkerTemplate");
+            Transform player = markerRoot.Find("PlayerMarker");
+            Assert.That(template, Is.Not.Null);
+            Assert.That(player, Is.Not.Null);
+            Assert.That(template.Find("BossRoomIcon"), Is.Not.Null);
+            Assert.That(template.Find("SafeChestRoomIcon"), Is.Not.Null);
+            Transform playerDot = player.Find("PlayerDot");
+            Assert.That(playerDot, Is.Not.Null);
+            Assert.That(playerDot.localRotation, Is.EqualTo(Quaternion.identity));
         }
 
         [UnityTest]

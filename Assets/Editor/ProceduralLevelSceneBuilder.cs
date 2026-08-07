@@ -27,6 +27,7 @@ namespace Game.EditorTools
     public static class ProceduralLevelSceneBuilder
     {
         public const string ScenePath = "Assets/Scenes/Development/Dev_ProceduralLevel.unity";
+        public const string GameScenePath = "Assets/Scenes/Game.unity";
         public const string EncounterSettingsPath =
             "Assets/ScriptableObjects/Combat/NormalEnemyEncounterSettings.asset";
         public const string EncounterCatalogPath =
@@ -44,8 +45,53 @@ namespace Game.EditorTools
         private const string RewardTablePath = "Assets/ScriptableObjects/Rewards/RewardTable_Normal.asset";
         private const string BossRewardTablePath = "Assets/ScriptableObjects/Rewards/RewardTable_Boss.asset";
         private const string DoorSpritePath = "Assets/Art/Sprites/Environment/temple_door.png";
+        private const string BossMarkerSpritePath =
+            "Assets/Art/Sprites/Enemies/boss_warlord_idle_sheet.png";
+        private const string BossMarkerSpriteName = "boss_warlord_idle_0";
+        private const string SafeChestMarkerSpritePath = "Assets/Resources/Sprites/reward_chest.png";
+        private const string PlayerMarkerSpritePath = "UI/Skin/Knob.psd";
         private const string TileFolder = "Assets/Art/Tiles/Temple";
         private static readonly int[] FloorTileWeights = { 35, 24, 18, 12, 8, 3 };
+
+        [MenuItem("Tools/Procedural Level/Apply Minimap Navigation Visuals To Open Scene")]
+        public static void ApplyMinimapNavigationVisualsToOpenScene()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                throw new InvalidOperationException("Minimap Scene authoring is unavailable in Play Mode.");
+            }
+
+            Scene scene = SceneManager.GetActiveScene();
+            if (!scene.IsValid() || !scene.isLoaded
+                || (scene.path != GameScenePath && scene.path != ScenePath))
+            {
+                throw new InvalidOperationException(
+                    $"Open {GameScenePath} or {ScenePath} as the active Scene before authoring the minimap.");
+            }
+
+            ProceduralMinimapPresenter[] presenters = scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<ProceduralMinimapPresenter>(true))
+                .ToArray();
+            if (presenters.Length != 1)
+            {
+                throw new InvalidOperationException(
+                    $"Expected exactly one ProceduralMinimapPresenter in {scene.path}, found {presenters.Length}.");
+            }
+
+            bool changed = ApplyMinimapNavigationVisuals(presenters[0]);
+            if (changed)
+            {
+                EditorUtility.SetDirty(presenters[0]);
+                EditorSceneManager.MarkSceneDirty(scene);
+            }
+
+            Selection.activeObject = presenters[0];
+            Debug.Log(
+                changed
+                    ? $"[ProceduralLevelSceneBuilder] Applied minimap navigation visuals to {scene.path}."
+                    : $"[ProceduralLevelSceneBuilder] Minimap navigation visuals already match {scene.path}.",
+                presenters[0]);
+        }
 
         internal static bool BuildForPromotion()
         {
@@ -599,9 +645,10 @@ namespace Game.EditorTools
             markerTemplate.rectTransform.sizeDelta = new Vector2(28f, 28f);
             markerTemplate.gameObject.SetActive(false);
             Text playerMarker = CreateMinimapText(
-                markerRoot, "PlayerMarker", "P", 20, FontStyle.Bold);
+                markerRoot, "PlayerMarker", string.Empty, 20, FontStyle.Bold);
             playerMarker.rectTransform.sizeDelta = new Vector2(28f, 28f);
             playerMarker.color = new Color(0.2f, 1f, 0.95f);
+            ApplyMinimapNavigationVisuals(markerTemplate, playerMarker);
 
             presenter.ConfigureUi(
                 canvasGroup,
@@ -610,6 +657,183 @@ namespace Game.EditorTools
                 markerRoot,
                 markerTemplate,
                 playerMarker);
+        }
+
+        private static bool ApplyMinimapNavigationVisuals(ProceduralMinimapPresenter presenter)
+        {
+            var serialized = new SerializedObject(presenter);
+            Text markerTemplate = serialized.FindProperty("_markerTemplate")?.objectReferenceValue as Text;
+            Text playerMarker = serialized.FindProperty("_playerMarker")?.objectReferenceValue as Text;
+            if (markerTemplate == null || playerMarker == null)
+            {
+                throw new InvalidOperationException(
+                    "ProceduralMinimapPresenter must retain its Text marker template and player marker references.");
+            }
+
+            return ApplyMinimapNavigationVisuals(markerTemplate, playerMarker);
+        }
+
+        private static bool ApplyMinimapNavigationVisuals(Text markerTemplate, Text playerMarker)
+        {
+            Sprite bossSprite = AssetDatabase.LoadAllAssetsAtPath(BossMarkerSpritePath)
+                .OfType<Sprite>()
+                .SingleOrDefault(sprite => sprite.name == BossMarkerSpriteName)
+                ?? throw new InvalidOperationException(
+                    $"Missing sprite {BossMarkerSpriteName} at {BossMarkerSpritePath}.");
+            Sprite safeChestSprite = RequireAsset<Sprite>(SafeChestMarkerSpritePath);
+            Sprite playerSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>(PlayerMarkerSpritePath)
+                ?? throw new InvalidOperationException($"Missing built-in sprite: {PlayerMarkerSpritePath}");
+
+            bool changed = SetText(markerTemplate, "?");
+            changed |= SetText(playerMarker, string.Empty);
+            changed |= ConfigureMarkerImage(
+                markerTemplate.transform,
+                "BossRoomIcon",
+                bossSprite,
+                new Vector2(20f, 20f),
+                Color.white,
+                false);
+            changed |= ConfigureMarkerImage(
+                markerTemplate.transform,
+                "SafeChestRoomIcon",
+                safeChestSprite,
+                new Vector2(20f, 20f),
+                Color.white,
+                false);
+            changed |= ConfigureMarkerImage(
+                playerMarker.transform,
+                "PlayerDot",
+                playerSprite,
+                new Vector2(12f, 12f),
+                new Color(0.2f, 1f, 0.95f),
+                true);
+            changed |= SetLocalRotation(playerMarker.rectTransform, Quaternion.identity);
+            return changed;
+        }
+
+        private static bool ConfigureMarkerImage(
+            Transform parent,
+            string name,
+            Sprite sprite,
+            Vector2 size,
+            Color color,
+            bool active)
+        {
+            Transform[] matches = parent.Cast<Transform>()
+                .Where(child => child.name == name)
+                .ToArray();
+            if (matches.Length > 1)
+            {
+                throw new InvalidOperationException($"Duplicate minimap marker child: {name}");
+            }
+
+            bool changed = false;
+            GameObject markerObject;
+            if (matches.Length == 0)
+            {
+                markerObject = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                markerObject.transform.SetParent(parent, false);
+                changed = true;
+            }
+            else
+            {
+                markerObject = matches[0].gameObject;
+            }
+
+            RectTransform rect = markerObject.GetComponent<RectTransform>()
+                ?? throw new InvalidOperationException($"Minimap marker child {name} must use RectTransform.");
+            Image image = markerObject.GetComponent<Image>()
+                ?? throw new InvalidOperationException($"Minimap marker child {name} must use Image.");
+            Vector2 centered = new Vector2(0.5f, 0.5f);
+            if (rect.anchorMin != centered)
+            {
+                rect.anchorMin = centered;
+                changed = true;
+            }
+
+            if (rect.anchorMax != centered)
+            {
+                rect.anchorMax = centered;
+                changed = true;
+            }
+
+            if (rect.pivot != centered)
+            {
+                rect.pivot = centered;
+                changed = true;
+            }
+
+            if (rect.anchoredPosition != Vector2.zero)
+            {
+                rect.anchoredPosition = Vector2.zero;
+                changed = true;
+            }
+
+            if (rect.sizeDelta != size)
+            {
+                rect.sizeDelta = size;
+                changed = true;
+            }
+
+            if (rect.localScale != Vector3.one)
+            {
+                rect.localScale = Vector3.one;
+                changed = true;
+            }
+            changed |= SetLocalRotation(rect, Quaternion.identity);
+            if (image.sprite != sprite)
+            {
+                image.sprite = sprite;
+                changed = true;
+            }
+
+            if (image.color != color)
+            {
+                image.color = color;
+                changed = true;
+            }
+
+            if (!image.preserveAspect)
+            {
+                image.preserveAspect = true;
+                changed = true;
+            }
+
+            if (image.raycastTarget)
+            {
+                image.raycastTarget = false;
+                changed = true;
+            }
+
+            if (markerObject.activeSelf != active)
+            {
+                markerObject.SetActive(active);
+                changed = true;
+            }
+
+            return changed;
+        }
+
+        private static bool SetText(Text text, string value)
+        {
+            if (text.text == value)
+            {
+                return false;
+            }
+
+            text.text = value;
+            return true;
+        }
+
+        private static bool SetLocalRotation(Transform transform, Quaternion value)
+        {
+            if (transform.localRotation == value)
+            {
+                return false;
+            }
+
+            transform.localRotation = value;
+            return true;
         }
 
         private static Text CreateMinimapText(

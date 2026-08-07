@@ -23,6 +23,7 @@ namespace Game.Tests.EditMode
     public sealed class ProceduralLevelSceneStructureTests
     {
         private const string ScenePath = "Assets/Scenes/Development/Dev_ProceduralLevel.unity";
+        private const string GameScenePath = "Assets/Scenes/Game.unity";
 
         [Test]
         public void Scene_IsEmptyBasedDedicatedManifestWithoutLegacyRooms()
@@ -149,6 +150,7 @@ namespace Game.Tests.EditMode
             Assert.That(playerMarker.fontSize, Is.EqualTo(20));
             Assert.That(unknownMarker.rectTransform.sizeDelta, Is.EqualTo(new Vector2(28f, 28f)));
             Assert.That(playerMarker.rectTransform.sizeDelta, Is.EqualTo(new Vector2(28f, 28f)));
+            AssertMinimapNavigationVisuals(unknownMarker, playerMarker);
 
             var materializerObject = new SerializedObject(materializer);
             AssertArrayReferences(materializerObject, "_theme._floorTiles");
@@ -267,6 +269,69 @@ namespace Game.Tests.EditMode
             {
                 Assert.That(GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(gameObject), Is.Zero, gameObject.name);
             }
+        }
+
+        [Test]
+        public void GameScene_IsFinalAuthorityForMinimapNavigationVisuals()
+        {
+            Scene scene = EditorSceneManager.OpenScene(GameScenePath, OpenSceneMode.Single);
+            ProceduralMinimapPresenter presenter = FindComponents<ProceduralMinimapPresenter>(scene).Single();
+            var serialized = new SerializedObject(presenter);
+            AssertReference(serialized, "_canvasGroup");
+            AssertReference(serialized, "_mapImage");
+            AssertReference(serialized, "_content");
+            AssertReference(serialized, "_markerRoot");
+            AssertReference(serialized, "_markerTemplate");
+            AssertReference(serialized, "_playerMarker");
+
+            Text unknownMarker = serialized.FindProperty("_markerTemplate")
+                .objectReferenceValue as Text;
+            Text playerMarker = serialized.FindProperty("_playerMarker")
+                .objectReferenceValue as Text;
+            Assert.That(unknownMarker, Is.Not.Null);
+            Assert.That(playerMarker, Is.Not.Null);
+            AssertMinimapNavigationVisuals(unknownMarker, playerMarker);
+        }
+
+        private static void AssertMinimapNavigationVisuals(Text unknownMarker, Text playerMarker)
+        {
+            Assert.That(unknownMarker.text, Is.EqualTo("?"));
+            Assert.That(playerMarker.text, Is.Empty);
+
+            Image boss = unknownMarker.transform.Find("BossRoomIcon")?.GetComponent<Image>();
+            Image safeChest = unknownMarker.transform.Find("SafeChestRoomIcon")?.GetComponent<Image>();
+            Image playerDot = playerMarker.transform.Find("PlayerDot")?.GetComponent<Image>();
+            AssertSemanticMarkerImage(boss, new Vector2(20f, 20f), Color.white);
+            AssertSemanticMarkerImage(safeChest, new Vector2(20f, 20f), Color.white);
+            AssertSemanticMarkerImage(
+                playerDot,
+                new Vector2(12f, 12f),
+                new Color(0.2f, 1f, 0.95f));
+            Assert.That(boss.sprite.name, Is.EqualTo("boss_warlord_idle_0"));
+            Assert.That(AssetDatabase.GetAssetPath(boss.sprite),
+                Is.EqualTo("Assets/Art/Sprites/Enemies/boss_warlord_idle_sheet.png"));
+            Assert.That(AssetDatabase.GetAssetPath(safeChest.sprite),
+                Is.EqualTo("Assets/Resources/Sprites/reward_chest.png"));
+            Assert.That(playerDot.sprite,
+                Is.SameAs(AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd")));
+            Assert.That(boss.gameObject.activeSelf, Is.False);
+            Assert.That(safeChest.gameObject.activeSelf, Is.False);
+            Assert.That(playerDot.gameObject.activeSelf, Is.True);
+            Assert.That(playerMarker.rectTransform.localRotation, Is.EqualTo(Quaternion.identity));
+        }
+
+        private static void AssertSemanticMarkerImage(
+            Image image,
+            Vector2 expectedSize,
+            Color expectedColor)
+        {
+            Assert.That(image, Is.Not.Null);
+            Assert.That(image.sprite, Is.Not.Null);
+            Assert.That(image.rectTransform.sizeDelta, Is.EqualTo(expectedSize));
+            Assert.That(image.preserveAspect, Is.True);
+            Assert.That(image.raycastTarget, Is.False);
+            Assert.That(image.color, Is.EqualTo(expectedColor));
+            Assert.That(image.rectTransform.localRotation, Is.EqualTo(Quaternion.identity));
         }
 
         private static void AssertReference(SerializedObject serializedObject, string propertyPath)

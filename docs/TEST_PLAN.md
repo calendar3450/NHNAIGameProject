@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 1.9.3 |
-| 최종 수정일 | 2026-08-07 17:33 KST |
+| 버전 | 2.0.0 |
+| 최종 수정일 | 2026-08-07 18:46 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 및 액션 회귀 검토) |
@@ -2422,7 +2422,7 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 | DUNGEON-E-017 | 결정론적 예산·fallback | 동일 Seed의 후보 횟수·선택 결과가 동일하고 예산 소진 시 새 탐색 loop 없이 Seed별 검증 완료 fallback 선택 |
 | DUNGEON-E-018 | 보상 기회 계산 | 일반 전투 12~17회와 안전 상자 1회를 합쳐 보스 전 completion 기회가 13~18회이며 보스 보상 완료 뒤에만 출구 활성화 |
 | DUNGEON-E-019 | 안개 공개 집합 | 방 진입은 방·테두리 hard cell만 공개하고 fade가 판정을 넓히지 않으며 실제 통과 corridor cell/segment만 영구 공개 |
-| DUNGEON-E-020 | 미니맵 snapshot | 방문 방은 실루엣, 인접 미확인 방은 일반 표식과 전체 연결선, 보스는 비색상 표식이며 카드 모드에서 표시만 숨김 |
+| DUNGEON-E-020 | 미니맵 탐색·가시성 | 표시 방은 모든 visited와 그 direct neighbour의 정확한 합집합이고 2-hop은 제외한다. 실제 edge 중 양 끝 visible·한쪽 이상 visited만 전체 corridor로 표시하며 preview-preview는 제외한다. 일반 preview `?`, Boss·SafeChest 의미 이미지, 무방향 원형 player를 검증하고 `ActiveRoom != null` 전체 수명에는 숨긴다. |
 | DUNGEON-E-021 | 바닥 타일 가중 선택 | 같은 Seed·cell은 같은 타일을 선택하고 다른 Seed는 충분히 다른 분포를 만들며 35:24:18:12:8:3 목표 비율과 잘못된 가중치 거절을 검증 |
 | DUNGEON-E-022 | 미니맵 축소 레이아웃 | 1280×720과 1920×1080에서 패널 434×314, 콘텐츠 407×257, 우측·상단 여백 20을 유지하고 제목 22·표식 20·표식 rect 28×28은 보존 |
 | DUNGEON-E-023 | 면적 경계값 | `WalkableCells.Count` 775/776/819/820/847/848/881/882가 초소형/소형/중형/대형/초대형 경계에 정확히 배치 |
@@ -2473,14 +2473,24 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 - 미진입 방·Backdrop·통로는 안개 상태이며 방 진입 시 방·테두리가 선명해지고 벽
   바깥 3~4타일 fade가 자연스럽게 이어진다. 공개 판정 경계는 정확히 유지하고 지나간
   corridor는 영구 공개한다. 클리어방은 재방문해도 밝다.
-- 미니맵은 방문 방의 실제 실루엣과 인접 미확인 일반 표식·전체 연결선을 표시한다.
-  corridor 이동 중에는 출발 방이 current를 유지하고 플레이어 표식만 이동하며,
-  목적 방 진입 순간 실루엣으로 바뀐다. 카드 모드에서는 미니맵이 숨겨지고 복귀 시
-  동일 탐색 snapshot으로 복원된다.
+- 미니맵은 모든 방문 방의 실제 실루엣과 각 방문 방의 1-hop frontier를 표시하며 과거
+  분기로 돌아간 뒤에도 다른 visited 방의 frontier를 보존한다. 2-hop 방과 preview끼리의
+  연결선은 표시하지 않고, 표시한 연결은 생성된 corridor cell 전체를 유지한다.
+- 일반 미확인 방은 `?`, 보스와 안전 상자는 각각 `boss_warlord_idle_0`과 닫힌 보상 상자
+  이미지로 표시한다. 특수 방 진입 revision에는 이미지가 남지 않고 visited 실루엣으로
+  전환되며 marker pool을 재사용해도 이전 종류 이미지가 남지 않아야 한다.
+- corridor 이동 중에는 출발 방이 current를 유지하고 무방향 원형 플레이어 점만 이동한다.
+  `ActiveRoom != null`인 액션·카드·전환·승패 정산 전체 기간에는 즉시 숨김 상태이고 다음
+  render frame까지 alpha 0이 된다. 승리·준비 실패·floor abort로 null이 되면 첫 표시 frame에
+  숨김 중 이동한 최신 위치로 복원하며, active 방을 유지하는 패배에서는 계속 숨긴다.
 - Edit/Play 상태 모두에서 legacy 방·타일맵·포털·직렬화 Room 참조가 0개이고 생성 root,
   탐색 상태와 Room event 구독이 재생성 뒤 한 세트만 남아야 한다.
 - 생성 로딩 중 월드·HUD·미니맵이 보이지 않고 입력이 차단되며, 검증 완료 뒤 모두
   한 번에 활성화된다. 실패 시 부분 생성 월드를 노출하지 않고 재시도 가능한 오류를 보인다.
+- 최종 자동·수동 인수는 `Assets/Scenes/Game.unity`에서 수행하고
+  `Assets/Scenes/Development/Dev_ProceduralLevel.unity` 결과는 보조 회귀로만 사용한다.
+  두 Scene에서 frozen Presenter 참조와 `BossRoomIcon`, `SafeChestRoomIcon`, `PlayerDot`
+  구조·sprite·크기·비율 보존·raycast 비활성을 확인한다.
 - 1280×720과 1920×1080에서 방·Backdrop·문·corridor·pit·보스 표식·미니맵과 액션 HUD의
   체력·탄약·재장전, 화염방사기 투사체, 플레이어 sprite·animation, 최신 카드 UI를 캡처한다.
   대표 직행의 Start 제어 가능 시점부터 보스 처치 보상 등장까지 10~15분과 생성 시간을
@@ -2567,6 +2577,7 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 2.0.0 | 2026-08-07 18:46 KST | visited 1-hop frontier와 preview edge privacy, 보스·안전 상자 이미지, `ActiveRoom` 수명 및 Game 최종 인수 Gate 추가 | 이서영 |
 | 1.9.3 | 2026-08-07 17:33 KST | 벽면 opening·Basic full basis 연속성과 floor underlay world-aligned 회귀 계약 분리 | 이서영 |
 | 1.9.2 | 2026-08-07 15:39 KST | 방향성 벽의 열린 면·벽 진행 방향 보존과 Collapsed wall·underlay 동일 transform 회귀 계약 반영 | 이서영 |
 | 1.9.1 | 2026-08-07 07:12 KST | Crack·Moss 전역 연결 성분 최대 3셀 회귀 계약과 강제 경계 fixture 반영 | 이서영 |

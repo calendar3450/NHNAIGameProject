@@ -1,17 +1,19 @@
-# 절차적 레벨 Temple 벽 시각 다양화 진행 기록
+# 절차적 레벨 생성 진행 기록
 
 ## 문서 정보
 
-- 문서 상태: 최종 코드·시각 검증 완료, progress-only delivery identity 갱신
-- 버전: 1.3.0
+- 문서 상태: DUNGEON-018 최종 검증 완료 / DUNGEON-019 후보 구현 완료·루트 Unity 검증 대기
+- 버전: 1.4.0
 - 큰 기능 단위: 절차적 레벨 생성
 - 최초 작성일: 2026-08-07
-- 최종 수정 시간: 2026-08-07 18:14 KST
+- 최종 수정 시간: 2026-08-07 18:46 KST
 - 담당자: 이서영
 - 필수 공유 대상: 민정기 (액션 모드 절차 레벨 시각·충돌 회귀 검토)
-- 관련 브랜치 또는 작업 범위: `bugfix/temple-wall-inward-collapse`, 검증 코드 후보
-  `fe81ae7a23c365f5fc0dded8738169d805f1b3ee`, Task-ID
-  `temple-wall-inward-collapse-fix`, DUNGEON-018 / U1~U3 후속 방향·무늬 연속성 수정
+- 관련 브랜치 또는 작업 범위: `bugfix/temple-wall-inward-collapse`, root-validated delivery
+  `f42c9e7219b8ccc0efe80adfb069915fd878496a`, Task-ID
+  `temple-wall-inward-collapse-fix`, DUNGEON-018 / U1~U3 후속 방향·무늬 연속성 수정;
+  `feature/procedural-minimap-navigation-v2`, Task-ID `procedural-minimap-navigation-v2`,
+  DUNGEON-019 후보 구현과 Scene finalization·Unity 검증 대기
 
 ## 변경 파일과 구현 내용
 
@@ -40,19 +42,39 @@
 - 공식 문서 묶음으로 `CONTENT_DATA.md`, `TECH_ARCHITECTURE.md`, `TEST_PLAN.md`,
   `DEVELOPMENT_PLAN.md`를 같은 변경 범위에서 동기화했다.
 
-## Inspector와 기존 연결
+## DUNGEON-019 후보 구현
+
+- 모든 visited 방과 각 visited 방의 direct neighbour를 합친 1-hop frontier를 계산한다.
+  실제 graph edge의 양 끝이 visible이고 최소 한쪽이 visited인 경우만 전체 corridor
+  geometry를 표시해 preview-preview edge와 2-hop 구조를 숨긴다.
+- 미방문 일반 방은 기존 `?`를 유지하고 Boss는
+  `boss_warlord_idle_sheet.png`의 `boss_warlord_idle_0`, SafeChest는
+  `reward_chest.png`를 사용하는 자식 `Image`로 구분한다. 방문 revision에는 의미 이미지를
+  제거하고 visited silhouette만 남긴다.
+- `ProceduralMinimapPresenter`의 기존 serialized `Text` 필드와 `ConfigureUi` signature를
+  유지했다. player marker의 부모 Text는 빈 값이고 `UI/Skin/Knob.psd`를 사용하는 12×12
+  원형 `PlayerDot`이 위치만 표시한다.
+- `ActionBattleController.ActiveRoom != null`인 전체 기간에 미니맵을 숨기고 null이 되는
+  첫 표시 frame에 최신 플레이어 위치와 탐색 snapshot을 복원한다.
+- `ProceduralLevelSceneBuilder`에 현재 열린 Game 또는 Dev Scene의 기존 marker hierarchy만
+  멱등 보정하는 root 전용 authoring entry를 추가했다. 이 worktree에서는 Scene, `.meta`,
+  Unity Editor를 변경하거나 실행하지 않았다.
+- 정책·frozen interface·Game/Dev 구조·PlayMode 기대값을 승인된 EditMode·PlayMode 테스트에
+  반영했다. Unity 컴파일과 Test Runner 결과는 아직 없으며 루트 overlay 검증이 필요하다.
+
+## DUNGEON-018 Inspector와 기존 연결
 
 - 새 수동 Inspector 연결은 없다. `Game.unity`의 기존 Temple theme 벽 배열 여섯 항목을
   역할 이름과 순서로 검증해 사용한다.
 - 기존 floor·wall Tilemap과 Collider 배선은 유지한다. 언더레이는 runtime 생성 시
   materializer가 준비 root 아래에 생성하고 기존 원자적 준비·교체 수명주기를 따른다.
 
-## 최종 Unity 검증 기준과 결과
+## DUNGEON-018 최종 Unity 검증 기준과 결과
 
 루트가 exact 12/12 overlay로 검증한 코드 후보는
-`fe81ae7a23c365f5fc0dded8738169d805f1b3ee`이다. 이 문서 갱신은 코드 blob을 바꾸지 않는
-progress-only 후속 commit이며, 최종 `validation_commit`은 루트가 코드 blob 동일성과 문서를
-검토한 뒤 새 delivery HEAD로 별도 기록한다.
+`fe81ae7a23c365f5fc0dded8738169d805f1b3ee`이며, 문서 정규화까지 포함해 확정한
+root-validated delivery HEAD와 `validation_commit`은
+`f42c9e7219b8ccc0efe80adfb069915fd878496a`이다.
 
 - 검증 환경: Unity `6000.5.4f1`.
 - 최종 Scene: `Assets/Scenes/Game.unity`, active/loaded/clean.
@@ -87,13 +109,26 @@ progress-only 후속 commit이며, 최종 `validation_commit`은 루트가 코�
 - 기존 양 해상도 캡처와 `game-0p05-*` 결과는 이전 후보의 역사적 시각 근거이며 현재
   `fe81ae7`의 최종 근접 시각 근거로 사용하지 않는다.
 
-## 상위 명세 변경
+## DUNGEON-018 상위 명세 변경
 
 - 해당 없음. 이번 갱신은 확정된 구현·검증 현황만 기록하며 게임 규칙, 상태 전환,
   아키텍처 또는 콘텐츠 수치를 변경하지 않는다.
 
+## DUNGEON-019 상위 명세 변경
+
+- `GAME_DESIGN.md`, `GAME_STATE_FLOW.md`, `TECH_ARCHITECTURE.md`, `TEST_PLAN.md`,
+  `DEVELOPMENT_PLAN.md`를 visited frontier, edge privacy, 의미 이미지, `ActiveRoom` 가시성,
+  Game 최종 권위와 Dev 보조 회귀 계약으로 동기화했다.
+- 전투 수치, 콘텐츠 수치, 카드 효과, 방 topology·geometry·Collider·안개 공개 규칙은
+  변경하지 않았다.
+
 ## 미실행 항목과 남은 위험
 
+- DUNGEON-019의 `validation_commit`은 pending이다. 루트에서 candidate overlay, 컴파일,
+  Console, 집중 EditMode·PlayMode와 영향 회귀, Game hierarchy·참조, 실제 탐색 수동 동작,
+  1280×720·1920×1080 시각 검토를 완료해야 한다.
+- `boss_warlord_idle_0`의 20×20 판독성과 두 의미 이미지·`?`·player dot의 형태 구분은
+  실제 Game 캡처 전에는 확정하지 않는다. Dev Scene 결과만으로 완료를 판정하지 않는다.
 - Web 빌드와 브라우저 검증은 실행하지 않았으며 이번 DUNGEON-018 완료 Gate에는 요구되지 않았다.
 - 시각 리뷰 범위는 Seed 42의 북쪽·서쪽 1920x1080 근접 검토다. 다른 Seed·카메라 구성의 미술 다양성은
   이후 콘텐츠 조정 시 별도로 표본화할 수 있다.
@@ -104,6 +139,7 @@ progress-only 후속 commit이며, 최종 `validation_commit`은 루트가 코�
 
 | 버전 | 수정 시간 | 담당자 | 변경 내용 |
 |---|---|---|---|
+| 1.4.0 | 2026-08-07 18:46 KST | 이서영 | DUNGEON-018 root-validated `f42c9e7` 보존과 DUNGEON-019 visited frontier·특수 방 의미 이미지·ActiveRoom 후보 구현 및 루트 Game Unity 검증 대기 상태 통합 |
 | 1.3.0 | 2026-08-07 18:14 KST | 이서영 | fe81ae7 exact overlay의 compile·Console·17/17·1/1·6/6 및 Seed 42 북·서 근접 시각 PASS 기록, b2fc047 결과 역사화 |
 | 1.2.1 | 2026-08-07 08:55 KST | 이서영 | 방향 안전성 보정 이후 최종 캡처 명시와 과거 game-0p05 캡처 이력 분리 |
 | 1.2.0 | 2026-08-07 08:50 KST | 이서영 | b2fc047 최종 검증 기준, 관련 회귀 75/75, Game Seed 42 수치, 두 해상도 시각·correctness/testing PASS 기록 |

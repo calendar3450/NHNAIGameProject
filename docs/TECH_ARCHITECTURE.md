@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 1.7.2 |
-| 최종 수정일 | 2026-08-07 17:33 KST |
+| 버전 | 1.8.0 |
+| 최종 수정일 | 2026-08-07 18:46 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체 피해, 일반 조우 상태기·배치·꺾쇠 통합) |
@@ -2536,18 +2536,28 @@ HUD를 비활성 상태로 구성하고 Tilemap·Collider·trigger·안개·미�
 공개 corridor cell/segment와 revision을 소유하고, `AdjacentPreview`는 current graph
 이웃에서 파생한다. room trigger는 목적 방 내부 진입 시에만 current를 변경한다.
 안개 presenter는 정확한 hard cell 공개 집합과 별개로 벽 바깥 3~4타일 alpha fade를
-렌더링한다. 미니맵 presenter는 revision 기반 snapshot을 캐시하고 방문 방 실루엣,
-인접 미확인 표식·전체 연결선, corridor 위 플레이어 위치를 표시한다. 모드 전환 presenter는
-카드 모드에서 미니맵을 숨기되 탐색 상태는 변경하지 않는다. 미니맵은 해상도에 따라
-비례 확대하지 않는 434×314 canvas unit 패널과 407×257 콘텐츠 영역을 사용하고,
-화면 우측·상단에서 각각 20 canvas unit 여백을 유지한다.
+렌더링한다. `ProceduralMinimapPolicy`는 상태를 변경하지 않고 모든 visited 방과 각 visited
+방의 직접 이웃을 합쳐 표시 방을 계산한다. 실제 graph edge의 양 끝이 표시되고 최소 한쪽이
+visited인 경우에만 corridor 전체 geometry를 snapshot에 포함해 preview끼리의 연결은 감춘다.
+
+`ProceduralMinimapPresenter`는 revision 기반 snapshot을 캐시하고 방문 방 실루엣, 일반
+미확인 `?`, 보스·안전 상자 의미 이미지와 corridor 위 플레이어 위치를 표시한다. 기존
+serialized `Text _markerTemplate`, `Text _playerMarker`와 `ConfigureUi(..., Text, Text)` 계약은
+유지하고, 의미 이미지와 원형 player dot은 해당 Text의 고정 이름 자식 `Image`로 배선한다.
+플레이어 표식은 위치만 읽고 facing·입력·회전을 사용하지 않는다. `ActionBattleController.ActiveRoom`
+이 non-null인 전체 수명 동안 canvas를 숨기고 null이 되는 첫 표시 frame에 최신 플레이어 위치와
+같은 탐색 snapshot을 복원한다. 미니맵은 해상도에 따라 비례 확대하지 않는 434×314 canvas
+unit 패널과 407×257 콘텐츠 영역을 사용하고 화면 우측·상단에서 각각 20 canvas unit 여백을
+유지한다.
 
 안개·조명·미니맵·문 presenter는 같은 plan·탐색 snapshot을 읽으며 전투·보상 상태를
 복제하지 않는다. 문 표현은 열림·전투 잠금·클리어 후 해제를 색 이외의 형태로도
 구분하고 Collider 상태와 같은 프레임에 갱신한다. 보스 door와 미니맵 marker도 색각에
-의존하지 않는 silhouette 또는 icon을 사용한다. 이 Scene은 빈 Scene에서 전용 Editor
-builder로 구성하고 `Dev_Integration.unity` 복사, legacy world 숨김 또는 튜토리얼 전환을
-가정하지 않는다. builder는 반복 실행해도 생성 root·HUD·서비스를 중복 생성하지 않는다.
+의존하지 않는 silhouette 또는 icon을 사용한다. 최종 배선과 런타임 검증 권위는
+`Assets/Scenes/Game.unity`이며 `Dev_ProceduralLevel.unity`는 보조 회귀 하네스다. 기존 Scene의
+미니맵 hierarchy를 보존하는 Editor authoring helper와 빈 Dev Scene builder는 같은 이미지
+계약을 멱등 적용하고 Scene 저장은 호출자가 소유한다. `Dev_Integration.unity` 복사, legacy
+world 숨김 또는 튜토리얼 전환을 가정하지 않는다.
 
 `ActionBattleController`는 런타임 생성 Room을 중복 없이 등록·해제하고, 현재 방의
 조우 귀속 증원 상태기를 조정한다. 상태 순서는
@@ -2613,6 +2623,7 @@ runtime profile·prefab map을 파생하며 누락·중복·잘못된 연결은 
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.8.0 | 2026-08-07 18:46 KST | visited 1-hop 미니맵 정책, preview edge privacy, frozen Text와 자식 의미 Image, `ActiveRoom` 가시성 및 Game 최종 authoring 경계 추가 | 이서영 |
 | 1.7.2 | 2026-08-07 17:33 KST | 벽면 opening·인접 벽 무늬 동일 basis와 floor underlay world-aligned 계약 분리 | 이서영 |
 | 1.7.1 | 2026-08-07 15:39 KST | 방향성 Collapsed wall·underlay 동일 transform과 벽 진행 무늬 연속성 계약 반영 | 이서영 |
 | 1.7.0 | 2026-08-07 06:42 KST | 결정론적 `ProceduralWallVisualPolicy`, 벽 역할 fail-fast 검증과 `WallUnderlayTilemap` 투영·geometry 불변 소유권 추가 | 이서영 |
