@@ -37,6 +37,8 @@ namespace Game.Tests.EditMode
             "Assets/ScriptableObjects/Rewards/RewardRemovalPolicy.asset";
         private const string CardRemovalOverlayPrefabPath =
             "Assets/Prefabs/UI/CardRemovalOverlay.prefab";
+        private const string CardRemovalCardPrefabPath =
+            "Assets/Prefabs/UI/CardRemovalCardView.prefab";
         private const string CardsFolder = "Assets/ScriptableObjects/Cards/";
         private const string EffectsFolder = "Assets/ScriptableObjects/CardEffects/";
         private const string BasicEnemyActionPath =
@@ -487,7 +489,7 @@ namespace Game.Tests.EditMode
                     BindingFlags.Static | BindingFlags.NonPublic);
                 Assert.That(ensureOverlay, Is.Not.Null);
                 CardRemovalPanelPresenter repaired =
-                    ensureOverlay.Invoke(null, new object[] { parent.transform })
+                    ensureOverlay.Invoke(null, new object[] { brokenOverlay })
                     as CardRemovalPanelPresenter;
 
                 Assert.That(repaired, Is.SameAs(brokenPresenter));
@@ -495,6 +497,16 @@ namespace Game.Tests.EditMode
                 Assert.That(
                     ReadPrivateField<CardRemovalEntryView[]>(repaired, "_entries"),
                     Has.Length.EqualTo(24));
+
+                GameObject removalCardPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                    CardRemovalCardPrefabPath);
+                Assert.That(removalCardPrefab, Is.Not.Null);
+                Assert.That(
+                    removalCardPrefab.GetComponent<Game.UI.Cards.CardView>().enabled,
+                    Is.False);
+                Assert.That(
+                    removalCardPrefab.GetComponent<CardRemovalEntryView>(),
+                    Is.Not.Null);
             }
             finally
             {

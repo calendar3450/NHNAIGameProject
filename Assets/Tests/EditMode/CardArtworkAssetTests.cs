@@ -28,7 +28,12 @@ namespace Game.Tests.EditMode
             Expected("card.incendiary_round", "art_card_incendiary_round.png"),
             Expected("card.fuel_injection", "art_card_fuel_injection.png"),
             Expected("card.ignite", "art_card_ignite.png"),
-            Expected("card.incinerate", "art_card_incinerate.png")
+            Expected("card.incinerate", "art_card_incinerate.png"),
+            Expected("card.basic_attack.shotgun", "art_card_basic_attack_shotgun.png"),
+            Expected("card.basic_attack.sniper", "art_card_basic_attack_sniper.png"),
+            Expected(
+                "card.basic_attack.grenade_launcher",
+                "art_card_basic_attack_grenade_launcher.png")
         };
 
         [Test]
@@ -79,8 +84,8 @@ namespace Game.Tests.EditMode
                 Assert.That(settings.spriteMeshType, Is.EqualTo(SpriteMeshType.FullRect));
             }
 
-            Assert.That(paths, Has.Count.EqualTo(10));
-            Assert.That(guids, Has.Count.EqualTo(10));
+            Assert.That(paths, Has.Count.EqualTo(13));
+            Assert.That(guids, Has.Count.EqualTo(13));
         }
 
         [Test]
@@ -91,6 +96,9 @@ namespace Game.Tests.EditMode
                 "card.basic_attack.sniper",
                 "card.basic_attack.rifle",
                 "card.basic_attack.flamethrower",
+                "card.basic_attack.shotgun",
+                "card.basic_attack.grenade_launcher",
+                "card.basic_attack.handgun",
                 "card.basic_defense",
                 "card.extra_draw",
                 "card.slow",

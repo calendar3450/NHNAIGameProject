@@ -1,59 +1,81 @@
 using System;
 using Game.Cards;
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Game.UI.Rewards
 {
     /// <summary>
-    /// Presents one permanent-deck entry. Eligibility and the stable deck index come
-    /// exclusively from <see cref="PermanentDeckRemovalEvaluation"/>.
+    /// Presents one permanent-deck instance with the production card visual hierarchy.
+    /// Eligibility and the stable deck index come exclusively from the removal policy.
     /// </summary>
-    public sealed class CardRemovalEntryView : MonoBehaviour
+    public sealed class CardRemovalEntryView :
+        MonoBehaviour,
+        IPointerEnterHandler,
+        IPointerExitHandler,
+        ISelectHandler,
+        IDeselectHandler
     {
         [SerializeField] private Button _selectButton;
-        [SerializeField] private Text _nameText;
-        [SerializeField] private Text _costText;
-        [SerializeField] private Text _typeText;
-        [SerializeField] private Text _descriptionText;
-        [SerializeField] private Text _disabledReasonText;
+        [SerializeField] private Image _artworkImage;
+        [SerializeField] private TMP_Text _nameText;
+        [SerializeField] private TMP_Text _costText;
+        [SerializeField] private TMP_Text _descriptionText;
+        [SerializeField] private GameObject _disabledOverlay;
+        [SerializeField] private TMP_Text _disabledReasonText;
+        [SerializeField] private GameObject _focusFrame;
+        [SerializeField] private Sprite _missingArtwork;
 
         private PermanentDeckRemovalEvaluation _entry;
         private Action<int, CardData> _onSelected;
         private bool _isBound;
         private bool _listenerRegistered;
+        private bool _isHovered;
+        private bool _isSelected;
 
         public Selectable Selectable => _selectButton;
         public bool IsEligible => _isBound && _entry.IsEligible;
         public int Index => _entry.Index;
         public CardData Card => _entry.Card;
+        public Sprite DisplayedArtwork => _artworkImage != null ? _artworkImage.sprite : null;
 
         public bool Initialize(
             Button selectButton,
-            Text nameText,
-            Text costText,
-            Text typeText,
-            Text descriptionText,
-            Text disabledReasonText)
+            Image artworkImage,
+            TMP_Text nameText,
+            TMP_Text costText,
+            TMP_Text descriptionText,
+            GameObject disabledOverlay,
+            TMP_Text disabledReasonText,
+            GameObject focusFrame,
+            Sprite missingArtwork)
         {
             if (selectButton == null
+                || artworkImage == null
                 || nameText == null
                 || costText == null
-                || typeText == null
                 || descriptionText == null
-                || disabledReasonText == null)
+                || disabledOverlay == null
+                || disabledReasonText == null
+                || focusFrame == null
+                || missingArtwork == null)
             {
-                Debug.LogError("[CardRemovalEntryView] 모든 UI 참조가 필요합니다.", this);
+                Debug.LogError("[CardRemovalEntryView] 모든 카드 UI 참조가 필요합니다.", this);
                 return false;
             }
 
             UnregisterListener();
             _selectButton = selectButton;
+            _artworkImage = artworkImage;
             _nameText = nameText;
             _costText = costText;
-            _typeText = typeText;
             _descriptionText = descriptionText;
+            _disabledOverlay = disabledOverlay;
             _disabledReasonText = disabledReasonText;
+            _focusFrame = focusFrame;
+            _missingArtwork = missingArtwork;
             NormalizeText();
             Refresh();
             return true;
@@ -86,7 +108,33 @@ namespace Game.UI.Rewards
             _entry = default;
             _onSelected = null;
             _isBound = false;
+            _isHovered = false;
+            _isSelected = false;
             Refresh();
+        }
+
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            _isHovered = true;
+            RefreshFocusFrame();
+        }
+
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            _isHovered = false;
+            RefreshFocusFrame();
+        }
+
+        public void OnSelect(BaseEventData eventData)
+        {
+            _isSelected = true;
+            RefreshFocusFrame();
+        }
+
+        public void OnDeselect(BaseEventData eventData)
+        {
+            _isSelected = false;
+            RefreshFocusFrame();
         }
 
         private void OnEnable()
@@ -98,6 +146,8 @@ namespace Game.UI.Rewards
         private void OnDisable()
         {
             UnregisterListener();
+            _isHovered = false;
+            _isSelected = false;
         }
 
         private void OnDestroy()
@@ -124,18 +174,23 @@ namespace Game.UI.Rewards
 
             CardData card = _isBound ? _entry.Card : null;
             _nameText.text = card != null ? card.DisplayName : string.Empty;
-            _costText.text = card != null ? $"비용 {card.Cost}" : string.Empty;
-            _typeText.text = card != null ? $"타입 {card.CardType}" : string.Empty;
+            _costText.text = card != null ? card.Cost.ToString() : string.Empty;
             _descriptionText.text = card != null
                 ? card.Description ?? string.Empty
                 : string.Empty;
-            _disabledReasonText.text = _isBound && !_entry.IsEligible
+            _artworkImage.sprite = card != null && card.Artwork != null
+                ? card.Artwork
+                : _missingArtwork;
+            _artworkImage.enabled = card != null;
+
+            bool disabled = _isBound && !_entry.IsEligible;
+            _disabledReasonText.text = disabled
                 ? GetDisabledReason(_entry.FailureReason)
                 : string.Empty;
-            _disabledReasonText.gameObject.SetActive(
-                _isBound && !_entry.IsEligible);
+            _disabledOverlay.SetActive(disabled);
             _selectButton.interactable =
                 _isBound && _entry.IsEligible && _onSelected != null;
+            RefreshFocusFrame();
         }
 
         private void RegisterListener()
@@ -167,34 +222,35 @@ namespace Game.UI.Rewards
         private bool HasReferences()
         {
             return _selectButton != null
+                && _artworkImage != null
                 && _nameText != null
                 && _costText != null
-                && _typeText != null
                 && _descriptionText != null
-                && _disabledReasonText != null;
+                && _disabledOverlay != null
+                && _disabledReasonText != null
+                && _focusFrame != null
+                && _missingArtwork != null;
         }
 
         private void NormalizeText()
         {
-            Configure(_nameText, 18, 24, TextAnchor.MiddleLeft);
-            Configure(_costText, 14, 18, TextAnchor.MiddleCenter);
-            Configure(_typeText, 14, 18, TextAnchor.MiddleCenter);
-            Configure(_descriptionText, 13, 18, TextAnchor.MiddleLeft);
-            Configure(_disabledReasonText, 13, 17, TextAnchor.MiddleLeft);
+            _nameText.enableWordWrapping = true;
+            _nameText.overflowMode = TextOverflowModes.Ellipsis;
+            _costText.enableWordWrapping = false;
+            _costText.overflowMode = TextOverflowModes.Overflow;
+            _descriptionText.enableWordWrapping = true;
+            _descriptionText.overflowMode = TextOverflowModes.Truncate;
+            _disabledReasonText.enableWordWrapping = true;
+            _disabledReasonText.overflowMode = TextOverflowModes.Truncate;
         }
 
-        private static void Configure(
-            Text text,
-            int minimumSize,
-            int maximumSize,
-            TextAnchor alignment)
+        private void RefreshFocusFrame()
         {
-            text.alignment = alignment;
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Truncate;
-            text.resizeTextForBestFit = true;
-            text.resizeTextMinSize = minimumSize;
-            text.resizeTextMaxSize = maximumSize;
+            if (_focusFrame != null)
+            {
+                _focusFrame.SetActive(
+                    _isBound && _entry.IsEligible && (_isHovered || _isSelected));
+            }
         }
 
         private static string GetDisabledReason(

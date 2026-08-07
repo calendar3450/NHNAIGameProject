@@ -13,8 +13,10 @@ namespace Game.UI.Rewards
     /// </summary>
     public sealed class CardRemovalPanelPresenter : MonoBehaviour, ICancelHandler
     {
-        private const float CompactRowHeight = 104f;
-        private const float StandardRowHeight = 120f;
+        private const float CardWidth = 224f;
+        private const float CardHeight = 336f;
+        private const float CardGap = 16f;
+        private const float ContentPadding = 16f;
 
         [SerializeField] private GameObject _selectionPanel;
         [SerializeField] private ScrollRect _scrollRect;
@@ -37,6 +39,7 @@ namespace Game.UI.Rewards
         private bool _isOverlayOpen;
         private bool _inputLatched;
         private bool _listenersRegistered;
+        private int _columnCount = 1;
 
         public bool Initialize(
             GameObject selectionPanel,
@@ -142,8 +145,13 @@ namespace Game.UI.Rewards
                 }
             }
 
+            Canvas.ForceUpdateCanvases();
+            if (_scrollRect.viewport != null)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(_scrollRect.viewport);
+            }
+
             ApplyResponsiveLayout();
-            ConfigureSelectionNavigation();
             SelectFirstEligible();
             return true;
         }
@@ -422,7 +430,8 @@ namespace Game.UI.Rewards
 
             float currentOffset =
                 (1f - Mathf.Clamp01(_scrollRect.verticalNormalizedPosition)) * overflow;
-            float rowTop = -focusedRow.anchoredPosition.y;
+            float rowTop = -focusedRow.anchoredPosition.y
+                - focusedRow.rect.height * focusedRow.pivot.y;
             float rowBottom = rowTop + focusedRow.rect.height;
             float desiredOffset = currentOffset;
             if (rowTop < currentOffset)
@@ -440,17 +449,81 @@ namespace Game.UI.Rewards
 
         private void ConfigureSelectionNavigation()
         {
-            var focusables = new List<Selectable>();
+            var eligible = new List<int>();
             for (int index = 0; index < _visibleEntryCount; index++)
             {
                 if (_entries[index].IsEligible)
                 {
-                    focusables.Add(_entries[index].Selectable);
+                    eligible.Add(index);
                 }
             }
 
-            focusables.Add(_selectionCancelButton);
-            ConfigureNavigationLoop(focusables);
+            for (int position = 0; position < eligible.Count; position++)
+            {
+                int entryIndex = eligible[position];
+                Selectable current = _entries[entryIndex].Selectable;
+                Navigation navigation = current.navigation;
+                navigation.mode = Navigation.Mode.Explicit;
+                navigation.selectOnLeft = FindEligibleHorizontal(entryIndex, -1)
+                    ?? _selectionCancelButton;
+                navigation.selectOnRight = FindEligibleHorizontal(entryIndex, 1)
+                    ?? _selectionCancelButton;
+                navigation.selectOnUp = FindEligibleVertical(entryIndex, -1)
+                    ?? _selectionCancelButton;
+                navigation.selectOnDown = FindEligibleVertical(entryIndex, 1)
+                    ?? _selectionCancelButton;
+                current.navigation = navigation;
+            }
+
+            Navigation cancelNavigation = _selectionCancelButton.navigation;
+            cancelNavigation.mode = Navigation.Mode.Explicit;
+            Selectable first = eligible.Count > 0
+                ? _entries[eligible[0]].Selectable
+                : _selectionCancelButton;
+            Selectable last = eligible.Count > 0
+                ? _entries[eligible[eligible.Count - 1]].Selectable
+                : _selectionCancelButton;
+            cancelNavigation.selectOnUp = last;
+            cancelNavigation.selectOnDown = first;
+            cancelNavigation.selectOnLeft = last;
+            cancelNavigation.selectOnRight = first;
+            _selectionCancelButton.navigation = cancelNavigation;
+        }
+
+        private Selectable FindEligibleHorizontal(int entryIndex, int direction)
+        {
+            int rowStart = entryIndex / _columnCount * _columnCount;
+            int rowEnd = Mathf.Min(rowStart + _columnCount, _visibleEntryCount);
+            for (int index = entryIndex + direction;
+                 index >= rowStart && index < rowEnd;
+                 index += direction)
+            {
+                if (_entries[index].IsEligible)
+                {
+                    return _entries[index].Selectable;
+                }
+            }
+
+            return null;
+        }
+
+        private Selectable FindEligibleVertical(int entryIndex, int direction)
+        {
+            int column = entryIndex % _columnCount;
+            int row = entryIndex / _columnCount + direction;
+            int rowCount = Mathf.CeilToInt((float)_visibleEntryCount / _columnCount);
+            while (row >= 0 && row < rowCount)
+            {
+                int candidate = row * _columnCount + column;
+                if (candidate < _visibleEntryCount && _entries[candidate].IsEligible)
+                {
+                    return _entries[candidate].Selectable;
+                }
+
+                row += direction;
+            }
+
+            return null;
         }
 
         private void ConfigureConfirmationNavigation()
@@ -484,28 +557,47 @@ namespace Game.UI.Rewards
                 return;
             }
 
-            RectTransform root = transform as RectTransform;
-            float rowHeight = root != null && root.rect.height <= 720f
-                ? CompactRowHeight
-                : StandardRowHeight;
+            RectTransform viewport = _scrollRect.viewport;
+            if (viewport == null || viewport.rect.width <= 0f)
+            {
+                return;
+            }
+
+            float availableWidth = Mathf.Max(0f, viewport.rect.width - ContentPadding * 2f);
+            _columnCount = Mathf.Max(
+                1,
+                Mathf.FloorToInt((availableWidth + CardGap) / (CardWidth + CardGap)));
+            int rowCount = Mathf.CeilToInt((float)_visibleEntryCount / _columnCount);
             float contentHeight = Mathf.Max(
-                _scrollRect.viewport != null ? _scrollRect.viewport.rect.height : 0f,
-                _visibleEntryCount * rowHeight);
+                viewport.rect.height,
+                ContentPadding * 2f
+                    + rowCount * CardHeight
+                    + Mathf.Max(0, rowCount - 1) * CardGap);
             _entryContent.sizeDelta = new Vector2(_entryContent.sizeDelta.x, contentHeight);
+            float gridWidth = _columnCount * CardWidth
+                + Mathf.Max(0, _columnCount - 1) * CardGap;
+            float firstCenterX = (viewport.rect.width - gridWidth) * 0.5f + CardWidth * 0.5f;
             for (int index = 0; index < _visibleEntryCount; index++)
             {
-                RectTransform row = _entries[index].transform as RectTransform;
-                if (row == null)
+                RectTransform card = _entries[index].transform as RectTransform;
+                if (card == null)
                 {
                     continue;
                 }
 
-                row.anchorMin = new Vector2(0f, 1f);
-                row.anchorMax = Vector2.one;
-                row.pivot = new Vector2(0.5f, 1f);
-                row.anchoredPosition = new Vector2(0f, -index * rowHeight);
-                row.sizeDelta = new Vector2(0f, rowHeight - 8f);
+                int row = index / _columnCount;
+                int column = index % _columnCount;
+                card.anchorMin = new Vector2(0f, 1f);
+                card.anchorMax = new Vector2(0f, 1f);
+                card.pivot = new Vector2(0.5f, 0.5f);
+                card.anchoredPosition = new Vector2(
+                    firstCenterX + column * (CardWidth + CardGap),
+                    -ContentPadding - CardHeight * 0.5f
+                        - row * (CardHeight + CardGap));
+                card.sizeDelta = new Vector2(CardWidth, CardHeight);
             }
+
+            ConfigureSelectionNavigation();
         }
 
         private void EnsureEntryCapacity(int requiredCount)

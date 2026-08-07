@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Game.Rewards;
+using Game.UI.Cards;
 using Game.UI.Rewards;
+using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -24,6 +26,12 @@ namespace Game.EditorTools
             "Assets/ScriptableObjects/Rewards/RewardRemovalPolicy.asset";
         public const string OverlayPrefabPath =
             "Assets/Prefabs/UI/CardRemovalOverlay.prefab";
+        public const string RemovalCardPrefabPath =
+            "Assets/Prefabs/UI/CardRemovalCardView.prefab";
+
+        private const string CardViewPrefabPath = "Assets/Prefabs/UI/CardView.prefab";
+        private const string MissingArtworkPath =
+            "Assets/Art/UI/CardMode/Cards/Artwork/art_card_missing.png";
 
         private const string OverlayName = "CardRemovalOverlay";
         private const int EntryCapacity = 24;
@@ -46,20 +54,25 @@ namespace Game.EditorTools
 
             RewardRemovalPolicyData policy = LoadOrCreateRemovalPolicy();
             CardRemovalPanelPresenter removalPanel = LoadOrCreateOverlay(
-                rewardPanel.transform.parent);
-            SetPrivateField(controller, "_removalPolicy", policy);
-            SetPrivateField(controller, "_cardRemovalPanel", removalPanel);
+                rewardPanel.transform.parent,
+                out bool sceneChanged);
+            sceneChanged |= SetPrivateField(controller, "_removalPolicy", policy);
+            sceneChanged |= SetPrivateField(controller, "_cardRemovalPanel", removalPanel);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-            EditorSceneManager.MarkSceneDirty(scene);
-            if (!EditorSceneManager.SaveScene(scene, GameScenePath, false))
+            if (sceneChanged)
             {
-                throw new InvalidOperationException(
-                    "Could not save card-removal reward wiring: " + GameScenePath);
+                EditorSceneManager.MarkSceneDirty(scene);
+                if (!EditorSceneManager.SaveScene(scene, GameScenePath, false))
+                {
+                    throw new InvalidOperationException(
+                        "Could not save card-removal reward wiring: " + GameScenePath);
+                }
+
+                ScheduleFinalSceneSave();
             }
 
-            ScheduleFinalSceneSave();
             Debug.Log(
                 "[CardRemovalRewardScenePatcher] Game.unity 카드 제거 보상 UI와 정책 배선 완료.");
         }
@@ -139,44 +152,95 @@ namespace Game.EditorTools
         }
 
         private static CardRemovalPanelPresenter LoadOrCreateOverlay(
-            Transform parent)
+            Transform parent,
+            out bool sceneChanged)
         {
+            EnsureRemovalCardPrefab();
+            EnsureOverlayPrefab();
+
             Transform existing = parent.Find(OverlayName);
-            bool repairsExistingPrefab = existing != null
+            if (existing != null
                 && PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(
-                    existing.gameObject) == OverlayPrefabPath;
-            CardRemovalPanelPresenter presenter = EnsureOverlay(parent);
-            if (repairsExistingPrefab)
+                    existing.gameObject) == OverlayPrefabPath)
             {
-                PrefabUtility.ApplyPrefabInstance(
-                    presenter.gameObject,
-                    InteractionMode.AutomatedAction);
-                return presenter;
+                sceneChanged = false;
+                if (PrefabUtility.HasPrefabInstanceAnyOverrides(
+                        existing.gameObject,
+                        includeDefaultOverrides: false))
+                {
+                    PrefabUtility.RevertPrefabInstance(
+                        existing.gameObject,
+                        InteractionMode.AutomatedAction);
+                    sceneChanged = true;
+                }
+
+                if (existing.GetSiblingIndex() != parent.childCount - 1)
+                {
+                    existing.SetAsLastSibling();
+                    sceneChanged = true;
+                }
+
+                CardRemovalPanelPresenter existingPresenter =
+                    existing.GetComponent<CardRemovalPanelPresenter>();
+                if (existingPresenter != null)
+                {
+                    return existingPresenter;
+                }
             }
 
-            GameObject sceneInstance = presenter.gameObject;
-            GameObject overlayPrefab = PrefabUtility.SaveAsPrefabAssetAndConnect(
-                sceneInstance,
-                OverlayPrefabPath,
-                InteractionMode.AutomatedAction);
-            if (overlayPrefab == null
-                || !sceneInstance.TryGetComponent(out presenter))
+            if (existing != null)
+            {
+                Undo.DestroyObjectImmediate(existing.gameObject);
+            }
+
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(OverlayPrefabPath);
+            GameObject instance = PrefabUtility.InstantiatePrefab(prefab, parent) as GameObject;
+            if (instance == null
+                || !instance.TryGetComponent(out CardRemovalPanelPresenter presenter))
             {
                 throw new InvalidOperationException(
-                    "Card removal overlay prefab could not be saved: "
+                    "Card removal overlay prefab could not be instantiated: "
                     + OverlayPrefabPath);
             }
 
+            instance.name = OverlayName;
+            instance.transform.SetAsLastSibling();
+            sceneChanged = true;
             return presenter;
         }
 
-        private static CardRemovalPanelPresenter EnsureOverlay(Transform parent)
+        private static void EnsureOverlayPrefab()
         {
-            Transform existing = parent.Find(OverlayName);
+            GameObject existing = AssetDatabase.LoadAssetAtPath<GameObject>(OverlayPrefabPath);
             GameObject root = existing != null
-                ? existing.gameObject
-                : CreateUiObject(OverlayName, parent);
-            root.transform.SetAsLastSibling();
+                ? PrefabUtility.LoadPrefabContents(OverlayPrefabPath)
+                : new GameObject(OverlayName, typeof(RectTransform));
+            try
+            {
+                root.name = OverlayName;
+                EnsureOverlay(root);
+                if (PrefabUtility.SaveAsPrefabAsset(root, OverlayPrefabPath) == null)
+                {
+                    throw new InvalidOperationException(
+                        "Card removal overlay prefab could not be saved: "
+                        + OverlayPrefabPath);
+                }
+            }
+            finally
+            {
+                if (existing != null)
+                {
+                    PrefabUtility.UnloadPrefabContents(root);
+                }
+                else
+                {
+                    UnityEngine.Object.DestroyImmediate(root);
+                }
+            }
+        }
+
+        private static CardRemovalPanelPresenter EnsureOverlay(GameObject root)
+        {
             Stretch((RectTransform)root.transform);
             CardRemovalPanelPresenter presenter =
                 GetOrAdd<CardRemovalPanelPresenter>(root);
@@ -321,47 +385,204 @@ namespace Game.EditorTools
 
         private static CardRemovalEntryView[] EnsureEntries(RectTransform content)
         {
+            GameObject cardPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                RemovalCardPrefabPath);
+            if (cardPrefab == null)
+            {
+                throw new InvalidOperationException(
+                    "Missing removal card prefab: " + RemovalCardPrefabPath);
+            }
+
             var entries = new CardRemovalEntryView[EntryCapacity];
             for (int index = 0; index < EntryCapacity; index++)
             {
                 string name = $"CardRemovalEntry_{index:00}";
-                GameObject row = EnsureUiObject(content, name);
-                Image background = GetOrAdd<Image>(row);
-                background.color = index % 2 == 0
-                    ? new Color(0.12f, 0.16f, 0.22f, 1f)
-                    : new Color(0.10f, 0.14f, 0.20f, 1f);
-                Button button = GetOrAdd<Button>(row);
-                button.targetGraphic = background;
-
-                Text cardName = CreateAnchoredText(
-                    row.transform, "Name", new Vector2(0f, 0f), new Vector2(0.02f, 0f),
-                    new Vector2(0.25f, 1f), 22, TextAnchor.MiddleLeft);
-                Text cost = CreateAnchoredText(
-                    row.transform, "Cost", Vector2.zero, new Vector2(0.26f, 0f),
-                    new Vector2(0.37f, 1f), 17, TextAnchor.MiddleCenter);
-                Text type = CreateAnchoredText(
-                    row.transform, "Type", Vector2.zero, new Vector2(0.38f, 0f),
-                    new Vector2(0.52f, 1f), 17, TextAnchor.MiddleCenter);
-                Text description = CreateAnchoredText(
-                    row.transform, "Description", Vector2.zero, new Vector2(0.53f, 0.08f),
-                    new Vector2(0.98f, 0.66f), 17, TextAnchor.MiddleLeft);
-                Text reason = CreateAnchoredText(
-                    row.transform, "DisabledReason", Vector2.zero, new Vector2(0.53f, 0.66f),
-                    new Vector2(0.98f, 0.96f), 15, TextAnchor.MiddleLeft);
-                reason.color = new Color(1f, 0.62f, 0.48f, 1f);
-
-                CardRemovalEntryView view = GetOrAdd<CardRemovalEntryView>(row);
-                if (!view.Initialize(button, cardName, cost, type, description, reason))
+                Transform existing = content.Find(name);
+                GameObject card = existing != null ? existing.gameObject : null;
+                if (card == null
+                    || PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(card)
+                        != RemovalCardPrefabPath)
                 {
-                    throw new InvalidOperationException(
-                        "Card removal row could not be initialized: " + name);
+                    if (card != null)
+                    {
+                        UnityEngine.Object.DestroyImmediate(card);
+                    }
+
+                    card = PrefabUtility.InstantiatePrefab(cardPrefab, content) as GameObject;
+                    if (card == null)
+                    {
+                        throw new InvalidOperationException(
+                            "Card removal entry could not be instantiated: " + name);
+                    }
                 }
 
-                EditorUtility.SetDirty(view);
+                card.name = name;
+                RectTransform rect = (RectTransform)card.transform;
+                rect.sizeDelta = new Vector2(224f, 336f);
+                CardRemovalEntryView view = card.GetComponent<CardRemovalEntryView>();
+                if (view == null)
+                {
+                    throw new InvalidOperationException(
+                        "Removal card prefab has no entry view: " + name);
+                }
+
                 entries[index] = view;
             }
 
             return entries;
+        }
+
+        private static void EnsureRemovalCardPrefab()
+        {
+            GameObject basePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                CardViewPrefabPath);
+            if (basePrefab == null)
+            {
+                throw new InvalidOperationException(
+                    "Missing production card prefab: " + CardViewPrefabPath);
+            }
+
+            GameObject existing = AssetDatabase.LoadAssetAtPath<GameObject>(
+                RemovalCardPrefabPath);
+            Scene previewScene = default;
+            GameObject root;
+            if (existing != null)
+            {
+                root = PrefabUtility.LoadPrefabContents(RemovalCardPrefabPath);
+            }
+            else
+            {
+                previewScene = EditorSceneManager.NewPreviewScene();
+                root = PrefabUtility.InstantiatePrefab(basePrefab, previewScene)
+                    as GameObject;
+            }
+            if (root == null)
+            {
+                throw new InvalidOperationException(
+                    "Removal card prefab contents could not be created.");
+            }
+
+            try
+            {
+                root.name = "CardRemovalCardView";
+                CardView combatView = root.GetComponent<CardView>();
+                if (combatView == null)
+                {
+                    throw new InvalidOperationException(
+                        "Production CardView component is required on the base prefab.");
+                }
+
+                combatView.enabled = false;
+                Button button = root.GetComponent<Button>();
+                Image artwork = FindNamedComponent<Image>(root, "Artwork");
+                TMP_Text name = FindNamedComponent<TMP_Text>(root, "Name");
+                TMP_Text cost = FindNamedComponent<TMP_Text>(root, "Cost");
+                TMP_Text description = FindNamedComponent<TMP_Text>(root, "Description");
+                Sprite missingArtwork = AssetDatabase.LoadAssetAtPath<Sprite>(
+                    MissingArtworkPath);
+
+                GameObject disabledOverlay = EnsureUiObject(
+                    root.transform,
+                    "RemovalDisabledOverlay");
+                Stretch((RectTransform)disabledOverlay.transform);
+                Image disabledBackground = GetOrAdd<Image>(disabledOverlay);
+                disabledBackground.color = new Color(0.03f, 0.02f, 0.04f, 0.78f);
+                disabledBackground.raycastTarget = false;
+                TMP_Text disabledReason = EnsureTmpText(
+                    disabledOverlay.transform,
+                    "DisabledReason",
+                    name != null ? name.font : null,
+                    18f,
+                    new Color(1f, 0.72f, 0.55f, 1f));
+                RectTransform disabledReasonRect = (RectTransform)disabledReason.transform;
+                disabledReasonRect.anchorMin = new Vector2(0.08f, 0.22f);
+                disabledReasonRect.anchorMax = new Vector2(0.92f, 0.78f);
+                disabledReasonRect.offsetMin = Vector2.zero;
+                disabledReasonRect.offsetMax = Vector2.zero;
+
+                GameObject focusFrame = EnsureUiObject(root.transform, "RemovalFocusFrame");
+                Stretch((RectTransform)focusFrame.transform);
+                Image focusImage = GetOrAdd<Image>(focusFrame);
+                focusImage.color = new Color(1f, 1f, 1f, 0.01f);
+                focusImage.raycastTarget = false;
+                Outline outline = GetOrAdd<Outline>(focusFrame);
+                outline.effectColor = new Color(1f, 0.72f, 0.22f, 1f);
+                outline.effectDistance = new Vector2(4f, -4f);
+                outline.useGraphicAlpha = false;
+                focusFrame.SetActive(false);
+
+                disabledOverlay.transform.SetAsLastSibling();
+                focusFrame.transform.SetAsLastSibling();
+                CardRemovalEntryView entry = GetOrAdd<CardRemovalEntryView>(root);
+                if (!entry.Initialize(
+                        button,
+                        artwork,
+                        name,
+                        cost,
+                        description,
+                        disabledOverlay,
+                        disabledReason,
+                        focusFrame,
+                        missingArtwork))
+                {
+                    throw new InvalidOperationException(
+                        "Removal card prefab could not be initialized.");
+                }
+
+                EditorUtility.SetDirty(combatView);
+                EditorUtility.SetDirty(entry);
+                if (PrefabUtility.SaveAsPrefabAsset(root, RemovalCardPrefabPath) == null)
+                {
+                    throw new InvalidOperationException(
+                        "Removal card prefab could not be saved: "
+                        + RemovalCardPrefabPath);
+                }
+            }
+            finally
+            {
+                if (existing != null)
+                {
+                    PrefabUtility.UnloadPrefabContents(root);
+                }
+                else if (previewScene.IsValid())
+                {
+                    EditorSceneManager.ClosePreviewScene(previewScene);
+                }
+            }
+        }
+
+        private static T FindNamedComponent<T>(GameObject root, string name)
+            where T : Component
+        {
+            foreach (T component in root.GetComponentsInChildren<T>(true))
+            {
+                if (component.name == name)
+                {
+                    return component;
+                }
+            }
+
+            throw new InvalidOperationException(
+                $"{root.name} has no {typeof(T).Name} named '{name}'.");
+        }
+
+        private static TMP_Text EnsureTmpText(
+            Transform parent,
+            string name,
+            TMP_FontAsset font,
+            float fontSize,
+            Color color)
+        {
+            GameObject textObject = EnsureUiObject(parent, name);
+            TMP_Text text = GetOrAdd<TextMeshProUGUI>(textObject);
+            text.font = font;
+            text.fontSize = fontSize;
+            text.color = color;
+            text.alignment = TextAlignmentOptions.Center;
+            text.enableWordWrapping = true;
+            text.overflowMode = TextOverflowModes.Truncate;
+            text.raycastTarget = false;
+            return text;
         }
 
         private static Scrollbar EnsureScrollbar(Transform parent)
@@ -546,7 +767,7 @@ namespace Game.EditorTools
             return (T)field.GetValue(target);
         }
 
-        private static void SetPrivateField(
+        private static bool SetPrivateField(
             Component target,
             string fieldName,
             object value)
@@ -560,9 +781,16 @@ namespace Game.EditorTools
                     $"{target.GetType().Name} has no field '{fieldName}'.");
             }
 
+            object current = field.GetValue(target);
+            if (Equals(current, value))
+            {
+                return false;
+            }
+
             Undo.RecordObject(target, "Wire card removal reward");
             field.SetValue(target, value);
             EditorUtility.SetDirty(target);
+            return true;
         }
     }
 }

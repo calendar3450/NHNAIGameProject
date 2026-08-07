@@ -4,10 +4,10 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 상태 | 신규 MVP 카드 원화·더미 스크롤 에셋 연결 및 범위 자동화 완료 · 실제 포인터 시각 검증 대기 |
-| 버전 | 0.6.1 |
+| 문서 상태 | 신규 MVP 카드 원화 연결 완료 · 신규 총기 기본 공격 원화 제작 완료 및 Unity 연결·시각 검증 대기 |
+| 버전 | 0.7.0 |
 | 최초 작성일 | 2026-07-27 |
-| 최종 수정일 | 2026-08-01 16:07 KST |
+| 최종 수정일 | 2026-08-08 03:28 KST |
 | 담당자 | 이서영 |
 | 기준 문서 | `CARD_MODE_DEMO_UI_FLOW_SPEC.md` 0.8.0 |
 | 대상 기준 해상도 | 1920 × 1080 |
@@ -205,6 +205,20 @@
 - 중앙 crop이 24px 안전 영역이나 핵심 행동을 훼손하면 수동 편향 crop으로 보정하지 않고 해당 이미지를 한 번 재생성한다.
 - 10종을 섞은 blind contact sheet에서 카드 행동을 모두 정확히 식별하고 혼동 쌍이 없어야 한다.
 
+### 3.7 Codex 제작 신규 총기 기본 공격 원화 규격
+
+다음 3개 이미지는 신규 총기 기본 공격 카드의 전용 원화다. 3.6과 같은 Import·후처리 규격을 사용하되, 축소 상태에서 무기 실루엣과 공격 방식이 서로 즉시 구분되어야 한다.
+
+| ID | 카드 ID | 카드명 | 파일명 | 축소 후 식별되어야 하는 핵심 행동 |
+|---|---|---|---|---|
+| CARDART-022 | `card.basic_attack.shotgun` | 산탄총 기본 공격 | `art_card_basic_attack_shotgun.png` | 짧은 총열의 산탄총과 넓게 퍼지는 다수 탄환 |
+| CARDART-023 | `card.basic_attack.sniper` | 저격총 기본 공격 | `art_card_basic_attack_sniper.png` | 긴 조준경 저격총과 좁고 강한 단일 탄도 |
+| CARDART-024 | `card.basic_attack.grenade_launcher` | 유탄 발사기 기본 공격 | `art_card_basic_attack_grenade_launcher.png` | 굵은 유탄 발사기, 비행 유탄과 범위 폭발 |
+
+- 세 원화는 각각 512×336, 글자·워터마크·UI 프레임 없음, Point 필터 기준으로 제작한다.
+- 산탄·정밀 단발·폭발 범위라는 공격 방식이 200×131 축소본에서도 혼동되지 않아야 한다.
+- 기존 권총·소총·화염 방사 기본 공격 원화를 덮어쓰거나 공유하지 않는다.
+
 ---
 
 ## 4. 기존 재사용 에셋
@@ -295,9 +309,12 @@
 | CARDART-019 | `art_card_fuel_injection.png` | 512×336 | 손패 194×126 / 모달 128×84 | 불투명 허용 | 연료 투입 전용 원화 | Codex 제작·연결 완료 | **Good** |
 | CARDART-020 | `art_card_ignite.png` | 512×336 | 손패 194×126 / 모달 128×84 | 불투명 허용 | 점화 전용 원화 | Codex 제작·연결 완료 | **Good** |
 | CARDART-021 | `art_card_incinerate.png` | 512×336 | 손패 194×126 / 모달 128×84 | 불투명 허용 | 소각 전용 원화 | Codex 제작·연결 완료 | **Good** |
+| CARDART-022 | `art_card_basic_attack_shotgun.png` | 512×336 | 손패 194×126 / 제거 카드 224×336 | 불투명 허용 | 산탄총 기본 공격 전용 원화 | Codex 제작 완료·Unity 연결 대기 | **Good** |
+| CARDART-023 | `art_card_basic_attack_sniper.png` | 512×336 | 손패 194×126 / 제거 카드 224×336 | 불투명 허용 | 저격총 기본 공격 전용 원화 | Codex 제작 완료·Unity 연결 대기 | **Good** |
+| CARDART-024 | `art_card_basic_attack_grenade_launcher.png` | 512×336 | 손패 194×126 / 제거 카드 224×336 | 불투명 허용 | 유탄 발사기 기본 공격 전용 원화 | Codex 제작 완료·Unity 연결 대기 | **Good** |
 
-논리 카드 14종과 무기별 세션 확장을 합친 실제 플레이 원화 대상은 16종이다.
-기존 6종은 전용 원화가 연결되어 있고 신규 10종은 본 작업에서 연결한다.
+논리 카드 14종과 무기별 세션 확장을 합친 실제 플레이 원화 대상은 19종이다.
+기존 6종과 신규 MVP 10종은 전용 원화가 연결되어 있으며, 신규 총기 기본 공격 3종은 본 작업에서 연결한다.
 공용 기본 공격 슬롯 `card.slot.basic_attack`과 레거시 `card.basic_attack`은
 직접 플레이 원화 대상이 아니므로 연결하지 않는다. 카드 타입별 프레임은
 필수가 아니며 공용 프레임 tint로 대체한다.
@@ -403,14 +420,14 @@
 
 이 후처리 때문에 전체 파이프라인은 `Best`가 아니라 `Good`이다.
 
-CARDART-005~011과 COMMON-001은 기술적으로 Codex가 `Good` 수준으로 생성·후처리할 수 있지만, 제작 소유권이 사용자에게 확정되었으므로 Codex의 기본 생성 대상에서는 제외한다. Codex 담당 범위는 전달 파일의 규격 검사, Unity Import, 연결과 시각 검증이다. CARDART-012~021은 이번 작업의 Codex 생성·후처리·Unity 연결 대상으로 분리한다.
+CARDART-005~011과 COMMON-001은 기술적으로 Codex가 `Good` 수준으로 생성·후처리할 수 있지만, 제작 소유권이 사용자에게 확정되었으므로 Codex의 기본 생성 대상에서는 제외한다. Codex 담당 범위는 전달 파일의 규격 검사, Unity Import, 연결과 시각 검증이다. CARDART-012~024는 Codex 생성·후처리·Unity 연결 대상으로 분리한다.
 
 ### 8.2 항목별 집계
 
 | 등급 | 해당 항목 | 결론 |
 |---|---|---|
 | Best | 연결이 이미 존재하는 캐릭터·폰트 재사용, Transform/tint 기반 연출 | 바로 수행 가능 |
-| Good | 신규 Sprite 전부, 사용자 제작 card art 7종·card back 1종의 검수, Codex 제작 card art 10종, 9-slice, atlas, TMP와 Catalog | 생성 또는 검수 가능하나 후처리·Unity 설정·시각 검수 필요 |
+| Good | 신규 Sprite 전부, 사용자 제작 card art 7종·card back 1종의 검수, Codex 제작 card art 13종, 9-slice, atlas, TMP와 Catalog | 생성 또는 검수 가능하나 후처리·Unity 설정·시각 검수 필요 |
 | Impossible | 없음 | 현재 정의된 필수 에셋 중 생성 불가능한 항목 없음 |
 
 ### 8.3 보장할 수 없는 것
@@ -426,6 +443,7 @@ Codex는 나머지 에셋 파일과 여러 후보를 만들 수 있지만, 아�
 | 1 | 공식 문서의 ID·경로·표시·검증 계약 갱신 | 생성 전에 승인 기준을 고정 |
 | 2 | `art_card_shield_bash`, `art_card_incendiary_round` | 방밀·화상 계열의 스타일 기준 확정 |
 | 3 | CARDART-012~021 중 나머지 8종 | 승인된 두 스타일 기준으로 카드별 개별 생성 |
+| 4 | CARDART-022~024 신규 총기 3종 | 무기 실루엣과 산탄·정밀 단발·범위 폭발의 공격 방식 분리 |
 | 4 | 32:21 중앙 crop, 512×336 nearest-neighbor 후처리 | 동일한 최종 크기와 픽셀 경계 보장 |
 | 5 | 전용 Builder로 Import와 `CardData.Artwork` 원자적 연결 | 누락 입력에서 부분 연결 방지 |
 | 6 | 자동화 테스트와 blind contact sheet | 경로·고유성·fallback·행동 식별 검증 |
@@ -447,14 +465,14 @@ Codex는 나머지 에셋 파일과 여러 후보를 만들 수 있지만, 아�
 
 ## 10. 에셋 완료 Gate
 
-- [x] CARDART-012~021이 지정된 파일명과 경로에 정확히 하나씩 존재한다.
+- [x] CARDART-012~024가 지정된 파일명과 경로에 정확히 하나씩 존재한다.
 - [ ] 사용자 제작 카드 일러스트 7종이 3.5절의 크기·안전 영역·외곽선 규격을 만족한다.
 - [ ] 사용자 제작 `ui_card_back.png`가 3.1.2와 3.5절의 전체형 모서리·alpha·외곽선 규격을 만족한다.
 - [ ] UI와 사용자 제작 에셋이 3.1.1의 동일한 색상 토큰 버전을 사용한다.
 - [x] 기존 플레이 가능한 카드 일러스트 6종이 각 `CardData.Artwork`에 연결된다.
-- [x] 신규 카드 일러스트 10종이 각 대상 `CardData.Artwork`에 고유 Sprite로 연결된다.
-- [x] 정상 플레이 원화 대상 16종에서 `art_card_missing` fallback 사용이 0건이다.
-- [x] CARDART-012~021의 GUID·경로가 서로 다르고 Builder를 두 번 실행해도 GUID·경로·연결이 변하지 않는다.
+- [ ] 신규 카드 일러스트 13종이 각 대상 `CardData.Artwork`에 고유 Sprite로 연결된다. 기존 10종은 완료됐고 신규 총기 3종은 Unity 연결 검증 대기다.
+- [ ] 정상 플레이 원화 대상 19종에서 `art_card_missing` fallback 사용이 0건이다. 신규 총기 3종 연결 뒤 재검증한다.
+- [ ] CARDART-012~024의 GUID·경로가 서로 다르고 Builder를 두 번 실행해도 GUID·경로·연결이 변하지 않는다. 신규 총기 3종 Unity 검증이 남았다.
 - [x] 신규 원화 파일 또는 대상 CardData 하나가 누락되면 Builder가 어떤 CardData도 부분 변경하지 않는다.
 - [x] 플레이어와 현재 데모 대상 적의 대표 idle Sprite가 카드 View에 연결된다.
 - [x] `EnemyCardViewCatalog`가 실제 데모 적 ID를 정확한 `*_idle_0` sub-Sprite에 매핑한다.
@@ -464,7 +482,7 @@ Codex는 나머지 에셋 파일과 여러 후보를 만들 수 있지만, 아�
 - [x] `status.burn`이 HUD와 화염 방사 inline 설명에서 같은 원본 아이콘을 사용한다.
 - [ ] 체력·Block 프레임이 두 기준 해상도에서 늘어나거나 깨지지 않는다.
 - [ ] tooltip과 modal의 9-slice 모서리가 변형되지 않는다.
-- [x] CARDART-012~021이 Sprite/Single, PPU 100, Point, mipmap Off, compression None, Full Rect, Alpha Is Transparency On, Clamp, sRGB 규격과 일치한다.
+- [ ] CARDART-012~024가 Sprite/Single, PPU 100, Point, mipmap Off, compression None, Full Rect, Alpha Is Transparency On, Clamp, sRGB 규격과 일치한다. 신규 총기 3종 Import 검증이 남았다.
 - [ ] 신규 10종이 손패 194×126과 실제 더미 모달 128×84에서 잘림·혼동 없이 표시된다. 손패 시각 검토, 마스크된 세로 ScrollRect, COMMON-008·009 연결, 모달 재개방 상단 초기화와 사용자 휠·드래그 플레이 검증은 통과했으며 두 해상도 캡처가 남았다.
 - [ ] TMP 한글 문구가 Web에서 대체 문자나 빈 사각형 없이 표시된다.
 - [ ] Sprite Atlas와 TMP Sprite Asset에서 누락·중복 이름이 없다.
@@ -487,7 +505,7 @@ Codex는 나머지 에셋 파일과 여러 후보를 만들 수 있지만, 아�
 
 공통 팔레트, 기본 외곽선과 모서리 픽셀 패턴은 0.2.0에서 확정했다. 첫 사용자 sample은 이 규격의 적용 결과를 검수하는 단계이며, 변경이 필요하면 개별 파일만 예외 처리하지 않고 문서 버전과 전체 대상 에셋을 함께 갱신한다.
 
-기존 구현 결정은 생성기와 Catalog에 반영되었다. CARDART-012~021은 문서 계약을 먼저 확정한 뒤 생성·Import·CardData 연결·두 기준 해상도 검증 순서로 진행한다.
+기존 구현 결정은 생성기와 Catalog에 반영되었다. CARDART-022~024는 제작을 완료했으며 Import·CardData 연결·카드 제거 화면 및 두 기준 해상도 검증 순서로 진행한다.
 
 ---
 
@@ -495,6 +513,7 @@ Codex는 나머지 에셋 파일과 여러 후보를 만들 수 있지만, 아�
 
 | 버전 | 날짜 | 담당자 | 변경 내용 |
 |---|---|---|---|
+| 0.7.0 | 2026-08-08 03:28 KST | 이서영 | 신규 총기 기본 공격 3종 CARDART-022~024의 제작 규격·경로·19종 fallback 배제 및 Unity 연결 Gate 추가 |
 | 0.5.1 | 2026-08-01 03:56 KST | 이서영 | CARDART-012~021 제작·Import·CardData 연결과 범위 자동화 결과, 손패 시각 통과 및 실제 모달 overflow 잔여 Gate 반영 |
 | 0.6.0 | 2026-08-01 16:07 KST | 이서영 | 더미 모달에 COMMON-008·009 Scrollbar 에셋, 마스크된 세로 스크롤과 재개방 상단 초기화 연결 결과 반영 |
 | 0.6.1 | 2026-08-01 KST | 이서영 | 사용자 마우스 휠·Scrollbar 드래그와 실제 플레이 수동 검증 성공 결과 반영 |

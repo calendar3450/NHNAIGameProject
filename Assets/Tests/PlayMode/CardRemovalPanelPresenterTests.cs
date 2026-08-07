@@ -5,6 +5,7 @@ using System.Reflection;
 using Game.Cards;
 using Game.UI.Rewards;
 using NUnit.Framework;
+using TMPro;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -64,11 +65,11 @@ namespace Game.Tests.PlayMode
             Assert.That(ui.Rows[1].Card, Is.SameAs(duplicate));
             Assert.That(ui.Rows[2].Card, Is.SameAs(duplicate));
             Assert.That(ChildText(ui.Rows[1], "Name").text, Is.EqualTo("중복 카드"));
-            Assert.That(ChildText(ui.Rows[1], "Cost").text, Is.EqualTo("비용 2"));
-            Assert.That(ChildText(ui.Rows[1], "Type").text, Is.EqualTo("타입 Utility"));
+            Assert.That(ChildText(ui.Rows[1], "Cost").text, Is.EqualTo("2"));
             Assert.That(
                 ChildText(ui.Rows[1], "Description").text,
                 Is.EqualTo("중복이어도 각각 제거할 수 있습니다."));
+            Assert.That(ui.Rows[1].DisplayedArtwork, Is.Not.Null);
 
             ui.Rows[2].Selectable.GetComponent<Button>().onClick.Invoke();
             Assert.That(
@@ -194,7 +195,7 @@ namespace Game.Tests.PlayMode
                 eventSystemObject.GetComponent<EventSystem>().currentSelectedGameObject,
                 Is.SameAs(ui.Rows[1].Selectable.gameObject));
             Assert.That(
-                ui.Rows[1].Selectable.navigation.selectOnDown,
+                ui.Rows[1].Selectable.navigation.selectOnRight,
                 Is.SameAs(ui.Rows[2].Selectable));
 
             EventSystem.current.SetSelectedGameObject(outside);
@@ -463,10 +464,11 @@ namespace Game.Tests.PlayMode
 
         [TestCase(1280f, 720f)]
         [TestCase(1920f, 1080f)]
-        public void Show_UsesScrollableResponsiveRows(float width, float height)
+        public void Show_UsesScrollableResponsiveCardGrid(float width, float height)
         {
             CardRemovalPanelPresenter presenter = CreatePresenter(12, out Harness ui);
             ((RectTransform)presenter.transform).sizeDelta = new Vector2(width, height);
+            ui.Scroll.viewport.sizeDelta = new Vector2(width * 0.8f, height * 0.72f);
             var deck = new List<CardData> { CreateSlotCard() };
             for (int index = 0; index < 10; index++)
             {
@@ -485,8 +487,12 @@ namespace Game.Tests.PlayMode
             RectTransform first = (RectTransform)ui.Rows[0].transform;
             RectTransform last = (RectTransform)ui.Rows[9].transform;
             Assert.That(first.anchorMin.x, Is.EqualTo(0f));
-            Assert.That(first.anchorMax.x, Is.EqualTo(1f));
-            Assert.That(first.rect.width, Is.GreaterThan(0f));
+            Assert.That(first.anchorMax.x, Is.EqualTo(0f));
+            Assert.That(first.rect.width, Is.EqualTo(224f).Within(0.01f));
+            Assert.That(first.rect.height, Is.EqualTo(336f).Within(0.01f));
+            Assert.That(
+                ReadPrivateValue<int>(presenter, "_columnCount"),
+                Is.EqualTo(width <= 1280f ? 4 : 6));
             Assert.That(last.anchoredPosition.y, Is.LessThan(first.anchoredPosition.y));
             Assert.That(ui.Scroll.vertical, Is.True);
             Assert.That(ui.Content.rect.height, Is.GreaterThanOrEqualTo(ui.Scroll.viewport.rect.height));
@@ -562,14 +568,23 @@ namespace Game.Tests.PlayMode
                 typeof(Button));
             row.transform.SetParent(parent, false);
             CardRemovalEntryView view = row.AddComponent<CardRemovalEntryView>();
+            Image artwork = CreateImage(row.transform, "Artwork");
+            GameObject disabledOverlay = CreateChild(row.transform, "RemovalDisabledOverlay");
+            TMP_Text disabledReason = CreateTmpText(
+                disabledOverlay.transform,
+                "DisabledReason");
+            GameObject focusFrame = CreateChild(row.transform, "RemovalFocusFrame");
             Assert.That(
                 view.Initialize(
                     row.GetComponent<Button>(),
-                    CreateText(row.transform, "Name"),
-                    CreateText(row.transform, "Cost"),
-                    CreateText(row.transform, "Type"),
-                    CreateText(row.transform, "Description"),
-                    CreateText(row.transform, "DisabledReason")),
+                    artwork,
+                    CreateTmpText(row.transform, "Name"),
+                    CreateTmpText(row.transform, "Cost"),
+                    CreateTmpText(row.transform, "Description"),
+                    disabledOverlay,
+                    disabledReason,
+                    focusFrame,
+                    CreateSprite()),
                 Is.True);
             return view;
         }
@@ -640,6 +655,40 @@ namespace Game.Tests.PlayMode
             return target.GetComponent<Text>();
         }
 
+        private TMP_Text CreateTmpText(Transform parent, string name)
+        {
+            GameObject target = Create(
+                name,
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(TextMeshProUGUI));
+            target.transform.SetParent(parent, false);
+            return target.GetComponent<TMP_Text>();
+        }
+
+        private Image CreateImage(Transform parent, string name)
+        {
+            GameObject target = Create(
+                name,
+                typeof(RectTransform),
+                typeof(CanvasRenderer),
+                typeof(Image));
+            target.transform.SetParent(parent, false);
+            return target.GetComponent<Image>();
+        }
+
+        private Sprite CreateSprite()
+        {
+            var texture = new Texture2D(2, 2);
+            created.Add(texture);
+            Sprite sprite = Sprite.Create(
+                texture,
+                new Rect(0f, 0f, 2f, 2f),
+                new Vector2(0.5f, 0.5f));
+            created.Add(sprite);
+            return sprite;
+        }
+
         private Button CreateButton(Transform parent, string name)
         {
             GameObject target = Create(
@@ -665,9 +714,17 @@ namespace Game.Tests.PlayMode
             return target;
         }
 
-        private static Text ChildText(Component component, string name)
+        private static TMP_Text ChildText(Component component, string name)
         {
-            return component.transform.Find(name).GetComponent<Text>();
+            TMP_Text direct = component.transform.Find(name)?.GetComponent<TMP_Text>();
+            if (direct != null)
+            {
+                return direct;
+            }
+
+            return Array.Find(
+                component.GetComponentsInChildren<TMP_Text>(true),
+                text => text.name == name);
         }
 
         private static void InvokePrivate(object target, string methodName)
@@ -687,6 +744,15 @@ namespace Game.Tests.PlayMode
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(field, Is.Not.Null, fieldName);
             return field.GetValue(target) as T;
+        }
+
+        private static T ReadPrivateValue<T>(object target, string fieldName)
+        {
+            FieldInfo field = target.GetType().GetField(
+                fieldName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null, fieldName);
+            return (T)field.GetValue(target);
         }
 
         private readonly struct Harness

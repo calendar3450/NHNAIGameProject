@@ -5,10 +5,10 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 역사적 구현 명세 · 현재 Scene 운영은 상위 명세 적용 |
-| 버전 | 0.8.1 |
+| 버전 | 0.8.2 |
 | 큰 기능 단위 | 카드 모드 데모 플레이 UI·상태 흐름 |
 | 최초 작성일 | 2026-07-27 |
-| 최종 수정 시간 | 2026-08-07 02:25 KST |
+| 최종 수정 시간 | 2026-08-08 03:28 KST |
 | 담당자 | 이서영 |
 | 관련 작업 범위 | `WEAPON-CARD-001`~`004`, `CARD-DEMO-001`~`010`, 신규 MVP 카드 원화 10종 |
 | 당시 기본 검증 Scene | `Assets/Scenes/Development/Dev_CardGame.unity` |
@@ -138,8 +138,9 @@
 - 단색 사각형, 기본 Unity UI Sprite, 글자만 적은 임시 이미지는 기능 개발용 placeholder로만 허용하며 “그래픽 적용 완료”로 인정하지 않는다.
 - 칼·방패 의도는 실제 `Sprite` 에셋을 사용한다. enum 문자열, Unicode 기호, emoji를 최종 데모 아이콘으로 사용하지 않는다.
 - 현재 `Dev_Integration.unity`의 Unity 내장 사각형 방 표시는 그래픽 완료로 인정하지 않는다. 카탈로그의 승인된 실제 room Sprite를 연결해야 한다.
-- 실제 플레이 원화 대상 16종은 각각 실제 `Artwork`가 필요하며 `art_card_missing`은 개발 오류 표시일 뿐 완료 에셋이 아니다. 공용 기본 공격 슬롯과 레거시 기본 공격은 직접 플레이 원화 대상에서 제외한다.
+- 실제 플레이 원화 대상 19종은 각각 실제 `Artwork`가 필요하며 `art_card_missing`은 개발 오류 표시일 뿐 완료 에셋이 아니다. 공용 기본 공격 슬롯과 레거시 기본 공격은 직접 플레이 원화 대상에서 제외한다.
 - 신규 카드 원화 10종은 단일 상징물형이 아니라 카드 효과가 읽히는 장면형 액션 구도를 사용하고, 같은 아키타입 안에서도 서로 다른 행동 실루엣을 가져야 한다.
+- 산탄총·저격총·유탄 발사기의 기본 공격 카드는 권총 원화를 공유하지 않고 산탄·정밀 단발·범위 폭발을 구분하는 전용 원화를 사용한다.
 - `EnemyCardViewCatalog`는 실제 데모 적의 `EnemyData.Id`를 정확한 대표 `*_idle_0` sub-Sprite에 매핑해야 한다.
 - 상태 HUD와 카드 inline 설명은 같은 원본 상태 아이콘을 사용하고, TMP Sprite Asset에는 동일한 이름의 항목을 등록한다.
 - 한글 Font Asset은 데모 전체 문구가 Web에서 깨지지 않는다는 검증을 통과해야 한다.
@@ -684,7 +685,7 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 | `CONTENT_DATA.md` 0.4.0 | 카드 수치·표준 무기 ID·화상·보상 제외 | 반영 완료 |
 | `DEVELOPMENT_PLAN.md` 0.4.0 | `WEAPON-CARD-001`~`004` 선행 tranche | 반영 완료 |
 | `TEST_PLAN.md` 0.9.0 | Inventory·치환·0 피해·화상·복합 효과와 신규 카드 원화 Gate | 반영 완료 |
-| `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.5.0 | 기존 사용자 원화 소유권과 신규 10종의 Codex 제작·연결 Gate | 제작 규격 확정·구현 진행 |
+| `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md` 0.7.0 | 기존 사용자 원화 소유권, 신규 MVP 10종과 신규 총기 3종의 Codex 제작·연결 Gate | 총기 원화 제작 완료·Unity 연결 검증 대기 |
 
 기존 `COMBAT_RULES.md` 6.4의 “턴 종료 후 상대의 행동 직후” 의도 공개 규칙은 0.4.0에서 `PlayerCardPhase` 중 공개로 정정되었다.
 
@@ -699,7 +700,7 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 - `CARD-DEMO-001`~`CARD-DEMO-010`의 구현 상태와 검증 상태가 모두 완료다.
 - `WEAPON-CARD-001`~`WEAPON-CARD-004`의 구현·검증과 액션 담당 인계 문서가 완료다.
 - `CARD_MODE_DEMO_ASSET_CATALOG_DRAFT.md`의 필수 Sprite와 선택된 구현 경로의 조건부 필수 Unity 에셋이 제작·연결되어 에셋 완료 Gate를 통과한다.
-- 실제 플레이 원화 대상 16종의 전용 Artwork, 실제 room Sprite, `EnemyCardViewCatalog`, 둔화·화상 inline Sprite와 한글 TMP Font Asset이 런타임에 연결되어 있다.
+- 실제 플레이 원화 대상 19종의 전용 Artwork, 실제 room Sprite, `EnemyCardViewCatalog`, 둔화·화상 inline Sprite와 한글 TMP Font Asset이 런타임에 연결되어 있다.
 - 플레이어 입력으로 카드 모드 진입부터 적 자동 행동, 다음 턴, 전투 결과까지 진행할 수 있다.
 - EditMode·PlayMode 테스트가 통과한다.
 - `Dev_CardGame.unity` 수동 데모 절차가 통과하고 통합 승격 Gate 결과가 기록된다.
@@ -719,6 +720,7 @@ impact 이후 1초가 끝날 때까지 `CardTurnPhase`는 `EnemyActionPhase`이�
 
 | 버전 | 수정 시간 | 담당자 | 변경 내용 |
 |---|---|---|---|
+| 0.8.2 | 2026-08-08 03:28 KST | 이서영 | 산탄총·저격총·유탄 발사기 기본 공격 전용 원화와 실제 플레이 19종 연결·fallback 배제 Gate 반영 |
 | 0.8.1 | 2026-08-07 02:25 KST | 이서영 | 당시 Dev Scene 역할을 역사적 구현 범위로 표시하고 현재 `Game.unity` 최종 인수 정책 연결 |
 | 0.7.1 | 2026-08-01 03:56 KST | 이서영 | 신규 원화 10종 제작·연결과 손패·실제 더미 항목 자동화 완료 상태 및 에셋 카탈로그 0.5.1 참조 동기화 |
 | 0.8.0 | 2026-08-01 16:07 KST | 이서영 | 더미 세로 스크롤·보상 3/5칸 경계와 Dev_CardGame 전용 selector·Dev_Integration 실제 보상 검증 역할 분리 |
