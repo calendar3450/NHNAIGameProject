@@ -149,6 +149,13 @@ namespace Game.Cards
                     "Enemy card action definition is invalid.");
             }
 
+            if (step.ActionType != EnemyCardActionType.ModeSeal
+                && step.ModeSealCardTurns != 0)
+            {
+                throw new InvalidOperationException(
+                    "Only a ModeSeal enemy card action can contain a seal duration.");
+            }
+
             switch (step.ActionType)
             {
                 case EnemyCardActionType.Attack:
@@ -193,6 +200,16 @@ namespace Game.Cards
                     ValidateAttack(step);
                     ValidateNoBlock(step);
                     ValidateStatus(step, player);
+                    break;
+                case EnemyCardActionType.ModeSeal:
+                    ValidateNoAttack(step);
+                    ValidateNoBlock(step);
+                    ValidateNoStatus(step);
+                    if (step.ModeSealCardTurns <= 0)
+                    {
+                        throw new InvalidOperationException(
+                            "Enemy card ModeSeal requires a positive card-turn duration.");
+                    }
                     break;
                 default:
                     throw new InvalidOperationException(

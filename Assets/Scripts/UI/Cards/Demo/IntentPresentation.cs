@@ -8,27 +8,29 @@ namespace Game.UI.Cards.Demo
 {
     public enum IntentPresentationCategory
     {
-        Unknown,
-        Attack,
-        Defense,
-        Prepare,
-        Slow,
-        Burn,
+        Unknown = 0,
+        Attack = 1,
+        Defense = 2,
+        Prepare = 3,
+        Slow = 4,
+        Burn = 5,
 
         // Kept as aliases while regenerated catalog assets migrate to the
         // explicit Slow/Burn semantic keys.
         HarmfulStatus = Slow,
-        BeneficialStatus = Burn
+        BeneficialStatus = Burn,
+        ModeSeal = 6
     }
 
     /// <summary>Semantic keys shared by legacy actions and card-pattern steps.</summary>
     public enum IntentPresentationKey
     {
-        Attack,
-        Defense,
-        Prepare,
-        Slow,
-        Burn
+        Attack = 0,
+        Defense = 1,
+        Prepare = 2,
+        Slow = 3,
+        Burn = 4,
+        ModeSeal = 5
     }
 
     /// <summary>One icon/value item displayed for an enemy intent.</summary>
@@ -41,7 +43,8 @@ namespace Game.UI.Cards.Demo
             string tooltip,
             bool isContentComplete,
             Sprite secondaryIcon = null,
-            string secondaryValue = null)
+            string secondaryValue = null,
+            string displayName = null)
         {
             Category = category;
             Icon = icon;
@@ -50,6 +53,7 @@ namespace Game.UI.Cards.Demo
             IsContentComplete = isContentComplete;
             SecondaryIcon = secondaryIcon;
             SecondaryValue = secondaryValue ?? string.Empty;
+            DisplayName = displayName ?? string.Empty;
         }
 
         public IntentPresentationCategory Category { get; }
@@ -59,6 +63,7 @@ namespace Game.UI.Cards.Demo
         public bool IsContentComplete { get; }
         public Sprite SecondaryIcon { get; }
         public string SecondaryValue { get; }
+        public string DisplayName { get; }
     }
 
     /// <summary>Pure conversion from enemy action data to player-facing intent UI.</summary>
@@ -126,7 +131,8 @@ namespace Game.UI.Cards.Demo
                     null,
                     FormatValue(action, forecast),
                     FormatTooltip(action, forecast),
-                    isContentComplete: false);
+                    isContentComplete: false,
+                    displayName: action.DisplayName);
             }
 
             if (!TryResolve(
@@ -162,7 +168,8 @@ namespace Game.UI.Cards.Demo
                 FormatTooltip(action, forecast),
                 isContentComplete: true,
                 secondaryIcon,
-                secondaryValue);
+                secondaryValue,
+                action.DisplayName);
         }
 
         private static bool TryResolve(
@@ -207,6 +214,8 @@ namespace Game.UI.Cards.Demo
                     return IntentPresentationCategory.Slow;
                 case IntentPresentationKey.Burn:
                     return IntentPresentationCategory.Burn;
+                case IntentPresentationKey.ModeSeal:
+                    return IntentPresentationCategory.ModeSeal;
                 default:
                     return IntentPresentationCategory.Unknown;
             }
@@ -247,6 +256,9 @@ namespace Game.UI.Cards.Demo
                     return true;
                 case EnemyCardActionType.ApplyStatus:
                     return TryStatusKey(action.StatusEffectId, out key);
+                case EnemyCardActionType.ModeSeal:
+                    key = IntentPresentationKey.ModeSeal;
+                    return true;
                 default:
                     key = IntentPresentationKey.Attack;
                     return false;
@@ -290,6 +302,8 @@ namespace Game.UI.Cards.Demo
                     return "준비 중";
                 case EnemyCardActionType.ApplyStatus:
                     return $"{StatusName(action.StatusEffectId)} · {action.StatusAmount}";
+                case EnemyCardActionType.ModeSeal:
+                    return $"{action.ModeSealCardTurns}턴";
                 default:
                     return string.Empty;
             }
@@ -312,6 +326,8 @@ namespace Game.UI.Cards.Demo
                     return "적이 다음 행동을 준비 중입니다.";
                 case EnemyCardActionType.ApplyStatus:
                     return $"적이 {StatusNameWithObjectParticle(action.StatusEffectId)} 적용하려 합니다.";
+                case EnemyCardActionType.ModeSeal:
+                    return $"{action.ModeSealCardTurns}회의 적 행동 동안 액션 모드 전환을 봉인합니다.";
                 default:
                     return string.Empty;
             }

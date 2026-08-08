@@ -27,11 +27,11 @@ namespace Game.Cards
         }
     }
 
-    /// <summary>카드 모드 상태를 만들기 전에 일반 적 패턴 전체를 검증한다.</summary>
+    /// <summary>카드 모드 상태를 만들기 전에 적 패턴 전체를 검증한다.</summary>
     public static class EnemyCardPatternValidator
     {
         public const int MinimumStepCount = 2;
-        public const int MaximumStepCount = 4;
+        public const int MaximumStepCount = 5;
 
         public static EnemyCardPatternValidationResult Validate(
             EnemyCardPatternData pattern)
@@ -51,7 +51,7 @@ namespace Game.Cards
                 || steps.Length < MinimumStepCount
                 || steps.Length > MaximumStepCount)
             {
-                return Fail("Card pattern must contain two to four steps.");
+                return Fail("Card pattern must contain two to five steps.");
             }
 
             var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -95,6 +95,12 @@ namespace Game.Cards
         private static EnemyCardPatternValidationResult ValidateStep(
             EnemyCardPatternStepData step)
         {
+            if (step.ActionType != EnemyCardActionType.ModeSeal
+                && step.ModeSealCardTurns != 0)
+            {
+                return Fail("Only ModeSeal can contain a seal duration.");
+            }
+
             switch (step.ActionType)
             {
                 case EnemyCardActionType.Attack:
@@ -134,6 +140,11 @@ namespace Game.Cards
                         && HasValidStatus(step)
                             ? Success()
                             : Fail("Composite action must attack before one allowed status.");
+
+                case EnemyCardActionType.ModeSeal:
+                    return step.ModeSealCardTurns > 0 && HasNoEffects(step)
+                        ? Success()
+                        : Fail("ModeSeal requires only a positive card-turn duration.");
 
                 default:
                     return Fail("Card action type is unsupported.");
