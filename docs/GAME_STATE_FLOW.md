@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 1.1.2 |
-| 최종 수정 시간 | 2026-08-07 18:36 KST |
+| 버전 | 1.2.0 |
+| 최종 수정 시간 | 2026-08-08 07:50 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체 Slow, 증원 예약·복귀·완료 상태 전환) |
@@ -1615,15 +1615,23 @@ token을 완료하고 `RunProgress.CompletedRewardOpportunityCount`를 정확히
 segment를 영구 공개한다.
 
 영구 탐색 상태는 `current`, `entered/visited`, `cleared`, 공개된 corridor cell/segment와
-탐색 revision을 저장한다. 미니맵의 인접 방 표시는 현재 방의 graph 이웃에서 파생하는
-임시 `AdjacentPreview`다. 방문한 방은 실제 방 실루엣으로 표시하고, 인접 미확인 방은
-크기·형태를 숨긴 일반 표식과 해당 방까지의 연결선 전체만 표시한다. 보스방은 발견되면
-형태 또는 아이콘으로 일반 미확인 방과 구분한다. 카드 모드에서는 미니맵 전체를 숨긴다.
+탐색 revision을 저장한다. 현재 방의 graph 이웃에서 파생하는 임시 `AdjacentPreview`와
+`HardRevealedCells`의 소유권은 유지한다. 미니맵은 이 상태를 변경하지 않고 모든 visited
+방과 각 visited 방의 직접 graph 이웃을 합쳐 1-hop frontier를 계산한다. 방문한 방은 실제
+방 실루엣으로 표시하고 미확인 방은 크기·형태를 숨긴다. 일반 미확인 방은 `?`, 보스와
+안전 상자는 각각 의미 이미지로 표시한다. 연결선은 실제 graph edge의 양 끝이 표시 범위이고
+최소 한쪽이 visited일 때만 전체 corridor geometry로 표시하며 preview끼리의 edge는 숨긴다.
+
+`ActionBattleController.ActiveRoom`이 non-null이 되는 조우 준비 시점부터 액션·카드·전환·
+승패 정산을 포함해 해당 방의 전체 전투 수명 동안 미니맵을 숨긴다. 준비 실패, 승리 정리,
+floor 재생성 abort처럼 `ActiveRoom`이 null이 되면 다음 표시 frame까지 같은 탐색 snapshot으로
+복원한다. 패배처럼 active 방을 유지하는 결과에서는 계속 숨긴다.
 
 방 사이 이동은 연결이 소유한 실제 corridor와 양 끝 문을 통해서만 가능하다. 플레이어가
 corridor에 있는 동안 출발 방이 `current`를 유지하고 미니맵 플레이어 표식만 corridor를
-따라 이동한다. 목적지 방 내부 trigger를 통과할 때 `current`가 바뀌고 미확인 표식이
-실제 실루엣으로 전환된다. 미클리어 전투방이면 해당 방의 모든 출입문이 같은 프레임에
+따라 이동한다. 표식은 회전이나 facing을 나타내지 않는 원형 점이다. 목적지 방 내부 trigger를
+통과할 때 `current`가 바뀌고 미확인 표식과 특수 방 의미 이미지는 실제 실루엣으로 전환된다.
+미클리어 전투방이면 해당 방의 모든 출입문이 같은 프레임에
 전투 잠금 상태가 된다. 보스는 분기 방 클리어 여부와 무관하게 보스 직전 일반 전투방을
 클리어해 연결 문이 열린 뒤 바로 입장 가능하다.
 
@@ -1692,6 +1700,7 @@ Offering
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.2.0 | 2026-08-08 07:50 KST | 카드 제거 상태 흐름 위에 모든 visited 방의 1-hop frontier, preview-preview edge 비표시, 특수 방 의미 이미지와 `ActiveRoom` 수명 기반 미니맵 전환 통합 | 이서영 |
 | 1.1.2 | 2026-08-07 18:36 KST | producer가 없는 `WouldEmptyDeck`을 호환용 예약 결과로 정정하고 실제 제거 거부 상태를 `LastBasicAttackSlot`·`NoBasicAttackSlot`으로 명시 | 이서영 |
 | 1.1.1 | 2026-08-07 14:45 KST | 런타임 기본 공격 슬롯 최소 1장의 빈 덱 금지 귀결과 `WouldEmptyDeck` 방어 경계를 명확화 | 이서영 |
 | 1.1.0 | 2026-08-07 05:17 KST | 카드 제거 선택·최종 확인·취소·기술 실패 복구와 정확히 한 번 완료 상태 흐름, 런타임 최소 1슬롯 진입 계약 반영 | 이서영 |
