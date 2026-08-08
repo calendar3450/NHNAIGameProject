@@ -1,6 +1,7 @@
 using Game.ActionMode;
 using Game.Battle;
 using Game.Core.Runtime;
+using Game.GameFlow;
 using UnityEngine;
 
 namespace Game.Enemies
@@ -281,7 +282,7 @@ namespace Game.Enemies
             var request = new DamageRequest(
                 _enemy.State.EnemyId,
                 binder.CombatantId,
-                _damage);
+                RunProgress.ScaleEnemyDirectDamage(_damage));
             battle.DamageResolver.Resolve(request, binder.State, _enemy.State);
             _rehitCooldownRemaining = _rehitIntervalSeconds;
         }

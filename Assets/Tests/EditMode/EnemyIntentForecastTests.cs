@@ -1,12 +1,47 @@
 using Game.Cards;
 using Game.Core.Runtime;
 using Game.Enemies;
+using Game.GameFlow;
 using NUnit.Framework;
 
 namespace Game.Tests.EditMode
 {
     public sealed class EnemyIntentForecastTests
     {
+        [Test]
+        public void Attack_FloorTwoForecastMatchesScaledResolvedDamage()
+        {
+            RunProgress.ResetRun();
+            try
+            {
+                long generation = RunProgress.CurrentRunGeneration;
+                RunProgress.TryCommitPlayableFloor(generation, 1);
+                RunProgress.TryCompleteCurrentFloor(generation, 1, null);
+                RunProgress.TryCommitPlayableFloor(generation, 2);
+                var player = new PlayerState();
+                var enemy = new EnemyState("enemy", 30);
+                using (var block = new BlockRuntime(enemy, 1))
+                {
+                    var action = new EnemyCardPatternStepData
+                    {
+                        Id = "attack",
+                        ActionType = EnemyCardActionType.Attack,
+                        DamagePerHit = 10,
+                        HitCount = 1
+                    };
+
+                    EnemyIntentForecast forecast = EnemyIntentForecast.Create(action, enemy, player, block);
+
+                    Assert.That(forecast.DamagePerHit, Is.EqualTo(11));
+                    Assert.That(forecast.TotalDamage, Is.EqualTo(11));
+                }
+            }
+            finally
+            {
+                RunProgress.ResetRun();
+            }
+        }
+
         [Test]
         public void Attack_SlowedOneByFiveForecastsZeroByFiveWithoutBlock()
         {

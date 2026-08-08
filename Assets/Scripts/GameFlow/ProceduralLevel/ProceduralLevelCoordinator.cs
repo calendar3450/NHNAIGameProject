@@ -399,6 +399,13 @@ namespace Game.GameFlow.ProceduralLevel
                 _fogPresenter.Configure(candidatePlan, _exploration, candidateMaterialization.FogTilemap);
                 _minimapPresenter.Configure(candidatePlan, _exploration, _battle);
                 ApplyExplorationPresentation();
+                if (!RunProgress.TryCommitPlayableFloor(
+                        RunProgress.CurrentRunGeneration,
+                        RunProgress.CurrentFloor))
+                {
+                    throw new InvalidOperationException(
+                        $"Playable floor {RunProgress.CurrentFloor} could not be committed to the active run.");
+                }
 
             }
             catch (Exception exception)
@@ -683,7 +690,10 @@ namespace Game.GameFlow.ProceduralLevel
                     _encounterTuning,
                     _plan.GenerationSeed,
                     roomPlan.Id,
-                    reinforcementTriggerAliveCount: encounter.ReinforcementTriggerAliveCount);
+                    reinforcementTriggerAliveCount: encounter.ReinforcementTriggerAliveCount,
+                    runEnemyScoreClass: roomPlan.EncounterBand == NormalEnemyEncounterBand.Late
+                        ? RunEnemyScoreClass.Elite
+                        : RunEnemyScoreClass.Normal);
                 room.OnBatchPreparationFailed += HandleRoomBatchPreparationFailed;
             }
 

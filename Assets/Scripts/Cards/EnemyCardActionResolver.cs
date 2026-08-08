@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using Game.Core.Runtime;
 using Game.Enemies;
+using Game.GameFlow;
 
 namespace Game.Cards
 {
@@ -89,7 +90,7 @@ namespace Game.Cards
                 DamageRequest request = new DamageRequest(
                     action.Id,
                     "player",
-                    action.DamagePerHit,
+                    RunProgress.ScaleEnemyDirectDamage(action.DamagePerHit),
                     hitIndex: hitIndex,
                     attackerDamageMultiplier: damageMultiplier);
                 results.Add(_damageResolver.Resolve(in request, player, actor));
@@ -251,7 +252,7 @@ namespace Game.Cards
                     DamageRequest request = new DamageRequest(
                         step.Id,
                         "player",
-                        step.DamagePerHit,
+                        RunProgress.ScaleEnemyDirectDamage(step.DamagePerHit),
                         hitIndex: hitIndex,
                         attackerDamageMultiplier: damageMultiplier);
                     damageResults.Add(

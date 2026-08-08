@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Game.Battle;
 using Game.Core.Runtime;
+using Game.GameFlow;
 using NUnit.Framework;
 
 namespace Game.Tests.EditMode
@@ -129,6 +131,68 @@ namespace Game.Tests.EditMode
             Kill(reinforcement);
 
             Assert.That(fired, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void EnemyDeath_PublishesIdentityAndScoreClassExactlyOnce()
+        {
+            var enemy = new EnemyState("elite", 30);
+            using var tracker = new RoomBattleTracker(
+                new[] { enemy },
+                plannedEnemyCount: 0,
+                scoreClass: RunEnemyScoreClass.Elite);
+            EnemyState publishedEnemy = null;
+            RunEnemyScoreClass publishedClass = RunEnemyScoreClass.Normal;
+            int fired = 0;
+            tracker.OnClassifiedEnemyDied += (state, scoreClass) =>
+            {
+                publishedEnemy = state;
+                publishedClass = scoreClass;
+                fired++;
+            };
+
+            Kill(enemy);
+            Kill(enemy);
+
+            Assert.That(fired, Is.EqualTo(1));
+            Assert.That(publishedEnemy, Is.SameAs(enemy));
+            Assert.That(publishedClass, Is.EqualTo(RunEnemyScoreClass.Elite));
+        }
+
+        [Test]
+        public void TerminalFlush_PublishesPendingDeathScoreExactlyOnceWithoutCompletion()
+        {
+            var enemy = new EnemyState("pending", 30);
+            using var tracker = new RoomBattleTracker(
+                new[] { enemy },
+                plannedEnemyCount: 0,
+                scoreClass: RunEnemyScoreClass.Elite);
+            int classifiedDeaths = 0;
+            int legacyDeaths = 0;
+            int completions = 0;
+            tracker.OnClassifiedEnemyDied += (_, _) => classifiedDeaths++;
+            tracker.OnEnemyDied += () => legacyDeaths++;
+            tracker.OnAllEnemiesDead += () => completions++;
+
+            MethodInfo applyForResolver = typeof(CombatantState).GetMethod(
+                "ApplyDamageForResolver",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            MethodInfo finalizeDeath = typeof(CombatantState).GetMethod(
+                "FinalizePendingDeath",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(applyForResolver, Is.Not.Null);
+            Assert.That(finalizeDeath, Is.Not.Null);
+            applyForResolver.Invoke(enemy, new object[] { enemy.CurrentHealth, true });
+
+            Assert.That(enemy.CurrentHealth, Is.Zero);
+            Assert.That(enemy.IsDead, Is.False);
+            Assert.That(tracker.FlushDefeatedEnemiesForTerminalResult(), Is.EqualTo(1));
+            finalizeDeath.Invoke(enemy, new object[] { true });
+
+            Assert.That(classifiedDeaths, Is.EqualTo(1));
+            Assert.That(legacyDeaths, Is.Zero);
+            Assert.That(completions, Is.Zero);
+            Assert.That(tracker.FlushDefeatedEnemiesForTerminalResult(), Is.Zero);
         }
 
         [Test]

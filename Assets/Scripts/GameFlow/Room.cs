@@ -34,6 +34,7 @@ namespace Game.GameFlow
         private EnemyController[] _proceduralInitialEnemyPrefabs;
         private EnemyController[][] _proceduralWaves = Array.Empty<EnemyController[]>();
         private bool _proceduralCombatConfigured;
+        private RunEnemyScoreClass _runEnemyScoreClass = RunEnemyScoreClass.Normal;
         private int _committedWaveCount;
         private int _reinforcementTriggerAliveCount;
         private bool _hasBeenExplored;
@@ -69,6 +70,10 @@ namespace Game.GameFlow
 
         /// <summary>보스 방 여부 — 보상 흐름이 보스 테이블 선택에 사용한다 (CONTENT_DATA 9.2).</summary>
         public bool IsBossRoom => _isBossRoom;
+
+        public RunEnemyScoreClass RunEnemyScoreClass => _isBossRoom
+            ? RunEnemyScoreClass.Boss
+            : _runEnemyScoreClass;
 
         public bool IsCleared { get; private set; }
 
@@ -158,7 +163,8 @@ namespace Game.GameFlow
         public void ConfigureProceduralCombat(
             EnemyController[] initialEnemyPrefabs,
             EnemyController[] reinforcementEnemyPrefabs,
-            bool isBossRoom)
+            bool isBossRoom,
+            RunEnemyScoreClass runEnemyScoreClass = RunEnemyScoreClass.Normal)
         {
             if (initialEnemyPrefabs == null || initialEnemyPrefabs.Length == 0)
             {
@@ -176,6 +182,7 @@ namespace Game.GameFlow
             _reinforcementTriggerAliveCount = _proceduralInitialEnemyPrefabs.Length / 2;
             _proceduralSpawnSequence = 0;
             _isBossRoom = isBossRoom;
+            _runEnemyScoreClass = isBossRoom ? RunEnemyScoreClass.Boss : runEnemyScoreClass;
             IsCleared = false;
             IsActivated = false;
             SetDoorsActive(false);
@@ -188,7 +195,8 @@ namespace Game.GameFlow
             long dungeonSeed,
             string stableRoomId,
             bool isBossRoom = false,
-            int reinforcementTriggerAliveCount = -1)
+            int reinforcementTriggerAliveCount = -1,
+            RunEnemyScoreClass runEnemyScoreClass = RunEnemyScoreClass.Normal)
         {
             if (orderedWaves == null || orderedWaves.Count == 0) throw new ArgumentException("At least one wave is required.", nameof(orderedWaves));
             if (geometry == null) throw new ArgumentNullException(nameof(geometry));
@@ -222,6 +230,7 @@ namespace Game.GameFlow
             _proceduralCombatConfigured = true;
             _committedWaveCount = 0;
             _isBossRoom = isBossRoom;
+            _runEnemyScoreClass = isBossRoom ? RunEnemyScoreClass.Boss : runEnemyScoreClass;
             IsCleared = false;
             IsActivated = false;
             _activeEnemies = null;

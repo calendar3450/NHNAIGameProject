@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Game.Cards;
 using Game.Core.Runtime;
 using Game.Enemies;
+using Game.GameFlow;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -19,6 +20,32 @@ namespace Game.Tests.EditMode
                 Object.DestroyImmediate(asset);
             }
             _assets.Clear();
+        }
+
+        [Test]
+        public void Resolve_FloorTwoAttack_UsesEndlessDirectDamageScalingOnce()
+        {
+            RunProgress.ResetRun();
+            try
+            {
+                long generation = RunProgress.CurrentRunGeneration;
+                RunProgress.TryCommitPlayableFloor(generation, 1);
+                RunProgress.TryCompleteCurrentFloor(generation, 1, null);
+                RunProgress.TryCommitPlayableFloor(generation, 2);
+                var player = new PlayerState(100);
+                var enemy = new EnemyState("enemy", 100);
+                EnemyActionData action = CreateAction(IntentType.Attack, damage: 10, hits: 1);
+
+                EnemyActionResult result = new EnemyCardActionResolver(new DamageResolver())
+                    .Resolve(action, enemy, player);
+
+                Assert.That(result.DamageResults[0].RequestedDamage, Is.EqualTo(11));
+                Assert.That(result.DamageResults[0].FinalDamage, Is.EqualTo(11));
+            }
+            finally
+            {
+                RunProgress.ResetRun();
+            }
         }
 
         [Test]
