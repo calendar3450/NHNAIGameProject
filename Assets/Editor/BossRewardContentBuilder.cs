@@ -64,7 +64,7 @@ namespace Game.EditorTools
                 created.Id = "reward-boss";
             });
             bossTable.CardPool = (Game.Cards.CardData[])normalTable.CardPool.Clone();
-            bossTable.CardProbability = 0.95f;
+            bossTable.CardProbability = 0.75f;
             bossTable.SlotCount = BossSlotCount;
             bossTable.GunPool = gunPool;
             bossTable.GuaranteedGunSlots = 1;
@@ -107,7 +107,7 @@ namespace Game.EditorTools
             WeaponData rifle = LoadOrCreate<WeaponData>(RifleAssetPath, created =>
             {
                 created.FireRate = 6f;
-                created.ProjectileSpeed = 14f;
+                created.ProjectileSpeed = 21f;
                 created.Spread = 3f;
                 created.MagazineCapacity = 30;
                 created.MaxReserveAmmo = 999;
@@ -126,7 +126,7 @@ namespace Game.EditorTools
             WeaponData flamethrower = LoadOrCreate<WeaponData>(FlamethrowerAssetPath, created =>
             {
                 created.FireRate = 10f;
-                created.ProjectileSpeed = 6f;
+                created.ProjectileSpeed = 9f;
                 created.Spread = 8f;
                 created.MagazineCapacity = 60;
                 created.MaxReserveAmmo = 999;
