@@ -250,16 +250,20 @@ namespace Game.Cards.Presentation
                 return false;
             }
 
+            bool usesInlineSprite =
+                values.StatusEffectId == Game.Core.Runtime.StatusEffects.BurnId;
             if (string.IsNullOrWhiteSpace(presentation.DisplayName)
-                || string.IsNullOrWhiteSpace(presentation.InlineSpriteName))
+                || (usesInlineSprite
+                    && string.IsNullOrWhiteSpace(presentation.InlineSpriteName)))
             {
                 error =
                     $"Status presentation is incomplete: {values.StatusEffectId}.";
                 return false;
             }
 
-            string display =
-                $"{presentation.DisplayName}{presentation.InlineSpriteTag}";
+            string display = usesInlineSprite
+                ? $"{presentation.DisplayName}{presentation.InlineSpriteTag}"
+                : presentation.DisplayName;
             if (values.StatusEffectId == Game.Core.Runtime.StatusEffects.BurnId)
             {
                 sentence =
