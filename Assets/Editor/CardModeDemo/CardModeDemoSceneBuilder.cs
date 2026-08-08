@@ -457,8 +457,23 @@ namespace Game.EditorTools
             Image icon = Ui("Icon", intentRoot.transform).AddComponent<Image>();
             Place(icon.rectTransform, new Vector2(-92f, 0f), new Vector2(52f, 52f));
             icon.preserveAspect = true;
+            TMP_Text displayName = Tmp(
+                intentRoot.transform,
+                "ActionName",
+                string.Empty,
+                20,
+                font);
+            Place(
+                displayName.rectTransform,
+                new Vector2(20f, 17f),
+                new Vector2(150f, 28f));
+            displayName.textWrappingMode = TextWrappingModes.NoWrap;
+            displayName.overflowMode = TextOverflowModes.Ellipsis;
+            displayName.enableAutoSizing = true;
+            displayName.fontSizeMin = 13f;
+            displayName.fontSizeMax = 20f;
             TMP_Text value = Tmp(intentRoot.transform, "Value", string.Empty, 23, font);
-            Place(value.rectTransform, new Vector2(-28f, 0f), new Vector2(76f, 58f));
+            Place(value.rectTransform, new Vector2(-28f, -18f), new Vector2(76f, 28f));
             value.textWrappingMode = TextWrappingModes.NoWrap;
             value.overflowMode = TextOverflowModes.Ellipsis;
             value.enableAutoSizing = true;
@@ -496,7 +511,8 @@ namespace Game.EditorTools
                 tooltip,
                 visualStyle,
                 secondaryIcon,
-                secondaryValue);
+                secondaryValue,
+                displayName);
             return presenter;
         }
 

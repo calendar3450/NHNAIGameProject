@@ -32,6 +32,7 @@ namespace Game.Cards
         private bool _isResolvingEnemyAction;
         private int _reportedObserverExceptionCount;
         private bool _isDisposed;
+        private bool _ownsActiveModeSeal;
 
         public CardTurnController(
             BattleContext battleContext,
@@ -344,6 +345,17 @@ namespace Game.Cards
         public event Action<CardTurnResult> OnTurnCompleted;
         public event Action<Exception> OnObserverException;
 
+        /// <summary>
+        /// Resets only patterns that explicitly opt into voluntary-exit reset.
+        /// The transition owner calls this after its manual commit succeeds.
+        /// </summary>
+        public bool ResetPatternForSuccessfulManualExit()
+        {
+            ThrowIfDisposed();
+            return _enemyCardPatternRuntime?.ResetForSuccessfulManualExit()
+                ?? false;
+        }
+
         public CardTurnResult StartTurn()
         {
             ThrowIfDisposed();
@@ -497,11 +509,26 @@ namespace Game.Cards
             string cardActionIdBefore = actionOwner.CurrentCardActionId;
             bool sealWasActive = _battleContext.IsModeSwitchSealed;
             int sealTurnsBefore = _battleContext.ModeSealRemainingCardTurns;
+            bool ownedSealBefore = _ownsActiveModeSeal;
+            EnemyCardPatternStepData resolvedCardAction = actionResult.CardAction;
             try
             {
                 _battleContext.CardModeCompletedTurns++;
-                _enemyCardPatternRuntime?.CommitAndAdvance();
                 _battleContext.TickModeSealCardTurn();
+                if (_ownsActiveModeSeal
+                    && !_battleContext.IsModeSwitchSealed)
+                {
+                    _ownsActiveModeSeal = false;
+                }
+
+                if (resolvedCardAction?.ActionType == EnemyCardActionType.ModeSeal)
+                {
+                    _battleContext.ActivateModeSeal(
+                        resolvedCardAction.ModeSealCardTurns);
+                    _ownsActiveModeSeal = true;
+                }
+
+                _enemyCardPatternRuntime?.CommitAndAdvance();
             }
             catch
             {
@@ -516,6 +543,7 @@ namespace Game.Cards
                 {
                     _battleContext.ClearModeSeal();
                 }
+                _ownsActiveModeSeal = ownedSealBefore;
                 transactionResult.Rollback();
                 throw;
             }
@@ -649,6 +677,12 @@ namespace Game.Cards
             if (_ownsEnemyBlockRuntime)
             {
                 _enemyBlockRuntime.Dispose();
+            }
+
+            if (_ownsActiveModeSeal)
+            {
+                _battleContext.ClearModeSeal();
+                _ownsActiveModeSeal = false;
             }
 
             ClearIntent();

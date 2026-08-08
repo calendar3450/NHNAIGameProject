@@ -103,6 +103,20 @@ namespace Game.Tests.EditMode
             Assert.That(patternIds, Has.Count.EqualTo(11));
         }
 
+        [Test]
+        public void NormalPatterns_RemainTwoToFourSteps()
+        {
+            foreach (Expectation expectation in Expectations)
+            {
+                EnemyCardPatternData pattern = LoadPattern(expectation);
+                Assert.That(pattern.Steps, Has.Length.InRange(2, 4), pattern.Id);
+                Assert.That(
+                    pattern.ResetCursorOnSuccessfulManualExit,
+                    Is.False,
+                    pattern.Id);
+            }
+        }
+
         [Test, Order(0)]
         public void DirectDamage_RespectsApprovedCycleAndRegionCaps()
         {

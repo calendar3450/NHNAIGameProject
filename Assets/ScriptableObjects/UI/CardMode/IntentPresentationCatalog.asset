@@ -39,3 +39,8 @@ MonoBehaviour:
     presentationKey: 4
     category: 5
     icon: {fileID: 21300000, guid: b7418068e9b9bb847859c2c8c3a07fea, type: 3}
+  - intentType: 0
+    usesSemanticKey: 1
+    presentationKey: 5
+    category: 6
+    icon: {fileID: 21300000, guid: ae3dc486775bf0e429dec8aa8ae80359, type: 3}

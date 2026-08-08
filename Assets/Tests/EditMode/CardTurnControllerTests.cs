@@ -416,6 +416,85 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void ModeSealPattern_ExcludesCastTurnAndTicksTwoFollowingActions()
+        {
+            Fixture fixture = CreatePatternFixture(
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.seal",
+                    ActionType = EnemyCardActionType.ModeSeal,
+                    ModeSealCardTurns = 2
+                },
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.attack-1",
+                    ActionType = EnemyCardActionType.Attack,
+                    DamagePerHit = 1,
+                    HitCount = 1
+                },
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.attack-2",
+                    ActionType = EnemyCardActionType.Attack,
+                    DamagePerHit = 1,
+                    HitCount = 1
+                });
+
+            CompletePatternTurn(fixture.Controller);
+            Assert.That(fixture.Context.IsModeSwitchSealed, Is.True);
+            Assert.That(fixture.Context.ModeSealRemainingCardTurns, Is.EqualTo(2));
+
+            CompletePatternTurn(fixture.Controller);
+            Assert.That(fixture.Context.IsModeSwitchSealed, Is.True);
+            Assert.That(fixture.Context.ModeSealRemainingCardTurns, Is.EqualTo(1));
+
+            CompletePatternTurn(fixture.Controller);
+            Assert.That(fixture.Context.IsModeSwitchSealed, Is.False);
+            Assert.That(fixture.Context.ModeSealRemainingCardTurns, Is.Zero);
+        }
+
+        [Test]
+        public void Dispose_ClearsCardOwnedSealButPreservesExternalSeal()
+        {
+            Fixture cardOwned = CreatePatternFixture(
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.seal",
+                    ActionType = EnemyCardActionType.ModeSeal,
+                    ModeSealCardTurns = 2
+                },
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.prepare",
+                    ActionType = EnemyCardActionType.Prepare
+                });
+            CompletePatternTurn(cardOwned.Controller);
+
+            cardOwned.Controller.Dispose();
+
+            Assert.That(cardOwned.Context.IsModeSwitchSealed, Is.False);
+            Assert.That(cardOwned.Context.ModeSealRemainingCardTurns, Is.Zero);
+
+            Fixture external = CreatePatternFixture(
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.prepare-1",
+                    ActionType = EnemyCardActionType.Prepare
+                },
+                new EnemyCardPatternStepData
+                {
+                    Id = "step.prepare-2",
+                    ActionType = EnemyCardActionType.Prepare
+                });
+            external.Context.ActivateModeSeal(0);
+
+            external.Controller.Dispose();
+
+            Assert.That(external.Context.IsModeSwitchSealed, Is.True);
+            Assert.That(external.Context.ModeSealRemainingCardTurns, Is.Zero);
+        }
+
+        [Test]
         public void PlayerBurnLethal_PreventsEnemyActionAndCursorAdvance()
         {
             Fixture fixture = CreatePatternFixture(
@@ -893,6 +972,20 @@ namespace Game.Tests.EditMode
             action.HitCount = hits;
             _assets.Add(action);
             return action;
+        }
+
+        private static void CompletePatternTurn(CardTurnController controller)
+        {
+            if (controller.Phase == CardTurnPhase.NotStarted)
+            {
+                Assert.That(controller.StartTurn().Succeeded, Is.True);
+            }
+            else
+            {
+                Assert.That(controller.Phase, Is.EqualTo(CardTurnPhase.PlayerCardPhase));
+            }
+            Assert.That(controller.RequestEndTurn().Succeeded, Is.True);
+            Assert.That(controller.CompleteEnemyTurn().Succeeded, Is.True);
         }
 
         private CardData CreateAttackCard(string id)

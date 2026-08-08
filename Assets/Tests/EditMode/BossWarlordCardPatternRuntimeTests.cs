@@ -153,6 +153,41 @@ namespace Game.Tests.EditMode
             }
         }
 
+        [Test]
+        public void SuccessfulManualExitReset_ResetsOnlyOptedInPattern()
+        {
+            EnemyCardPatternData bossPattern = CreateBossPattern();
+            EnemyCardPatternData normalPattern = CreateBossPattern();
+            normalPattern.ResetCursorOnSuccessfulManualExit = false;
+            var boss = new EnemyState("boss-runtime", "boss.warlord", 300);
+            var normal = new EnemyState("normal-runtime", "enemy-normal", 30);
+
+            try
+            {
+                var bossRuntime = new EnemyCardPatternRuntime(bossPattern, boss);
+                var normalRuntime = new EnemyCardPatternRuntime(normalPattern, normal);
+                bossRuntime.CommitAndAdvance();
+                normalRuntime.CommitAndAdvance();
+
+                Assert.That(bossRuntime.ResetForSuccessfulManualExit(), Is.True);
+                Assert.That(boss.CardPatternCursor, Is.Zero);
+                Assert.That(
+                    boss.CurrentCardActionId,
+                    Is.EqualTo("boss.warlord.machine-gun"));
+
+                Assert.That(normalRuntime.ResetForSuccessfulManualExit(), Is.False);
+                Assert.That(normal.CardPatternCursor, Is.EqualTo(1));
+                Assert.That(
+                    normal.CurrentCardActionId,
+                    Is.EqualTo("boss.warlord.homing-volley"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(bossPattern);
+                Object.DestroyImmediate(normalPattern);
+            }
+        }
+
         private static EnemyCardPatternData CreateBossPattern()
         {
             EnemyCardPatternData pattern =

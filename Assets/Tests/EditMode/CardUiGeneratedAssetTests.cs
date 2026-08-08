@@ -235,7 +235,8 @@ namespace Game.Tests.EditMode
                          IntentPresentationKey.Defense,
                          IntentPresentationKey.Prepare,
                          IntentPresentationKey.Slow,
-                         IntentPresentationKey.Burn
+                         IntentPresentationKey.Burn,
+                         IntentPresentationKey.ModeSeal
                      })
             {
                 Assert.That(
@@ -409,6 +410,10 @@ namespace Game.Tests.EditMode
             "enemy.ballista",
             "Assets/Art/Sprites/Enemies/ballista_statue_idle_sheet.png",
             "ballista_statue_idle_0")]
+        [TestCase(
+            "boss.warlord",
+            "Assets/Art/Sprites/Enemies/boss_warlord_idle_sheet.png",
+            "boss_warlord_idle_0")]
         public void EnemyCardViewCatalog_UsesActionModeIdlePortrait(
             string definitionId,
             string idleSheetPath,
