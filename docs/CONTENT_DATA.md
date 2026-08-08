@@ -9,11 +9,11 @@
 | 항목     | 내용                                                          |
 | ------ | ----------------------------------------------------------- |
 | 문서 상태  | 초안 (갱신)                                                     |
-| 버전     | 1.5.2                                                       |
-| 최종 수정일 | 2026-08-08 03:12 KST                                |
+| 버전     | 1.6.0                                                       |
+| 최종 수정일 | 2026-08-08 16:10 KST                                |
 | 관련 문서  | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자    | 이서영                                                    |
-| 필수 공유 대상 | 민정기 (액션 무기·탄막과 일반 조우 예산·적 역할 데이터 계약) |
+| 필수 공유 대상 | 민정기 (액션 무기·보스 행동·탄막 불변과 일반 조우 데이터 계약) |
 
 
 
@@ -58,7 +58,7 @@
 | `WeaponData`        | 총기 3종       | `ScriptableObjects/Weapons/`        |
 | `EnemyData`         | 적 1종        | `ScriptableObjects/Enemies/`        |
 | `EnemyActionData`   | 액션 모드 적 행동·탄막 | `ScriptableObjects/EnemyActions/`   |
-| `EnemyCardPatternData` | 카드 모드 적 2~4단계 고정 순환 | `ScriptableObjects/EnemyCardPatterns/` |
+| `EnemyCardPatternData` | 카드 모드 적 2~5단계 고정 순환(일반 적 2~4, 보스 5) | `ScriptableObjects/EnemyCardPatterns/` |
 | `BulletPatternData` | 탄막 패턴       | `ScriptableObjects/BulletPatterns/` |
 | `StatusEffectData`  | 상태 이상 2종    | `ScriptableObjects/StatusEffects/`  |
 | `RewardTableData`   | 보상 확률 테이블   | `ScriptableObjects/Rewards/`        |
@@ -363,18 +363,24 @@
 | 필드 | 설명 |
 |---|---|
 | `Id` | 패턴 식별자 |
-| `Steps` | 2~4단계 결정적 고정 순환 |
+| `Steps` | 2~5단계 결정적 고정 순환. 일반 적은 정확히 2~4, `boss.warlord`는 정확히 5 |
 | `Step.Id` | 패턴 내 고유 행동 ID |
-| `Step.ActionType` | Attack / Block / Prepare / ApplyStatus / AttackThenStatus |
+| `ResetCursorOnSuccessfulManualExit` | 기본 false. 성공한 보스 수동 복귀 뒤 1단계 초기화 정책 |
+| `Step.DisplayName` | 선택적 한국어 의도 이름 |
+| `Step.ActionType` | Attack / Block / Prepare / ApplyStatus / AttackThenStatus / ModeSeal |
 | `Step.DamagePerHit`, `HitCount` | 균등 다단 직접 피해 |
 | `Step.BlockAmount`, `BlockLifetimeUnits`, `BlockCap` | Block 획득량·선언 수명·선택적 상한 |
 | `Step.StatusEffectId`, `StatusAmount` | Slow 또는 Burn 적용량 |
+| `Step.ModeSealCardTurns` | ModeSeal 전용 모드 전환 봉인 횟수. 다른 행동에서는 비움 |
 
 일반 적 패턴은 가중치 랜덤과 조건부 분기를 사용하지 않는다. 준비는 다른
 효과를 갖지 않고 한 행동을 소비한다. 복합 행동은 모든 공격을 먼저
 해결하고 플레이어 생존 시 상태를 한 번 적용한다. Validator는 길이,
 비어 있거나 중복된 ID, 공격값, 준비 무효과, Block 수명·상한, 허용 상태와
 복합 순서를 검사한다.
+
+공격 단계는 `ModeSealCardTurns`를 비운다. `ModeSeal` 단계는 양수
+`ModeSealCardTurns`만 가지며 피해, 타수, Block과 상태 필드는 모두 비운다.
 
 ---
 
@@ -384,29 +390,53 @@
 
 
 
-### 6.1 보스 기본
+### 6.1 `boss.warlord` 기본
 
 보스도 `EnemyData`로 정의하며 아래 값을 사용한다.
 
 
-| 항목    | 값   | 상태    |
-| ----- | --- | ----- |
-| `Id`  | 1   | 임시 확정 |
-| 최대 체력 | 150 | 임시 확정 |
-| 페이즈 수 | 2   | 결정 필요 |
-| 패턴 수  | 2~3 | 임시 확정 |
+| 항목 | 값 | 상태 |
+|---|---|---|
+| `Id` | `boss.warlord` | 확정 |
+| 표시 이름 | 기관 군신상 | 확정 |
+| 최대 체력 | 300 | 확정 |
+| 카드 패턴 ID | `card-pattern.boss-warlord` | 확정 |
+| 카드 패턴 단계 수 | 5 | 확정 |
+| MVP 페이즈 전환 | 없음 | 확정 |
+| 카드 모드 초상화 | 실제 `boss.warlord` idle 첫 frame | 확정 |
 
 
-> 보스 페이즈 전환은 `DEVELOPMENT_PLAN.md` 기준 "시간 남으면 구현"이나, `COMBAT_RULES.md` 승리 조건은 최종 페이즈를 전제한다. **MVP 페이즈 유무를 먼저 확정할 것.**
 
+### 6.2 카드 모드 고정 순환
 
+| 순서 | Step ID | 표시 이름 | ActionType | 피해 × 타수 | 직접 피해 | 추가 값 |
+|---:|---|---|---|---:|---:|---|
+| 1 | `boss.warlord.machine-gun` | 기관총 연사 | Attack | `1 × 9` | 9 | 없음 |
+| 2 | `boss.warlord.homing-volley` | 유도탄 집중사격 | Attack | `5 × 2` | 10 | 없음 |
+| 3 | `boss.warlord.precision-strike` | 유도탄 정밀 타격 | Attack | `14 × 1` | 14 | 없음 |
+| 4 | `boss.warlord.mode-seal` | 모드 전환 봉인 | ModeSeal | `0 × 0` | 0 | `ModeSealCardTurns=2` |
+| 5 | `boss.warlord.strong-barrage` | 강한 탄막 | Attack | `4 × 5` | 20 | 없음 |
 
-### 6.2 보스 패턴 (추가 예정)
+한 순환의 원시 직접 피해 합계는 53이다. 봉인 단계의 표시 값은 `2턴`,
+tooltip은 `2회의 적 행동 동안 액션 모드 전환을 봉인합니다.`, icon은
+`Assets/Art/UI/CardMode/Icons/icon_intent_harmful.png`다. 공격 단계는 seal,
+Block과 상태 필드를 비우고 봉인 단계는 damage, hit, Block과 상태 필드를
+비운다.
 
+### 6.3 액션 모드 보스 데이터 불변 범위
 
-| Id  | 이름      | 피해 × 횟수 | 탄막 패턴ID | 페이즈 | 상태    |
-| --- | ------- | ------- | ------- | --- | ----- |
-| 1   | 보스 기본공격 | 3*2     | 1       | 1   | 임시 확정 |
+카드 패턴 수치는 다음 기존 액션 모드 데이터와 독립이며 자동 동기화하지
+않는다.
+
+| ActionList 순서 | `EnemyActionData.Id` | 피해 × 타수 | `BulletPatternData.Id` |
+|---:|---|---:|---|
+| 0 | `enemy.warlord.machine_gun` | `2 × 6` | `pattern.warlord.machine_gun` |
+| 1 | `enemy.warlord.homing_volley` | `4 × 3` | `pattern.warlord.homing_volley` |
+| 2 | `enemy.warlord.seal_barrage` | `3 × 17` | `pattern.warlord.seal_barrage` |
+
+위 `ActionList` 순서, 세 행동의 값, 모든 `BulletPattern` 참조와 값, 이동
+`Chase`/속도 1.2, prefab 및 `BossModeSealCaster`의 봉인 중 index 2 동작은
+변경하지 않는다. 카드 전용 authoring은 이 범위를 다시 생성하지 않는다.
 
 
 ---
@@ -767,10 +797,7 @@ profile과 prefab map을 파생하고, 잘못된 pool·누락 prefab·중복 ID�
 - [ ] 카드 의도 Sprite를 공용 Presentation Catalog에서 매핑할 최종 asset 구성
 - [ ] 확정된 유한 예비 탄약·탄창·재장전 계약을 표현할 `WeaponData` 필드 배치
 - [ ] `EnemyData` `MoveSpeed`·`ActionSelection` 필드 추가 여부
-- [ ] 보스 페이즈 유무 및 페이즈 수
 - [ ] 일반 적 11종 잠정 수치의 플레이 테스트 기반 최종 조정
-- [ ] 탄막 패턴 2~3종의 탄환 수·속도·피해
-- [ ] 보스 체력·패턴 수치
 - [ ] 보스 보상 구성
 - [ ] 액션 모드 화염방사기의 화상 부여 스택
 - [ ] 카드 패턴 피해의 층별 배율 적용 여부
@@ -785,6 +812,7 @@ profile과 prefab map을 파생하고, 잘못된 pool·누락 prefab·중복 ID�
 
 | 버전    | 날짜         | 변경 내용                                              | 작성자 |
 | ----- | ---------- | -------------------------------------------------- | --- |
+| 1.6.0 | 2026-08-08 16:10 KST | `boss.warlord` HP 300·페이즈 없음·정확한 5단계 카드 수치와 기존 액션 행동·탄막 불변 범위 확정 | 이서영 |
 | 1.5.2 | 2026-08-08 03:12 KST | 카드 제거·6종 무기 카드 데이터와 Temple 벽 시각 역할·연결 성분 계약의 병합 정합 | 이서영 |
 | 1.5.1 | 2026-08-07 07:12 KST | Crack·Moss의 cluster·군집 밖 통합 4방향 연결 성분을 역할별 최대 3셀로 명확화 | 이서영 |
 | 1.5.0 | 2026-08-07 05:17 KST | 기본 방어·기본 공격 계열을 제외한 정확한 12종 획득 풀, 제거 확률·별도 슬롯과 공식 6종 무기-카드 ID 확정 | 이서영 |
