@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현·검증 결과 반영 |
-| 버전 | 1.6.2 |
-| 최종 수정일 | 2026-08-08 14:03 KST |
+| 버전 | 1.6.3 |
+| 최종 수정일 | 2026-08-08 14:14 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 통합 및 회귀 검토) |
@@ -302,7 +302,7 @@ docs: update battle state flow
 
 - 주변 적 탐색
 - 불릿 타임 대상 선택
-- 카드 5장 이상
+- 현재 영구 덱의 기본 공격 슬롯 1장 이상(총 덱 최소 없음)
 - 손패
 - 에너지 3
 - 드로우 덱
@@ -960,8 +960,8 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 
 | ID | 작업 | 담당자 | 선행 | 구현 상태 | 검증 상태 |
 |---|---|---|---|---|---|
-| WEAPON-CARD-001 | 최소형 `WeaponInventory`, 권총 기본 장착과 오류 fallback | 이서영·민정기 | WEAPON-001 | 구현 완료 | EditMode 검증 완료 |
-| WEAPON-CARD-002 | `BasicAttackCardCatalog`와 영구 슬롯 4장 세션 치환 Resolver | 이서영 | WEAPON-CARD-001, CARD-009 | 구현 완료 | EditMode 검증 완료 |
+| WEAPON-CARD-001 | 최소형 `WeaponInventory`, 저격총 기본 장착과 오류 fallback | 이서영·민정기 | WEAPON-001 | 구현 완료 | EditMode 검증 완료 |
+| WEAPON-CARD-002 | `BasicAttackCardCatalog`와 현재 영구 덱 슬롯 세션 치환 Resolver | 이서영 | WEAPON-CARD-001, CARD-009 | 구현 완료 | EditMode 검증 완료 |
 | WEAPON-CARD-003 | 권총·소총·화염방사기 카드, 복합 효과, 기존 화상 런타임 연결과 0 피해 공격 시도 계약 | 이서영 | WEAPON-CARD-002, STATUS-003 | 구현 완료 | EditMode·PlayMode 검증 완료 |
 | WEAPON-CARD-004 | 카드 진입 통합, 레거시·보상 마이그레이션, 테스트와 액션 담당 인계 | 이서영·민정기 | WEAPON-CARD-003 | 구현 완료 | EditMode·PlayMode·개발 Scene 검증 완료 |
 
@@ -1031,7 +1031,8 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 | DUNGEON-016 | 8~24 리밸런스, 반복 임계 회귀, 컴파일·Console·focused/회귀 테스트·두 해상도·최대 전체 24체/동시 12체 성능 관측과 progress | 이서영·민정기 | DUNGEON-010~015 | 구현 진행 | 완료 Gate 예정 |
 | DUNGEON-017 | 공용 일반 조우 catalog, Coordinator 전환, Dev 갱신, 실제 Game 멱등 delta 승격과 다음 층 통합 | 이서영 | DUNGEON-010~016 | 구현·집중 자동 검증 완료 | 수동 Game·시각·성능 대기 |
 | DUNGEON-018 | Temple 벽 역할별 결정론적 시각 계획, Collapsed 언더레이와 Game 시각 다양화 | 이서영 | DUNGEON-002, DUNGEON-009 | 구현 완료 | 집중 EditMode·PlayMode, Game·두 해상도 시각 검증 완료 |
-| DUNGEON-019 | 내부 벽 장애물 40:30:30 콘셉트, 전체 벽 identity와 상단 LargeHole·하단 Collapsed 적격성 | 이서영 | DUNGEON-018 | 구현 완료 | 자동·사용자 Game 시각 검증 완료 |
+| DUNGEON-019 | 모든 visited 방의 1-hop 미니맵 frontier, preview edge privacy, 특수 방 의미 이미지와 `ActiveRoom` 가시성 | 이서영 | DUNGEON-004, DUNGEON-008, DUNGEON-017 | 후보 구현 완료 | 루트 Game authoring·Unity 자동/수동 Gate 대기 |
+| DUNGEON-020 | 내부 벽 장애물 40:30:30 콘셉트, 전체 벽 identity와 상단 LargeHole·하단 Collapsed 적격성 | 이서영 | DUNGEON-018 | 구현 완료 | 자동·사용자 Game 시각 검증 완료 |
 
 기존 기반의 권장 구현 순서는 `001 → 002 → 003·004 → 005`이며, 승인된 공간 확장은
 `006 → 007·008 → 009` 순서다. `Dev_Integration.unity`는 수정하지 않는다. `Game.unity`는
@@ -1057,7 +1058,13 @@ Collider, 장애물 생성과 통행 규칙을 확장하지 않는다. 관련 �
 `Game.unity` Seed 42의 두 해상도 수동 시각 검토를 완료했으며 Web 빌드·브라우저 검증은
 요청 범위가 아니어서 실행하지 않았다.
 
-`DUNGEON-019`는 `DUNGEON-018`의 완료 이력을 다시 쓰지 않는 후속 시각 정책 단위다. 각 내부
+`DUNGEON-019`는 탐색 상태의 `HardRevealedCells`, `AdjacentPreviewRoomIds`와 revision
+소유권을 바꾸지 않고 미니맵 presentation 정책만 확장한다. 일반 C# 정책·Presenter·Editor
+authoring helper와 EditMode·PlayMode 테스트는 feature 후보에서 함께 관리한다. 최종
+`Game.unity`의 기존 Text 참조를 유지한 자식 이미지 배선과 실제 Game 진입 검증은 루트
+Unity finalization이 소유하며, `Dev_ProceduralLevel.unity`는 보조 회귀 하네스로만 사용한다.
+
+`DUNGEON-020`은 `DUNGEON-018`의 완료 이력을 다시 쓰지 않는 후속 시각 정책 단위다. 각 내부
 벽 장애물은 Basic·Crack·Moss 콘셉트를 독립적으로 선택하고, Backdrop·방·통로·내부 장애물의
 모든 벽은 identity 방향을 사용한다. LargeHole은 inward South 상단, Collapsed는 inward North
 하단에만 허용하며 Pillar 역할과 theme 매핑은 유지하되 자동 배정은 제거한다. Scene·Prefab·
@@ -1481,7 +1488,7 @@ CARD-009 카드 모드 세션 재초기화
 - 입력: 액션 모드에서 `1` 권총, `2` 소총, `3` 화염방사기
 - 적용 범위: Unity Editor 및 Development Build 전용
 - 권위 상태: 성공한 입력은 `WeaponInventory.EquippedWeaponId`를 변경하고,
-  다음 카드 모드 세션이 해당 무기의 기본 공격 카드 4장을 사용
+  다음 카드 모드 세션이 현재 영구 덱에 남은 기본 공격 슬롯 수만큼 해당 무기의 기본 공격 카드를 사용
 - 입력 잠금: 카드 모드, 대상 선택, 모드 전환 중에는 장착 무기 변경을 무시
 - 범위 제외: 실제 액션 공격력·탄약·연사·분사 동작은 변경하지 않음
 - 검증 상태: 단축키 집중 PlayMode 3/3, 전체 EditMode 556/556,
@@ -1510,7 +1517,7 @@ CARD-009 카드 모드 세션 재초기화
 
 - 공통 카드 실행 경로, 화상 중첩, Block 기반 연산, 화염 방패 반응,
   둔화 투사체 발사 스냅샷 구현
-- 확정 콘텐츠 ID로 논리 카드 14종 생성, 기본 방어·추가 드로우·둔화와 신규 카드 10종의 13종을 일반·보스 카드 보상 풀에 포함
+- 확정 콘텐츠 ID로 논리 카드 14종 생성, 기본 방어·모든 기본 공격 계열을 제외하고 추가 드로우·둔화와 신규 카드 10종의 정확한 12종을 일반·보스 카드 획득 풀에 포함
 - 공통 골격: 기본 공격 슬롯 4, 기본 방어 4, 추가 드로우 1,
   할로포인트 탄 1의 10장. 방밀·화상 카드 4장을 각각 더한 14장 덱 2종
 - 카드 검증 Scene:
@@ -1520,7 +1527,7 @@ CARD-009 카드 모드 세션 재초기화
 - 아키타입 선택기는 `Dev_CardGame.unity` 전용이며 방밀·화상 14장 고정
   프로필 비교에만 사용
 - `Dev_Integration.unity`에는 아키타입 선택기를 승격하지 않고 더미·보상 UI,
-  13종 카드 보상 풀, 실제 보상 선택이 `PlayerDeck`에 누적되는 흐름만 통합
+  12종 카드 보상 풀, 실제 보상 선택이 `PlayerDeck`에 누적되는 흐름만 통합
 - 통합 전 최신 `main`과의 Scene·Builder·테스트 충돌을 읽기 전용으로
   감사하고 사용자 결정 뒤 별도 통합 작업을 수행
 - `Dev_CardGame` 실제 입력·턴 순환·승패 자동 검증과 1920×1080,
@@ -1548,13 +1555,39 @@ CARD-009 카드 모드 세션 재초기화
   비간섭, Early/Mid/Late 전투 밀도·탄막 압박·시간 관찰, 최대 예산 성능 관측이다. 시간
   범위는 관찰값이며 자동 합격 기준이 아니다.
 
-## 23. 변경 이력
+## 23. 카드 제거 보상 구현 tranche
+
+| ID | 작업 | 담당자 | 선행 | 구현 상태 | 검증 상태 |
+|---|---|---|---|---|---|
+| CARD-REMOVE-001 | 공식 문서 8종의 시작 4슬롯·런타임 1슬롯, 12종 풀, 출처별 확률과 6종 매핑 동기화 | 이서영 | 없음 | 명세 반영 | 정적 문서 검증 |
+| CARD-REMOVE-002 | 영구 덱 안정 인덱스 제거 정책과 1슬롯 하한, 1~4장 세션 진입 | 이서영 | CARD-REMOVE-001 | 구현 완료 | 기존 후보 통과, 정규화 후보 재실행 대기 |
+| CARD-REMOVE-003 | 일반 15%·보스 100%·안전 상자 50%, 최대 1 제거 후보와 총기 별도 슬롯 | 이서영 | CARD-REMOVE-001 | 구현 완료 | 기존 후보 통과, 정규화 후보 재실행 대기 |
+| CARD-REMOVE-004 | 최종 확인 UI, 동일 후보 취소·기술 실패 복구, 제거·완료 exactly-once transaction | 이서영 | CARD-REMOVE-002~003 | 구현 완료 | 기존 후보 통과, 정규화 후보 재실행 대기 |
+| CARD-REMOVE-005 | 공식 6종 Catalog와 `weapon.pistol` 폐기, `Game.unity` 연결·완료 Gate | 이서영·민정기 | CARD-REMOVE-002~004 | 구현 완료, root-finalization 재적용 대기 | production 배선 회귀 test 작성, Unity 재실행·완료 Gate·수동 검증 대기 |
+
+구현 순서는 공식 문서 동기화, 순수 영구 덱 규칙, 보상 생성, 보상 transaction·UI,
+Unity authoring과 통합 검증 순이다. U1 문서 변경은 동작을 바꾸지 않으므로 자동·Unity
+테스트를 의도적으로 실행하지 않고 정적 문서 검색만 수행한다.
+
+정규화 후보의 `M3IntegrationContentTests`는 production
+`RewardRemovalPolicy.asset`의 일반·보스·안전 상자 확률 `0.15/1.0/0.5`와
+`Game.unity`의 `RewardFlowController._removalPolicy`, `_cardRemovalPanel` serialized
+참조를 직접 검사한다. 이 회귀 test와 root-finalization을 포함한 현재 후보는 루트 Unity
+재검증 전이므로 통과 상태로 기록하지 않는다.
+
+## 24. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
-| 1.6.2 | 2026-08-08 14:03 KST | DUNGEON-019 사용자 Game 시각 승인과 최종 완료 상태 반영 | 이서영 |
-| 1.6.1 | 2026-08-08 13:26 KST | DUNGEON-019의 Unity 자동 검증 완료와 사용자 Game 시각 판정 대기 상태 반영 | 이서영 |
-| 1.6.0 | 2026-08-08 12:41 KST | DUNGEON-018 이력을 보존한 내부 장애물 콘셉트·전체 벽 identity 후속 DUNGEON-019 추가 | 이서영 |
+| 1.6.3 | 2026-08-08 14:14 KST | 최신 main의 DUNGEON-019 미니맵 계약을 보존하고 Temple 벽 후속 작업을 DUNGEON-020으로 정합화 | 이서영 |
+| 1.6.2 | 2026-08-08 14:03 KST | DUNGEON-020 사용자 Game 시각 승인과 최종 완료 상태 반영 | 이서영 |
+| 1.6.1 | 2026-08-08 13:26 KST | DUNGEON-020의 Unity 자동 검증 완료와 사용자 Game 시각 판정 대기 상태 반영 | 이서영 |
+| 1.6.0 | 2026-08-08 12:41 KST | DUNGEON-018 이력을 보존한 내부 장애물 콘셉트·전체 벽 identity 후속 DUNGEON-020 추가 | 이서영 |
+| 1.6.0 | 2026-08-08 07:50 KST | 카드 제거 보상 최신 통합 기준 위에 DUNGEON-019 미니맵 navigation 후보와 Game 최종 authoring·검증 대기 Gate 정합화 | 이서영 |
+| 1.5.3 | 2026-08-08 03:12 KST | 카드 제거 tranche와 DUNGEON-018 Temple 벽 시각 다양화 구현·검증 기록의 병합 정합 | 이서영 |
+| 1.5.2 | 2026-08-07 15:39 KST | production 제거 정책 값·Game serialized 배선 회귀 test 보강과 정규화 후보 root-finalization·Unity 재검증 대기 상태 반영 | 이서영 |
+| 1.5.1 | 2026-08-07 14:45 KST | CARD-REMOVE-002~005 구현과 집중 자동·Game 배선 검증 결과, 완료 Gate·수동 검증 잔여 상태 반영 | 이서영 |
+| 1.5.0 | 2026-08-07 05:17 KST | 카드 제거 보상의 명세·덱 규칙·offer·transaction·UI·Unity 통합 의존 tranche와 문서 전용 검증 상태 추가 | 이서영 |
 | 1.5.0 | 2026-08-07 06:42 KST | 기존 tranche와 겹치지 않는 DUNGEON-018 Temple 벽 시각 다양화 구현·검증 완료 단위 추가 | 이서영 |
 | 1.4.0 | 2026-08-07 02:25 KST | 고정 Dev Scene 분업·중간 통합 단계를 폐지하고 `Game.unity` 기준 작업별 임시 Scene, 특수 하네스와 역사 기록 경계 반영 | 이서영 |
 | 1.3.1 | 2026-08-06 23:38 KST | 원자적 Game 선행 preflight authoring 경로와 최종 유휴 Console 0건 확인 반영 | 이서영 |

@@ -3,6 +3,7 @@ using System.IO;
 using Game.Development;
 using Game.UI.Cards;
 using Game.UI.Cards.Demo;
+using Game.UI.Rewards;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -18,8 +19,27 @@ namespace Game.Tests.EditMode
             "Assets/Scenes/Development/Dev_CoreCard.unity";
         private const string PrefabPath =
             "Assets/Prefabs/UI/CardView.prefab";
+        private const string RemovalCardPrefabPath =
+            "Assets/Prefabs/UI/CardRemovalCardView.prefab";
         private const string IntegrationScenePath =
             "Assets/Scenes/Development/Dev_Integration.unity";
+
+        [Test]
+        public void GeneratedRemovalCardPrefab_HasVisibleFocusOutline()
+        {
+            GameObject prefab =
+                AssetDatabase.LoadAssetAtPath<GameObject>(RemovalCardPrefabPath);
+            Assert.That(prefab, Is.Not.Null);
+            Assert.That(prefab.GetComponent<CardView>().enabled, Is.False);
+            Assert.That(prefab.GetComponent<CardRemovalEntryView>(), Is.Not.Null);
+
+            Transform focusFrame = prefab.transform.Find("RemovalFocusFrame");
+            Assert.That(focusFrame, Is.Not.Null);
+            Outline outline = focusFrame.GetComponent<Outline>();
+            Assert.That(outline, Is.Not.Null);
+            Assert.That(outline.useGraphicAlpha, Is.False);
+            Assert.That(outline.effectColor.a, Is.GreaterThanOrEqualTo(0.9f));
+        }
 
         [Test]
         public void GeneratedCardUiAssets_RetainRequiredReferencesAndControls()
@@ -250,6 +270,9 @@ namespace Game.Tests.EditMode
                 "card.basic_attack.sniper",
                 "card.basic_attack.rifle",
                 "card.basic_attack.flamethrower",
+                "card.basic_attack.shotgun",
+                "card.basic_attack.grenade_launcher",
+                "card.basic_attack.handgun",
                 "card.basic_defense",
                 "card.extra_draw",
                 "card.slow"

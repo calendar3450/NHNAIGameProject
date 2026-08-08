@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Game.Rewards;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Game.UI.Rewards
@@ -91,6 +92,7 @@ namespace Game.UI.Rewards
 
             _visibleSlotCount = candidates.Count;
             ApplyResponsiveLayout();
+            ConfigureNavigationAndFocus(candidates);
             RegisterSkipListener();
             return true;
         }
@@ -158,6 +160,48 @@ namespace Game.UI.Rewards
         private void HandleSkipClicked()
         {
             _onSkipped?.Invoke();
+        }
+
+        private void ConfigureNavigationAndFocus(
+            IReadOnlyList<RewardCandidate> candidates)
+        {
+            var focusables = new List<Selectable>();
+            Selectable preferred = null;
+            for (int index = 0; index < candidates.Count; index++)
+            {
+                if (!candidates[index].IsSelectable || _slots[index].Selectable == null)
+                {
+                    continue;
+                }
+
+                Selectable selectable = _slots[index].Selectable;
+                focusables.Add(selectable);
+                if (preferred == null
+                    || candidates[index].Kind == RewardSlotKind.CardRemoval)
+                {
+                    preferred = selectable;
+                }
+            }
+
+            focusables.Add(_skipButton);
+            for (int index = 0; index < focusables.Count; index++)
+            {
+                Navigation navigation = focusables[index].navigation;
+                navigation.mode = Navigation.Mode.Explicit;
+                navigation.selectOnLeft =
+                    focusables[(index + focusables.Count - 1) % focusables.Count];
+                navigation.selectOnUp = navigation.selectOnLeft;
+                navigation.selectOnRight =
+                    focusables[(index + 1) % focusables.Count];
+                navigation.selectOnDown = navigation.selectOnRight;
+                focusables[index].navigation = navigation;
+            }
+
+            if (EventSystem.current != null)
+            {
+                EventSystem.current.SetSelectedGameObject(
+                    (preferred ?? _skipButton).gameObject);
+            }
         }
 
         private void RegisterSkipListener()

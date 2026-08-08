@@ -89,7 +89,6 @@ namespace Game.Tests.EditMode
         {
             string[] expectedCardIds =
             {
-                "card.basic_defense",
                 "card.extra_draw",
                 "card.slow",
                 "card.snipe",
@@ -134,6 +133,57 @@ namespace Game.Tests.EditMode
                         Is.EqualTo(expectedCardIds[index]),
                         rewardTablePath + " has an unexpected CardPool order.");
                 }
+            }
+        }
+
+        [Test]
+        public void RewardPoolBuilder_ProducesExactTwelveCardsIdempotently()
+        {
+            var allCards = new CardData[13];
+            string[] ids =
+            {
+                "card.basic_defense",
+                "card.extra_draw",
+                "card.slow",
+                "card.snipe",
+                "card.flame_shield",
+                "card.shield_bash",
+                "card.shield_throw",
+                "card.titanium_shield",
+                "card.ballistic_plate_upgrade",
+                "card.incendiary_round",
+                "card.fuel_injection",
+                "card.ignite",
+                "card.incinerate"
+            };
+            for (int index = 0; index < ids.Length; index++)
+            {
+                allCards[index] = AssetDatabase.LoadAssetAtPath<CardData>(
+                    Cards + ids[index] + ".asset");
+                Assert.That(allCards[index], Is.Not.Null, ids[index]);
+            }
+
+            System.Type builder = System.Type.GetType(
+                "Game.EditorTools.MvpCardContentBuilder, Assembly-CSharp-Editor");
+            Assert.That(builder, Is.Not.Null);
+            System.Reflection.MethodInfo method = builder.GetMethod(
+                "BuildApprovedRewardPool",
+                System.Reflection.BindingFlags.Static
+                | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+            CardData[] first = (CardData[])method.Invoke(null, new object[] { allCards });
+            CardData[] second = (CardData[])method.Invoke(null, new object[] { allCards });
+
+            Assert.That(first, Has.Length.EqualTo(12));
+            Assert.That(second, Has.Length.EqualTo(12));
+            for (int index = 0; index < first.Length; index++)
+            {
+                Assert.That(second[index], Is.SameAs(first[index]));
+                Assert.That(first[index].Id, Is.EqualTo(ids[index + 1]));
+                Assert.That(
+                    BasicAttackCardCatalog.IsConcreteOrLegacyBasicAttackCardId(
+                        first[index].Id),
+                    Is.False);
             }
         }
 

@@ -129,8 +129,7 @@ namespace Game.GameFlow
                 weapons?.EquippedWeaponId,
                 equippedRuntime?.CurrentMagazineAmmo,
                 equippedRuntime?.CurrentReserveAmmo,
-                _cardDuel != null ? _cardDuel.SelectedDeckProfileId : null,
-                _cardDuel != null ? _cardDuel.RequiredBasicAttackSlotCount : 0);
+                _cardDuel != null ? _cardDuel.SelectedDeckProfileId : null);
             Debug.Log($"[FloorPortal] Floor {RunProgress.CurrentFloor - 1} completed — advancing to floor {RunProgress.CurrentFloor}.");
             if (string.IsNullOrEmpty(_nextSceneName))
             {

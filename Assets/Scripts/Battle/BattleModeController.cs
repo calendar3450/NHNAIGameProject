@@ -40,6 +40,9 @@ namespace Game.Battle
         [SerializeField] private BasicAttackCardCatalog _basicAttackCardCatalog;
         [SerializeField] private ActionHudPresenter _actionHud;
 
+        [Tooltip("대상 선택 중 마우스가 가리키는 적 위에 뜨는 화살표")]
+        [SerializeField] private CardTargetArrowIndicator _targetArrow;
+
         [Tooltip("카드 모드 UI 컨테이너 (배경 + 카드 HUD)")]
         [SerializeField] private GameObject _cardModePanel;
         [SerializeField] private CardBattleHudPresenter _cardBattleHud;
@@ -323,15 +326,19 @@ namespace Game.Battle
                 return;
             }
 
+            // 확정 전에도 매 프레임 호버 대상을 계산해 화살표로 보여준다 —
+            // 클릭 시 실제로 선택될 적과 같은 판정(FindNearestIndex)을 공유한다.
+            Vector2 mouseWorld =
+                _camera.ScreenToWorldPoint(_point.ReadValue<Vector2>());
+            int index = TargetSelectionMath.FindNearestIndex(
+                mouseWorld, _candidatePositions, _targetPickRadius);
+            UpdateTargetArrow(index);
+
             if (!_confirmTarget.WasPressedThisFrame())
             {
                 return;
             }
 
-            Vector2 mouseWorld =
-                _camera.ScreenToWorldPoint(_point.ReadValue<Vector2>());
-            int index = TargetSelectionMath.FindNearestIndex(
-                mouseWorld, _candidatePositions, _targetPickRadius);
             if (index >= 0)
             {
                 EnterCardMode(_candidates[index]);
@@ -383,6 +390,22 @@ namespace Game.Battle
             SetHint("Click an enemy to select it / ESC: cancel");
         }
 
+        private void UpdateTargetArrow(int candidateIndex)
+        {
+            if (_targetArrow == null)
+            {
+                return;
+            }
+
+            if (candidateIndex < 0)
+            {
+                _targetArrow.Hide();
+                return;
+            }
+
+            _targetArrow.ShowOver(_candidatePositions[candidateIndex]);
+        }
+
         private void CancelTargetSelection()
         {
             _phase = ModePhase.Action;
@@ -391,6 +414,7 @@ namespace Game.Battle
                 _battle.Context.CurrentBattleMode = BattleMode.ActionMode;
             }
 
+            _targetArrow?.Hide();
             _actionHud?.SetActionStatsVisible(true);
             _player.SuppressCombatInput = false;
             _cardMap.Disable();
@@ -405,6 +429,8 @@ namespace Game.Battle
             {
                 return;
             }
+
+            _targetArrow?.Hide();
 
             EnemyCardPatternData enemyCardPattern = target.Data.CardPattern;
             if (enemyCardPattern == null)
@@ -705,6 +731,7 @@ namespace Game.Battle
             {
                 _cardModePanel.SetActive(false);
             }
+            _targetArrow?.Hide();
             if (_cameraController != null)
             {
                 _cameraController.ClearFocusOverride();

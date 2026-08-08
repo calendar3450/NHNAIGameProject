@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Game.Cards;
 using Game.Infrastructure.Randomness;
 using Game.Rewards;
@@ -38,6 +39,41 @@ namespace Game.Tests.EditMode
             IReadOnlyList<RewardCandidate> candidates = roller.Roll();
 
             Assert.That(candidates.Count, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void Roll_WithRemoval_ReturnsOneSelectableRemovalAndKeepsSlotCount()
+        {
+            var random = new FakeRandomProvider(
+                values: new[] { 0f, 0f },
+                rangeValues: new[] { 1, 0, 0 });
+            RewardRoller roller = CreateRoller(poolSize: 3, slotCount: 3, random);
+
+            IReadOnlyList<RewardCandidate> candidates = roller.Roll(includeRemoval: true);
+
+            Assert.That(candidates.Count, Is.EqualTo(3));
+            Assert.That(candidates[1].Kind, Is.EqualTo(RewardSlotKind.CardRemoval));
+            Assert.That(candidates[1].Card, Is.Null);
+            Assert.That(candidates[1].Item, Is.Null);
+            Assert.That(candidates[1].IsSelectable, Is.True);
+            Assert.That(
+                candidates.Count(candidate => candidate.Kind == RewardSlotKind.CardRemoval),
+                Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Roll_WithoutRemoval_HasNoRemovalCandidate()
+        {
+            RewardRoller roller = CreateRoller(
+                poolSize: 3,
+                slotCount: 3,
+                new FakeRandomProvider());
+
+            IReadOnlyList<RewardCandidate> candidates = roller.Roll(includeRemoval: false);
+
+            Assert.That(
+                candidates.Count(candidate => candidate.Kind == RewardSlotKind.CardRemoval),
+                Is.Zero);
         }
 
         [Test]
@@ -160,13 +196,59 @@ namespace Game.Tests.EditMode
                 Throws.TypeOf<ArgumentOutOfRangeException>());
         }
 
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        [TestCase(float.NegativeInfinity)]
+        public void Constructor_NonFiniteCardProbability_Throws(float probability)
+        {
+            Assert.That(
+                () => new RewardRoller(
+                    new FakeRandomProvider(),
+                    CreatePool(2),
+                    probability,
+                    3),
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+                    .With.Property(nameof(ArgumentOutOfRangeException.ParamName))
+                    .EqualTo("cardProbability"));
+        }
+
+        [Test]
+        public void Constructor_DuplicateCardReference_Throws()
+        {
+            List<CardData> pool = CreatePool(2);
+            pool[1] = pool[0];
+
+            Assert.That(
+                () => new RewardRoller(new FakeRandomProvider(), pool, 0.75f, 2),
+                Throws.TypeOf<ArgumentException>()
+                    .With.Property(nameof(ArgumentException.ParamName))
+                    .EqualTo("cardPool"));
+        }
+
+        [Test]
+        public void Constructor_DistinctCardsWithSameId_Throws()
+        {
+            List<CardData> pool = CreatePool(2);
+            pool[1].Id = pool[0].Id;
+
+            Assert.That(
+                () => new RewardRoller(new FakeRandomProvider(), pool, 0.75f, 2),
+                Throws.TypeOf<ArgumentException>()
+                    .With.Property(nameof(ArgumentException.ParamName))
+                    .EqualTo("cardPool"));
+        }
+
         [TestCase(BasicAttackCardCatalog.SlotCardId)]
         [TestCase("card.basic_attack")]
         [TestCase("card-basicattack")]
         [TestCase(BasicAttackCardCatalog.SniperCardId)]
         [TestCase(BasicAttackCardCatalog.RifleCardId)]
         [TestCase(BasicAttackCardCatalog.FlamethrowerCardId)]
-        public void Constructor_ForbiddenBasicAttackContent_Throws(string cardId)
+        [TestCase(BasicAttackCardCatalog.ShotgunCardId)]
+        [TestCase(BasicAttackCardCatalog.GrenadeLauncherCardId)]
+        [TestCase(BasicAttackCardCatalog.HandgunCardId)]
+        [TestCase("card.basic_defense")]
+        public void Constructor_ForbiddenRewardContent_Throws(string cardId)
         {
             List<CardData> pool = CreatePool(1);
             pool[0].Id = cardId;

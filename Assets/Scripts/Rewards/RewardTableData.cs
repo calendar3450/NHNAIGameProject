@@ -1,6 +1,7 @@
 using Game.Cards;
 using Game.Weapons;
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Game.Rewards
@@ -12,6 +13,8 @@ namespace Game.Rewards
     [CreateAssetMenu(menuName = "Game/Reward Table Data", fileName = "RewardTable_")]
     public sealed class RewardTableData : ScriptableObject
     {
+        public const string BasicDefenseCardId = "card.basic_defense";
+
         public string Id;
 
         [Tooltip("보상 후보로 등장할 수 있는 카드 풀 (세트 내 중복 불가)")]
@@ -47,6 +50,7 @@ namespace Game.Rewards
                 return false;
             }
 
+            var seenCardIds = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < CardPool.Length; i++)
             {
                 if (CardPool[i] == null)
@@ -60,9 +64,17 @@ namespace Game.Rewards
                     error = $"CardPool[{i}]는 보상으로 사용할 수 없습니다: {reason}.";
                     return false;
                 }
+
+                if (!seenCardIds.Add(CardPool[i].Id))
+                {
+                    error = $"CardPool[{i}]의 카드 ID가 중복되었습니다: {CardPool[i].Id}.";
+                    return false;
+                }
             }
 
-            if (CardProbability < 0f || CardProbability > 1f)
+            if (float.IsNaN(CardProbability)
+                || CardProbability < 0f
+                || CardProbability > 1f)
             {
                 error = $"CardProbability는 0 이상 1 이하여야 합니다: {CardProbability}.";
                 return false;
@@ -92,9 +104,9 @@ namespace Game.Rewards
                 return false;
             }
 
-            if (GuaranteedGunSlots > SlotCount)
+            if (GuaranteedGunSlots + RewardRoller.MaxRemovalSlots > SlotCount)
             {
-                error = $"GuaranteedGunSlots({GuaranteedGunSlots})가 SlotCount({SlotCount})를 초과합니다.";
+                error = $"GuaranteedGunSlots({GuaranteedGunSlots})와 제거 예약 슬롯({RewardRoller.MaxRemovalSlots})의 합이 SlotCount({SlotCount})를 초과합니다.";
                 return false;
             }
 
@@ -122,7 +134,8 @@ namespace Game.Rewards
 
             string id = card.Id;
             bool isForbiddenId =
-                string.Equals(id, BasicAttackCardCatalog.SlotCardId, StringComparison.Ordinal)
+                string.Equals(id, BasicDefenseCardId, StringComparison.Ordinal)
+                || string.Equals(id, BasicAttackCardCatalog.SlotCardId, StringComparison.Ordinal)
                 || BasicAttackCardCatalog
                     .IsConcreteOrLegacyBasicAttackCardId(id);
             if (card.CardType == CardType.Slot || isForbiddenId)

@@ -80,12 +80,58 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void CreateSnapshot_StartingProfileWithThreeSlots_IsRejected()
+        {
+            CardData slot = CreateCard(
+                BasicAttackCardCatalog.SlotCardId,
+                CardType.Slot);
+            CardDeckProfileData profile = CreateProfile(
+                "deck.three",
+                3,
+                null,
+                Entry(slot, 3));
+
+            Assert.That(
+                CardDeckProfileSnapshotFactory.TryCreate(
+                    profile,
+                    out _,
+                    out string error),
+                Is.False);
+            Assert.That(error, Does.Contain("at least four").IgnoreCase);
+        }
+
+        [TestCase(4)]
+        [TestCase(5)]
+        public void CreateSnapshot_StartingProfileWithAtLeastFourSlots_IsAccepted(
+            int slotCount)
+        {
+            CardData slot = CreateCard(
+                BasicAttackCardCatalog.SlotCardId,
+                CardType.Slot);
+            CardDeckProfileData profile = CreateProfile(
+                "deck.valid." + slotCount,
+                slotCount,
+                null,
+                Entry(slot, slotCount));
+
+            Assert.That(
+                CardDeckProfileSnapshotFactory.TryCreate(
+                    profile,
+                    out CardDeckProfileSnapshot snapshot,
+                    out string error),
+                Is.True,
+                error);
+            Assert.That(snapshot.Cards, Has.Count.EqualTo(slotCount));
+            Assert.That(snapshot.RequiredBasicAttackSlotCount, Is.EqualTo(slotCount));
+        }
+
+        [Test]
         public void CreateSnapshot_RejectsNestedBaseAndConcreteBasicAttack()
         {
-            CardDeckProfileData root = CreateProfile("deck.root", 1, null,
-                Entry(CreateCard(BasicAttackCardCatalog.SlotCardId, CardType.Slot), 1));
-            CardDeckProfileData middle = CreateProfile("deck.middle", 1, root);
-            CardDeckProfileData leaf = CreateProfile("deck.leaf", 1, middle);
+            CardDeckProfileData root = CreateProfile("deck.root", 4, null,
+                Entry(CreateCard(BasicAttackCardCatalog.SlotCardId, CardType.Slot), 4));
+            CardDeckProfileData middle = CreateProfile("deck.middle", 4, root);
+            CardDeckProfileData leaf = CreateProfile("deck.leaf", 4, middle);
             Assert.That(
                 CardDeckProfileSnapshotFactory.TryCreate(
                     leaf,
@@ -94,7 +140,7 @@ namespace Game.Tests.EditMode
                 Is.False);
             Assert.That(depthError, Does.Contain("base").IgnoreCase);
 
-            CardDeckProfileData concrete = CreateProfile("deck.concrete", 1, null,
+            CardDeckProfileData concrete = CreateProfile("deck.concrete", 4, null,
                 Entry(CreateCard(BasicAttackCardCatalog.SniperCardId, CardType.Attack), 1));
             Assert.That(
                 CardDeckProfileSnapshotFactory.TryCreate(
@@ -110,11 +156,11 @@ namespace Game.Tests.EditMode
         {
             CardDeckProfileData profile = CreateProfile(
                 "deck.test",
-                1,
+                4,
                 null,
                 Entry(
                     CreateCard(BasicAttackCardCatalog.SlotCardId, CardType.Slot),
-                    5));
+                    4));
             profile.DisplayName = string.Empty;
             Assert.That(
                 CardDeckProfileSnapshotFactory.TryCreate(
@@ -138,7 +184,7 @@ namespace Game.Tests.EditMode
         [Test]
         public void CreateSnapshot_RejectsNullEntriesAndNonPositiveCount()
         {
-            CardDeckProfileData profile = CreateProfile("deck.test", 1, null);
+            CardDeckProfileData profile = CreateProfile("deck.test", 4, null);
             profile.AdditionalEntries = null;
             Assert.That(
                 CardDeckProfileSnapshotFactory.TryCreate(
@@ -168,7 +214,7 @@ namespace Game.Tests.EditMode
         {
             CardDeckProfileData unsupported = CreateProfile(
                 "deck.unsupported",
-                1,
+                4,
                 null,
                 Entry(CreateCard("card.slot.other", CardType.Slot), 5));
             Assert.That(
@@ -181,7 +227,7 @@ namespace Game.Tests.EditMode
 
             CardDeckProfileData mistyped = CreateProfile(
                 "deck.mistyped",
-                1,
+                4,
                 null,
                 Entry(
                     CreateCard(
@@ -208,10 +254,10 @@ namespace Game.Tests.EditMode
                 CardType.Defense);
             CardDeckProfileData profile = CreateProfile(
                 "deck.test",
-                1,
+                4,
                 null,
-                Entry(slot, 1),
-                Entry(defense, 4));
+                Entry(slot, 4),
+                Entry(defense, 1));
 
             Assert.That(
                 CardDeckProfileSnapshotFactory.TryCreate(

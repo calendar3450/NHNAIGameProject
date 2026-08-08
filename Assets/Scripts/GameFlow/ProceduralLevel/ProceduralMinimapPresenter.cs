@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Game.Battle;
-using Game.Core.Runtime;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -33,6 +32,8 @@ namespace Game.GameFlow.ProceduralLevel
         private const float ContentMaxWidth = 407f;
         private const float ContentMaxHeight = 257f;
         private const float ScreenMargin = 20f;
+        private const string BossRoomIconName = "BossRoomIcon";
+        private const string SafeChestRoomIconName = "SafeChestRoomIcon";
 
         public static Vector2 DefaultPanelSize => new Vector2(PanelWidth, PanelHeight);
         public static Vector2 DefaultContentSize => new Vector2(ContentMaxWidth, ContentMaxHeight);
@@ -56,12 +57,7 @@ namespace Game.GameFlow.ProceduralLevel
 
         public bool IsVisibleForCurrentMode => _plan != null
             && _exploration != null
-            && (_battle == null || _battle.Context == null
-                || _battle.Context.CurrentBattleMode == BattleMode.ActionMode
-                // 방 클리어 뒤 보상·탐색 구간은 BattleResolving으로 유지되므로 승리 정산 중에도
-                // 미니맵을 계속 보여준다 (패배 정산은 게임오버 흐름이라 제외).
-                || (_battle.Context.CurrentBattleMode == BattleMode.BattleResolving
-                    && _battle.Context.BattleResult == BattleResult.Victory));
+            && (_battle == null || _battle.ActiveRoom == null);
         public int TextureBuildCount => _graphic.BuildCount;
         public ProceduralMinimapSnapshot Snapshot => _snapshot;
 
@@ -174,10 +170,7 @@ namespace Game.GameFlow.ProceduralLevel
             {
                 DungeonMinimapRoom room = unknownRooms[index];
                 Text marker = _roomMarkers[index];
-                marker.text = room.IsBoss ? "B" : "?";
-                marker.color = room.IsBoss
-                    ? new Color(1f, 0.25f, 0.15f)
-                    : new Color(0.38f, 0.68f, 1f);
+                ApplyUnknownRoomMarker(marker, room.Kind);
                 SetMarkerPosition(marker.rectTransform, room.Anchor);
             }
 
@@ -205,6 +198,32 @@ namespace Game.GameFlow.ProceduralLevel
             }
         }
 
+        private static void ApplyUnknownRoomMarker(Text marker, DungeonRoomKind kind)
+        {
+            Image bossIcon = MarkerImage(marker, BossRoomIconName);
+            Image safeChestIcon = MarkerImage(marker, SafeChestRoomIconName);
+            bool showBoss = kind == DungeonRoomKind.Boss && bossIcon != null;
+            bool showSafeChest = kind == DungeonRoomKind.SafeChest && safeChestIcon != null;
+            if (bossIcon != null)
+            {
+                bossIcon.gameObject.SetActive(showBoss);
+            }
+
+            if (safeChestIcon != null)
+            {
+                safeChestIcon.gameObject.SetActive(showSafeChest);
+            }
+
+            marker.text = showBoss || showSafeChest ? string.Empty : "?";
+            marker.color = new Color(0.38f, 0.68f, 1f);
+        }
+
+        private static Image MarkerImage(Text marker, string childName)
+        {
+            Transform child = marker == null ? null : marker.transform.Find(childName);
+            return child == null ? null : child.GetComponent<Image>();
+        }
+
         private void SetMarkerPosition(RectTransform marker, DungeonCell cell)
         {
             if (marker == null || _content == null || _plan == null)
@@ -217,6 +236,10 @@ namespace Game.GameFlow.ProceduralLevel
             marker.anchoredPosition = new Vector2(
                 -_content.rect.width * 0.5f + (cell.X - bounds.XMin + 0.5f) * scale,
                 -_content.rect.height * 0.5f + (cell.Y - bounds.YMin + 0.5f) * scale);
+            if (marker.localRotation != Quaternion.identity)
+            {
+                marker.localRotation = Quaternion.identity;
+            }
         }
 
         private void ApplyVisibility()

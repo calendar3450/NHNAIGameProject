@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: card.basic_attack.shotgun
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.basic_attack.shotgun
-  DisplayName: "샷건 사격"
-  Description: "적에게 피해 6을 줍니다."
+  DisplayName: "\uC0F7\uAC74 \uC0AC\uACA9"
+  Description: "\uC801\uC5D0\uAC8C \uD53C\uD574 6\uC744 \uC90D\uB2C8\uB2E4."
   Cost: 1
   CardType: 0
   TargetType: 0
@@ -23,4 +23,4 @@ MonoBehaviour:
   Rarity: 0
   Tags:
   - weapon.shotgun
-  Artwork: {fileID: 21300000, guid: 0d6fffe38feb424eba4f21d7b31b1b5d, type: 3}
+  Artwork: {fileID: 21300000, guid: 4dc067122697fb24db824dac6f8f4337, type: 3}

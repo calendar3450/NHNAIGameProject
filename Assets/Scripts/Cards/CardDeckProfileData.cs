@@ -39,8 +39,8 @@ namespace Game.Cards
         public string Id;
         public string DisplayName;
 
-        [Min(1)]
-        public int RequiredBasicAttackSlotCount = 1;
+        [Min(4)]
+        public int RequiredBasicAttackSlotCount = 4;
 
         [Tooltip("Optional shared starter profile. Only one base level is supported.")]
         public CardDeckProfileData BaseProfile;
@@ -78,9 +78,9 @@ namespace Game.Cards
                 return false;
             }
 
-            if (profile.RequiredBasicAttackSlotCount < 1)
+            if (profile.RequiredBasicAttackSlotCount < 4)
             {
-                error = "Required basic attack slots must be at least one.";
+                error = "Starting deck profiles require at least four basic attack slots.";
                 return false;
             }
 
@@ -133,12 +133,6 @@ namespace Game.Cards
             {
                 error = $"Deck profile requires {profile.RequiredBasicAttackSlotCount} basic attack "
                     + $"slots, but its flattened deck contains {slotCount}.";
-                return false;
-            }
-
-            if (cards.Count < CardTurnController.CardsPerTurn)
-            {
-                error = $"Deck profile must contain at least {CardTurnController.CardsPerTurn} cards.";
                 return false;
             }
 

@@ -76,6 +76,11 @@ namespace Game.Tests.EditMode
         [TestCase(
             StandardWeaponIds.Flamethrower,
             BasicAttackCardCatalog.FlamethrowerCardId)]
+        [TestCase(StandardWeaponIds.Shotgun, BasicAttackCardCatalog.ShotgunCardId)]
+        [TestCase(
+            StandardWeaponIds.GrenadeLauncher,
+            BasicAttackCardCatalog.GrenadeLauncherCardId)]
+        [TestCase(StandardWeaponIds.Handgun, BasicAttackCardCatalog.HandgunCardId)]
         public void Resolve_InferredThreeSlots_ReplacesInPlaceWithMappedReference(
             string weaponId,
             string expectedCardId)
@@ -360,6 +365,28 @@ namespace Game.Tests.EditMode
                 "missing");
         }
 
+        [Test]
+        public void Resolve_RegisteredWeaponPistol_IsNotSupported()
+        {
+            BasicAttackCardCatalog catalog = CreateValidCatalog();
+            var resolver = new BasicAttackDeckResolver();
+            const string pistolId = "weapon.pistol";
+
+            bool succeeded = resolver.TryResolve(
+                CreateThreeSlotDeck(catalog),
+                new WeaponInventorySnapshot(
+                    pistolId,
+                    new[] { pistolId, StandardWeaponIds.Sniper }),
+                catalog,
+                out BasicAttackDeckResolution resolution,
+                out string error);
+
+            Assert.That(succeeded, Is.False);
+            Assert.That(resolution, Is.Null);
+            Assert.That(error, Does.Contain(pistolId));
+            Assert.That(error, Does.Contain("mapped").IgnoreCase);
+        }
+
         [TestCase("weapon.unknown")]
         [TestCase(StandardWeaponIds.Rifle)]
         public void Resolve_NonNullUnregisteredEquipment_FailsWithoutFallback(
@@ -584,6 +611,9 @@ namespace Game.Tests.EditMode
             Assert.That(inventory.TryRegister(StandardWeaponIds.Sniper), Is.True);
             Assert.That(inventory.TryRegister(StandardWeaponIds.Rifle), Is.True);
             Assert.That(inventory.TryRegister(StandardWeaponIds.Flamethrower), Is.True);
+            Assert.That(inventory.TryRegister(StandardWeaponIds.Shotgun), Is.True);
+            Assert.That(inventory.TryRegister(StandardWeaponIds.GrenadeLauncher), Is.True);
+            Assert.That(inventory.TryRegister(StandardWeaponIds.Handgun), Is.True);
             Assert.That(inventory.TryEquip(equippedWeaponId), Is.True);
             return inventory.CreateSnapshot();
         }
@@ -594,7 +624,10 @@ namespace Game.Tests.EditMode
             {
                 StandardWeaponIds.Sniper,
                 StandardWeaponIds.Rifle,
-                StandardWeaponIds.Flamethrower
+                StandardWeaponIds.Flamethrower,
+                StandardWeaponIds.Shotgun,
+                StandardWeaponIds.GrenadeLauncher,
+                StandardWeaponIds.Handgun
             };
         }
     }

@@ -119,6 +119,43 @@ namespace Game.Tests.EditMode
                 Throws.TypeOf<ArgumentOutOfRangeException>());
         }
 
+        [Test]
+        public void Roll_RemovalAndGuaranteedGun_UseDifferentSlots()
+        {
+            List<WeaponData> guns = CreateGuns(1);
+            var random = new FakeRandomProvider(
+                values: new[] { 0f, 0f, 0f },
+                rangeValues: new[] { 1, 1, 0, 0, 0 });
+            RewardRoller roller = CreateRoller(
+                poolSize: 3,
+                slotCount: 3,
+                random,
+                guns,
+                guaranteedGunSlots: 1);
+
+            IReadOnlyList<RewardCandidate> candidates = roller.Roll(includeRemoval: true);
+
+            Assert.That(candidates.Count, Is.EqualTo(3));
+            Assert.That(candidates[1].Kind, Is.EqualTo(RewardSlotKind.CardRemoval));
+            Assert.That(candidates[2].Kind, Is.EqualTo(RewardSlotKind.Gun));
+            Assert.That(candidates[2].Item, Is.Not.Null);
+        }
+
+        [Test]
+        public void Roll_ReservedSlotSumAboveSlotCount_Throws()
+        {
+            RewardRoller roller = CreateRoller(
+                poolSize: 3,
+                slotCount: 1,
+                new FakeRandomProvider(),
+                CreateGuns(1),
+                guaranteedGunSlots: 1);
+
+            Assert.That(
+                () => roller.Roll(includeRemoval: true),
+                Throws.TypeOf<InvalidOperationException>());
+        }
+
         private RewardRoller CreateRoller(
             int poolSize,
             int slotCount,

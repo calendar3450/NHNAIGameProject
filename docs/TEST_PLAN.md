@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 1.10.0 |
-| 최종 수정일 | 2026-08-08 12:41 KST |
+| 버전 | 2.0.1 |
+| 최종 수정일 | 2026-08-08 14:14 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 및 액션 회귀 검토) |
@@ -2178,20 +2178,20 @@ Window
 
 | ID | 테스트 | 기대 결과 |
 |---|---|---|
-| WEAPON-CARD-E-001 | Inventory 초기화 | 권총 등록·기본 장착 |
+| WEAPON-CARD-E-001 | Inventory 초기화 | 저격총(`weapon.sniper`) 등록·기본 장착 |
 | WEAPON-CARD-E-002 | 등록 무기 장착 | `EquippedWeaponId` 변경 이벤트 정확히 1회 |
 | WEAPON-CARD-E-003 | 미등록 ID | 변경 실패와 기존 장착 유지 |
-| WEAPON-CARD-E-004 | null·빈 ID | 오류 후 권총으로 복구 |
-| WEAPON-CARD-E-005 | 권총 등록 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
-| WEAPON-CARD-E-006 | 권총 매핑 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
-| WEAPON-CARD-E-010 | 권총 snapshot | 프로필 슬롯 4장이 비용 1·피해 4 권총 카드로 치환 |
+| WEAPON-CARD-E-004 | null·blank ID | 오류 후 저격총(`weapon.sniper`)으로 복구 |
+| WEAPON-CARD-E-005 | 저격총 등록 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
+| WEAPON-CARD-E-006 | 저격총 매핑 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
+| WEAPON-CARD-E-010 | 저격총 snapshot | 현재 영구 덱의 슬롯이 비용 1·피해 4 저격총 카드로 치환 |
 | WEAPON-CARD-E-011 | 소총 snapshot | 프로필 슬롯 4장이 비용 1·피해 7 소총 카드로 치환 |
 | WEAPON-CARD-E-012 | 화염방사기 snapshot | 프로필 슬롯 4장이 비용 1·피해 2+화상 1 카드로 치환 |
 | WEAPON-CARD-E-013 | 영구 덱·출력 보존 | 입력 덱 불변, 출력 세션 덱의 비슬롯 참조·상대 순서와 원래 슬롯 위치를 유지하고 슬롯 참조만 교체 |
 | WEAPON-CARD-E-014 | 세션 중 장착 변경 | 현재 세션 불변, 다음 진입부터 새 카드 반영 |
-| WEAPON-CARD-E-015 | 슬롯 수 오류 | 선택 프로필이 선언한 슬롯 수와 실제 수량이 다르면 실패, raw 배열 개발 Scene은 한시적 호환 |
+| WEAPON-CARD-E-015 | 슬롯 수 경계 | 시작 프로필 4장 미만은 실패, 런타임 1장 이상은 성공하고 0장은 실패, 총 덱 최소 없음 |
 | WEAPON-CARD-E-016 | Catalog 중복·누락 | 부분 세션 없이 원자적 진입 실패 |
-| WEAPON-CARD-E-017 | 보상 후보 | 슬롯·레거시·세션 전용 공격 카드는 제외하고 기본 방어·추가 드로우·둔화·신규 MVP 카드 10종의 정확한 13종 포함 |
+| WEAPON-CARD-E-017 | 보상 후보 | 기본 방어·슬롯·모든 기본 공격 계열을 제외하고 추가 드로우·둔화·신규 MVP 카드 10종의 정확한 12종 포함 |
 | WEAPON-CARD-E-018 | 카드 공격 전후 | 탄창·예비 탄약·재장전·쿨다운 불변 |
 | CARD-E-070 | 복합 효과 선검증 실패 | 에너지·카드 영역·체력·Block·상태 불변 |
 | CARD-E-071 | 화염 즉시 피해 후 생존 | 피해 2 후 화상 적용, 자원 정산 1회 |
@@ -2211,7 +2211,7 @@ Window
 
 | ID | 테스트 | 형태 | 기대 결과 |
 |---|---|---|---|
-| WEAPON-CARD-P-001 | 네 진입 상태 | PlayMode | 권총·소총·화염방사기·미장착 권총 fallback 표시 |
+| WEAPON-CARD-P-001 | 공식 진입 상태 | PlayMode | 공식 6종 무기 카드와 null/blank 저격총 fallback 표시 |
 | WEAPON-CARD-P-002 | 진입 오류 | PlayMode | 액션 모드·입력·덱·턴 상태 복원 |
 | WEAPON-CARD-P-003 | 개발 Scene 구성 | PlayMode | 레거시 `card.basic_attack` 없이 선택 프로필 슬롯 4장 사용 |
 
@@ -2280,11 +2280,11 @@ Window
 | UI-E-103 | 보상 3개·5개 반응형 배치 | 1920×1080·1280×720에서 중앙 정렬, 외곽 24px·간격 12px 이상, 슬롯 겹침 없음 |
 | UI-E-104 | 간결 의도 tooltip | 공격·방어·준비·상태 exact 문장과 고정 수치 영역의 단발·다단·복합·Block 형식 일치 |
 | UI-E-105 | 일반 적 초상 catalog | 일반 적 11종 ID가 각 action idle 첫 frame을 조회하고 fallback·중복·누락 없음 |
-| REWARD-E-100 | 카드 보상 풀 | 일반·보스 `CardPool`이 승인된 13종을 정확히 포함하고 재생성에도 확률·총기 풀 불변 |
-| ART-E-100 | 신규 원화 ID·경로 매핑 | 신규 카드 10종이 카탈로그의 정확한 `CardData.Id → Artwork 경로`와 일치 |
-| ART-E-101 | 원화 파일·Sprite 고유성 | 10개 PNG와 Sprite 경로·GUID가 모두 서로 다름 |
+| REWARD-E-100 | 카드 보상 풀 | 일반·보스 `CardPool`이 승인된 12종을 정확히 포함하고 재생성에도 확률·총기 풀 불변 |
+| ART-E-100 | 신규 원화 ID·경로 매핑 | 신규 카드 13종이 카탈로그의 정확한 `CardData.Id → Artwork 경로`와 일치 |
+| ART-E-101 | 원화 파일·Sprite 고유성 | 13개 PNG와 Sprite 경로·GUID가 모두 서로 다름 |
 | ART-E-102 | 원화 규격과 Import | 각 파일 512×336, Sprite/Single, PPU 100, Point, mipmap Off, compression None, Full Rect, alpha transparency On, Clamp, sRGB |
-| ART-E-103 | 정상 카드 fallback 배제 | 실제 플레이 원화 대상 16종의 `Artwork`가 비어 있지 않고 `art_card_missing`을 참조하지 않음 |
+| ART-E-103 | 정상 카드 fallback 배제 | 실제 플레이 원화 대상 19종의 `Artwork`가 비어 있지 않고 `art_card_missing`을 참조하지 않음 |
 | ART-E-104 | Builder 누락 입력 원자성 | 대상 PNG 또는 CardData 하나가 누락되면 오류를 보고하고 모든 대상 `CardData.Artwork`가 실행 전 상태를 보존 |
 | ART-E-105 | Builder 재실행 안정성 | 두 번 실행해도 파일 GUID·Sprite 경로·`CardData.Artwork` 참조가 변하지 않음 |
 
@@ -2315,7 +2315,7 @@ Window
 | UI-P-120 | 비활성 복귀 tooltip | hover·keyboard focus에서 resolving→phase→lock→turn→energy 우선 사유를 표시하고 exit·활성화·disable에 숨김 |
 | UI-P-121 | 카드 상단 HUD | 중앙 제목 없음, 좌측 `현재 턴 N`, 기존 energy icon 중앙 현재값과 상세 tooltip이 두 기준 해상도에서 정상 |
 | UI-P-122 | Block 깨짐 HUD | 직접 관통 공격에서만 깨진 방패가 최대 0.18초 보이고, Block 재획득·unbind·전투 종료 뒤 stale Sprite가 남지 않음 |
-| ART-P-100 | 손패 직접 바인딩 | 승인된 신규 `CardData` 배열을 presenter에 직접 공급했을 때 10종 모두 전용 Artwork를 표시 |
+| ART-P-100 | 손패 직접 바인딩 | 승인된 신규 `CardData` 배열을 presenter에 직접 공급했을 때 13종 모두 전용 Artwork를 표시 |
 | ART-P-101 | View 재사용 후 Artwork 교체 | 같은 CardView를 서로 다른 신규 카드에 재바인딩해도 이전 Sprite가 남지 않음 |
 | ART-P-102 | 더미 모달 Artwork | 신규 카드가 128×84 preserve-aspect 영역에서 올바른 Sprite로 표시되고 fallback이 나타나지 않음 |
 
@@ -2329,7 +2329,7 @@ Window
 | FLOW-P-103 | 카드 대상 사망·rollback | overlay와 입력 잠금 해제, 월드 시각 상태 복원 |
 | FLOW-P-104 | `Game.unity` 실제 보상 성장 | 아키타입 선택기 없이 전투 보상 카드 선택이 `PlayerDeck`에 추가되고 다음 전투에서 유지 |
 | WEB-P-100 | Web Debug HUD·pointer | Development Web과 Release Web 양쪽에서 기본 OFF·F8, hover 지연, 모달 외부 클릭과 화면 경계 보정 정상 |
-| ART-M-100 | 신규 원화 blind contact sheet | 섞인 10종의 카드 행동을 모두 정확히 식별하고 혼동 쌍 0건 |
+| ART-M-100 | 신규 원화 blind contact sheet | 기존 신규 10종과 총기 기본 공격 3종의 카드 행동을 모두 정확히 식별하고 혼동 쌍 0건 |
 | ART-M-101 | 1920×1080 손패·모달 검증 | 방밀·화상 손패와 더미 모달에서 잘림·뭉개짐·fallback·잘못된 원화 0건 |
 | ART-M-102 | 1280×720 손패·모달 검증 | 축소 해상도에서도 핵심 행동 식별 가능, hover 확대와 클릭 영역 이상 0건 |
 
@@ -2422,7 +2422,7 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 | DUNGEON-E-017 | 결정론적 예산·fallback | 동일 Seed의 후보 횟수·선택 결과가 동일하고 예산 소진 시 새 탐색 loop 없이 Seed별 검증 완료 fallback 선택 |
 | DUNGEON-E-018 | 보상 기회 계산 | 일반 전투 12~17회와 안전 상자 1회를 합쳐 보스 전 completion 기회가 13~18회이며 보스 보상 완료 뒤에만 출구 활성화 |
 | DUNGEON-E-019 | 안개 공개 집합 | 방 진입은 방·테두리 hard cell만 공개하고 fade가 판정을 넓히지 않으며 실제 통과 corridor cell/segment만 영구 공개 |
-| DUNGEON-E-020 | 미니맵 snapshot | 방문 방은 실루엣, 인접 미확인 방은 일반 표식과 전체 연결선, 보스는 비색상 표식이며 카드 모드에서 표시만 숨김 |
+| DUNGEON-E-020 | 미니맵 탐색·가시성 | 표시 방은 모든 visited와 그 direct neighbour의 정확한 합집합이고 2-hop은 제외한다. 실제 edge 중 양 끝 visible·한쪽 이상 visited만 전체 corridor로 표시하며 preview-preview는 제외한다. 일반 preview `?`, Boss·SafeChest 의미 이미지, 무방향 원형 player를 검증하고 `ActiveRoom != null` 전체 수명에는 숨긴다. |
 | DUNGEON-E-021 | 바닥 타일 가중 선택 | 같은 Seed·cell은 같은 타일을 선택하고 다른 Seed는 충분히 다른 분포를 만들며 35:24:18:12:8:3 목표 비율과 잘못된 가중치 거절을 검증 |
 | DUNGEON-E-022 | 미니맵 축소 레이아웃 | 1280×720과 1920×1080에서 패널 434×314, 콘텐츠 407×257, 우측·상단 여백 20을 유지하고 제목 22·표식 20·표식 rect 28×28은 보존 |
 | DUNGEON-E-023 | 면적 경계값 | `WalkableCells.Count` 775/776/819/820/847/848/881/882가 초소형/소형/중형/대형/초대형 경계에 정확히 배치 |
@@ -2474,14 +2474,24 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 - 미진입 방·Backdrop·통로는 안개 상태이며 방 진입 시 방·테두리가 선명해지고 벽
   바깥 3~4타일 fade가 자연스럽게 이어진다. 공개 판정 경계는 정확히 유지하고 지나간
   corridor는 영구 공개한다. 클리어방은 재방문해도 밝다.
-- 미니맵은 방문 방의 실제 실루엣과 인접 미확인 일반 표식·전체 연결선을 표시한다.
-  corridor 이동 중에는 출발 방이 current를 유지하고 플레이어 표식만 이동하며,
-  목적 방 진입 순간 실루엣으로 바뀐다. 카드 모드에서는 미니맵이 숨겨지고 복귀 시
-  동일 탐색 snapshot으로 복원된다.
+- 미니맵은 모든 방문 방의 실제 실루엣과 각 방문 방의 1-hop frontier를 표시하며 과거
+  분기로 돌아간 뒤에도 다른 visited 방의 frontier를 보존한다. 2-hop 방과 preview끼리의
+  연결선은 표시하지 않고, 표시한 연결은 생성된 corridor cell 전체를 유지한다.
+- 일반 미확인 방은 `?`, 보스와 안전 상자는 각각 `boss_warlord_idle_0`과 닫힌 보상 상자
+  이미지로 표시한다. 특수 방 진입 revision에는 이미지가 남지 않고 visited 실루엣으로
+  전환되며 marker pool을 재사용해도 이전 종류 이미지가 남지 않아야 한다.
+- corridor 이동 중에는 출발 방이 current를 유지하고 무방향 원형 플레이어 점만 이동한다.
+  `ActiveRoom != null`인 액션·카드·전환·승패 정산 전체 기간에는 즉시 숨김 상태이고 다음
+  render frame까지 alpha 0이 된다. 승리·준비 실패·floor abort로 null이 되면 첫 표시 frame에
+  숨김 중 이동한 최신 위치로 복원하며, active 방을 유지하는 패배에서는 계속 숨긴다.
 - Edit/Play 상태 모두에서 legacy 방·타일맵·포털·직렬화 Room 참조가 0개이고 생성 root,
   탐색 상태와 Room event 구독이 재생성 뒤 한 세트만 남아야 한다.
 - 생성 로딩 중 월드·HUD·미니맵이 보이지 않고 입력이 차단되며, 검증 완료 뒤 모두
   한 번에 활성화된다. 실패 시 부분 생성 월드를 노출하지 않고 재시도 가능한 오류를 보인다.
+- 최종 자동·수동 인수는 `Assets/Scenes/Game.unity`에서 수행하고
+  `Assets/Scenes/Development/Dev_ProceduralLevel.unity` 결과는 보조 회귀로만 사용한다.
+  두 Scene에서 frozen Presenter 참조와 `BossRoomIcon`, `SafeChestRoomIcon`, `PlayerDot`
+  구조·sprite·크기·비율 보존·raycast 비활성을 확인한다.
 - 1280×720과 1920×1080에서 방·Backdrop·문·corridor·pit·보스 표식·미니맵과 액션 HUD의
   체력·탄약·재장전, 화염방사기 투사체, 플레이어 sprite·animation, 최신 카드 UI를 캡처한다.
   대표 직행의 Start 제어 가능 시점부터 보스 처치 보상 등장까지 10~15분과 생성 시간을
@@ -2567,14 +2577,51 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
   확인하고 수동 Gate 완료를 보고했다. 시간 범위는 관찰값이지 자동 합격 기준이 아니다.
 - Web 빌드·브라우저 검증은 요청되지 않아 실행하지 않았다.
 
-## 41. 변경 이력
+## 41. 카드 제거 보상 검증 계약
+
+#### EditMode
+
+| ID | 조건 | 기대 결과 |
+|---|---|---|
+| REMOVE-E-001 | 시작 프로필 기본 공격 슬롯 3장/4장 | 3장은 거부, 4장은 허용 |
+| REMOVE-E-002 | 런타임 기본 공격 슬롯 2장 중 1장 제거 | 1장 유지, 총 덱 수와 무관하게 성공 |
+| REMOVE-E-003 | 마지막 기본 공격 슬롯 제거 | 선택과 최종 확인에서 모두 거부, 덱 불변 |
+| REMOVE-E-004 | 같은 `CardData` 참조가 여러 장인 덱의 안정 인덱스 선택 | 선택한 원래 인덱스의 정확한 복사본만 제거 |
+| REMOVE-E-005 | 일반·보스·안전 상자 고정 난수 경계 | 각각 15%·100%·50%, 후보 최대 1 |
+| REMOVE-E-006 | 보스·안전 상자 제거 성공 | 제거와 총기 보장 슬롯이 서로 다른 슬롯으로 공존 |
+| REMOVE-E-007 | 적격 카드 없음 | 제거 확률을 소비하거나 슬롯을 비우지 않고 기존 후보 규칙으로 채움 |
+| REMOVE-E-008 | 취소·stale 인덱스·예상 카드 불일치·기술 실패 | 동일 최초 후보 복구, 덱과 완료 토큰 불변 |
+| REMOVE-E-009 | 정상 확인·중복 확인·중복 콜백 | 제거 1회와 완료 1회만 반영 |
+| REMOVE-E-010 | 획득 풀 중앙 검증 | 정확한 12종이며 기본 방어와 모든 기본 공격 계열 없음 |
+| REMOVE-E-011 | 공식 Catalog 검증 | 6종 매핑 일치, `weapon.pistol`·`card.basic_attack.pistol` 없음, null/blank만 `weapon.sniper` 복구 |
+| REMOVE-E-012 | 실제 카드 View 바인딩 | 제거 항목이 production `CardView` 기반 Variant의 이름·비용·설명·전용 원화를 표시하고 선택 listener는 제거 View 하나만 소유 |
+| REMOVE-E-013 | 중복 카드 인스턴스 | 같은 `CardData` 참조가 여러 장이면 합치지 않고 안정 덱 인덱스별 카드로 모두 표시 |
+| REMOVE-E-014 | 반응형 카드 Grid | 1280×720은 4열, 1920×1080은 6열이며 첫 표시와 해상도 변경 모두 중앙 정렬·세로 Scroll·상단 초기화 유지 |
+| REMOVE-E-015 | 비적격 카드 상태 | 제거 불가 카드도 보이되 클릭 불가, dim overlay와 정책 실패 사유를 표시하고 키보드 탐색에서 건너뜀 |
+| REMOVE-E-016 | 25장 이상 확장 | 초기 24개 Prefab 인스턴스를 초과하면 같은 제거 카드 Variant를 복제하고 마지막 안정 인덱스까지 선택 가능 |
+
+#### PlayMode·수동
+
+- 1~4장 덱에서 카드 세션 진입, 5장 최대 드로우와 버린 더미 재순환을 검증한다.
+- 제거 선택, 카드 이름 최종 확인, 선택·확인 취소, 기술 실패 복구, 빠른 이중 확인을 검증한다.
+- 제거 선택 화면에서 실제 카드 원화·이름·비용·설명, 중복 카드 개별 표시, 비적격 overlay, 포인터·키보드 focus를 검증한다.
+- 1280×720 4열과 1920×1080 6열에서 카드 겹침·잘림 없이 세로 스크롤되고 재개방 시 최상단으로 복귀하는지 검증한다.
+- 일반·보스·안전 상자에서 제거 슬롯과 총기 보장 슬롯의 배치 및 완료 후 다음 전투·층 이동을 검증한다.
+- U1은 문서 전용이며 `behavior_changed=false`다. 자동·Unity 테스트는 의도적으로 실행하지 않고 `rg` 기반 정적 문서 검색만 수행한다.
+
+## 42. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 2.0.1 | 2026-08-08 14:14 KST | 미니맵 최종 인수 Gate와 Temple 내부 장애물 콘셉트·identity·특수 역할 방향 회귀 Gate의 병합 정합 | 이서영 |
 | 1.10.0 | 2026-08-08 12:41 KST | 내부 장애물 콘셉트·strict plurality, 전체 벽 identity, North Collapsed·South LargeHole와 geometry·door·Collider 회귀 Gate 반영 | 이서영 |
+| 2.0.0 | 2026-08-08 07:50 KST | 카드 제거 최신 회귀 계약 위에 visited 1-hop frontier와 preview edge privacy, 보스·안전 상자 이미지, `ActiveRoom` 수명 및 Game 최종 인수 Gate 통합 | 이서영 |
+| 1.9.5 | 2026-08-08 03:28 KST | 신규 총기 기본 공격 3종을 포함한 원화 13종·실제 플레이 19종 계약과 카드 제거 production CardView Variant·중복 인스턴스·반응형 Grid·비적격·25장 확장 검증 추가 | 이서영 |
+| 1.9.4 | 2026-08-08 03:12 KST | 카드 제거·6종 매핑과 Temple 벽 basis·underlay 회귀 검증 계약의 병합 정합 | 이서영 |
 | 1.9.3 | 2026-08-07 17:33 KST | 벽면 opening·Basic full basis 연속성과 floor underlay world-aligned 회귀 계약 분리 | 이서영 |
 | 1.9.2 | 2026-08-07 15:39 KST | 방향성 벽의 열린 면·벽 진행 방향 보존과 Collapsed wall·underlay 동일 transform 회귀 계약 반영 | 이서영 |
 | 1.9.1 | 2026-08-07 07:12 KST | Crack·Moss 전역 연결 성분 최대 3셀 회귀 계약과 강제 경계 fixture 반영 | 이서영 |
+| 1.9.0 | 2026-08-07 05:17 KST | 카드 제거의 최소 슬롯·안정 인덱스·출처별 확률·12종 풀·복구·exactly-once·6종 매핑 검증 계약 추가 | 이서영 |
 | 1.9.0 | 2026-08-07 06:42 KST | Temple 벽 역할·확정 튜닝·결정성·geometry 불변 자동 검증과 두 해상도 수동 시각 Gate 추가 | 이서영 |
 | 1.8.0 | 2026-08-07 02:25 KST | 고정 Dev Scene 검증 단계를 제거하고 Game 기반 임시 Scene, 특수 하네스 범위와 `Game.unity` 최종 인수 Gate 정립 | 이서영 |
 | 1.7.2 | 2026-08-07 00:01 KST | 사용자 직접 Game 수동 플레이·두 해상도 시각·최대 예산 성능 Gate 완료 반영 | 이서영 |
