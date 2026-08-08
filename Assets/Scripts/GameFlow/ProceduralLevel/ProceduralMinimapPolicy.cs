@@ -130,22 +130,11 @@ namespace Game.GameFlow.ProceduralLevel
                 throw new ArgumentNullException(nameof(state));
             }
 
-            HashSet<string> visible = VisibleRoomIds(plan, state);
-            return VisibleEdges(plan, state, visible);
-        }
-
-        private static IReadOnlyList<DungeonMinimapEdge> VisibleEdges(
-            DungeonFloorPlan plan,
-            RoomExplorationState state,
-            ISet<string> visible)
-        {
             var edges = new List<DungeonMinimapEdge>();
             foreach (DungeonConnectionPlan connection in plan.Connections)
             {
-                if (visible.Contains(connection.FirstRoomId)
-                    && visible.Contains(connection.SecondRoomId)
-                    && (state.VisitedRoomIds.Contains(connection.FirstRoomId)
-                        || state.VisitedRoomIds.Contains(connection.SecondRoomId)))
+                if (state.VisitedRoomIds.Contains(connection.FirstRoomId)
+                    || state.VisitedRoomIds.Contains(connection.SecondRoomId))
                 {
                     edges.Add(new DungeonMinimapEdge(
                         connection.Id,
@@ -189,7 +178,7 @@ namespace Game.GameFlow.ProceduralLevel
             }
 
             var corridors = new List<DungeonMinimapCorridor>();
-            foreach (DungeonMinimapEdge edge in VisibleEdges(plan, state, visible))
+            foreach (DungeonMinimapEdge edge in VisibleEdges(plan, state))
             {
                 DungeonCorridorPlan geometry = plan.Geometry.Corridors
                     .Single(corridor => corridor.ConnectionId == edge.ConnectionId);

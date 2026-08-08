@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using Game.ActionMode;
 using Game.Battle;
+using Game.GameFlow;
 using Game.GameFlow.ProceduralLevel;
 using Game.Infrastructure.Randomness;
 using NUnit.Framework;
@@ -45,10 +46,8 @@ namespace Game.Tests.EditMode
                 .Select(edge => EdgeKey(edge.FirstRoomId, edge.SecondRoomId))
                 .ToHashSet();
             var expected = plan.Connections
-                .Where(connection => visible.Contains(connection.FirstRoomId)
-                    && visible.Contains(connection.SecondRoomId)
-                    && (state.VisitedRoomIds.Contains(connection.FirstRoomId)
-                        || state.VisitedRoomIds.Contains(connection.SecondRoomId)))
+                .Where(connection => state.VisitedRoomIds.Contains(connection.FirstRoomId)
+                    || state.VisitedRoomIds.Contains(connection.SecondRoomId))
                 .Select(connection => EdgeKey(connection.FirstRoomId, connection.SecondRoomId))
                 .ToHashSet();
             Assert.That(actual, Is.EquivalentTo(expected));
@@ -152,7 +151,7 @@ namespace Game.Tests.EditMode
             }
             finally
             {
-                Object.DestroyImmediate(gameObject);
+                UnityEngine.Object.DestroyImmediate(gameObject);
             }
         }
 

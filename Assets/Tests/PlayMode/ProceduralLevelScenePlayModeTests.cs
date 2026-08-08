@@ -473,14 +473,21 @@ namespace Game.Tests.PlayMode
             Assert.That(minimap.IsVisibleForCurrentMode, Is.False);
             Assert.That(minimapCanvas.alpha, Is.Zero);
 
-            foreach (EnemyState enemy in battle.Context.EnemyStates.Where(enemy => !enemy.IsDead))
+            for (int frame = 0; frame < 180 && battle.ActiveRoom != null; frame++)
             {
-                enemy.ApplyDamage(enemy.MaxHealth);
-            }
+                foreach (EnemyState enemy in battle.Context.EnemyStates
+                             .Where(enemy => !enemy.IsDead)
+                             .ToArray())
+                {
+                    enemy.ApplyDamage(enemy.MaxHealth);
+                }
 
-            for (int frame = 0; frame < 10 && battle.ActiveRoom != null; frame++)
-            {
                 yield return null;
+                if (battle.ActiveRoom != null)
+                {
+                    Assert.That(minimap.IsVisibleForCurrentMode, Is.False);
+                    Assert.That(minimapCanvas.alpha, Is.Zero);
+                }
             }
 
             Assert.That(battle.ActiveRoom, Is.Null);
