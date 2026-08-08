@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.shield_bash
   DisplayName: "\uBC29\uD328 \uBC00\uCE58\uAE30"
-  Description: "\uD53C\uD574\uB97C 2 + \uD604\uC7AC \uBC29\uC5B4\uB3C4\uC758 75%\uB9CC\uD07C
-    \uC90D\uB2C8\uB2E4."
+  Description: "\uC801\uC5D0\uAC8C 3 + \uD604\uC7AC \uBC29\uC5B4\uB3C4\uB9CC\uD07C
+    \uD53C\uD574\uB97C \uC90D\uB2C8\uB2E4."
   Cost: 1
   CardType: 0
   TargetType: 0

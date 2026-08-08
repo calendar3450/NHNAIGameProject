@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.slow
   DisplayName: "\uD560\uB85C\uD3EC\uC778\uD2B8 \uD0C4"
-  Description: "\uD53C\uD574\uB97C 3 \uC8FC\uACE0, \uC0B4\uC544\uB0A8\uC740 \uC801\uC5D0\uAC8C
-    \uB454\uD654\uB97C 1 \uBD80\uC5EC\uD569\uB2C8\uB2E4."
+  Description: "\uC801\uC5D0\uAC8C 4 \uD53C\uD574\uB97C \uC8FC\uACE0 \uB454\uD654<sprite
+    name=\"status_slow\">\uB97C 1\uD134 \uB3D9\uC548 \uC801\uC6A9\uD569\uB2C8\uB2E4."
   Cost: 1
   CardType: 0
   TargetType: 0

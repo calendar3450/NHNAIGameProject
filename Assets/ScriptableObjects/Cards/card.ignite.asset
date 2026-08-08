@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.ignite
   DisplayName: "\uC810\uD654"
-  Description: "\uD53C\uD574\uB97C 2 \uC8FC\uACE0, \uC0B4\uC544\uB0A8\uC740 \uC801\uC758
-    \uD654\uC0C1\uC744 \uC989\uC2DC \uD55C \uBC88 \uBC1C\uB3D9\uC2DC\uD0B5\uB2C8\uB2E4."
+  Description: "\uC801\uC5D0\uAC8C 3 \uD53C\uD574\uB97C \uC8FC\uACE0 \uD654\uC0C1\uC744
+    \uC989\uC2DC \uD55C \uBC88 \uBC1C\uB3D9\uD569\uB2C8\uB2E4."
   Cost: 1
   CardType: 0
   TargetType: 0

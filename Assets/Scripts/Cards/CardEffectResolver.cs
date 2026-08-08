@@ -144,7 +144,7 @@ namespace Game.Cards
                             data,
                             plan.Target,
                             plan.Player,
-                            effect.BaseValue,
+                            CalculateFinalDirectDamage(effect.BaseValue, effect.FinalDamageMultiplier),
                             hitIndex++));
                         break;
                     case CardEffectType.GainBlock:
@@ -170,6 +170,9 @@ namespace Game.Cards
                             effect.BaseValue,
                             plan.StartingBlock,
                             effect.Multiplier);
+                        damage = CalculateFinalDirectDamage(
+                            damage,
+                            effect.FinalDamageMultiplier);
                         damageResults.Add(ResolveAttackDamage(
                             data,
                             plan.Target,
@@ -206,6 +209,9 @@ namespace Game.Cards
                             baseValue: 0,
                             consumed,
                             effect.Multiplier);
+                        damage = CalculateFinalDirectDamage(
+                            damage,
+                            effect.FinalDamageMultiplier);
                         damageResults.Add(ResolveAttackDamage(
                             data,
                             plan.Target,
@@ -252,7 +258,12 @@ namespace Game.Cards
                 CardEffectData effect = data.Effects[i];
                 if (effect.EffectType != CardEffectType.Damage
                     || effect.TargetRule != CardTargetRule.SelectedTarget
-                    || effect.BaseValue <= 0)
+                    || effect.BaseValue <= 0
+                    || !TryCalculateFinalDirectDamage(
+                        effect.BaseValue,
+                        effect.FinalDamageMultiplier,
+                        out int finalDamage)
+                    || finalDamage <= 0)
                 {
                     throw new InvalidOperationException(
                         $"Card effect at index {i} is not a supported selected-target damage effect.");
@@ -267,7 +278,7 @@ namespace Game.Cards
                     data,
                     target,
                     source,
-                    effect.BaseValue,
+                    CalculateFinalDirectDamage(effect.BaseValue, effect.FinalDamageMultiplier),
                     i));
             }
 
@@ -306,7 +317,7 @@ namespace Game.Cards
                             data,
                             target,
                             source,
-                            effect.BaseValue,
+                            CalculateFinalDirectDamage(effect.BaseValue, effect.FinalDamageMultiplier),
                             hitIndex));
                         hitIndex++;
                         break;
@@ -379,6 +390,17 @@ namespace Game.Cards
                         {
                             error =
                                 $"Card effect at index {index} requires positive damage.";
+                            return false;
+                        }
+
+                        if (!TryCalculateFinalDirectDamage(
+                                effect.BaseValue,
+                                effect.FinalDamageMultiplier,
+                                out int attackDamage)
+                            || attackDamage <= 0)
+                        {
+                            error =
+                                $"Card effect at index {index} has an invalid final damage multiplier or exceeds the supported range.";
                             return false;
                         }
 
@@ -666,6 +688,16 @@ namespace Game.Cards
                         return false;
                     }
 
+                    if (!TryCalculateFinalDirectDamage(
+                            effect.BaseValue,
+                            effect.FinalDamageMultiplier,
+                            out int directDamage)
+                        || directDamage <= 0)
+                    {
+                        error = "Damage final multiplier is invalid or exceeds the supported range.";
+                        return false;
+                    }
+
                     break;
                 case CardEffectType.GainBlock:
                     if (!RequiresSelf(effect, out error)
@@ -742,7 +774,12 @@ namespace Game.Cards
                             effect.BaseValue,
                             startingBlock,
                             effect.Multiplier,
-                            out _))
+                            out int blockFormulaDamage)
+                        || !TryCalculateFinalDirectDamage(
+                            blockFormulaDamage,
+                            effect.FinalDamageMultiplier,
+                            out int finalBlockDamage)
+                        || finalBlockDamage <= 0)
                     {
                         error = "Block damage formula exceeds the supported range.";
                         return false;
@@ -836,7 +873,12 @@ namespace Game.Cards
                             0,
                             startingBurnStacks,
                             effect.Multiplier,
-                            out _))
+                            out int burnFormulaDamage)
+                        || !TryCalculateFinalDirectDamage(
+                            burnFormulaDamage,
+                            effect.FinalDamageMultiplier,
+                            out int finalBurnDamage)
+                        || finalBurnDamage <= 0)
                     {
                         error = "Burn consume formula exceeds the supported range.";
                         return false;
@@ -894,6 +936,49 @@ namespace Game.Cards
             }
 
             return damage;
+        }
+
+        private static int CalculateFinalDirectDamage(
+            int cardSpecificDamage,
+            float finalDamageMultiplier)
+        {
+            if (!TryCalculateFinalDirectDamage(
+                    cardSpecificDamage,
+                    finalDamageMultiplier,
+                    out int damage))
+            {
+                throw new InvalidOperationException(
+                    "Card final damage multiplier is invalid or exceeds the supported range.");
+            }
+
+            return damage;
+        }
+
+        public static bool TryCalculateFinalDirectDamage(
+            int cardSpecificDamage,
+            float finalDamageMultiplier,
+            out int finalDamage)
+        {
+            finalDamage = 0;
+            if (cardSpecificDamage < 0
+                || float.IsNaN(finalDamageMultiplier)
+                || float.IsInfinity(finalDamageMultiplier)
+                || finalDamageMultiplier < 0f)
+            {
+                return false;
+            }
+
+            double effectiveMultiplier = finalDamageMultiplier == 0f
+                ? 1d
+                : finalDamageMultiplier;
+            double value = cardSpecificDamage * effectiveMultiplier;
+            if (value > int.MaxValue)
+            {
+                return false;
+            }
+
+            finalDamage = (int)Math.Floor(value);
+            return true;
         }
 
         internal static bool TryCalculateFormulaDamage(

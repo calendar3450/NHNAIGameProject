@@ -14,8 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.fuel_injection
   DisplayName: "\uC5F0\uB8CC \uD22C\uC785"
-  Description: "\uD654\uC0C1\uC744 1 \uBD80\uC5EC\uD569\uB2C8\uB2E4. \uC774\uBBF8
-    \uD654\uC0C1 \uC0C1\uD0DC\uC600\uB2E4\uBA74 \uCE74\uB4DC\uB97C 1\uC7A5 \uBF51\uC2B5\uB2C8\uB2E4."
+  Description: "\uC801\uC5D0\uAC8C \uD654\uC0C1<sprite name=\"status_burn\">\uC744
+    1 \uBD80\uC5EC\uD569\uB2C8\uB2E4.\n\uC801\uC774 \uD654\uC0C1 \uC0C1\uD0DC\uC600\uB2E4\uBA74
+    \uCE74\uB4DC\uB97C 1\uC7A5 \uBF51\uC2B5\uB2C8\uB2E4."
   Cost: 1
   CardType: 3
   TargetType: 0

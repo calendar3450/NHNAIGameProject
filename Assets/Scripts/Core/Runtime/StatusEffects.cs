@@ -12,7 +12,7 @@ namespace Game.Core.Runtime
         public const string BurnId = "status.burn";
         public const float SlowMultiplier = 0.75f;
         public const int BurnMaxStacks = 5;
-        public const int BurnDamagePerStack = 2;
+        public const int BurnDamagePerStack = 3;
 
         public static bool HasSlow(CombatantState target)
         {

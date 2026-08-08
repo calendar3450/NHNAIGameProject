@@ -13,8 +13,9 @@ MonoBehaviour:
   m_Name: card.snipe
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.snipe
-  DisplayName: "\uC800\uACA9"
-  Description: "\uD53C\uD574\uB97C 11 \uC90D\uB2C8\uB2E4."
+  DisplayName: "\uACB0\uC815\uC801 \uD55C \uBC1C"
+  Description: "\uC2E0\uC911\uD558\uAC8C \uB178\uB9B0 \uD55C \uBC1C\uB85C \uD53C\uD574\uB97C
+    20 \uC90D\uB2C8\uB2E4."
   Cost: 2
   CardType: 0
   TargetType: 0

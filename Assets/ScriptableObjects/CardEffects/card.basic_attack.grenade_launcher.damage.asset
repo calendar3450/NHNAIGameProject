@@ -13,12 +13,13 @@ MonoBehaviour:
   m_Name: card.basic_attack.grenade_launcher.damage
   m_EditorClassIdentifier: Game::Game.Cards.CardEffectData
   EffectType: 0
-  BaseValue: 5
+  BaseValue: 15
   BlockLifetimeUnits: 1
   BlockCap: 0
   Duration: 0
   StackCount: 1
   Multiplier: 0
+  FinalDamageMultiplier: 1
   Limit: 0
-  StatusEffectId:
+  StatusEffectId: 
   TargetRule: 0

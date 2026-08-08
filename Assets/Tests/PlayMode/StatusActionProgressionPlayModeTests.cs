@@ -161,7 +161,7 @@ namespace Game.Tests.PlayMode
             InvokeAdvance(2.9f, isGamePaused: false);
             InvokeAdvance(0.1f, isGamePaused: false);
 
-            Assert.That(enemy.CurrentHealth, Is.EqualTo(16));
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(14));
             Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.Zero);
             Assert.That(context.ActionModeElapsedTime, Is.EqualTo(3f).Within(0.0001f));
@@ -190,7 +190,7 @@ namespace Game.Tests.PlayMode
             context.CurrentBattleMode = BattleMode.ActionMode;
             InvokeAdvance(1.8f, isGamePaused: false);
 
-            Assert.That(enemy.CurrentHealth, Is.EqualTo(16));
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(14));
             Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.Zero);
         }

@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.basic_attack.grenade_launcher
   DisplayName: "\uC720\uD0C4 \uC0AC\uACA9"
-  Description: "\uC801\uC5D0\uAC8C \uD53C\uD574 5\uB97C \uC90D\uB2C8\uB2E4."
+  Description: "\uC801\uC5D0\uAC8C 15 \uD53C\uD574\uB97C \uC90D\uB2C8\uB2E4."
   Cost: 1
   CardType: 0
   TargetType: 0

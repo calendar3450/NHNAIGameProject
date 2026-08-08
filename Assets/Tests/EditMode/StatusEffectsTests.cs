@@ -392,7 +392,7 @@ namespace Game.Tests.EditMode
             StatusEffects.AdvanceCardTurn(enemy, resolver);
 
             Assert.That(enemy.Block, Is.Zero);
-            Assert.That(enemy.CurrentHealth, Is.EqualTo(19));
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(17));
             Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
             Assert.That(attackEvents, Is.Zero);
         }
@@ -407,7 +407,7 @@ namespace Game.Tests.EditMode
 
             StatusEffects.AdvanceCardTurn(enemy, new DamageResolver());
 
-            Assert.That(enemy.CurrentHealth, Is.EqualTo(18));
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(17));
             Assert.That(enemy.StatusEffects, Is.Empty);
             Assert.That(notifications, Has.Count.EqualTo(1));
             Assert.That(
@@ -431,8 +431,8 @@ namespace Game.Tests.EditMode
                 enemy,
                 new DamageResolver());
 
-            Assert.That(result.FinalDamage, Is.EqualTo(8));
-            Assert.That(enemy.CurrentHealth, Is.EqualTo(12));
+            Assert.That(result.FinalDamage, Is.EqualTo(12));
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(8));
             Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(4));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.EqualTo(1.25f));
         }
@@ -458,7 +458,7 @@ namespace Game.Tests.EditMode
 
             StatusEffects.AdvanceCardTurn(enemy, new DamageResolver());
 
-            Assert.That(enemy.CurrentHealth, Is.EqualTo(18));
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(17));
             Assert.That(StatusEffects.HasBurn(enemy), Is.False);
             Assert.That(StatusEffects.HasSlow(enemy), Is.True);
             Assert.That(enemy.StatusEffects, Has.Count.EqualTo(1));
@@ -489,7 +489,7 @@ namespace Game.Tests.EditMode
                 new StatusTimingConfig(),
                 resolver);
 
-            Assert.That(enemy.CurrentHealth, Is.EqualTo(14));
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(11));
             Assert.That(enemy.StatusEffects[0].StackCount, Is.EqualTo(2));
             Assert.That(enemy.StatusEffects[0].UnitProgressSeconds, Is.Zero);
         }
@@ -506,7 +506,7 @@ namespace Game.Tests.EditMode
                 new StatusTimingConfig(),
                 new DamageResolver());
 
-            Assert.That(enemy.CurrentHealth, Is.EqualTo(88));
+            Assert.That(enemy.CurrentHealth, Is.EqualTo(82));
             Assert.That(enemy.StatusEffects, Is.Empty);
         }
 

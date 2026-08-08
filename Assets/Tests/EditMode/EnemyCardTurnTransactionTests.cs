@@ -131,8 +131,8 @@ namespace Game.Tests.EditMode
             Assert.That(result.ActionResult.DamageResults, Has.Count.EqualTo(1));
             Assert.That(result.BurnStacksBeforeTick, Is.EqualTo(3));
             Assert.That(result.ActionEndStatusDamage.HasValue, Is.True);
-            Assert.That(result.ActionEndStatusDamage.Value.FinalDamage, Is.EqualTo(6));
-            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(94));
+            Assert.That(result.ActionEndStatusDamage.Value.FinalDamage, Is.EqualTo(9));
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(91));
             Assert.That(StatusEffects.GetBurnStacks(fixture.Enemy), Is.EqualTo(2));
             Assert.That(fixture.Reaction.IsArmed, Is.False);
             Assert.That(fixture.Reaction.TriggeredInCurrentAction, Is.True);
@@ -393,7 +393,7 @@ namespace Game.Tests.EditMode
 
             Assert.That(first.Succeeded, Is.True);
             Assert.That(duplicate.Succeeded, Is.False);
-            Assert.That(fixture.Player.CurrentHealth, Is.EqualTo(96));
+            Assert.That(fixture.Player.CurrentHealth, Is.EqualTo(94));
             Assert.That(StatusEffects.GetBurnStacks(fixture.Player), Is.EqualTo(1));
             Assert.That(fixture.Controller.LastObserverExceptions, Has.Count.EqualTo(1));
             Assert.That(reported, Has.Count.EqualTo(1));
@@ -432,7 +432,7 @@ namespace Game.Tests.EditMode
             CardTurnResult failed = fixture.Controller.ResolveEnemyAction();
 
             Assert.That(failed.Succeeded, Is.False);
-            Assert.That(fixture.Player.CurrentHealth, Is.EqualTo(96));
+            Assert.That(fixture.Player.CurrentHealth, Is.EqualTo(94));
             Assert.That(StatusEffects.GetBurnStacks(fixture.Player), Is.EqualTo(1));
             Assert.That(fixture.Controller.LastObserverExceptions, Has.Count.EqualTo(1));
             Assert.That(reported, Has.Count.EqualTo(1));
@@ -442,7 +442,7 @@ namespace Game.Tests.EditMode
             CardTurnResult retry = fixture.Controller.ResolveEnemyAction();
 
             Assert.That(retry.Succeeded, Is.True);
-            Assert.That(fixture.Player.CurrentHealth, Is.EqualTo(96));
+            Assert.That(fixture.Player.CurrentHealth, Is.EqualTo(94));
             Assert.That(StatusEffects.GetBurnStacks(fixture.Player), Is.EqualTo(1));
             Assert.That(fixture.Controller.LastObserverExceptions, Has.Count.EqualTo(1));
             Assert.That(reported, Has.Count.EqualTo(1));
@@ -477,7 +477,7 @@ namespace Game.Tests.EditMode
             Assert.That(reportCount, Is.EqualTo(1));
             Assert.That(fixture.Context.CardModeCompletedTurns, Is.EqualTo(1));
             Assert.That(fixture.Enemy.CardPatternCursor, Is.EqualTo(1));
-            Assert.That(fixture.Player.CurrentHealth, Is.EqualTo(96));
+            Assert.That(fixture.Player.CurrentHealth, Is.EqualTo(94));
             Assert.That(StatusEffects.GetBurnStacks(fixture.Player), Is.EqualTo(1));
         }
 

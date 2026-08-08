@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.shield_throw
   DisplayName: "\uBC29\uD328 \uB358\uC9C0\uAE30"
-  Description: "\uD604\uC7AC \uBC29\uC5B4\uB3C4\uC758 150%\uB9CC\uD07C \uD53C\uD574\uB97C
-    \uC8FC\uACE0 \uBC29\uC5B4\uB3C4\uB97C \uBAA8\uB450 \uC18C\uBAA8\uD569\uB2C8\uB2E4."
+  Description: "\uBC29\uC5B4\uB3C4\uB97C \uBAA8\uB450 \uC18C\uBAA8\uD558\uC5EC, \uC801\uC5D0\uAC8C
+    \uD604\uC7AC \uBC29\uC5B4\uB3C4 x2 \uB9CC\uD07C\uC758 \uD53C\uD574\uB97C \uC90D\uB2C8\uB2E4."
   Cost: 2
   CardType: 0
   TargetType: 0
