@@ -3,10 +3,10 @@
 ## 문서 정보
 
 - 문서 상태: DUNGEON-018 최종 검증 완료 / DUNGEON-019 루트 통합·집중·수동 검증 완료, 전체 회귀 기준 실패 분리
-- 버전: 1.5.1
+- 버전: 1.5.2
 - 큰 기능 단위: 절차적 레벨 생성
 - 최초 작성일: 2026-08-07
-- 최종 수정 시간: 2026-08-08 12:11 KST
+- 최종 수정 시간: 2026-08-08 12:23 KST
 - 담당자: 이서영
 - 필수 공유 대상: 민정기 (액션 모드 절차 레벨 시각·충돌 회귀 검토)
 - 관련 브랜치 또는 작업 범위: `bugfix/temple-wall-inward-collapse`, root-validated delivery
@@ -81,7 +81,7 @@
 | EditMode `ProceduralLevelSceneStructureTests` | 3/3 통과 |
 | PlayMode `ProceduralLevelScenePlayModeTests` | 10/10 통과 |
 | 전체 EditMode | 1241/1242 통과, `enemy.monk` 기대 체력 60과 main 자산 값 40의 기존 불일치 1건 |
-| 전체 PlayMode | 206/224 통과, weapon mapping·Card UI·M3·MVP validation의 latest-main 계열 18건 실패 |
+| 전체 PlayMode | 205/224 통과, weapon mapping·Card UI·M3·MVP validation·card-removal input의 latest-main 계열 19건 실패 |
 | 구조·serialized reference | Game·Dev의 Boss/SafeChest/Player 이미지, 크기, sprite, raycast 상태 확인 |
 | 코드 리뷰 | primary/actionable finding 없음; authoring 명령 자동 멱등성 검증은 testing gap으로 기록 |
 | 최종 유휴 Console | Error 0, Editor ready·Play Mode stopped, Game active/loaded/clean |
@@ -89,8 +89,9 @@
 
 - 전체 EditMode 단일 실패는 `origin/main`의 `Enemy_BarrierMonk.asset`도 MaxHealth 40인 상태에서
   테스트가 60을 기대하는 기준 불일치로 재현된다.
-- 전체 PlayMode 18건은 미니맵·절차 geometry·combat 범위가 아니라 weapon mapping,
-  CardHandPresenter/CardView, M3 integration, MVP validation Scene의 latest-main 기준 실패다.
+- 전체 PlayMode 19건은 미니맵·절차 geometry·combat 범위가 아니라 weapon mapping,
+  CardHandPresenter/CardView, M3 integration, MVP validation Scene과 card-removal input의
+  latest-main 기준 실패다.
   집중 미니맵 PlayMode 10/10은 이후 최종 코드 정리 상태에서 다시 통과했다.
 - 코드 리뷰는 correctness, project standards, testing, maintainability, adversarial 관점으로
   수행했다. 외부 모델 리뷰는 코드 외부 전송 승인이 없어 시작하지 않았고 로컬 adversarial
@@ -179,6 +180,7 @@ root-validated delivery HEAD와 `validation_commit`은
 
 | 버전 | 수정 시간 | 담당자 | 변경 내용 |
 |---|---|---|---|
+| 1.5.2 | 2026-08-08 12:23 KST | 이서영 | exact HEAD 전체 PlayMode 재실행 205/224와 card-removal input 포함 19건 실패, Test Runner 생성물 복원 기록 |
 | 1.5.1 | 2026-08-08 12:11 KST | 이서영 | 실제 Game 미니맵 수동 표시 PASS와 전체 회귀 19건의 별도 기준 불일치 분리 기록 |
 | 1.5.0 | 2026-08-08 10:30 KST | 이서영 | DUNGEON-019 Game·Dev authoring, 컴파일, 집중 13/13·5/5·3/3·10/10, 전체 suite 기준 실패, 구조 참조와 미완료 시각·Console·delivery Gate 기록 |
 | 1.4.0 | 2026-08-07 18:46 KST | 이서영 | DUNGEON-018 root-validated `f42c9e7` 보존과 DUNGEON-019 visited frontier·특수 방 의미 이미지·ActiveRoom 후보 구현 및 루트 Game Unity 검증 대기 상태 통합 |
