@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Game.Cards;
+using Game.Core.Runtime;
 using Game.GameFlow;
 using NUnit.Framework;
 using UnityEngine;
@@ -431,17 +432,144 @@ namespace Game.Tests.EditMode
         [Test]
         public void HigherFloor_ScalesEnemyHealthAndDamage()
         {
-            RunProgress.AdvanceFloor(null);   // 2층: 체력 +25%, 공격력 +15%
+            RunProgress.AdvanceFloor(null);
 
             Assert.That(RunProgress.CurrentFloor, Is.EqualTo(2));
-            Assert.That(RunProgress.ScaleEnemyHealth(30), Is.EqualTo(38));   // 30 × 1.25 = 37.5 → 반올림 38
-            Assert.That(RunProgress.EnemyDamageMultiplier, Is.EqualTo(1.15f).Within(0.0001f));
+            Assert.That(RunProgress.ScaleEnemyHealth(30), Is.EqualTo(33));
+            Assert.That(RunProgress.EnemyDamageMultiplier, Is.EqualTo(1.1f).Within(0.0001f));
+        }
+
+        [Test]
+        public void BalanceSnapshot_DoesNotDriftWhenSceneReloadReinstallsSettings()
+        {
+            EndlessRunBalance defaults = EndlessRunBalance.CreateDefault();
+            var custom = new EndlessRunBalance(
+                new[]
+                {
+                    defaults.GetFloorTimeThresholds(1),
+                    defaults.GetFloorTimeThresholds(2),
+                    defaults.GetFloorTimeThresholds(3)
+                },
+                2d,
+                defaults.FloorTimeExtensionMultiplier,
+                defaults.SGradeBaseScore,
+                defaults.AGradeBaseScore,
+                defaults.BGradeBaseScore,
+                defaults.CGradeBaseScore,
+                defaults.MaximumTimeBonus,
+                defaults.NormalKillScore,
+                defaults.EliteKillBonus,
+                defaults.BossKillBonus,
+                defaults.FloorPriorityUnit,
+                defaults.SubordinateScoreCap);
+            RunProgress.InstallEndlessBalance(custom);
+            RunProgress.InstallEndlessBalance(defaults);
+
+            RunProgress.AdvanceFloor(null);
+
+            Assert.That(RunProgress.ScaleEnemyHealth(30), Is.EqualTo(60));
         }
 
         [Test]
         public void ScaleEnemyHealth_NeverDropsBelowOne()
         {
             Assert.That(RunProgress.ScaleEnemyHealth(1), Is.GreaterThanOrEqualTo(1));
+        }
+
+        [Test]
+        public void PlayableFloorCommit_SealsPreviousFloorOnlyAfterTransition()
+        {
+            long generation = RunProgress.CurrentRunGeneration;
+            Assert.That(RunProgress.TryCommitPlayableFloor(generation, 1), Is.True);
+            RunProgress.TickActiveRun(12d, isPaused: false);
+
+            Assert.That(
+                RunProgress.TryCompleteCurrentFloor(generation, 1, null),
+                Is.True);
+            RunProgress.TickActiveRun(100d, isPaused: false);
+
+            Assert.That(RunProgress.CompletedFloorRecords, Is.Empty);
+            Assert.That(RunProgress.TryCommitPlayableFloor(generation, 2), Is.True);
+            Assert.That(RunProgress.CompletedFloorRecords, Has.Count.EqualTo(1));
+            Assert.That(RunProgress.CompletedFloorRecords[0].Floor, Is.EqualTo(1));
+            Assert.That(RunProgress.CompletedFloorRecords[0].CompletionSeconds, Is.EqualTo(12d));
+            Assert.That(RunProgress.TotalActiveSeconds, Is.EqualTo(12d));
+        }
+
+        [Test]
+        public void CompleteCurrentFloor_DuplicateAndStaleRequestsDoNotAdvance()
+        {
+            long generation = RunProgress.CurrentRunGeneration;
+            Assert.That(RunProgress.TryCommitPlayableFloor(generation, 1), Is.True);
+
+            Assert.That(RunProgress.TryCompleteCurrentFloor(generation, 1, null), Is.True);
+            Assert.That(RunProgress.TryCompleteCurrentFloor(generation, 1, null), Is.False);
+            Assert.That(RunProgress.TryCompleteCurrentFloor(generation - 1, 2, null), Is.False);
+            Assert.That(RunProgress.CurrentFloor, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ResetRun_ClearsClockAndCompletedFloorLedger()
+        {
+            long generation = RunProgress.CurrentRunGeneration;
+            RunProgress.TryCommitPlayableFloor(generation, 1);
+            RunProgress.TickActiveRun(5d, isPaused: false);
+            RunProgress.TryCompleteCurrentFloor(generation, 1, null);
+            RunProgress.TryCommitPlayableFloor(generation, 2);
+
+            RunProgress.ResetRun();
+
+            Assert.That(RunProgress.TotalActiveSeconds, Is.Zero);
+            Assert.That(RunProgress.CompletedFloorRecords, Is.Empty);
+            Assert.That(RunProgress.TryCommitPlayableFloor(generation, 1), Is.False);
+        }
+
+        [Test]
+        public void RecordEnemyKill_CountsClassesAndRejectsDuplicateOrStaleIdentity()
+        {
+            long generation = RunProgress.CurrentRunGeneration;
+            var normal = new EnemyState("normal", 10);
+            var elite = new EnemyState("elite", 10);
+            var boss = new EnemyState("boss", 10);
+
+            Assert.That(RunProgress.TryRecordEnemyKill(generation, 1, normal, RunEnemyScoreClass.Normal), Is.True);
+            Assert.That(RunProgress.TryRecordEnemyKill(generation, 1, normal, RunEnemyScoreClass.Normal), Is.False);
+            Assert.That(RunProgress.TryRecordEnemyKill(generation, 1, elite, RunEnemyScoreClass.Elite), Is.True);
+            Assert.That(RunProgress.TryRecordEnemyKill(generation, 1, boss, RunEnemyScoreClass.Boss), Is.True);
+            Assert.That(RunProgress.TryRecordEnemyKill(generation - 1, 1, new EnemyState("stale", 10), RunEnemyScoreClass.Normal), Is.False);
+
+            Assert.That(RunProgress.KillStatistics, Is.EqualTo(new RunKillStatistics(1, 1, 1)));
+        }
+
+        [Test]
+        public void SealDefeat_IncludesIncompleteFloorTimeWithoutIncompleteFloorTimeScore()
+        {
+            long generation = RunProgress.CurrentRunGeneration;
+            Assert.That(RunProgress.TryCommitPlayableFloor(generation, 1), Is.True);
+            RunProgress.TickActiveRun(10d, isPaused: false);
+            Assert.That(RunProgress.TryCompleteCurrentFloor(generation, 1, null), Is.True);
+            Assert.That(RunProgress.TryCommitPlayableFloor(generation, 2), Is.True);
+            RunProgress.TickActiveRun(7d, isPaused: false);
+
+            Assert.That(RunProgress.TrySealDefeat(generation, out RunResultSnapshot snapshot), Is.True);
+            RunProgress.TickActiveRun(100d, isPaused: false);
+
+            Assert.That(snapshot.ReachedFloor, Is.EqualTo(2));
+            Assert.That(snapshot.TotalActiveSeconds, Is.EqualTo(17d));
+            Assert.That(snapshot.CompletedFloors, Has.Count.EqualTo(1));
+            Assert.That(snapshot.Score.AccumulatedTimeScore, Is.EqualTo(snapshot.CompletedFloors[0].TotalTimeScore));
+            Assert.That(RunProgress.TotalActiveSeconds, Is.EqualTo(17d));
+        }
+
+        [Test]
+        public void SealDefeat_DuplicateReturnsSameSnapshotWithoutResealing()
+        {
+            long generation = RunProgress.CurrentRunGeneration;
+            RunProgress.TryCommitPlayableFloor(generation, 1);
+
+            Assert.That(RunProgress.TrySealDefeat(generation, out RunResultSnapshot first), Is.True);
+            Assert.That(RunProgress.TrySealDefeat(generation, out RunResultSnapshot duplicate), Is.False);
+            Assert.That(duplicate, Is.SameAs(first));
         }
 
         [Test]

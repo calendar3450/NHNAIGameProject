@@ -157,6 +157,12 @@ namespace Game.GameFlow
 
         private void HandleMainMenu()
         {
+            if (_isRunOver || (_battle != null && _battle.Context?.PlayerState.IsDead == true))
+            {
+                _isRunOver = true;
+                return;
+            }
+
             Debug.Log("[PauseMenuController] 메인 메뉴로 이동 — 런 종료");
             RunProgress.ResetRun();
             _timeScale.EndPause();

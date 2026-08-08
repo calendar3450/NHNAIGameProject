@@ -29,6 +29,18 @@ namespace Game.GameFlow
         [SerializeField] private float _panelDelaySeconds = 1.2f;
 
         private Coroutine _showRoutine;
+        private IRunRecordStore _recordStore;
+        private RunDefeatResult _defeatResult;
+        private long _runGeneration;
+
+        public RunDefeatResult DefeatResult => _defeatResult;
+
+#if UNITY_INCLUDE_TESTS
+        public void SetRecordStoreForTests(IRunRecordStore recordStore)
+        {
+            _recordStore = recordStore ?? throw new System.ArgumentNullException(nameof(recordStore));
+        }
+#endif
 
         private void Start()
         {
@@ -39,6 +51,8 @@ namespace Game.GameFlow
                 return;
             }
 
+            _recordStore = new PlayerPrefsRunRecordStore();
+            _runGeneration = RunProgress.CurrentRunGeneration;
             _battle.OnDefeated += HandleDefeated;
         }
 
@@ -57,6 +71,32 @@ namespace Game.GameFlow
                 return;
             }
 
+            if (!RunProgress.TrySealDefeat(
+                    _runGeneration,
+                    out RunResultSnapshot snapshot))
+            {
+                return;
+            }
+
+            RunBestRecord previous = _recordStore.Read();
+            RunRecordComparison comparison = RunRecordComparison.Create(
+                previous,
+                snapshot.Score.FinalScore,
+                snapshot.ReachedFloor);
+            bool saved = !comparison.HasNewRecord;
+            RunBestRecord confirmed = previous;
+            if (comparison.HasNewRecord)
+            {
+                saved = _recordStore.TryWrite(
+                    comparison.MergedRecord,
+                    out confirmed);
+            }
+            _defeatResult = new RunDefeatResult(
+                snapshot,
+                comparison,
+                saved ? confirmed : previous,
+                saved);
+
             _showRoutine = StartCoroutine(ShowPanelAfterDelay());
         }
 
@@ -69,7 +109,7 @@ namespace Game.GameFlow
 
             // 카드 모드와 같은 보존 정지 (TECH 16.2) — 패널 페이드는 unscaled로 동작한다.
             _timeScale.RequestWorldFreeze();
-            if (!_panel.Show(HandleRestart, HandleMainMenu))
+            if (!_panel.Show(_defeatResult, HandleRestart, HandleMainMenu))
             {
                 // 패널 없이 정지 상태로 남으면 복구 수단이 없다 — 즉시 재시작으로 대체
                 Debug.LogError("[GameOverFlowController] 게임 오버 패널 표시 실패 — 즉시 재시작합니다", this);

@@ -1,6 +1,7 @@
 using System;
 using Game.Core.Runtime;
 using Game.Enemies;
+using Game.GameFlow;
 
 namespace Game.Cards
 {
@@ -63,7 +64,7 @@ namespace Game.Cards
 
             int damagePerHit = action.DamagePerHit > 0
                 ? DamageResolver.CalculateDamageAfterAttackerMultiplier(
-                    action.DamagePerHit,
+                    RunProgress.ScaleEnemyDirectDamage(action.DamagePerHit),
                     StatusEffects.HasSlow(actor)
                         ? StatusEffects.SlowMultiplier
                         : 1f)

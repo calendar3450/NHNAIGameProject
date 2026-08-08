@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 1.3.1 |
-| 최종 수정 시간 | 2026-08-09 00:50 KST |
+| 버전 | 1.4.0 |
+| 최종 수정 시간 | 2026-08-09 01:46 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체 Slow, 보스 행동·탄막 불변, 복귀·완료 상태 전환) |
@@ -117,7 +117,7 @@ GameState
 │   │   └── BossRewardSelection
 │   ├── RoomCompleted
 │   ├── FloorCompleted
-│   └── RunCompleted
+│   └── FloorTransition
 ├── Pause
 └── GameOver
 ```
@@ -139,7 +139,7 @@ Boot
 → 다음 방 또는 보스
 → FloorCompleted
 → FloorPortal
-→ RunProgress.AdvanceFloor() 정확히 1회
+→ RunProgress.TryCompleteCurrentFloor() 정확히 1회
 → Game Scene 단일 reload
 → 다음 절차 층의 RunInitializing
 ```
@@ -1101,7 +1101,7 @@ RoomCompleted
 ```text
 FloorCompleted
 → FloorPortal
-→ RunProgress.AdvanceFloor() 정확히 1회
+→ RunProgress.TryCompleteCurrentFloor() 정확히 1회
 → Game Scene 단일 reload
 → 다음 절차 층의 RoomEntering
 ```
@@ -1164,21 +1164,23 @@ GameOver
 
 - `FloorPortal` 활성화
 - 플레이어 진입을 한 번만 수락
-- `RunProgress.AdvanceFloor()` 정확히 1회 호출
+- `RunProgress.TryCompleteCurrentFloor()`로 현재 층 완료 pending, carry와 층 증가를 정확히 한 번 커밋
 - 현재 체력·덱·런 진행을 보존한 채 `Game` Scene을 단일 모드로 reload
-- 다음 층의 절차 계획 생성
+- 다음 층의 절차 계획 생성과 플레이 가능 commit에서 이전 층 시간·등급·점수 확정
+- 명시적 일시정지와 Scene 생성·로딩 동안 활성 시간 누적 중지
 
 ### 24.3 상태 전환
 
 ```text
 FloorCompleted
 → FloorPortal
-→ RunProgress.AdvanceFloor()
+→ RunProgress.TryCompleteCurrentFloor()
 → Game Scene reload
-→ 다음 절차 층
+→ 다음 플레이 가능 층 commit
+→ 이전 층 기록 확정과 새 층 활성 시간 시작
 ```
 
-현재 흐름에는 `GameClear` 상태가 없다. 무한 층과 최종 종료 조건은 후속 범위다.
+현재 흐름에는 `GameClear` 상태가 없다. 모든 새 게임은 1층 무한 런으로 시작하고 사망만 점수 결산을 만들며, 일시정지 메뉴의 메인 이동은 결과·저장 없이 런을 포기한다.
 
 ---
 
@@ -1265,7 +1267,7 @@ CardTargetSelection 중 포커스 상실
 | `RoomCompleted` | 다음 방 존재 | `RoomEntering` |
 | `RoomCompleted` | 층 보스 처치 | `FloorCompleted` |
 | `FloorCompleted` | Boss 보상 완료 | `FloorPortal` |
-| `FloorPortal` | 플레이어 진입 | `AdvanceFloor` 정확히 1회 후 `Game` reload와 다음 `RunInitializing` |
+| `FloorPortal` | 플레이어 진입 | `TryCompleteCurrentFloor` 정확히 1회 후 `Game` reload와 다음 `RunInitializing`; 플레이 가능 commit에서 이전 층 기록 확정 |
 
 ---
 
@@ -1732,6 +1734,7 @@ Offering
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.4.0 | 2026-08-09 01:46 KST | 기본 무한 런, 원자적 층 완료·전환, 로딩 제외 활성 시간과 사망/무점수 포기 상태 흐름 반영 | 이서영 |
 | 1.3.1 | 2026-08-09 00:50 KST | 보스 카드 모드 전환·봉인 흐름과 최신 공용 화상 상태 흐름 변경 이력의 병합 정합 | 이서영 |
 | 1.3.0 | 2026-08-08 16:10 KST | 보스 5단계 커서, 봉인 `2→1→0`, 성공 수동 복귀만 1단계 초기화하는 예외와 카드 봉인 정리 흐름 확정 | 이서영 |
 | 1.3.0 | 2026-08-08 19:30 KST | 카드·액션 공용 화상 피해를 중첩당 3으로 동기화하고 기존 발동·감소·전환 순서를 유지 | 이서영 |
