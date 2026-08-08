@@ -24,9 +24,9 @@ namespace Game.Tests.EditMode
             createdAssets.Clear();
         }
 
-        [TestCase(10, false, 4, 0, 96, 1)]
-        [TestCase(100, true, 3, 0, 96, 1)]
-        [TestCase(10, false, 4, 3, 90, 4)]
+        [TestCase(10, false, 4, 0, 94, 1)]
+        [TestCase(100, true, 3, 0, 94, 1)]
+        [TestCase(10, false, 4, 3, 85, 4)]
         public void ArmedReaction_AppliesBurnOnFirstHitThenTicksAtSameActionEnd(
             int damagePerHit,
             bool expectedPlayerDeath,

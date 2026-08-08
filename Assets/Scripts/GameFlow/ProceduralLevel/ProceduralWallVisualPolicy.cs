@@ -30,7 +30,7 @@ namespace Game.GameFlow.ProceduralLevel
             int outsideCrackWeight = 6,
             int outsideMossWeight = 4,
             float largeHoleCoverage = 0.0005f,
-            float pillarRoomCoverage = 0.35f)
+            InteriorObstacleVisualTuning interiorObstacle = null)
         {
             if (agedCoverage < 0f || agedCoverage > 1f)
             {
@@ -57,11 +57,6 @@ namespace Game.GameFlow.ProceduralLevel
                 throw new ArgumentOutOfRangeException(nameof(largeHoleCoverage));
             }
 
-            if (pillarRoomCoverage < 0f || pillarRoomCoverage > 1f)
-            {
-                throw new ArgumentOutOfRangeException(nameof(pillarRoomCoverage));
-            }
-
             AgedCoverage = agedCoverage;
             MinimumClusterSize = minimumClusterSize;
             MaximumClusterSize = maximumClusterSize;
@@ -70,7 +65,7 @@ namespace Game.GameFlow.ProceduralLevel
             OutsideWeights = Array.AsReadOnly(
                 new[] { outsideBasicWeight, outsideCrackWeight, outsideMossWeight });
             LargeHoleCoverage = largeHoleCoverage;
-            PillarRoomCoverage = pillarRoomCoverage;
+            InteriorObstacle = interiorObstacle ?? new InteriorObstacleVisualTuning();
         }
 
         public float AgedCoverage { get; }
@@ -79,7 +74,60 @@ namespace Game.GameFlow.ProceduralLevel
         public IReadOnlyList<int> ClusterWeights { get; }
         public IReadOnlyList<int> OutsideWeights { get; }
         public float LargeHoleCoverage { get; }
-        public float PillarRoomCoverage { get; }
+        public InteriorObstacleVisualTuning InteriorObstacle { get; }
+
+        public sealed class InteriorObstacleVisualTuning
+        {
+            public InteriorObstacleVisualTuning(
+                int basicConceptWeight = 40,
+                int crackConceptWeight = 30,
+                int mossConceptWeight = 30,
+                int basicConceptBasicWeight = 80,
+                int basicConceptCrackWeight = 12,
+                int basicConceptMossWeight = 8,
+                int crackConceptBasicWeight = 30,
+                int crackConceptCrackWeight = 60,
+                int crackConceptMossWeight = 10,
+                int mossConceptBasicWeight = 30,
+                int mossConceptCrackWeight = 10,
+                int mossConceptMossWeight = 60)
+            {
+                ValidateWeights(
+                    basicConceptWeight,
+                    crackConceptWeight,
+                    mossConceptWeight,
+                    nameof(basicConceptWeight));
+                ValidateWeights(
+                    basicConceptBasicWeight,
+                    basicConceptCrackWeight,
+                    basicConceptMossWeight,
+                    nameof(basicConceptBasicWeight));
+                ValidateWeights(
+                    crackConceptBasicWeight,
+                    crackConceptCrackWeight,
+                    crackConceptMossWeight,
+                    nameof(crackConceptBasicWeight));
+                ValidateWeights(
+                    mossConceptBasicWeight,
+                    mossConceptCrackWeight,
+                    mossConceptMossWeight,
+                    nameof(mossConceptBasicWeight));
+
+                ConceptWeights = Array.AsReadOnly(
+                    new[] { basicConceptWeight, crackConceptWeight, mossConceptWeight });
+                BasicRoleWeights = Array.AsReadOnly(
+                    new[] { basicConceptBasicWeight, basicConceptCrackWeight, basicConceptMossWeight });
+                CrackRoleWeights = Array.AsReadOnly(
+                    new[] { crackConceptBasicWeight, crackConceptCrackWeight, crackConceptMossWeight });
+                MossRoleWeights = Array.AsReadOnly(
+                    new[] { mossConceptBasicWeight, mossConceptCrackWeight, mossConceptMossWeight });
+            }
+
+            public IReadOnlyList<int> ConceptWeights { get; }
+            public IReadOnlyList<int> BasicRoleWeights { get; }
+            public IReadOnlyList<int> CrackRoleWeights { get; }
+            public IReadOnlyList<int> MossRoleWeights { get; }
+        }
 
         private static void ValidateWeights(int first, int second, int third, string parameterName)
         {
@@ -202,10 +250,9 @@ namespace Game.GameFlow.ProceduralLevel
                 plan.Geometry.Rooms.SelectMany(room => room.InteriorWalls).SelectMany(rect => rect.Cells));
             var exteriorWallCells = new HashSet<DungeonCell>(wallCells);
             exteriorWallCells.ExceptWith(interiorWallCells);
-            var floorCells = new HashSet<DungeonCell>(plan.Geometry.FloorCells);
             var walkableCells = new HashSet<DungeonCell>(plan.Geometry.WalkableCells);
             HashSet<DungeonCell> doorExclusions = BuildDoorExclusions(plan.Geometry.Rooms);
-            Dictionary<DungeonCell, CardinalDirection?> inwardDirections = wallCells.ToDictionary(
+            Dictionary<DungeonCell, CardinalDirection?> inwardDirections = exteriorWallCells.ToDictionary(
                 cell => cell,
                 cell => ResolveInwardDirection(cell, walkableCells, doorExclusions));
 
@@ -213,12 +260,11 @@ namespace Game.GameFlow.ProceduralLevel
             HashSet<DungeonCell> agedClusterCells = SelectAgedClusters(exteriorWallCells, visualSeed);
             var roles = wallCells.ToDictionary(cell => cell, _ => ProceduralWallVisualRole.Basic);
             AssignClusterRoles(roles, agedClusterCells, inwardDirections, seed);
-            AssignNonClusterWear(roles, agedClusterCells, seed);
+            AssignNonClusterWear(roles, exteriorWallCells, agedClusterCells, seed);
             AssignLargeHoles(roles, exteriorWallCells, inwardDirections, visualSeed);
-            AssignPillars(roles, plan.Geometry.Rooms, visualSeed);
             SuppressLargeWearComponents(
                 roles,
-                roles.Keys,
+                exteriorWallCells,
                 agedClusterCells,
                 inwardDirections,
                 ProceduralWallVisualRole.Crack,
@@ -226,12 +272,13 @@ namespace Game.GameFlow.ProceduralLevel
                 3);
             SuppressLargeWearComponents(
                 roles,
-                roles.Keys,
+                exteriorWallCells,
                 agedClusterCells,
                 inwardDirections,
                 ProceduralWallVisualRole.Moss,
                 seed,
                 3);
+            AssignInteriorObstacleConcepts(roles, plan.Geometry.Rooms, visualSeed);
 
             var decisions = new Dictionary<DungeonCell, ProceduralWallVisualDecision>();
             foreach (DungeonCell cell in wallCells)
@@ -241,12 +288,8 @@ namespace Game.GameFlow.ProceduralLevel
                     new ProceduralWallVisualDecision(
                         cell,
                         roles[cell],
-                        inwardDirections[cell],
-                        ResolveQuarterTurns(
-                            roles[cell],
-                            inwardDirections[cell],
-                            cell,
-                            floorCells),
+                        interiorWallCells.Contains(cell) ? null : inwardDirections[cell],
+                        0,
                         agedClusterCells.Contains(cell)));
             }
 
@@ -363,9 +406,10 @@ namespace Game.GameFlow.ProceduralLevel
                     : index == 1
                         ? ProceduralWallVisualRole.Moss
                         : ProceduralWallVisualRole.Collapsed;
-                if (!inwardDirections[cell].HasValue)
+                if (role == ProceduralWallVisualRole.Collapsed
+                    && inwardDirections[cell] != CardinalDirection.North)
                 {
-                    // Alternating opaque roles keep adjacent directionless aged cells separable.
+                    // Alternating opaque roles keep ineligible aged cells visually varied.
                     role = ((cell.X ^ cell.Y ^ seed) & 1) == 0
                         ? ProceduralWallVisualRole.Crack
                         : ProceduralWallVisualRole.Moss;
@@ -377,10 +421,11 @@ namespace Game.GameFlow.ProceduralLevel
 
         private void AssignNonClusterWear(
             IDictionary<DungeonCell, ProceduralWallVisualRole> roles,
+            IEnumerable<DungeonCell> exteriorWallCells,
             ISet<DungeonCell> clusterCells,
             int seed)
         {
-            DungeonCell[] nonClusterCells = roles.Keys
+            DungeonCell[] nonClusterCells = exteriorWallCells
                 .Where(cell => !clusterCells.Contains(cell))
                 .OrderBy(cell => cell)
                 .ToArray();
@@ -468,6 +513,7 @@ namespace Game.GameFlow.ProceduralLevel
             int maximumComponentSize)
         {
             DungeonCell[] orderedCandidates = candidateCells.OrderBy(cell => cell).ToArray();
+            var eligibleCells = new HashSet<DungeonCell>(orderedCandidates);
             var remaining = new HashSet<DungeonCell>(
                 orderedCandidates.Where(cell => roles[cell] == role));
             foreach (DungeonCell start in orderedCandidates)
@@ -478,12 +524,8 @@ namespace Game.GameFlow.ProceduralLevel
                 }
 
                 HashSet<DungeonCell> component = CollectComponent(start, remaining);
-                var protectedCells = new HashSet<DungeonCell>(component.Where(cell =>
-                    clusterCells.Contains(cell) && !inwardDirections[cell].HasValue));
-                // Protected cells cannot safely become Collapsed; only add neighbours while the cap holds.
-                var keep = new HashSet<DungeonCell>(protectedCells);
+                var keep = new HashSet<DungeonCell>();
                 foreach (DungeonCell candidate in component
-                             .Where(cell => !protectedCells.Contains(cell))
                              .OrderBy(cell => MixedCellRank(seed, cell, (ulong)role))
                              .ThenBy(cell => cell))
                 {
@@ -499,12 +541,50 @@ namespace Game.GameFlow.ProceduralLevel
                 {
                     if (!keep.Contains(cell))
                     {
-                        roles[cell] = clusterCells.Contains(cell)
-                            ? ProceduralWallVisualRole.Collapsed
-                            : ProceduralWallVisualRole.Basic;
+                        roles[cell] = ResolveSuppressedWearRole(
+                            roles,
+                            cell,
+                            clusterCells,
+                            inwardDirections,
+                            role,
+                            eligibleCells,
+                            maximumComponentSize);
                     }
                 }
             }
+        }
+
+        private static ProceduralWallVisualRole ResolveSuppressedWearRole(
+            IDictionary<DungeonCell, ProceduralWallVisualRole> roles,
+            DungeonCell cell,
+            ISet<DungeonCell> clusterCells,
+            IReadOnlyDictionary<DungeonCell, CardinalDirection?> inwardDirections,
+            ProceduralWallVisualRole suppressedRole,
+            ISet<DungeonCell> eligibleCells,
+            int maximumComponentSize)
+        {
+            if (!clusterCells.Contains(cell))
+            {
+                return ProceduralWallVisualRole.Basic;
+            }
+
+            if (inwardDirections[cell] == CardinalDirection.North)
+            {
+                return ProceduralWallVisualRole.Collapsed;
+            }
+
+            ProceduralWallVisualRole alternate = suppressedRole == ProceduralWallVisualRole.Crack
+                ? ProceduralWallVisualRole.Moss
+                : ProceduralWallVisualRole.Crack;
+            roles[cell] = alternate;
+            if (CountConnectedRole(cell, roles, eligibleCells, alternate, maximumComponentSize + 1)
+                <= maximumComponentSize)
+            {
+                return alternate;
+            }
+
+            roles[cell] = ProceduralWallVisualRole.Basic;
+            return ProceduralWallVisualRole.Basic;
         }
 
         private void AssignLargeHoles(
@@ -513,89 +593,168 @@ namespace Game.GameFlow.ProceduralLevel
             IReadOnlyDictionary<DungeonCell, CardinalDirection?> inwardDirections,
             ulong visualSeed)
         {
-            DungeonCell[] candidates = exteriorWallCells
-                .Where(cell => inwardDirections[cell].HasValue)
+            int safeCandidateCount = exteriorWallCells.Count(cell => inwardDirections[cell].HasValue);
+            int target = (int)Math.Floor(safeCandidateCount * _tuning.LargeHoleCoverage);
+            var southCandidates = new HashSet<DungeonCell>(exteriorWallCells
+                .Where(cell => inwardDirections[cell] == CardinalDirection.South));
+            DungeonCell[] candidates = SelectMaximumNonAdjacentCandidates(southCandidates, visualSeed)
                 .OrderBy(cell => Rank(visualSeed, cell, 0, "large-hole"))
                 .ThenBy(cell => cell)
                 .ToArray();
-            int target = (int)Math.Floor(candidates.Length * _tuning.LargeHoleCoverage);
 
-            var selected = new HashSet<DungeonCell>();
-            foreach (DungeonCell candidate in candidates)
+            foreach (DungeonCell candidate in candidates.Take(target))
             {
-                if (selected.Count >= target)
-                {
-                    break;
-                }
-
-                if (Neighbours(candidate).Any(selected.Contains))
-                {
-                    continue;
-                }
-
-                selected.Add(candidate);
                 roles[candidate] = ProceduralWallVisualRole.LargeHole;
             }
         }
 
-        private void AssignPillars(
-            IDictionary<DungeonCell, ProceduralWallVisualRole> roles,
-            IEnumerable<DungeonRoomGeometryPlan> rooms,
+        private static IEnumerable<DungeonCell> SelectMaximumNonAdjacentCandidates(
+            ISet<DungeonCell> southCandidates,
             ulong visualSeed)
         {
-            DungeonRoomGeometryPlan[] candidates = rooms
-                .Where(room => room.InteriorWalls.Any(rect => rect.Width * rect.Height >= 4))
-                .OrderBy(room => DeterministicSeedDeriver.DeriveCandidateRank(
-                    visualSeed,
-                    room.RoomId,
-                    0))
-                .ThenBy(room => room.RoomId, StringComparer.Ordinal)
-                .ToArray();
-            int target = (int)Math.Round(
-                candidates.Length * _tuning.PillarRoomCoverage,
-                MidpointRounding.AwayFromZero);
-
-            foreach (DungeonRoomGeometryPlan room in candidates.Take(target))
+            var remaining = new HashSet<DungeonCell>(southCandidates);
+            foreach (DungeonCell start in southCandidates
+                         .OrderBy(cell => cell.Y)
+                         .ThenBy(cell => cell.X))
             {
-                DungeonCellRect largest = room.InteriorWalls
-                    .OrderByDescending(rect => rect.Width * rect.Height)
-                    .ThenBy(rect => rect.XMin)
-                    .ThenBy(rect => rect.YMin)
-                    .First();
-                DungeonCell[] corners =
-                {
-                    new DungeonCell(largest.XMin, largest.YMin),
-                    new DungeonCell(largest.XMax - 1, largest.YMin),
-                    new DungeonCell(largest.XMin, largest.YMax - 1),
-                    new DungeonCell(largest.XMax - 1, largest.YMax - 1)
-                };
-                DungeonCell first = corners
-                    .Distinct()
-                    .OrderBy(cell => Rank(visualSeed, cell, 0, room.RoomId + ":pillar"))
-                    .ThenBy(cell => cell)
-                    .First();
-                roles[first] = ProceduralWallVisualRole.Pillar;
-
-                bool wantsPair = (DeterministicSeedDeriver.DeriveCandidateRank(
-                    visualSeed,
-                    room.RoomId + ":pillar-count",
-                    0) & 1UL) != 0UL;
-                if (!wantsPair)
+                if (!remaining.Contains(start))
                 {
                     continue;
                 }
 
-                DungeonCell? second = corners
-                    .Distinct()
-                    .Where(cell => Manhattan(cell, first) > 1)
-                    .OrderByDescending(cell => Manhattan(cell, first))
-                    .ThenBy(cell => Rank(visualSeed, cell, 1, room.RoomId + ":pillar"))
-                    .Cast<DungeonCell?>()
-                    .FirstOrDefault();
-                if (second.HasValue)
+                var run = new List<DungeonCell>();
+                DungeonCell cell = start;
+                while (remaining.Remove(cell))
                 {
-                    roles[second.Value] = ProceduralWallVisualRole.Pillar;
+                    run.Add(cell);
+                    cell = cell.Offset(1, 0);
                 }
+
+                int phase = run.Count % 2 == 0
+                    ? (int)(Rank(visualSeed, run[0], 0, "large-hole-phase") & 1UL)
+                    : 0;
+                for (int index = phase; index < run.Count; index += 2)
+                {
+                    yield return run[index];
+                }
+            }
+        }
+
+        private void AssignInteriorObstacleConcepts(
+            IDictionary<DungeonCell, ProceduralWallVisualRole> roles,
+            IEnumerable<DungeonRoomGeometryPlan> rooms,
+            ulong visualSeed)
+        {
+            foreach (DungeonRoomGeometryPlan room in rooms.OrderBy(value => value.RoomId, StringComparer.Ordinal))
+            {
+                foreach (DungeonCellRect obstacle in room.InteriorWalls
+                    .OrderBy(rect => rect.XMin)
+                    .ThenBy(rect => rect.YMin)
+                    .ThenBy(rect => rect.Width)
+                    .ThenBy(rect => rect.Height))
+                {
+                    string obstacleKey = string.Concat(room.RoomId, ":", obstacle.ToString());
+                    ulong obstacleSeed = DeterministicSeedDeriver.DeriveCandidateRank(
+                        visualSeed,
+                        "interior-obstacle:" + obstacleKey,
+                        0);
+                    int selectorSeed = unchecked((int)(obstacleSeed ^ (obstacleSeed >> 32)));
+                    int conceptIndex = DeterministicWeightedSelector.SelectIndex(
+                        selectorSeed,
+                        obstacle.XMin,
+                        obstacle.YMin,
+                        89,
+                        _tuning.InteriorObstacle.ConceptWeights);
+                    ProceduralWallVisualRole primaryRole = RoleForIndex(conceptIndex);
+                    IReadOnlyList<int> roleWeights = ConceptRoleWeights(conceptIndex);
+                    DungeonCell[] cells = obstacle.Cells
+                        .Where(roles.ContainsKey)
+                        .OrderBy(cell => cell)
+                        .ToArray();
+                    foreach (DungeonCell cell in cells)
+                    {
+                        int roleIndex = DeterministicWeightedSelector.SelectIndex(
+                            selectorSeed,
+                            cell.X,
+                            cell.Y,
+                            97,
+                            roleWeights);
+                        roles[cell] = RoleForIndex(roleIndex);
+                    }
+
+                    EnforceStrictPlurality(roles, cells, primaryRole, obstacleSeed, obstacleKey);
+                }
+            }
+        }
+
+        private IReadOnlyList<int> ConceptRoleWeights(int conceptIndex)
+        {
+            switch (conceptIndex)
+            {
+                case 0: return _tuning.InteriorObstacle.BasicRoleWeights;
+                case 1: return _tuning.InteriorObstacle.CrackRoleWeights;
+                case 2: return _tuning.InteriorObstacle.MossRoleWeights;
+                default: throw new ArgumentOutOfRangeException(nameof(conceptIndex));
+            }
+        }
+
+        private static ProceduralWallVisualRole RoleForIndex(int index)
+        {
+            switch (index)
+            {
+                case 0: return ProceduralWallVisualRole.Basic;
+                case 1: return ProceduralWallVisualRole.Crack;
+                case 2: return ProceduralWallVisualRole.Moss;
+                default: throw new ArgumentOutOfRangeException(nameof(index));
+            }
+        }
+
+        private static void EnforceStrictPlurality(
+            IDictionary<DungeonCell, ProceduralWallVisualRole> roles,
+            IEnumerable<DungeonCell> obstacleCells,
+            ProceduralWallVisualRole primaryRole,
+            ulong obstacleSeed,
+            string obstacleKey)
+        {
+            DungeonCell[] cells = obstacleCells.ToArray();
+            if (cells.Length == 0)
+            {
+                return;
+            }
+
+            int primaryCount = cells.Count(cell => roles[cell] == primaryRole);
+            int largestSecondary = cells
+                .Where(cell => roles[cell] != primaryRole)
+                .GroupBy(cell => roles[cell])
+                .Select(group => group.Count())
+                .DefaultIfEmpty(0)
+                .Max();
+            while (primaryCount <= largestSecondary)
+            {
+                HashSet<ProceduralWallVisualRole> largestSecondaryRoles = cells
+                    .Where(cell => roles[cell] != primaryRole)
+                    .GroupBy(cell => roles[cell])
+                    .Where(group => group.Count() == largestSecondary)
+                    .Select(group => group.Key)
+                    .ToHashSet();
+                DungeonCell cell = cells
+                    .Where(candidate => largestSecondaryRoles.Contains(roles[candidate]))
+                    .OrderBy(candidate => Rank(
+                        obstacleSeed,
+                        candidate,
+                        0,
+                        "interior-plurality:" + obstacleKey))
+                    .ThenBy(candidate => candidate)
+                    .First();
+
+                roles[cell] = primaryRole;
+                primaryCount++;
+                largestSecondary = cells
+                    .Where(candidate => roles[candidate] != primaryRole)
+                    .GroupBy(candidate => roles[candidate])
+                    .Select(group => group.Count())
+                    .DefaultIfEmpty(0)
+                    .Max();
             }
         }
 
@@ -632,43 +791,6 @@ namespace Game.GameFlow.ProceduralLevel
             CountDirection(wall.Offset(0, -1), CardinalDirection.South, walkableCells, ref count, ref direction);
             CountDirection(wall.Offset(-1, 0), CardinalDirection.West, walkableCells, ref count, ref direction);
             return count == 1 ? direction : (CardinalDirection?)null;
-        }
-
-        private static int ResolveQuarterTurns(
-            ProceduralWallVisualRole role,
-            CardinalDirection? inwardDirection,
-            DungeonCell cell,
-            ISet<DungeonCell> floorCells)
-        {
-            if (role == ProceduralWallVisualRole.Pillar)
-            {
-                return 0;
-            }
-
-            if (inwardDirection.HasValue)
-            {
-                CardinalDirection direction = inwardDirection.Value;
-                if (role == ProceduralWallVisualRole.Collapsed
-                    || role == ProceduralWallVisualRole.LargeHole)
-                {
-                    // The source opening in temple_wall_3 and temple_wall_5 faces North.
-                    switch (direction)
-                    {
-                        case CardinalDirection.North: return 0;
-                        case CardinalDirection.West: return 1;
-                        case CardinalDirection.South: return 2;
-                        case CardinalDirection.East: return 3;
-                        default: throw new ArgumentOutOfRangeException(nameof(inwardDirection));
-                    }
-                }
-
-                return direction == CardinalDirection.East || direction == CardinalDirection.West ? 1 : 0;
-            }
-
-            return !floorCells.Contains(cell)
-                && (floorCells.Contains(cell.Offset(1, 0)) || floorCells.Contains(cell.Offset(-1, 0)))
-                ? 1
-                : 0;
         }
 
         private static void CountDirection(
@@ -729,6 +851,34 @@ namespace Game.GameFlow.ProceduralLevel
             return component;
         }
 
+        private static int CountConnectedRole(
+            DungeonCell start,
+            IDictionary<DungeonCell, ProceduralWallVisualRole> roles,
+            ISet<DungeonCell> eligibleCells,
+            ProceduralWallVisualRole role,
+            int limit)
+        {
+            var visited = new HashSet<DungeonCell> { start };
+            var queue = new Queue<DungeonCell>();
+            queue.Enqueue(start);
+            while (queue.Count > 0 && visited.Count < limit)
+            {
+                DungeonCell current = queue.Dequeue();
+                foreach (DungeonCell neighbour in Neighbours(current))
+                {
+                    if (eligibleCells.Contains(neighbour)
+                        && roles.TryGetValue(neighbour, out ProceduralWallVisualRole neighbourRole)
+                        && neighbourRole == role
+                        && visited.Add(neighbour))
+                    {
+                        queue.Enqueue(neighbour);
+                    }
+                }
+            }
+
+            return visited.Count;
+        }
+
         private static IEnumerable<DungeonCell> Neighbours(DungeonCell cell)
         {
             foreach (DungeonCell offset in NeighbourOffsets)
@@ -759,7 +909,5 @@ namespace Game.GameFlow.ProceduralLevel
                 ^ unchecked((uint)cell.Y)
                 ^ salt);
 
-        private static int Manhattan(DungeonCell first, DungeonCell second) =>
-            Math.Abs(first.X - second.X) + Math.Abs(first.Y - second.Y);
     }
 }

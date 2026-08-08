@@ -282,7 +282,7 @@ namespace Game.EditorTools
             Debug.Log("[DevActionEnemySceneSetup] 데이터 에셋 준비 완료 (총기·적·탄막·카드·보상 테이블)");
         }
 
-        /// <summary>일반 전투 보상 테이블 (CONTENT_DATA 9.1: 후보 3, 카드 95%/총기 5%). 카드 풀·확률은 매번 최신 값으로 갱신한다.</summary>
+        /// <summary>일반 전투 보상 테이블 (후보 3, 카드 75%/총기 25% — CONTENT_DATA 9.1의 95%에서 상향). 카드 풀·확률은 매번 최신 값으로 갱신한다.</summary>
         private static void CreateRewardTableAsset()
         {
             EnsureFolder(RewardsFolder);
@@ -294,7 +294,7 @@ namespace Game.EditorTools
             });
 
             // 기존 에셋도 최신 확률로 갱신되도록 생성 초기화 밖에서 대입한다.
-            table.CardProbability = 0.95f;
+            table.CardProbability = 0.75f;
             table.CardPool = new[]
             {
                 WeaponBasicAttackContentBuilder.LoadCard("card.basic_defense"),

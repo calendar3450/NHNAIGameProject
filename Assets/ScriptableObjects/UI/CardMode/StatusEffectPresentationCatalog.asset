@@ -23,9 +23,10 @@ MonoBehaviour:
     CounterDisplayMode: 0
   - StatusEffectId: status.burn
     DisplayName: "\uD654\uC0C1"
-    Description: "\uC801 \uD589\uB3D9 \uC885\uB8CC\uC640 \uCE74\uB4DC \uD134 \uC885\uB8CC\uC5D0
-      \uC911\uCCA9 \uC218\uCE58\uC758 2\uBC30\uB9CC\uD07C \uD53C\uD574\uB97C \uC8FC\uACE0
-      1 \uAC10\uC18C\uD569\uB2C8\uB2E4."
+    Description: "\uC561\uC158 \uBAA8\uB4DC\uC5D0\uC11C\uB294 \uC8FC\uAE30\uC801\uC73C\uB85C,
+      \uCE74\uB4DC \uBAA8\uB4DC\uC5D0\uC11C\uB294 \uC801 \uD589\uB3D9 \uC885\uB8CC\uC640
+      \uCE74\uB4DC \uD134 \uC885\uB8CC\uC5D0 \uC911\uCCA9 \uC218\uCE58\uC758 3\uBC30\uB9CC\uD07C
+      \uD53C\uD574\uB97C \uC8FC\uACE0 1 \uAC10\uC18C\uD569\uB2C8\uB2E4."
     Polarity: 1
     HudSprite: {fileID: 21300000, guid: 12701a172db05094ba41518c29674d9c, type: 3}
     InlineSpriteName: status_burn

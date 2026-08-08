@@ -18,7 +18,8 @@ MonoBehaviour:
   BlockCap: 0
   Duration: 0
   StackCount: 1
-  Multiplier: 5
+  Multiplier: 7
+  FinalDamageMultiplier: 1
   Limit: 0
   StatusEffectId: status.burn
   TargetRule: 0

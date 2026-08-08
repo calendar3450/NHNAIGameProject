@@ -46,7 +46,10 @@ namespace Game.Tests.EditMode
             Assert.That(tuning.ClusterWeights, Is.EqualTo(new[] { 5, 3, 1 }));
             Assert.That(tuning.OutsideWeights, Is.EqualTo(new[] { 90, 6, 4 }));
             Assert.That(tuning.LargeHoleCoverage, Is.EqualTo(0.0005f));
-            Assert.That(tuning.PillarRoomCoverage, Is.EqualTo(0.35f));
+            Assert.That(tuning.InteriorObstacle.ConceptWeights, Is.EqualTo(new[] { 40, 30, 30 }));
+            Assert.That(tuning.InteriorObstacle.BasicRoleWeights, Is.EqualTo(new[] { 80, 12, 8 }));
+            Assert.That(tuning.InteriorObstacle.CrackRoleWeights, Is.EqualTo(new[] { 30, 60, 10 }));
+            Assert.That(tuning.InteriorObstacle.MossRoleWeights, Is.EqualTo(new[] { 30, 10, 60 }));
         }
 
         [TestCase(7)]
@@ -56,6 +59,8 @@ namespace Game.Tests.EditMode
         {
             DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(seed), seed).Generate();
             ProceduralWallVisualPlan result = new ProceduralWallVisualPolicy().Create(plan, seed);
+            var interiorWallCells = new HashSet<DungeonCell>(
+                plan.Geometry.Rooms.SelectMany(room => room.InteriorWalls).SelectMany(rect => rect.Cells));
             var clustered = result.Decisions.Values
                 .Where(decision => decision.IsAgedCluster)
                 .Select(decision => decision.Cell)
@@ -74,7 +79,8 @@ namespace Game.Tests.EditMode
             }
 
             ProceduralWallVisualDecision[] outside = result.Decisions.Values
-                .Where(decision => !decision.IsAgedCluster)
+                .Where(decision => !decision.IsAgedCluster
+                    && !interiorWallCells.Contains(decision.Cell))
                 .ToArray();
             int lightWear = outside.Count(decision =>
                 decision.Role == ProceduralWallVisualRole.Crack
@@ -94,7 +100,8 @@ namespace Game.Tests.EditMode
                     $"Outside-cluster {role} runs must contain at most two connected cells.");
 
                 HashSet<DungeonCell> allRoleCells = result.Decisions.Values
-                    .Where(decision => decision.Role == role)
+                    .Where(decision => decision.Role == role
+                        && !interiorWallCells.Contains(decision.Cell))
                     .Select(decision => decision.Cell)
                     .ToHashSet();
                 Assert.That(Components(allRoleCells).All(component => component.Count <= 3), Is.True,
@@ -127,8 +134,7 @@ namespace Game.Tests.EditMode
                 outsideBasicWeight: outsideBasicWeight,
                 outsideCrackWeight: outsideCrackWeight,
                 outsideMossWeight: outsideMossWeight,
-                largeHoleCoverage: 0f,
-                pillarRoomCoverage: 0f);
+                largeHoleCoverage: 0f);
 
             ProceduralWallVisualPlan result = new ProceduralWallVisualPolicy(tuning).Create(plan, 31);
             ProceduralWallVisualDecision[] clusteredDecisions = result.Decisions.Values
@@ -154,15 +160,11 @@ namespace Game.Tests.EditMode
                     || decision.Role == ProceduralWallVisualRole.Collapsed),
                 Is.True,
                 "Aged-cluster cells must retain an aged visual role after global component capping.");
-            Assert.That(clusteredDecisions.Any(decision =>
-                    decision.Role == ProceduralWallVisualRole.Collapsed),
-                Is.True,
-                "Forced cluster wear must exercise the aged-cluster overflow correction.");
             Assert.That(result.Decisions.Values
                     .Where(decision => decision.Role == ProceduralWallVisualRole.Collapsed)
-                    .All(decision => decision.InwardDirection.HasValue),
+                    .All(decision => decision.InwardDirection == CardinalDirection.North),
                 Is.True,
-                "Collapsed walls must always have a safe inward direction.");
+                "Collapsed walls may appear only on the approved bottom course.");
             Assert.That(roleCells, Is.Not.Empty);
             Assert.That(Components(roleCells).All(component => component.Count <= 3), Is.True);
         }
@@ -192,8 +194,7 @@ namespace Game.Tests.EditMode
                 outsideBasicWeight: 1,
                 outsideCrackWeight: 0,
                 outsideMossWeight: 0,
-                largeHoleCoverage: 0f,
-                pillarRoomCoverage: 0f);
+                largeHoleCoverage: 0f);
             var policy = new ProceduralWallVisualPolicy(tuning);
 
             ProceduralWallVisualPlan result = policy.Create(plan, 31);
@@ -233,7 +234,7 @@ namespace Game.Tests.EditMode
 
             Assert.That(result.Decisions.Values
                     .Where(decision => decision.Role == ProceduralWallVisualRole.Collapsed)
-                    .All(decision => decision.InwardDirection.HasValue),
+                    .All(decision => decision.InwardDirection == CardinalDirection.North),
                 Is.True);
         }
 
@@ -259,16 +260,11 @@ namespace Game.Tests.EditMode
             Assert.That(result.DecisionFor(new DungeonCell(0, 3)).InwardDirection, Is.Null,
                 "Door sockets and their four-neighbour boundary must reject directional openings.");
             Assert.That(result.DecisionFor(new DungeonCell(0, 0)).InwardDirection, Is.Null,
-                "Interior obstacle cells with multiple walkable neighbours are ambiguous.");
+                "Interior obstacle cells do not expose exterior direction metadata.");
         }
 
-        [TestCase(CardinalDirection.North, 0)]
-        [TestCase(CardinalDirection.South, 2)]
-        [TestCase(CardinalDirection.East, 3)]
-        [TestCase(CardinalDirection.West, 1)]
-        public void Create_LargeHoleRotation_MapsSourceNorthOpeningToInwardDirection(
-            CardinalDirection inwardDirection,
-            int expectedQuarterTurnsCounterClockwise)
+        [Test]
+        public void Create_LargeHoleSelection_ReachesLegacyTargetOnSouthIdentityCourse()
         {
             DungeonFloorPlan plan = CreateSingleRoomPlan(
                 new DungeonCellRect(0, 0, 12, 8).Cells,
@@ -276,21 +272,21 @@ namespace Game.Tests.EditMode
                 Array.Empty<DungeonDoorGeometryPlan>());
             var tuning = new ProceduralWallVisualTuning(
                 agedCoverage: 0f,
-                largeHoleCoverage: 1f,
-                pillarRoomCoverage: 0f);
+                largeHoleCoverage: 0.1f);
 
-            ProceduralWallVisualDecision[] directionalHoles =
-                new ProceduralWallVisualPolicy(tuning).Create(plan, 19).Decisions.Values
-                    .Where(decision => decision.Role == ProceduralWallVisualRole.LargeHole
-                        && decision.InwardDirection == inwardDirection)
+            ProceduralWallVisualPlan result = new ProceduralWallVisualPolicy(tuning).Create(plan, 19);
+            ProceduralWallVisualDecision[] holes = result.Decisions.Values
+                    .Where(decision => decision.Role == ProceduralWallVisualRole.LargeHole)
                     .ToArray();
+            HashSet<DungeonCell> holeCells = holes.Select(decision => decision.Cell).ToHashSet();
+            int expectedTarget = (int)Math.Floor(result.Decisions.Values.Count(decision =>
+                decision.InwardDirection.HasValue) * 0.1f);
 
-            Assert.That(directionalHoles, Is.Not.Empty,
-                $"The forced fixture must select a LargeHole facing {inwardDirection}.");
-            Assert.That(directionalHoles.All(decision =>
-                    decision.QuarterTurnsCounterClockwise == expectedQuarterTurnsCounterClockwise),
-                Is.True,
-                $"The source LargeHole opening faces North and must rotate toward {inwardDirection}.");
+            Assert.That(holes, Has.Length.EqualTo(expectedTarget));
+            Assert.That(holes.All(decision => decision.InwardDirection == CardinalDirection.South),
+                Is.True);
+            Assert.That(holes.All(decision => decision.QuarterTurnsCounterClockwise == 0), Is.True);
+            Assert.That(holeCells.All(cell => !HasNeighbour(cell, holeCells)), Is.True);
         }
 
         [Test]
@@ -302,8 +298,7 @@ namespace Game.Tests.EditMode
                 Array.Empty<DungeonDoorGeometryPlan>());
             var tuning = new ProceduralWallVisualTuning(
                 agedCoverage: 0f,
-                largeHoleCoverage: 1f,
-                pillarRoomCoverage: 0f);
+                largeHoleCoverage: 1f);
 
             ProceduralWallVisualPlan result = new ProceduralWallVisualPolicy(tuning).Create(plan, 19);
             HashSet<DungeonCell> holes = result.Decisions.Values
@@ -313,7 +308,17 @@ namespace Game.Tests.EditMode
 
             Assert.That(holes, Is.Not.Empty, "The forced fixture must execute the selection path.");
             Assert.That(holes.All(cell => !HasNeighbour(cell, holes)), Is.True);
-            Assert.That(holes.All(cell => result.DecisionFor(cell).InwardDirection.HasValue), Is.True);
+            Assert.That(holes.All(cell =>
+                result.DecisionFor(cell).InwardDirection == CardinalDirection.South), Is.True);
+            int safeCandidateCount = result.Decisions.Values.Count(decision =>
+                decision.InwardDirection.HasValue);
+            HashSet<DungeonCell> southCandidates = result.Decisions.Values
+                .Where(decision => decision.InwardDirection == CardinalDirection.South)
+                .Select(decision => decision.Cell)
+                .ToHashSet();
+            Assert.That(holes, Has.Count.EqualTo(MaximumHorizontalNonAdjacentCount(southCandidates)));
+            Assert.That(holes.Count, Is.LessThan(safeCandidateCount),
+                "Placement must clamp the legacy target to the South nonadjacent capacity.");
         }
 
         [Test]
@@ -329,34 +334,162 @@ namespace Game.Tests.EditMode
 
             Assert.That(holes, Has.Count.EqualTo(1));
             Assert.That(holes.All(cell => !HasNeighbour(cell, holes)), Is.True);
+            Assert.That(holes.All(cell =>
+                result.DecisionFor(cell).InwardDirection == CardinalDirection.South), Is.True);
         }
 
         [Test]
-        public void Create_PillarsUseOnlyLargestInteriorObstacleAndStayNonAdjacent()
+        public void Create_ForcedInteriorConcepts_UseAllowedRolesAndStrictPlurality()
         {
-            var small = new DungeonCellRect(2, 2, 1, 1);
-            var large = new DungeonCellRect(5, 3, 3, 3);
+            var sizes = new[] { (2, 2), (2, 3), (3, 2), (3, 3) };
+            ProceduralWallVisualRole[] concepts =
+            {
+                ProceduralWallVisualRole.Basic,
+                ProceduralWallVisualRole.Crack,
+                ProceduralWallVisualRole.Moss
+            };
+            foreach (ProceduralWallVisualRole concept in concepts)
+            {
+                foreach ((int width, int height) in sizes)
+                {
+                    var obstacle = new DungeonCellRect(3, 3, width, height);
+                    DungeonFloorPlan plan = CreateSingleRoomPlan(
+                        new DungeonCellRect(0, 0, 12, 10).Cells,
+                        new[] { obstacle },
+                        Array.Empty<DungeonDoorGeometryPlan>());
+                    ProceduralWallVisualTuning tuning = CreateForcedConceptTuning(concept);
+
+                    foreach (int seed in new[] { 7, 42, 314159 })
+                    {
+                        ProceduralWallVisualPlan result =
+                            new ProceduralWallVisualPolicy(tuning).Create(plan, seed);
+                        ProceduralWallVisualDecision[] decisions = obstacle.Cells
+                            .Select(result.DecisionFor)
+                            .ToArray();
+                        int primaryCount = decisions.Count(decision => decision.Role == concept);
+                        int largestSecondary = decisions
+                            .Where(decision => decision.Role != concept)
+                            .GroupBy(decision => decision.Role)
+                            .Select(group => group.Count())
+                            .DefaultIfEmpty(0)
+                            .Max();
+
+                        Assert.That(primaryCount, Is.GreaterThan(largestSecondary),
+                            $"{concept} must be a strict plurality for {width}x{height}, seed {seed}.");
+                        Assert.That(decisions.All(decision =>
+                                decision.Role == ProceduralWallVisualRole.Basic
+                                || decision.Role == ProceduralWallVisualRole.Crack
+                                || decision.Role == ProceduralWallVisualRole.Moss),
+                            Is.True);
+                        Assert.That(decisions.All(decision => !decision.InwardDirection.HasValue), Is.True);
+                        Assert.That(decisions.All(decision =>
+                            decision.QuarterTurnsCounterClockwise == 0), Is.True);
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void Create_AllWallDecisions_UseIdentityMetadataAndSpecialRoleEligibility()
+        {
+            DungeonFloorPlan plan = new DungeonPlanGenerator(new SessionRandomProvider(42), 42).Generate();
+
+            ProceduralWallVisualPlan result = new ProceduralWallVisualPolicy().Create(plan, 42);
+
+            Assert.That(result.Decisions.Values.All(decision =>
+                decision.QuarterTurnsCounterClockwise == 0), Is.True);
+            Assert.That(result.Decisions.Values
+                    .Where(decision => decision.Role == ProceduralWallVisualRole.Collapsed)
+                    .All(decision => decision.InwardDirection == CardinalDirection.North),
+                Is.True);
+            Assert.That(result.Decisions.Values
+                    .Where(decision => decision.Role == ProceduralWallVisualRole.LargeHole)
+                    .All(decision => decision.InwardDirection == CardinalDirection.South),
+                Is.True);
+        }
+
+        [Test]
+        public void Create_ForcedCollapsedSampling_RejectsEveryNonNorthDirection()
+        {
             DungeonFloorPlan plan = CreateSingleRoomPlan(
-                new DungeonCellRect(0, 0, 12, 10).Cells,
-                new[] { small, large },
+                new DungeonCellRect(0, 0, 12, 8).Cells,
+                Array.Empty<DungeonCellRect>(),
                 Array.Empty<DungeonDoorGeometryPlan>());
             var tuning = new ProceduralWallVisualTuning(
+                agedCoverage: 1f,
+                minimumClusterSize: 1,
+                maximumClusterSize: 1,
+                clusterCrackWeight: 0,
+                clusterMossWeight: 0,
+                clusterCollapsedWeight: 1,
+                outsideBasicWeight: 1,
+                outsideCrackWeight: 0,
+                outsideMossWeight: 0,
+                largeHoleCoverage: 0f);
+
+            var directionalClusterCells = new List<ProceduralWallVisualDecision>();
+            foreach (int seed in new[] { 7, 31, 42, 314159 })
+            {
+                ProceduralWallVisualPlan result =
+                    new ProceduralWallVisualPolicy(tuning).Create(plan, seed);
+                directionalClusterCells.AddRange(result.Decisions.Values
+                    .Where(decision => decision.IsAgedCluster && decision.InwardDirection.HasValue));
+            }
+
+            CollectionAssert.AreEquivalent(
+                new[]
+                {
+                    CardinalDirection.North,
+                    CardinalDirection.East,
+                    CardinalDirection.South,
+                    CardinalDirection.West
+                },
+                directionalClusterCells.Select(decision => decision.InwardDirection.Value).Distinct());
+            Assert.That(directionalClusterCells
+                    .Where(decision => decision.InwardDirection != CardinalDirection.North)
+                    .All(decision => decision.Role != ProceduralWallVisualRole.Collapsed),
+                Is.True);
+            Assert.That(directionalClusterCells
+                    .Where(decision => decision.Role == ProceduralWallVisualRole.Collapsed)
+                    .All(decision => decision.InwardDirection == CardinalDirection.North),
+                Is.True);
+        }
+
+        [Test]
+        public void Create_InteriorObstacleConcept_IsIndependentOfSiblingObstacles()
+        {
+            var first = new DungeonCellRect(2, 2, 2, 3);
+            var second = new DungeonCellRect(7, 4, 3, 2);
+            DungeonCell[] floor = new DungeonCellRect(0, 0, 12, 10).Cells.ToArray();
+            DungeonFloorPlan single = CreateSingleRoomPlan(
+                floor,
+                new[] { first },
+                Array.Empty<DungeonDoorGeometryPlan>());
+            DungeonFloorPlan combined = CreateSingleRoomPlan(
+                floor,
+                new[] { first, second },
+                Array.Empty<DungeonDoorGeometryPlan>());
+            var policy = new ProceduralWallVisualPolicy();
+
+            ProceduralWallVisualPlan singleResult = policy.Create(single, 42);
+            ProceduralWallVisualPlan combinedResult = policy.Create(combined, 42);
+
+            foreach (DungeonCell cell in first.Cells)
+            {
+                Assert.That(combinedResult.DecisionFor(cell).Role,
+                    Is.EqualTo(singleResult.DecisionFor(cell).Role));
+            }
+        }
+
+        private static ProceduralWallVisualTuning CreateForcedConceptTuning(
+            ProceduralWallVisualRole concept) =>
+            new ProceduralWallVisualTuning(
                 agedCoverage: 0f,
                 largeHoleCoverage: 0f,
-                pillarRoomCoverage: 1f);
-
-            ProceduralWallVisualPlan result = new ProceduralWallVisualPolicy(tuning).Create(plan, 23);
-            DungeonCell[] pillars = result.Decisions.Values
-                .Where(decision => decision.Role == ProceduralWallVisualRole.Pillar)
-                .Select(decision => decision.Cell)
-                .ToArray();
-
-            Assert.That(pillars.Length, Is.InRange(1, 2));
-            Assert.That(pillars.All(large.Contains), Is.True);
-            Assert.That(pillars.All(cell => !pillars.Any(other => !other.Equals(cell)
-                && Manhattan(cell, other) == 1)), Is.True);
-            Assert.That(result.DecisionFor(small.Center).Role, Is.Not.EqualTo(ProceduralWallVisualRole.Pillar));
-        }
+                interiorObstacle: new ProceduralWallVisualTuning.InteriorObstacleVisualTuning(
+                    basicConceptWeight: concept == ProceduralWallVisualRole.Basic ? 1 : 0,
+                    crackConceptWeight: concept == ProceduralWallVisualRole.Crack ? 1 : 0,
+                    mossConceptWeight: concept == ProceduralWallVisualRole.Moss ? 1 : 0));
 
         private static DungeonFloorPlan CreateSingleRoomPlan(
             IEnumerable<DungeonCell> floor,
@@ -435,8 +568,31 @@ namespace Game.Tests.EditMode
         private static bool HasNeighbour(DungeonCell cell, ISet<DungeonCell> cells) =>
             NeighbourOffsets.Any(offset => cells.Contains(cell.Offset(offset.X, offset.Y)));
 
-        private static int Manhattan(DungeonCell first, DungeonCell second) =>
-            Math.Abs(first.X - second.X) + Math.Abs(first.Y - second.Y);
+        private static int MaximumHorizontalNonAdjacentCount(ISet<DungeonCell> cells)
+        {
+            var remaining = new HashSet<DungeonCell>(cells);
+            int total = 0;
+            foreach (DungeonCell start in cells.OrderBy(cell => cell.Y).ThenBy(cell => cell.X))
+            {
+                if (!remaining.Remove(start))
+                {
+                    continue;
+                }
+
+                int length = 1;
+                DungeonCell next = start.Offset(1, 0);
+                while (remaining.Remove(next))
+                {
+                    length++;
+                    next = next.Offset(1, 0);
+                }
+
+                total += (length + 1) / 2;
+            }
+
+            return total;
+        }
+
     }
 
     public sealed class ProceduralLevelThemeWallRoleTests

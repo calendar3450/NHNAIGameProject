@@ -20,9 +20,9 @@ namespace Game.Rewards
         [Tooltip("보상 후보로 등장할 수 있는 카드 풀 (세트 내 중복 불가)")]
         public CardData[] CardPool;
 
-        [Tooltip("슬롯별 카드 등장 확률 — 나머지는 총기 (CONTENT_DATA 9.1: 0.95)")]
+        [Tooltip("슬롯별 카드 등장 확률 — 나머지는 총기 (CONTENT_DATA 9.1의 0.95에서 0.75로 상향)")]
         [Range(0f, 1f)]
-        public float CardProbability = 0.95f;
+        public float CardProbability = 0.75f;
 
         [Tooltip("보상 후보 슬롯 수 (CONTENT_DATA 9.1: 3 / 9.2 보스: 5)")]
         [Min(1)]

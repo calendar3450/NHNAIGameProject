@@ -9,8 +9,8 @@
 | 항목     | 내용                                                          |
 | ------ | ----------------------------------------------------------- |
 | 문서 상태  | 초안 (갱신)                                                     |
-| 버전     | 1.6.0                                                       |
-| 최종 수정일 | 2026-08-08 16:10 KST                                |
+| 버전     | 1.7.4                                                       |
+| 최종 수정일 | 2026-08-09 00:50 KST                                |
 | 관련 문서  | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자    | 이서영                                                    |
 | 필수 공유 대상 | 민정기 (액션 무기·보스 행동·탄막 불변과 일반 조우 데이터 계약) |
@@ -101,13 +101,16 @@
 | `Damage` | `적에게 N 피해를 줍니다.` |
 | `GainBlock` | `방어도를 N 얻습니다.` |
 | `Draw` | `카드를 N장 뽑습니다.` |
-| `ApplyStatus` | 지속 시간만 있으면 `적에게 효과명{효과 Sprite}를 N턴 동안 적용합니다.`, 강도와 지속 시간이 있으면 `적에게 효과명{효과 Sprite} S를 N턴 동안 적용합니다.` |
+| `ApplyStatus` | 지속 시간만 있으면 `적에게 효과명을 N턴 동안 적용합니다.`, 강도와 지속 시간이 있으면 `적에게 효과명{효과 Sprite} S를 N턴 동안 적용합니다.` |
 
 - 대상 표현은 실제 `TargetRule`에 맞춰 생성한다.
 - 여러 효과는 `Effects` 순서를 유지해 효과당 한 문장을 생성한다.
+- `GainBlock`의 수명 1단위·상한 0은 기존 짧은 문장을 유지한다. 비기본 수명이나 상한이 있으면 획득량과 함께 상한·최소 수명을 모두 표시한다. 예: 방탄판 강화는 Block 5, 상한 12, 최소 수명 2단위를 빠뜨리지 않는다.
+- 고정 피해는 카드 고유 최종 피해 배율까지 적용하고 소수점을 버린 정수를 표시한다. Block·화상 공식 피해는 카드 고유 공식을 먼저 계산한 뒤 최종 배율을 적용하고 다시 소수점을 버리는 순서를 설명한다.
 - `ApplyStatus`의 표시 턴은 Resolver와 공유하는 `ceil(Duration)` 정규화 결과다.
 - 강도를 가진 상태 효과의 `S`는 런타임에 실제 적용할 정규화된 효과 강도다. 화염 방사의 화상 문장은 `적에게 화상{화상 Sprite} 1을 적용합니다.`로 생성한다.
-- 상태 효과 이름과 inline Sprite는 `StatusEffectId`로 조회한 `StatusEffectData` 또는 동등한 Presentation Catalog의 표시 데이터를 사용한다.
+- 둔화처럼 지속 시간만 표시하는 상태 효과 설명은 배경과의 대비를 위해 inline Sprite 없이 표시 이름만 사용한다. 화상처럼 강도를 함께 표시하는 상태 효과는 `StatusEffectId`로 조회한 inline Sprite와 표시 이름을 사용한다.
+- 상태 효과 표시 이름과 필요한 inline Sprite는 `StatusEffectId`로 조회한 `StatusEffectData` 또는 동등한 Presentation Catalog의 표시 데이터를 사용한다.
 - 지원하지 않는 타입·대상 또는 상태 매핑 누락은 콘텐츠 검증 실패다.
 
 
@@ -123,16 +126,16 @@
 | `card.slot.basic_attack` | 기본 공격 슬롯 | 사용 불가 | 슬롯 | 세션 생성 전 무기별 카드로 치환 | 4 | 제외 | 확정 |
 | `card.basic_defense` | 기본 방어 | 1 | 방어 | 공유 Block 5 획득, 부분 진행 초기화, 수명 `max(현재, 1)` | 4 | 제외 | 확정 |
 | `card.extra_draw` | 추가 드로우 | 1 | 유틸 | 카드 2장 드로우 | 1 | 포함 | 확정 |
-| `card.slow` | 할로포인트 탄 | 1 | 공격·디버프 | 공격 피해 3 후 생존 대상에게 둔화 1 적용 | 1 | 포함 | 구현 |
+| `card.slow` | 할로포인트 탄 | 1 | 공격·디버프 | 공격 피해 4 후 생존 대상에게 둔화 1 적용 | 1 | 포함 | 구현 |
 
 | 무기 ID | 세션 전용 카드 ID | 한글명 | 비용 | 효과 | 영구 덱·보상 |
 |---|---|---|---:|---|---|
-| `weapon.sniper` | `card.basic_attack.sniper` | 저격 사격 | 1 | 단일 피해 4 | 포함하지 않음 |
-| `weapon.rifle` | `card.basic_attack.rifle` | 소총 사격 | 1 | 단일 피해 7 | 포함하지 않음 |
-| `weapon.flamethrower` | `card.basic_attack.flamethrower` | 화염 방사 | 1 | 즉시 피해 2 후 생존 대상에게 화상 1 적용 | 포함하지 않음 |
-| `weapon.shotgun` | `card.basic_attack.shotgun` | 샷건 사격 | 1 | 단일 피해 6 | 포함하지 않음 |
-| `weapon.grenade_launcher` | `card.basic_attack.grenade_launcher` | 유탄 사격 | 1 | 단일 피해 5 (전체 대상은 다중 적 카드 전투 도입 시 확장) | 포함하지 않음 |
-| `weapon.handgun` | `card.basic_attack.handgun` | 권총 사격 | 1 | 단일 피해 4 | 포함하지 않음 |
+| `weapon.sniper` | `card.basic_attack.sniper` | 저격 사격 | 1 | 단일 피해 12 | 포함하지 않음 |
+| `weapon.rifle` | `card.basic_attack.rifle` | 소총 사격 | 1 | 단일 피해 10 | 포함하지 않음 |
+| `weapon.flamethrower` | `card.basic_attack.flamethrower` | 화염 방사 | 1 | 즉시 피해 3 후 생존 대상에게 화상 1 적용 | 포함하지 않음 |
+| `weapon.shotgun` | `card.basic_attack.shotgun` | 샷건 사격 | 1 | 단일 피해 9 | 포함하지 않음 |
+| `weapon.grenade_launcher` | `card.basic_attack.grenade_launcher` | 유탄 사격 | 1 | 단일 피해 15 (전체 대상은 다중 적 카드 전투 도입 시 확장) | 포함하지 않음 |
+| `weapon.handgun` | `card.basic_attack.handgun` | 권총 사격 | 1 | 단일 피해 5 | 포함하지 않음 |
 
 레거시 `card.basic_attack`은 활성 시작 덱, 보상과 Scene 생성 경로에서
 사용하지 않는다. 최초 아키타입 시작 덱의 기본 공격 슬롯은 4장으로 제한하며 이번
@@ -146,16 +149,16 @@
 
 | 명세 ID | 카드 | 비용 | 계열 | 핵심 콘텐츠 수치 | 콘텐츠 ID | 보상 풀 |
 |---|---|---:|---|---|---|---|
-| `CARD-SPEC-005` | 저격 | 2 | 공통/지원 | 공격 피해 11 | `card.snipe` | 포함 |
+| `CARD-SPEC-005` | 결정적 한 발 | 2 | 공통/지원 | 공격 피해 20 | `card.snipe` | 포함 |
 | `CARD-SPEC-006` | 화염 방패 | 1 | 공통/지원 | Block 4, 반응 화상 2 | `card.flame_shield` | 포함 |
-| `CARD-SPEC-007` | 방패 밀치기 | 1 | 방어도 | 피해 `2 + floor(Block × 0.75)` | `card.shield_bash` | 포함 |
-| `CARD-SPEC-008` | 방패 던지기 | 2 | 방어도 | 피해 `floor(Block × 1.5)`, Block 전량 소비 | `card.shield_throw` | 포함 |
+| `CARD-SPEC-007` | 방패 밀치기 | 1 | 방어도 | 피해 `3 + Block` | `card.shield_bash` | 포함 |
+| `CARD-SPEC-008` | 방패 던지기 | 2 | 방어도 | 피해 `Block × 2`, Block 전량 소비 | `card.shield_throw` | 포함 |
 | `CARD-SPEC-009` | 티타늄 방패 | 2 | 방어도 | Block 12 | `card.titanium_shield` | 포함 |
-| `CARD-SPEC-010` | 방탄판 강화 | 1 | 방어도 | Block 5, 선언 수명 2단위, 획득 상한 12 | `card.ballistic_plate_upgrade` | 포함 |
-| `CARD-SPEC-011` | 소이탄 | 2 | 화상 | 공격 피해 5, 화상 2 | `card.incendiary_round` | 포함 |
+| `CARD-SPEC-010` | 방탄판 강화 | 1 | 방어도 | Block 5, 선언 수명 2단위, 획득 상한 없음 | `card.ballistic_plate_upgrade` | 포함 |
+| `CARD-SPEC-011` | 소이탄 | 2 | 화상 | 공격 피해 7, 화상 2 | `card.incendiary_round` | 포함 |
 | `CARD-SPEC-012` | 연료 투입 | 1 | 화상 | 화상 1, 조건부 드로우 1 | `card.fuel_injection` | 포함 |
-| `CARD-SPEC-013` | 점화 | 1 | 화상 | 공격 피해 2, 조건부 화상 즉시 발동 1회 | `card.ignite` | 포함 |
-| `CARD-SPEC-014` | 소각 | 2 | 화상 | 소비 화상 스택당 공격 피해 5 | `card.incinerate` | 포함 |
+| `CARD-SPEC-013` | 점화 | 1 | 화상 | 공격 피해 3, 조건부 화상 즉시 발동 1회 | `card.ignite` | 포함 |
+| `CARD-SPEC-014` | 소각 | 2 | 화상 | `소비 화상 스택 × 7` 공격 피해 | `card.incinerate` | 포함 |
 
 실제 새 런과 `Game.unity`는 다음 common 10장을 고정으로 사용한다.
 보상 선택으로 카드가 추가되면 11장 이상으로 성장한다.
@@ -194,6 +197,7 @@
 | `Duration`         | 지속(턴/초)                                                    |
 | `StackCount`       | 화상 적용·반응 중첩 수                                         |
 | `Multiplier`       | Block·화상 기반 피해 공식 배율                                  |
+| `FinalDamageMultiplier` | 카드 고유 피해 계산 뒤 적용하는 최종 배율. `0`은 기존 직렬화 데이터 호환을 위해 `1`로 해석 |
 | `Limit`            | Block 수명 연장 상한                                             |
 | `StatusEffectId`   | 부여할 상태 이상 ID. 런타임과 표시 Catalog의 연결 키 |
 | `TargetRule`       | 적용 대상 규칙                                                   |
@@ -204,7 +208,7 @@
 `ConsumeStatusForDamage`를 지원한다. `ModifyActionMode`는 미지원이다.
 
 복합 카드는 모든 효과를 선검증하고 목록 순서대로 실행한다. 화염 방사는
-피해 2를 먼저 적용하고 대상이 생존하면 `status.burn`을 적용한다. 피해로
+피해 3을 먼저 적용하고 대상이 생존하면 `status.burn`을 적용한다. 피해로
 사망하면 화상은 적용하지 않으며 에너지와 카드 이동은 성공 시 한 번만
 정산한다.
 
@@ -243,18 +247,18 @@
 ### 4.2 표준 총기 식별자
 
 
-| Id | 이름 | 액션 모드 확정 수치 | WeaponData 상태 |
+| Id | 이름 | 액션 모드 수치 (에셋 기준) | WeaponData 상태 |
 |---|---|---|---|
-| `weapon.sniper` | 저격총 | 직접 피해 15 | `Weapon_Basic.asset` (연사 0.8, 탄창 5, 재장전 2.5초) |
-| `weapon.rifle` | 소총 | 직접 피해 8 | `Weapon_Rifle.asset` (연사 6, 탄창 30, 재장전 1.8초 — 피해 외 임시 확정) |
-| `weapon.flamethrower` | 화염방사기 | 즉시 피해 3, 화상 부여 스택은 후속 결정 | `Weapon_Flamethrower.asset` (연사 10, 탄창 60, 재장전 2초 — 피해 외 임시 확정, 화상 부여는 후속) |
-| `weapon.shotgun` | 샷건 | 산탄 5발 × 피해 4 (확산 30° 균등 부채꼴) | `Weapon_Shotgun.asset` (연사 1.2, PelletCount 5, 탄창 2, 재장전 1.5초 — 임시 확정) |
-| `weapon.grenade_launcher` | 유탄발사기 | 폭발 피해 12 (자폭 거리 4.5, 폭발 반경 1.6 — 반경 내 적 전원) | `Weapon_GrenadeLauncher.asset` (연사 1, 탄속 7, 탄창 6, 재장전 2초 — 임시 확정) |
-| `weapon.handgun` | 권총 | 직접 피해 4 | `Weapon_Handgun.asset` (세부 액션 수치는 후속 검증) |
+| `weapon.sniper` | 저격총 | 직접 피해 8, 관통 2 | `Weapon_Sniper.asset` (연사 0.8, 탄속 30, 탄창 5, 예비 192, 재장전 2.5초 — 임시 확정) |
+| `weapon.rifle` | 소총 | 직접 피해 4 | `Weapon_Rifle.asset` (연사 6, 탄속 21, 확산 3°, 탄창 30, 예비 480, 재장전 1.8초 — 임시 확정) |
+| `weapon.flamethrower` | 화염방사기 | 즉시 피해 2, 화상 부여 스택은 후속 결정 | `Weapon_Flamethrower.asset` (연사 10, 탄속 9, 확산 8°, 탄창 60, 예비 1500, 재장전 2초 — 임시 확정, 화상 부여는 후속) |
+| `weapon.shotgun` | 샷건 | 산탄 5발 × 피해 2 (확산 30° 균등 부채꼴) | `Weapon_Shotgun.asset` (연사 1.2, 탄속 12, PelletCount 5, 탄창 2, 예비 120, 재장전 1.5초 — 임시 확정) |
+| `weapon.grenade_launcher` | 유탄발사기 | 폭발 피해 10 (자폭 거리 7, 폭발 반경 1.6 — 반경 내 적 전원) | `Weapon_GrenadeLauncher.asset` (연사 1.5, 탄속 14, 탄창 6, 예비 90, 재장전 2초 — 임시 확정) |
+| `weapon.handgun` | 권총 | 직접 피해 3 | `Weapon_Pistol.asset` (연사 3, 탄속 30, 탄창 12, 예비 999 — 탄약 소진 폴백용 사실상 무한, 재장전 1.2초) |
 
 런 초기 장착 무기는 씬의 ActionBattleController `_weaponData`가 지정한다
 (현재 유탄발사기). 나머지 구현 총기는 보상(9.1/9.2)으로 획득한다. 획득 시 즉시 장착되고 탄창은 가득 찬 상태로 시작한다. 액션 공격
-수치 15/8/3과 카드 세션 공격 수치 4/7/2는 별도 콘텐츠 값이며 서로 자동
+수치(위 표의 에셋 기준 피해)와 카드 세션 공격 수치 4/7/2는 별도 콘텐츠 값이며 서로 자동
 동기화하지 않는다. 화염방사기 분사는 투사체 플립북 연출(불꽃 프레임 4장,
 표현 전용)로 구현되었고, 명중 시 화상 부여는 후속 작업이다.
 
@@ -502,7 +506,7 @@ Block과 상태 필드를 비우고 봉인 단계는 damage, hit, Block과 상�
 | Id | 이름 | 카드 모드 값 | 액션 모드 값 | 중첩 방식 | MVP 여부 |
 |---|---|---|---|---|---|
 | `status.slow` | 둔화 | 가하는 피해 ×0.75, 둔화 1당 적 행동 1회 | 발사 시 탄환 속도·피해 ×0.75, 둔화 1당 3초 | 지속시간 합산·부분 진행 보존·상한 없음, 배율 비중첩 | 필수 |
-| `status.burn` | 화상 | 적 행동 종료마다 `중첩 × 2` 피해 후 중첩 1 감소 | 3초마다 `중첩 × 2` 피해 후 중첩 1 감소 | 적용량 합산, 최대 5, 부분 진행 보존 | 필수 |
+| `status.burn` | 화상 | 적 행동 종료마다 `중첩 × 3` 피해 후 중첩 1 감소 | 3초마다 `중첩 × 3` 피해 후 중첩 1 감소 | 적용량 합산, 최대 5, 부분 진행 보존 | 필수 |
 
 
 화상 피해는 `DamageCause.Status`, `DamageBlockPolicy.RespectBlock`을
@@ -528,15 +532,15 @@ Block과 상태 필드를 비우고 봉인 단계는 damage, hit, Block과 상�
 | 항목          | 값              | 상태    |
 | ----------- | -------------- | ----- |
 | 후보 개수       | 3              | 확정    |
-| 카드 확률       | 95%            | 임시 확정 |
-| 총기 확률       | 5%             | 임시 확정 |
+| 카드 확률       | 75%            | 임시 확정 |
+| 총기 확률       | 25%            | 임시 확정 |
 | 확률 적용 단위    | 슬롯별 (후보 3칸 각각) | 임시 확정 |
 | 보상 내 중복 허용  | 불가능            | 확정    |
 | 소지 총기 재등장   | 불가능 — 이미 획득한 총기는 풀에서 제외 | 확정 |
 | 건너뛰기 허용     | 가능             | 확정    |
 | 지급 방식       | 클리어된 방 중앙에 보상 상자 등장 → 접촉 시 선택 패널 | 확정 |
 
-`card.slot.basic_attack`, 레거시 `card.basic_attack`과 세 무기별 세션 전용
+`card.slot.basic_attack`, 레거시 `card.basic_attack`과 여섯 무기별 세션 전용
 기본 공격 카드는 일반·보스 카드 보상 풀에서 제외한다.
 
 일반·보스 카드 풀은 `card.extra_draw`, `card.slow`와 3.2의 신규 카드 10종을
@@ -566,13 +570,13 @@ Block과 상태 필드를 비우고 봉인 단계는 damage, hit, Block과 상�
 | ----------- | -------------------------- | ----- |
 | 후보 개수       | 5                          | 확정    |
 | 총기 확정 슬롯    | 1 (위치는 5칸 중 무작위)           | 확정    |
-| 나머지 4칸      | 슬롯별 카드 95% / 총기 5% (9.1 동일) | 확정    |
+| 나머지 4칸      | 슬롯별 카드 75% / 총기 25% (9.1 동일) | 확정    |
 | 총기 풀        | 기본총(저격총) · 소총 · 화염방사기 · 샷건 · 유탄발사기 (구현된 5종 전부 — 시작 무기는 보유 상태라 실전 제외) | 임시 확정 |
 | 총기 세트 내 중복  | 불가능 (카드와 동일 규칙)            | 확정    |
 | 소지 총기 재획득   | 불가능 — 이미 획득한 총기는 풀에서 제외 (전부 보유 시 확정 슬롯도 해제·빈칸 강등) | 확정 |
 | 건너뛰기 허용     | 가능                         | 확정    |
 
-일반 전투(9.1)의 총기 5% 슬롯도 같은 총기 풀에서 지급한다 (확정 슬롯 0).
+일반 전투(9.1)의 총기 25% 슬롯도 같은 총기 풀에서 지급한다 (확정 슬롯 0).
 보상은 방 클리어 즉시 열리지 않는다 — 클리어된 방 중앙에 보상 상자(`RewardChest`)가
 등장하고, 플레이어가 상자에 접촉해야 선택 패널이 열린다 (마지막 적 처치 직후
 사격 클릭이 보상 오선택으로 이어지는 것을 방지).
@@ -702,17 +706,29 @@ Early 또는 초소형·소형 방은 증원 1회, Mid·Late이면서 중형 이
 | 벽 시각 역할 | Basic=`temple_wall_0`, Crack=`temple_wall_1`, Moss=`temple_wall_2`, Collapsed=`temple_wall_3`, Pillar=`temple_wall_4`, LargeHole=`temple_wall_5` |
 | 외곽 노후 군집 | 외곽 벽의 24%, 군집 길이 4~8셀, Crack:Moss:Collapsed 가중치 5:3:1 |
 | 군집 밖 벽 | Basic:Crack:Moss 가중치 90:6:4 |
-| 큰 구멍 비율 | 방향 적합 외곽 벽 후보의 `LargeHoleCoverage=0.0005` (0.05%) |
-| 기둥 적용 방 비율 | 내부 벽 장애물이 있는 방의 `PillarRoomCoverage=35%` |
+| 큰 구멍 비율 | 전체 방향 안전 외곽 벽 후보 수의 `LargeHoleCoverage=0.0005` (0.05%); 실제 배치는 `InwardDirection.South` 후보의 비인접 가용 수까지 |
+| 내부 벽 장애물 콘셉트 | Basic:Crack:Moss 선택 비율 40:30:30 |
+| Basic 장애물 역할 | Basic:Crack:Moss 가중치 80:12:8 |
+| Crack 장애물 역할 | Basic:Crack:Moss 가중치 30:60:10 |
+| Moss 장애물 역할 | Basic:Crack:Moss 가중치 30:10:60 |
 
-벽 시각 역할과 위 수치는 확정 콘텐츠 값이다. `temple_wall_3`은 안쪽 보행 바닥 방향이
-정확히 하나인 직선 외곽 벽에서만 사용하며 모서리·오목 경계·출입구 인접 셀은 제외한다.
-군집 밖 Crack·Moss 합계는 10% 이하이고, 전체 출력에서 각 역할의 4방향 연결 성분은
-cluster·군집 밖 경계를 합쳐도 최대 3셀이다. Backdrop과
-안개는 Basic만 사용한다. `temple_wall_4`는 외곽·Backdrop·안개·pit에서 제외하며, 내부 벽
-장애물이 있는 선택 방마다 장애물 최대 하나의 끝·모서리에 1~2셀만 사용하고 별도 언더레이를
-만들지 않는다. `temple_wall_5`는 서로 4방향 인접하지 않게 선택한다. 이 선택은 시각 표현만
-바꾸며 바닥·벽·보행 가능·Collider geometry, 장애물 비율과 예약 셀을 변경하지 않는다.
+벽 시각 역할과 위 수치는 확정 콘텐츠 값이다. Backdrop, 안개, 방 외벽, 통로벽과 내부 벽
+장애물은 모두 회전·반사 없이 원본 스프라이트의 identity 방향을 사용한다. 방향 metadata는
+역할 적격성 검증을 위해 유지한다. `temple_wall_3`은 `InwardDirection.North`인 화면 하단
+외곽 벽에만, `temple_wall_5`는 `InwardDirection.South`인 화면 상단 외곽 벽에만 배치한다.
+East·West·null 방향과 출입구 제외 셀에는 두 역할을 배정하지 않는다. 큰 구멍 목표 개수는
+기존 전체 방향 안전 외곽 벽 후보 수로 계산하고 South 후보에서만 서로 4방향 비인접하게
+선택하며, 비인접 South 가용 수가 부족하면 그 수에서 멈춘다.
+
+외곽 군집 밖 Crack·Moss 합계는 10% 이하이고 외곽 출력에서 Crack·Moss 각각의 4방향 연결
+성분은 cluster·군집 밖 경계를 합쳐도 최대 3셀이다. 각 내부 벽 장애물 `DungeonCellRect`는 독립적으로
+Basic, Crack, Moss 콘셉트 하나를 선택하고 해당 표로 셀 역할을 결정한다. 지원되는 2×2,
+2×3, 3×2, 3×3 크기에서는 콘셉트의 주 역할이 다른 각 역할보다 반드시 많다. 내부 장애물에는
+Basic, Crack, Moss만 허용하고 Collapsed, Pillar, LargeHole은 배정하지 않는다. Pillar 역할과
+`temple_wall_4` 테마 매핑은 호환성을 위해 유지하지만 `PillarRoomCoverage`와 자동 배정은 제거한다.
+Backdrop과 안개는 Basic만 사용한다. 최종 Collapsed 셀에만 identity floor underlay를 만든다.
+이 선택은 시각 표현만 바꾸며 floor·wall·walkable·pit 셀, topology, door opening·예약 셀,
+내부 장애물 geometry와 wall Collider를 변경하지 않는다.
 
 일반 전투방 적 배치는 벽·구덩이·장애물, 깊이 4셀의 모든 합법적 출입구 접근 영역,
 상자·출구 2셀, 플레이어 중심 4셀, 다른 적 중심 간 2셀을 제외하며 최대 적 반경
@@ -760,7 +776,7 @@ profile과 prefab map을 파생하고, 잘못된 pool·누락 prefab·중복 ID�
 
 | 콘텐츠   | MVP 목표     | 상태    |
 | ----- | ---------- | ----- |
-| 카드    | 논리 카드 14종, 실제 시작 덱 10장 1종, 개발 비교 14장 프로필 2종, 기본 공격 세션 정의 3종 | 명세 확정·일부 ID 후속 |
+| 카드    | 논리 카드 14종, 실제 시작 덱 10장 1종, 개발 비교 14장 프로필 2종, 기본 공격 세션 정의 6종 | 명세 확정·일부 ID 후속 |
 | 총기    | 표준 ID 3종, 실제 WeaponData는 후속 | 확정/후속 |
 | 일반 적  | 11종, 카드 고정 순환 11개 | 잠정 수치 구현 기준 |
 | 보스    | 1종         | 확정    |
@@ -812,7 +828,15 @@ profile과 prefab map을 파생하고, 잘못된 pool·누락 prefab·중복 ID�
 
 | 버전    | 날짜         | 변경 내용                                              | 작성자 |
 | ----- | ---------- | -------------------------------------------------- | --- |
+| 1.7.4 | 2026-08-09 00:50 KST | 보스 카드 패턴 데이터와 최신 카드·무기·Temple 콘텐츠 변경 이력의 병합 정합 | 이서영 |
 | 1.6.0 | 2026-08-08 16:10 KST | `boss.warlord` HP 300·페이즈 없음·정확한 5단계 카드 수치와 기존 액션 행동·탄막 불변 범위 확정 | 이서영 |
+| 1.7.3 | 2026-08-08 22:10 KST | 소각 피해를 소비 화상당 7로 조정하고 방탄판 강화의 카드 전용 Block 획득 상한 제거 | 이서영 |
+| 1.7.2 | 2026-08-08 21:05 KST | 방패 밀치기·방패 던지기 피해를 각각 `3 + Block`, `Block × 2` 단일 산식으로 간략화 | 이서영 |
+| 1.7.1 | 2026-08-08 19:30 KST | 카드 공격 13종 최종 수치, `결정적 한 발`, 카드 고유 최종 피해 배율, 화상 중첩당 3 피해와 효과 기반 설명 계약 동기화 | 이서영 |
+| 1.7.0 | 2026-08-08 KST | 예비 탄약 3배(소총 480 등)·소총/화염방사기 탄속 1.5배·총기 보상 확률 25% 상향 반영, 4.2 총기 표를 실제 에셋 값(피해/탄속/예비/에셋명)으로 정합화 | 민정기 |
+| 1.6.2 | 2026-08-08 18:51 KST | 둔화 카드 설명은 텍스트 전용, 강도 표시 화상 설명은 inline Sprite 유지로 표시 계약 정합 | 이서영 |
+| 1.6.1 | 2026-08-08 14:14 KST | 카드 제거·6종 무기 카드 데이터와 Temple 내부 장애물 콘셉트·전체 벽 identity 계약의 병합 정합 | 이서영 |
+| 1.6.0 | 2026-08-08 12:41 KST | 내부 벽 장애물 40:30:30 콘셉트와 역할 표, 전체 벽 identity, 상단 LargeHole·하단 Collapsed 적격성 및 Pillar 배정 제거 반영 | 이서영 |
 | 1.5.2 | 2026-08-08 03:12 KST | 카드 제거·6종 무기 카드 데이터와 Temple 벽 시각 역할·연결 성분 계약의 병합 정합 | 이서영 |
 | 1.5.1 | 2026-08-07 07:12 KST | Crack·Moss의 cluster·군집 밖 통합 4방향 연결 성분을 역할별 최대 3셀로 명확화 | 이서영 |
 | 1.5.0 | 2026-08-07 05:17 KST | 기본 방어·기본 공격 계열을 제외한 정확한 12종 획득 풀, 제거 확률·별도 슬롯과 공식 6종 무기-카드 ID 확정 | 이서영 |

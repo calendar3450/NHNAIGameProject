@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.ballistic_plate_upgrade
   DisplayName: "\uBC29\uD0C4\uD310 \uAC15\uD654"
-  Description: "\uBC29\uC5B4\uB3C4\uB97C 5 \uC5BB\uACE0 \uB0A8\uC740 \uC218\uBA85\uC744
-    1 \uB298\uB9BD\uB2C8\uB2E4. \uCD5C\uB300 2\uC785\uB2C8\uB2E4."
+  Description: "\uBC29\uC5B4\uB3C4\uB97C 5 \uC5BB\uACE0 \uB2E4\uC74C \uD134\uC5D0\uB3C4
+    \uBC29\uC5B4\uB3C4\uB97C \uC720\uC9C0\uD569\uB2C8\uB2E4."
   Cost: 1
   CardType: 1
   TargetType: 1

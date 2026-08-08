@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.basic_attack.shotgun
   DisplayName: "\uC0F7\uAC74 \uC0AC\uACA9"
-  Description: "\uC801\uC5D0\uAC8C \uD53C\uD574 6\uC744 \uC90D\uB2C8\uB2E4."
+  Description: "\uC801\uC5D0\uAC8C 9 \uD53C\uD574\uB97C \uC90D\uB2C8\uB2E4."
   Cost: 1
   CardType: 0
   TargetType: 0

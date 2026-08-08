@@ -84,9 +84,9 @@ namespace Game.Cards
             }
 
             int burnStacks = StatusEffects.GetBurnStacks(player);
-            int playerBurnDamage = burnStacks > int.MaxValue / 2
+            int playerBurnDamage = burnStacks > int.MaxValue / StatusEffects.BurnDamagePerStack
                 ? int.MaxValue
-                : burnStacks * 2;
+                : burnStacks * StatusEffects.BurnDamagePerStack;
             return new EnemyIntentForecast(
                 action,
                 damagePerHit,

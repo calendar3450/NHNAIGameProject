@@ -283,7 +283,7 @@ namespace Game.Tests.PlayMode
 
             StatusEffects.ApplyBurn(player, stacks: 3, sourceId: "test.burn");
 
-            Assert.That(hud.EndTurnWarningText, Is.EqualTo("화상 예정 피해 6 · 치명 가능"));
+            Assert.That(hud.EndTurnWarningText, Is.EqualTo("화상 예정 피해 9 · 치명 가능"));
             Assert.That(burnWarning.text, Is.EqualTo(hud.EndTurnWarningText));
         }
 

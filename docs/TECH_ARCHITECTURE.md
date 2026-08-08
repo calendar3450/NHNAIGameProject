@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 1.9.0 |
-| 최종 수정일 | 2026-08-08 16:10 KST |
+| 버전 | 1.9.1 |
+| 최종 수정일 | 2026-08-09 00:50 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체 피해, 보스 행동·탄막 불변, 일반 조우 통합) |
@@ -670,6 +670,8 @@ CardEffectData
 - StackCount
 - StatusEffectId
 - TargetRule
+- Multiplier
+- FinalDamageMultiplier
 ```
 
 MVP에서는 `EffectType` 기반의 단순 Resolver를 사용한다.
@@ -684,6 +686,14 @@ MVP에서는 `EffectType` 기반의 단순 Resolver를 사용한다.
 `ModifyActionMode` enum 값은 현재 Resolver와 세부 데이터 계약이 없으므로 플레이 가능한 데모 카드에서 지원하지 않는다. 콘텐츠 검증은 이를 오류로 처리하며, UI가 의미를 추측해 설명을 생성하지 않는다.
 
 `ApplyStatus.Duration`은 UI와 Resolver가 공유하는 순수 정규화 규칙에서 `ceil(Duration)` 턴으로 변환한다. Resolver와 카드 설명 Generator가 반올림 공식을 각각 소유해서는 안 된다.
+
+`Multiplier`는 Block·화상 같은 효과별 원본 공식을 계산한다.
+`FinalDamageMultiplier`는 그 카드 고유 계산 결과에 적용하는 마지막 카드 단계
+배율이며 `0`은 기존 ScriptableObject 호환을 위해 `1`로 정규화한다.
+`CardEffectResolver`의 공용 계산 API가 공식 계산과 카드 배율의 단계별 내림,
+유한값·오버플로 검증을 소유하고 `CardCombatForecast`와
+`CardEffectDescriptionGenerator`도 같은 결과를 사용한다. 그 뒤 Slow 같은
+공통 전투 배율과 대상 Block·무적 처리는 기존 `DamageResolver`가 소유한다.
 
 카드가 여러 효과를 가지면 모든 효과를 먼저 검증하고 `Effects` 순서대로
 실행한다. 하나라도 유효하지 않으면 에너지, 카드 영역과 대상 상태를
@@ -1247,7 +1257,7 @@ MVP 상태 이상은 단위 시간과 중첩 기반으로 처리한다.
 - 기본 단위는 카드 모드 1턴, 액션 모드 3초이다.
 - 액션 단위 시간은 `StatusTimingConfig.ActionSecondsPerUnit` 같은 설정값으로 조절 가능해야 한다.
 - 둔화의 중첩 1개가 지속 단위 1개를 의미한다.
-- 화상은 단위 완료 시 `현재 중첩 × 2`의 `DamageCause.Status`,
+- 화상은 단위 완료 시 `현재 중첩 × 3`의 `DamageCause.Status`,
   `DamageBlockPolicy.RespectBlock` 피해를 준 뒤 중첩을 1 감소시킨다.
 - 둔화와 약화는 중첩이 남아 있는 동안 효과를 유지하고 단위 완료 시 중첩을 1 감소시킨다.
 - 모드 전환 시 남은 지속 단위·화상 중첩과 현재 단위 진행률을 유지한다.
@@ -1446,7 +1456,7 @@ GameResultPresenter
 | 좌우 카드 전투원 View | `CardCombatantHudPresenter` | 기존 Sprite 재사용, 현재/최대 체력과 Block·상태 표시 |
 | 적 의도 | `EnemyIntentPresenter` | 현재 카드 패턴 단계와 `EnemyIntentForecast` 읽기 전용, 아이콘·수치·tooltip·행동 전환 강조 |
 | 상태 효과 행 | `StatusEffectHudPresenter` | 버프 우선, `DisplayPriority` 내림차순, 체력바 폭 기준 줄바꿈 |
-| 카드 설명 | `CardEffectDescriptionGenerator` | `CardEffectData`에서 한글 문장 전체 자동 생성 |
+| 카드 설명 | `CardEffectDescriptionGenerator` | `CardEffectData`에서 최종 피해·공식·상한·수명을 포함한 한글 문장 전체 자동 생성 |
 | 손패 | `CardHandPresenter`, `CardView` | 하단 중앙 완만한 부채꼴, 카드 수 증가 시 겹침 확대, hover 대상만 상승·1.15배·최상단 |
 | 더미 | `CardPilePresenter`, `CardPileModalPresenter` | 읽기 전용 snapshot, 같은 `CardData` 묶음, 순서 비공개, 마스크된 세로 ScrollRect와 모달 재개방 시 최상단 초기화 |
 | 보상 | `RewardPanelPresenter`, `RewardSlotView` | 일반 3개·보스 5개 후보를 가용 폭 중앙에 배치하고 24px 외곽 여백·12px 간격·최소 폰트 크기를 보장 |
@@ -2553,17 +2563,24 @@ Collider는 동일 cell과 동일 상태 snapshot에서 생성한다. corridor �
 `ProceduralWallVisualPolicy`는 `DungeonFloorPlan`, 생성 Seed와 확정 튜닝을 입력으로 받아
 각 벽 셀의 역할, 안쪽 방향과 언더레이 여부를 결정하는 순수 C# 시각 계획을 소유한다.
 같은 입력은 같은 계획을 만들며 Unity Tilemap이나 `TileBase`를 참조하지 않는다.
+외곽 벽은 기존 aged cluster와 비군집 마모 순서를 유지하되 Collapsed를
+`InwardDirection.North`, LargeHole을 `InwardDirection.South`에만 허용한다. 방향 metadata는
+역할 적격성과 진단을 위해 보존하고 모든 결정의 `QuarterTurnsCounterClockwise`는 0이다.
+각 `DungeonRoomGeometryPlan.InteriorWalls`의 `DungeonCellRect`는 독립적으로 Basic, Crack,
+Moss 콘셉트 하나를 선택한다. 정책은 외곽 처리를 마친 뒤 장애물별 역할을 최종 덮어써
+내부 결과를 외곽 component cap과 분리하고 주 역할의 strict plurality를 보장한다.
 `ProceduralLevelTheme`는 Basic부터 LargeHole까지 `temple_wall_0..5` 여섯 이름과 순서를
 검증하고, 누락·중복·순서 오류를 조용히 대체하지 않고 fail-fast한다.
 
 `ProceduralLevelMaterializer`는 이 계획을 기존 `WallTilemap`에 투영하고 Collapsed 셀에만
 희소 `WallUnderlayTilemap`을 만든다. 언더레이 sorting order는 `-5`로 floor보다 위,
-wall의 `-4`보다 아래다. 방향성 Collapsed·LargeHole wall visual은 같은 벽면의
-Basic·Crack·Moss와 동일한 최종 회전·반사·anchor basis를 사용해 파손부와 벽 진행 무늬의
-연속성을 유지한다. 반면 floor visual인 언더레이는 기존 바닥 가중치로 선택한 타일을
-벽 회전·반사 없이 world-aligned로 그린다. 이 단계는 `FloorCells`, `WallCells`,
-`WalkableCells`, 내부 장애물과 wall Collider를 변경하지 않는다. Backdrop과 안개에는
-Basic만 사용하고 Pillar는 기존 내부 벽 장애물에만 투영한다.
+wall의 `-4`보다 아래다. Materializer는 역할이나 방향에서 회전·반사를 파생하지 않고
+Backdrop, 방 외벽, 통로벽과 내부 장애물의 모든 wall visual을 unit scale과 identity
+rotation으로 그린다. 기존 sprite-center anchor translation은 유지한다. floor visual인
+Collapsed 언더레이도 기존 바닥 가중치로 선택한 타일을 identity로 그린다. 이 단계는
+`FloorCells`, `WallCells`, `WalkableCells`, pit, topology, door opening·예약 셀, 내부 장애물과
+wall Collider를 변경하지 않는다. Backdrop과 안개에는 Basic만 사용한다. Pillar 역할과
+theme 슬롯은 호환성을 위해 유지하지만 시각 정책은 내부 장애물에 Pillar를 배정하지 않는다.
 
 `ProceduralLevelCoordinator`는 `Game.unity`와 승인된 절차 생성 특수 하네스에서 생성·정리 수명주기와
 기존 전투·보상 서비스 연결과 원자적 활성화만 조정한다. 로딩 중 생성 root와 gameplay
@@ -2670,7 +2687,11 @@ runtime profile·prefab map을 파생하며 누락·중복·잘못된 연결은 
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.9.1 | 2026-08-09 00:50 KST | 보스 카드 패턴·봉인 구조와 최신 카드 피해·화상 계산 구조 변경 이력의 병합 정합 | 이서영 |
 | 1.9.0 | 2026-08-08 16:10 KST | 카드 패턴 공통 2~5·일반 2~4 schema, `ModeSeal` transaction·정리 소유권, 보스 수동 복귀 초기화와 HUD·액션 데이터 격리 계약 추가 | 이서영 |
+| 1.9.0 | 2026-08-08 19:30 KST | `FinalDamageMultiplier`와 공용 직접 피해 계산 소유권, 단계별 내림·호환 규칙, 화상 중첩당 3 피해와 효과 기반 설명 책임 동기화 | 이서영 |
+| 1.8.1 | 2026-08-08 14:14 KST | 미니맵 presentation 구조와 Temple 내부 장애물 콘셉트·전체 벽 identity 구조의 병합 정합 | 이서영 |
+| 1.8.0 | 2026-08-08 12:41 KST | 내부 장애물별 Basic·Crack·Moss 콘셉트 소유권, 전체 벽 identity 투영과 North Collapsed·South LargeHole 적격성 반영 | 이서영 |
 | 1.8.0 | 2026-08-08 07:50 KST | 카드 제거·Temple 최신 구조 위에 visited 1-hop 미니맵 정책, preview edge privacy, frozen Text와 자식 의미 Image, `ActiveRoom` 가시성 및 Game 최종 authoring 경계 통합 | 이서영 |
 | 1.7.3 | 2026-08-08 03:12 KST | 카드 제거 원자성·6종 Catalog와 Temple 벽 basis·underlay 구조 계약의 병합 정합 | 이서영 |
 | 1.7.2 | 2026-08-07 18:36 KST | `WouldEmptyDeck`을 producer 없는 호환용 예약 결과로 정정하고 실제 제거 거부 소유권을 `LastBasicAttackSlot`·`NoBasicAttackSlot`으로 명시 | 이서영 |

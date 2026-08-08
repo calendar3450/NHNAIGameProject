@@ -27,15 +27,30 @@ namespace Game.EditorTools
             CardData slot = EnsureSlotCard();
             CardData sniper = EnsureDamageCard(
                 BasicAttackCardCatalog.SniperCardId,
-                "권총 사격",
-                "적에게 피해 4를 줍니다.",
-                4);
+                "저격 사격",
+                "적에게 피해 12를 줍니다.",
+                12);
             CardData rifle = EnsureDamageCard(
                 BasicAttackCardCatalog.RifleCardId,
                 "소총 사격",
-                "적에게 피해 7을 줍니다.",
-                7);
+                "적에게 피해 10을 줍니다.",
+                10);
             CardData flamethrower = EnsureFlamethrowerCard();
+            CardData shotgun = EnsureDamageCard(
+                BasicAttackCardCatalog.ShotgunCardId,
+                "샷건 사격",
+                "적에게 피해 9를 줍니다.",
+                9);
+            CardData grenadeLauncher = EnsureDamageCard(
+                BasicAttackCardCatalog.GrenadeLauncherCardId,
+                "유탄 사격",
+                "적에게 피해 15를 줍니다.",
+                15);
+            CardData handgun = EnsureDamageCard(
+                BasicAttackCardCatalog.HandgunCardId,
+                "권총 사격",
+                "적에게 피해 5를 줍니다.",
+                5);
 
             BasicAttackCardCatalog catalog =
                 LoadOrCreate<BasicAttackCardCatalog>(CatalogPath, out _);
@@ -44,7 +59,10 @@ namespace Game.EditorTools
             {
                 Mapping(StandardWeaponIds.Sniper, sniper),
                 Mapping(StandardWeaponIds.Rifle, rifle),
-                Mapping(StandardWeaponIds.Flamethrower, flamethrower)
+                Mapping(StandardWeaponIds.Flamethrower, flamethrower),
+                Mapping(StandardWeaponIds.Shotgun, shotgun),
+                Mapping(StandardWeaponIds.GrenadeLauncher, grenadeLauncher),
+                Mapping(StandardWeaponIds.Handgun, handgun)
             };
             EditorUtility.SetDirty(catalog);
 
@@ -54,7 +72,6 @@ namespace Game.EditorTools
                     "Generated BasicAttackCardCatalog is invalid: " + error);
             }
 
-            AssetDatabase.SaveAssets();
             return catalog;
         }
 
@@ -155,7 +172,7 @@ namespace Game.EditorTools
                 damage,
                 CardEffectType.Damage,
                 CardTargetRule.SelectedTarget,
-                2,
+                3,
                 null,
                 0f);
 
@@ -174,7 +191,7 @@ namespace Game.EditorTools
             return ConfigureSessionAttackCard(
                 id,
                 "화염 방사",
-                "적에게 피해를 2 주고, 살아남으면 화상을 1 부여합니다.",
+                "적에게 3 피해를 주고 화상 1을 부여합니다.",
                 new[] { damage, burn });
         }
 
@@ -201,17 +218,26 @@ namespace Game.EditorTools
 
         private static string ResolveWeaponTag(string cardId)
         {
-            if (cardId == BasicAttackCardCatalog.SniperCardId)
+            switch (cardId)
             {
-                return StandardWeaponIds.Sniper;
+                case BasicAttackCardCatalog.SniperCardId:
+                    return StandardWeaponIds.Sniper;
+                case BasicAttackCardCatalog.RifleCardId:
+                    return StandardWeaponIds.Rifle;
+                case BasicAttackCardCatalog.FlamethrowerCardId:
+                    return StandardWeaponIds.Flamethrower;
+                case BasicAttackCardCatalog.ShotgunCardId:
+                    return StandardWeaponIds.Shotgun;
+                case BasicAttackCardCatalog.GrenadeLauncherCardId:
+                    return StandardWeaponIds.GrenadeLauncher;
+                case BasicAttackCardCatalog.HandgunCardId:
+                    return StandardWeaponIds.Handgun;
+                default:
+                    throw new ArgumentOutOfRangeException(
+                        nameof(cardId),
+                        cardId,
+                        "Unsupported basic attack card ID.");
             }
-
-            if (cardId == BasicAttackCardCatalog.RifleCardId)
-            {
-                return StandardWeaponIds.Rifle;
-            }
-
-            return StandardWeaponIds.Flamethrower;
         }
 
         private static void ConfigureEffect(
@@ -228,6 +254,9 @@ namespace Game.EditorTools
             effect.StatusEffectId = statusEffectId;
             effect.Duration = duration;
             effect.StackCount = 1;
+            effect.Multiplier = 0f;
+            effect.FinalDamageMultiplier = 1f;
+            effect.Limit = 0;
             EditorUtility.SetDirty(effect);
         }
 

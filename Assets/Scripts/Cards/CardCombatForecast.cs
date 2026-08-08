@@ -99,27 +99,44 @@ namespace Game.Cards
             EnemyState target,
             out int damage)
         {
+            int cardSpecificDamage;
             switch (effect.EffectType)
             {
                 case CardEffectType.Damage:
-                    damage = effect.BaseValue;
-                    return damage > 0;
+                    cardSpecificDamage = effect.BaseValue;
+                    break;
                 case CardEffectType.DamageFromBlock:
-                    return CardEffectResolver.TryCalculateFormulaDamage(
+                    if (!CardEffectResolver.TryCalculateFormulaDamage(
                         effect.BaseValue,
                         player?.Block ?? 0,
                         effect.Multiplier,
-                        out damage);
+                        out cardSpecificDamage))
+                    {
+                        damage = 0;
+                        return false;
+                    }
+                    break;
                 case CardEffectType.ConsumeStatusForDamage:
-                    return CardEffectResolver.TryCalculateFormulaDamage(
+                    if (!CardEffectResolver.TryCalculateFormulaDamage(
                         0,
                         StatusEffects.GetBurnStacks(target),
                         effect.Multiplier,
-                        out damage);
+                        out cardSpecificDamage))
+                    {
+                        damage = 0;
+                        return false;
+                    }
+                    break;
                 default:
                     damage = 0;
                     return false;
             }
+
+            return CardEffectResolver.TryCalculateFinalDirectDamage(
+                       cardSpecificDamage,
+                       effect.FinalDamageMultiplier,
+                       out damage)
+                   && damage > 0;
         }
     }
 }

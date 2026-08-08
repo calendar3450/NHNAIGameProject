@@ -15,10 +15,11 @@ MonoBehaviour:
   EffectType: 1
   BaseValue: 5
   BlockLifetimeUnits: 2
-  BlockCap: 12
+  BlockCap: 0
   Duration: 0
   StackCount: 1
   Multiplier: 0
+  FinalDamageMultiplier: 1
   Limit: 0
   StatusEffectId: 
   TargetRule: 1

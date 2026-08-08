@@ -61,103 +61,62 @@ namespace Game.Tests.PlayMode
             Assert.That(ReadCells(result.WallUnderlayTilemap).SetEquals(expectedUnderlay), Is.True);
             foreach (ProceduralWallVisualDecision decision in visualPlan.Decisions.Values)
             {
-                TileBase tile = result.WallTilemap.GetTile(
-                    ProceduralGeometryProjection.TileCell(decision.Cell));
+                Vector3Int tileCell = ProceduralGeometryProjection.TileCell(decision.Cell);
+                TileBase tile = result.WallTilemap.GetTile(tileCell);
                 Assert.That(tile.name, Is.EqualTo($"temple_wall_{(int)decision.Role}"));
-            }
-
-            Dictionary<CardinalDirection, Matrix4x4> basicWallTransforms = visualPlan.Decisions.Values
-                .Where(decision => decision.Role == ProceduralWallVisualRole.Basic
-                    && decision.InwardDirection.HasValue)
-                .GroupBy(decision => decision.InwardDirection.Value)
-                .ToDictionary(
-                    group => group.Key,
-                    group => result.WallTilemap.GetTransformMatrix(
-                        ProceduralGeometryProjection.TileCell(group.First().Cell)));
-            CollectionAssert.AreEquivalent(
-                new[]
-                {
-                    CardinalDirection.North,
-                    CardinalDirection.East,
-                    CardinalDirection.South,
-                    CardinalDirection.West
-                },
-                basicWallTransforms.Keys,
-                "Seed 42 must provide a Basic wall transform reference for every room side.");
-
-            var observedOpeningDirections = new HashSet<CardinalDirection>();
-            var observedUnderlayDirections = new HashSet<CardinalDirection>();
-            foreach (ProceduralWallVisualDecision directionalOpening in visualPlan.Decisions.Values
-                         .Where(decision => decision.Role == ProceduralWallVisualRole.Collapsed
-                             || decision.Role == ProceduralWallVisualRole.LargeHole))
-            {
-                CardinalDirection inwardDirection = directionalOpening.InwardDirection.Value;
-                observedOpeningDirections.Add(inwardDirection);
-                Matrix4x4 wallTransform = result.WallTilemap.GetTransformMatrix(
-                    ProceduralGeometryProjection.TileCell(directionalOpening.Cell));
-                Vector3 opening = wallTransform.MultiplyVector(Vector3.up).normalized;
-                Assert.That(Vector3.Distance(opening, DirectionVector(inwardDirection)),
-                    Is.LessThan(0.001f),
-                    $"The source opening must face inward after rotation: {directionalOpening.Cell}");
-                Vector3 wallRunTangent = wallTransform.MultiplyVector(Vector3.right).normalized;
-                Assert.That(Vector3.Distance(wallRunTangent, WallRunTangent(inwardDirection)),
-                    Is.LessThan(0.001f),
-                    $"The remaining brick courses must keep the wall-run orientation: {directionalOpening.Cell}");
-                Matrix4x4 basicWallTransform = basicWallTransforms[inwardDirection];
+                Matrix4x4 wallTransform = result.WallTilemap.GetTransformMatrix(tileCell);
                 Assert.That(Vector3.Distance(
                         wallTransform.MultiplyVector(Vector3.right),
-                        basicWallTransform.MultiplyVector(Vector3.right)),
+                        Vector3.right),
                     Is.LessThan(0.001f),
-                    $"Opening and Basic wall tangents must use the same sprite basis: {directionalOpening.Cell}");
+                    $"Wall local right must remain world right: {decision.Cell}");
                 Assert.That(Vector3.Distance(
                         wallTransform.MultiplyVector(Vector3.up),
-                        basicWallTransform.MultiplyVector(Vector3.up)),
+                        Vector3.up),
                     Is.LessThan(0.001f),
-                    $"Opening and Basic wall normals must preserve the same brick-row phase: {directionalOpening.Cell}");
-                Assert.That(Vector3.Distance(
-                        wallTransform.MultiplyPoint3x4(Vector3.zero),
-                        basicWallTransform.MultiplyPoint3x4(Vector3.zero)),
-                    Is.LessThan(0.001f),
-                    $"Opening and Basic wall anchors must align: {directionalOpening.Cell}");
-                if (directionalOpening.Role != ProceduralWallVisualRole.Collapsed)
-                {
-                    continue;
-                }
+                    $"Wall local up must remain world up: {decision.Cell}");
+                Assert.That(wallTransform.m03, Is.EqualTo(0f).Within(0.001f));
+                Assert.That(wallTransform.m13, Is.EqualTo(-0.5f).Within(0.001f));
+            }
 
-                observedUnderlayDirections.Add(inwardDirection);
+            Assert.That(visualPlan.Decisions.Values
+                    .Where(decision => decision.Role == ProceduralWallVisualRole.Collapsed)
+                    .All(decision => decision.InwardDirection == CardinalDirection.North),
+                Is.True,
+                "Collapsed walls may appear only on the bottom course.");
+            Assert.That(visualPlan.Decisions.Values
+                    .Where(decision => decision.Role == ProceduralWallVisualRole.LargeHole)
+                    .All(decision => decision.InwardDirection == CardinalDirection.South),
+                Is.True,
+                "Large holes may appear only on the top course.");
+            var interiorWallCells = new HashSet<DungeonCell>(
+                plan.Geometry.Rooms.SelectMany(room => room.InteriorWalls).SelectMany(rect => rect.Cells));
+            Assert.That(interiorWallCells, Is.Not.Empty);
+            Assert.That(interiorWallCells.All(cell =>
+            {
+                ProceduralWallVisualRole role = visualPlan.DecisionFor(cell).Role;
+                return role == ProceduralWallVisualRole.Basic
+                    || role == ProceduralWallVisualRole.Crack
+                    || role == ProceduralWallVisualRole.Moss;
+            }), Is.True);
+
+            foreach (ProceduralWallVisualDecision collapsed in visualPlan.Decisions.Values
+                         .Where(decision => decision.Role == ProceduralWallVisualRole.Collapsed))
+            {
+
                 Matrix4x4 underlayTransform = result.WallUnderlayTilemap.GetTransformMatrix(
-                    ProceduralGeometryProjection.TileCell(directionalOpening.Cell));
+                    ProceduralGeometryProjection.TileCell(collapsed.Cell));
                 Assert.That(Vector3.Distance(
                         underlayTransform.MultiplyVector(Vector3.right),
                         Vector3.right),
                     Is.LessThan(0.001f),
-                    $"Collapsed floor-underlay must remain world-aligned on the X axis: {directionalOpening.Cell}");
+                    $"Collapsed floor-underlay must remain world-aligned on the X axis: {collapsed.Cell}");
                 Assert.That(Vector3.Distance(
                         underlayTransform.MultiplyVector(Vector3.up),
                         Vector3.up),
                     Is.LessThan(0.001f),
-                    $"Collapsed floor-underlay must remain world-aligned on the Y axis: {directionalOpening.Cell}");
+                    $"Collapsed floor-underlay must remain world-aligned on the Y axis: {collapsed.Cell}");
             }
-            CollectionAssert.AreEquivalent(
-                new[]
-                {
-                    CardinalDirection.North,
-                    CardinalDirection.East,
-                    CardinalDirection.South,
-                    CardinalDirection.West
-                },
-                observedOpeningDirections,
-                "Seed 42 must exercise every wall side for directional wall transforms.");
-            CollectionAssert.AreEquivalent(
-                new[]
-                {
-                    CardinalDirection.North,
-                    CardinalDirection.East,
-                    CardinalDirection.South,
-                    CardinalDirection.West
-                },
-                observedUnderlayDirections,
-                "Seed 42 must exercise world-aligned collapsed underlays on every wall side.");
             DungeonCell sampleFloor = plan.Geometry.FloorCells.First();
             Matrix4x4 floorTransform = result.FloorTilemap.GetTransformMatrix(
                 ProceduralGeometryProjection.TileCell(sampleFloor));
@@ -181,6 +140,11 @@ namespace Game.Tests.PlayMode
             Vector3Int backdropSample = new Vector3Int(world.XMin - 24, world.YMin - 24, 0);
             Assert.That(result.BackdropTilemap.GetTile(backdropSample).name, Is.EqualTo("temple_wall_0"));
             Assert.That(result.FogTilemap.GetTile(backdropSample).name, Is.EqualTo("temple_wall_0"));
+            Matrix4x4 backdropTransform = result.BackdropTilemap.GetTransformMatrix(backdropSample);
+            Assert.That(Vector3.Distance(
+                backdropTransform.MultiplyVector(Vector3.right), Vector3.right), Is.LessThan(0.001f));
+            Assert.That(Vector3.Distance(
+                backdropTransform.MultiplyVector(Vector3.up), Vector3.up), Is.LessThan(0.001f));
             int floorOrder = result.FloorTilemap.GetComponent<TilemapRenderer>().sortingOrder;
             int underlayOrder = result.WallUnderlayTilemap.GetComponent<TilemapRenderer>().sortingOrder;
             int wallOrder = result.WallTilemap.GetComponent<TilemapRenderer>().sortingOrder;
@@ -424,11 +388,6 @@ namespace Game.Tests.PlayMode
                 default: throw new System.ArgumentOutOfRangeException(nameof(direction));
             }
         }
-
-        private static Vector2 WallRunTangent(CardinalDirection inwardDirection) =>
-            inwardDirection == CardinalDirection.North || inwardDirection == CardinalDirection.South
-                ? Vector2.right
-                : Vector2.up;
 
         private static string TilemapSnapshot(Tilemap tilemap)
         {

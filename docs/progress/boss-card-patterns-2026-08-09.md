@@ -3,10 +3,10 @@
 ## 문서 정보
 
 - 문서 상태: 구현 및 승인된 집중 검증 완료
-- 버전: 1.0.0
+- 버전: 1.0.1
 - 큰 기능 단위: 카드 모드 보스 패턴
 - 최초 작성일: 2026-08-09
-- 최종 수정 시간: 2026-08-09 00:14 KST
+- 최종 수정 시간: 2026-08-09 00:50 KST
 - 담당자: 이서영
 - 필수 공유 대상: 민정기
 - 관련 브랜치 또는 작업 범위: `feature/card-mode-boss-patterns`, 승인 계획 U1-U6와 주 체크아웃 Unity 통합
@@ -65,6 +65,15 @@
 - 빠른 코드 리뷰에서 발견된 carried deck 자동 시작 문제를 수정했다. 개발 Scene은 조기 `RunProgress.ResetRun()`과 이번 Scene의 명시적 selector 이벤트를 모두 요구하며, carried deck 회귀 테스트를 포함해 2/2를 통과했다.
 - 실제 카드 5턴 전투와 두 덱의 체감 밸런스는 개발 Scene을 이용한 후속 사용자 플레이테스트 항목이다.
 
+## 최신 `main` 병합 재검증
+
+- 최신 `origin/main`을 일반 merge하고 공식 문서 5개의 버전·변경 이력 충돌만 병합 정합했다. 코드·Unity 자산 충돌은 없었다.
+- `main`의 화상 중첩당 3 피해 계약에 따라 `CardTurnControllerTests.CompleteEnemyTurn_ResolvesEnemyActionBeforeBurnTick`의 기존 기대값을 `96`에서 `94`로 정정했다. 프로덕션 코드는 변경하지 않았다.
+- merge 결과 컴파일은 `failed=false`로 확인했다. 비동기 PlayMode fixture 전환 중 Pipeline `TestResultCollector`의 중복 완료 `InvalidOperationException` 1건이 발생했지만 두 fixture의 terminal 결과는 각각 2/2와 16/16이었고, 정리 cursor 502 이후 신규 warning·error는 0건이다.
+- 직접 영향 EditMode는 `BossWarlordCardPatternContentTests` 3/3, `EnemyCardActionResolverTests` 22/22, `CardTurnControllerTests` 37/37을 통과했다.
+- 직접 영향 PlayMode는 `BossCardBattleDevScenePlayModeTests` 2/2, `CardBattleHudPresenterTests` 16/16을 통과했다.
+- 테스트가 다시 생성한 `NanumGothic SDF.asset` TMP 캐시 변경은 기능 범위에서 제외하고 정확한 파일만 복원했다.
+
 ## 미실행 검증과 사유
 
 - 전체 EditMode·PlayMode suite: 승인된 경량 절차에 따라 미실행
@@ -87,4 +96,5 @@
 
 | 버전 | 수정 시간 | 담당자 | 변경 내용 |
 |---|---|---|---|
+| 1.0.1 | 2026-08-09 00:50 KST | 이서영 | 최신 main 병합 정합, 화상 기대값 교정과 직접 영향 EditMode·PlayMode 재검증 결과 기록 |
 | 1.0.0 | 2026-08-09 00:14 KST | 이서영 | 5단계 보스 카드 패턴, 봉인·초기화 정책, Game HUD, 개발 Scene과 집중 검증 결과 기록 |

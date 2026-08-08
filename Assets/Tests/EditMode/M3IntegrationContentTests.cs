@@ -182,18 +182,18 @@ namespace Game.Tests.EditMode
             Assert.That(
                 catalog.TryGetAttackCard(StandardWeaponIds.Sniper, out CardData sniper),
                 Is.True);
-            Assert.That(sniper.Effects[0].BaseValue, Is.EqualTo(4));
+            Assert.That(sniper.Effects[0].BaseValue, Is.EqualTo(12));
             Assert.That(
                 catalog.TryGetAttackCard(StandardWeaponIds.Rifle, out CardData rifle),
                 Is.True);
-            Assert.That(rifle.Effects[0].BaseValue, Is.EqualTo(7));
+            Assert.That(rifle.Effects[0].BaseValue, Is.EqualTo(10));
             Assert.That(
                 catalog.TryGetAttackCard(
                     StandardWeaponIds.Flamethrower,
                     out CardData flamethrower),
                 Is.True);
             Assert.That(flamethrower.Effects, Has.Length.EqualTo(2));
-            Assert.That(flamethrower.Effects[0].BaseValue, Is.EqualTo(2));
+            Assert.That(flamethrower.Effects[0].BaseValue, Is.EqualTo(3));
             Assert.That(flamethrower.Effects[1].StatusEffectId,
                 Is.EqualTo(StatusEffects.BurnId));
             Assert.That(flamethrower.Effects[1].BaseValue, Is.Zero);

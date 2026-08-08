@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 2.1.0 |
-| 최종 수정일 | 2026-08-08 16:10 KST |
+| 버전 | 2.1.3 |
+| 최종 수정일 | 2026-08-09 00:50 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (보스 액션 행동·탄막 불변 및 액션 회귀 검토) |
@@ -669,10 +669,10 @@ PlayMode:
 | CORE-E-052 | 둔화 탄환 발사 | 발사 시점의 감소된 속도·피해를 스냅샷 |
 | CORE-E-053 | 발사 후 둔화 종료·재적용 | 이미 발사된 탄환의 속도·피해 불변 |
 | CORE-E-054 | 화상 재적용 | 적용량 합산, 최대 5, 부분 진행도 보존 |
-| CORE-E-055 | 화상 틱 | 현재 중첩의 2배 피해 후 중첩 1 감소 |
+| CORE-E-055 | 화상 틱 | 현재 중첩의 3배 피해 후 중첩 1 감소 |
 | CORE-E-056 | 화염 방패와 적 공격 | 타격 반응 해결 후 같은 적 행동 종료 화상 첫 틱 |
 | CORE-E-057 | 치명타와 화염 방패 반응 | 반응 해결 후 승패 확정, 동시 사망은 패배 |
-| CORE-E-058 | 기존 화상 3인 공격자의 화염 방패 반응 | 화상 2를 더해 5로 제한, 행동 종료 피해 10 후 화상 4 |
+| CORE-E-058 | 기존 화상 3인 공격자의 화염 방패 반응 | 화상 2를 더해 5로 제한, 행동 종료 피해 15 후 화상 4 |
 | CORE-E-059 | 수명 2단위 Block에 수명 1 일반 Block 획득 | Block 값 증가, 기존 부분 진행과 남은 수명 2단위 유지 |
 
 현재 필수 상태 이상은 둔화와 화상 2종이다. 대상이 적이면 기존 적 공격과
@@ -2141,10 +2141,10 @@ Window
 
 | ID | 테스트 | 기대 결과 |
 |---|---|---|
-| STATUS-E-010 | 적 대상 Burn의 적 행동 종료 | `Status`·`RespectBlock`으로 현재 중첩의 2배 피해 후 중첩 1 감소 |
-| STATUS-E-010A | 플레이어 대상 Burn의 턴 종료 요청 | 적 행동 전에 현재 중첩의 2배 피해 후 1 감소, 사망 시 적 행동 없음 |
+| STATUS-E-010 | 적 대상 Burn의 적 행동 종료 | `Status`·`RespectBlock`으로 현재 중첩의 3배 피해 후 중첩 1 감소 |
+| STATUS-E-010A | 플레이어 대상 Burn의 턴 종료 요청 | 적 행동 전에 현재 중첩의 3배 피해 후 1 감소, 사망 시 적 행동 없음 |
 | STATUS-E-010B | 적 행동이 플레이어에게 새 Burn 부여 | 같은 행동 직후 발동하지 않고 다음 플레이어 턴 종료에 첫 발동 |
-| STATUS-E-011 | 액션 3초 완료 | `Status`·`RespectBlock`으로 현재 중첩의 2배 피해 후 중첩 1 감소 |
+| STATUS-E-011 | 액션 3초 완료 | `Status`·`RespectBlock`으로 현재 중첩의 3배 피해 후 중첩 1 감소 |
 | STATUS-E-012 | 중첩 0 | 효과 제거 및 추가 피해 없음 |
 | STATUS-E-013 | 재적용 | 적용량 합산, 최대 5, `UnitProgressSeconds` 보존 |
 | STATUS-E-014 | Block 보유 | Block을 먼저 소모하고 남은 값만 체력 피해 |
@@ -2184,9 +2184,10 @@ Window
 | WEAPON-CARD-E-004 | null·blank ID | 오류 후 저격총(`weapon.sniper`)으로 복구 |
 | WEAPON-CARD-E-005 | 저격총 등록 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
 | WEAPON-CARD-E-006 | 저격총 매핑 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
-| WEAPON-CARD-E-010 | 저격총 snapshot | 현재 영구 덱의 슬롯이 비용 1·피해 4 저격총 카드로 치환 |
-| WEAPON-CARD-E-011 | 소총 snapshot | 프로필 슬롯 4장이 비용 1·피해 7 소총 카드로 치환 |
-| WEAPON-CARD-E-012 | 화염방사기 snapshot | 프로필 슬롯 4장이 비용 1·피해 2+화상 1 카드로 치환 |
+| WEAPON-CARD-E-010 | 저격총 snapshot | 현재 영구 덱의 슬롯이 비용 1·피해 12 저격총 카드로 치환 |
+| WEAPON-CARD-E-011 | 소총 snapshot | 프로필 슬롯 4장이 비용 1·피해 10 소총 카드로 치환 |
+| WEAPON-CARD-E-012 | 화염방사기 snapshot | 프로필 슬롯 4장이 비용 1·피해 3+화상 1 카드로 치환 |
+| WEAPON-CARD-E-012A | 샷건·유탄발사기·권총 snapshot | 비용 1·피해 9/15/5의 각 고유 카드로 치환하고 ID·태그·원화 참조 유지 |
 | WEAPON-CARD-E-013 | 영구 덱·출력 보존 | 입력 덱 불변, 출력 세션 덱의 비슬롯 참조·상대 순서와 원래 슬롯 위치를 유지하고 슬롯 참조만 교체 |
 | WEAPON-CARD-E-014 | 세션 중 장착 변경 | 현재 세션 불변, 다음 진입부터 새 카드 반영 |
 | WEAPON-CARD-E-015 | 슬롯 수 경계 | 시작 프로필 4장 미만은 실패, 런타임 1장 이상은 성공하고 0장은 실패, 총 덱 최소 없음 |
@@ -2194,7 +2195,7 @@ Window
 | WEAPON-CARD-E-017 | 보상 후보 | 기본 방어·슬롯·모든 기본 공격 계열을 제외하고 추가 드로우·둔화·신규 MVP 카드 10종의 정확한 12종 포함 |
 | WEAPON-CARD-E-018 | 카드 공격 전후 | 탄창·예비 탄약·재장전·쿨다운 불변 |
 | CARD-E-070 | 복합 효과 선검증 실패 | 에너지·카드 영역·체력·Block·상태 불변 |
-| CARD-E-071 | 화염 즉시 피해 후 생존 | 피해 2 후 화상 적용, 자원 정산 1회 |
+| CARD-E-071 | 화염 즉시 피해 후 생존 | 피해 3 후 화상 적용, 자원 정산 1회 |
 | CARD-E-072 | 화염 즉시 피해로 사망 | 화상 미적용, 자원 정산 1회 |
 | CARD-E-073 | 공격 해결 콜백 중 직접 덱 변이 시도 | 공개 덱 변이는 거절되고 바깥 카드 정산은 1회 완료 |
 | CARD-E-074 | `Dev_CardGame` 실제 입력 | TAB·적 선택·카드 버튼·턴 종료 후 다음 플레이어 턴 시작 |
@@ -2208,6 +2209,9 @@ Window
 | DAMAGE-E-007 | 사망·invalid 대상 Attack | 대상 상태 불변, 공격 시도 이벤트·가시 hook 0회, Resolver 실패 정책 일치 |
 | DAMAGE-E-008 | `DamageCause` 생략 호출 | 하위 호환 기본값 `Attack`, 공격 시도·가시 hook 1회 |
 | DAMAGE-E-009 | 완전 Block Attack 5 | `FinalDamage=5`, `BlockedDamage=5`, `HealthDamage=0`, 공격 시도·가시 hook 1회 |
+| DAMAGE-E-010 | 카드 고유 최종 배율 | 고정·Block·화상 공식의 카드 단계 계산 뒤 배율 적용·내림, `0`은 1로 호환 |
+| DAMAGE-E-011 | 잘못된 최종 배율·오버플로 | 음수·비유한 값·오버플로를 첫 상태 변경 전에 거부하고 전체 상태 불변 |
+| DAMAGE-E-012 | 카드 배율과 Slow 순서 | 카드 단계 내림 뒤 Slow 0.75를 별도로 적용해 내림 |
 
 | ID | 테스트 | 형태 | 기대 결과 |
 |---|---|---|---|
@@ -2219,13 +2223,14 @@ Window
 
 | ID | 테스트 | 기대 결과 |
 |---|---|---|
-| MVP-CARD-E-001 | 방패 밀치기 Block 5 | 피해 5, Block 5 유지 |
-| MVP-CARD-E-002 | 방패 던지기 Block 5 | 피해 7 시도 후 Block 0 |
+| MVP-CARD-E-001 | 방패 밀치기 Block 0/2/5/12 | 피해 3/5/8/15, Block 유지 |
+| MVP-CARD-E-002 | 방패 던지기 Block 1/2/5/12 | 피해 2/4/10/24 시도 후 Block 0 |
 | MVP-CARD-E-003 | 방패 던지기 Block 0 | 사용 거부, 에너지·손패·대상 불변 |
-| MVP-CARD-E-004 | 방탄판 강화 | Block 5와 선언 수명 2·획득 상한 12를 한 grant로 적용 |
+| MVP-CARD-E-004 | 방탄판 강화 | Block 5와 선언 수명 2를 상한 없이 한 grant로 적용 |
 | MVP-CARD-E-005 | 연료 투입 전 화상 snapshot | 첫 사용 드로우 0, 기존 화상 시 드로우 1 |
 | MVP-CARD-E-006 | 점화 | 직접 피해 후 즉시 화상, 중첩·부분 진행 불변 |
-| MVP-CARD-E-007 | 소각 | 화상 선소비 후 스택×5 피해, 방지되어도 복구 없음 |
+| MVP-CARD-E-007 | 소각 | 화상 선소비 후 1~5스택 피해 7/14/21/28/35, 방지되어도 복구 없음 |
+| MVP-CARD-E-007A | 소각 화상 5·플레이어 Slow 1 | 카드 피해 35 뒤 Slow 적용으로 26, 화상은 소비 |
 | MVP-CARD-E-008 | 화염 방패 다단·치명 공격 | 첫 타격 반응 1회, 같은 행동 종료 틱 후 결과 평가 |
 | MVP-CARD-E-009 | 화염 방패 0 피해·무적·완전 Block | 유효 Attack 시도에 모두 반응 |
 | MVP-CARD-E-010 | 적 행동 표시 순서 | Hit→Reaction→ActionEndStatus 불변 목록 |
@@ -2265,7 +2270,9 @@ Window
 | CARD-E-104 | 다단 행동 | 한 번 해결된 ordered `DamageResult`를 원래 순서로 반환 |
 | CARD-E-105 | 해결 전 오류 | 상태 불변과 안전한 카드 세션 중단 결과 |
 | CARD-E-106 | impact 이후 표시 실패 | 행동 재실행 없이 완료 경로 진행 |
-| CARD-E-107 | 카드 설명 Generator 기본 타입 | Damage·GainBlock·Draw·ApplyStatus 한글 형식과 효과 순서 일치 |
+| CARD-E-107 | 카드 설명 Generator 기본 타입 | Damage·GainBlock·Draw·ApplyStatus 한글 형식, 최종 피해·공식 내림, 효과 순서 일치 |
+| CARD-E-107A | 비기본 GainBlock 설명 | 방탄판 강화에 Block 5·상한 12·최소 수명 2가 모두 표시되고 기본 방어·티타늄 방패는 짧은 형식 유지 |
+| CARD-E-107B | 플레이 가능 카드 설명 전수 | 무기 6종과 지속 카드 13종의 실제 `Effects` 기반 설명 생성 성공, 대상·순서·상태·소비 누락 없음 |
 | CARD-E-108 | 상태 설명 inline Sprite | 내부 ID 대신 한글명과 대응 Sprite token 생성 |
 | CARD-E-109 | 소수 Duration 경계 | Resolver와 Generator가 같은 `ceil(Duration)` 턴 사용 |
 | CARD-E-110 | 미지원 `ModifyActionMode` | 의미 추측 없이 콘텐츠 검증 실패 |
@@ -2486,9 +2493,10 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 | DUNGEON-E-039 | 꺾쇠 순수 계산 | 플레이어→적 직선과 48px inset rect 교점, 적 방향 회전, collider bounds가 rect에 닿는 순간 숨김을 상하좌우·모서리에서 검증 |
 | DUNGEON-E-040 | 꺾쇠 중첩·설정 | 안정적인 적 ID 순서로 그대로 중첩하고 분산·군집 없음, 22px arm·4px 두께·64도·색/alpha·2px 외곽선의 중앙 설정 변경 반영 |
 | DUNGEON-E-041 | 벽 역할·theme 검증 | Basic~LargeHole이 `temple_wall_0..5`와 정확히 대응하고 누락·중복·순서 오류는 fail-fast |
-| DUNGEON-E-042 | 결정론적 벽 시각 계획 | 같은 plan·Seed·튜닝은 노후 군집, 벽 역할, 방향, 언더레이와 기둥 위치가 동일하며 배경·안개는 Basic만 사용 |
-| DUNGEON-E-043 | 확정 벽 튜닝 | 노후 24%, 4~8셀, 군집 5:3:1, 군집 밖 90:6:4, `LargeHoleCoverage=0.0005`, `PillarRoomCoverage=35%`를 적용하고 Crack·Moss는 cluster·군집 밖을 합친 역할별 4방향 연결 성분 최대 3셀, 큰 구멍은 4방향 비인접 |
-| DUNGEON-E-044 | 벽 geometry 불변 | 시각 계획 전후 floor/wall/walkable/pit/내부 장애물·예약 셀과 Collider snapshot이 동일 |
+| DUNGEON-E-042 | 결정론적 벽 시각 계획 | 같은 plan·Seed·튜닝은 노후 군집, 장애물별 콘셉트·역할, 방향 metadata, 특수 역할, 언더레이와 identity transform이 동일하며 배경·안개는 Basic만 사용 |
+| DUNGEON-E-043 | 확정 벽 튜닝·콘셉트 | 외곽 노후 24%, 4~8셀, 군집 5:3:1, 군집 밖 90:6:4와 `LargeHoleCoverage=0.0005`를 유지하고 내부 장애물 콘셉트 40:30:30 및 역할 표 80:12:8·30:60:10·30:10:60을 적용하며 주 역할 strict plurality와 Basic·Crack·Moss 전용을 검증 |
+| DUNGEON-E-044 | 벽 geometry 불변 | 시각 계획 전후 floor/wall/walkable/pit/내부 장애물·예약 셀, topology, door blocker와 wall Collider snapshot이 동일 |
+| DUNGEON-E-045 | 벽 identity·특수 역할 적격성 | 모든 Backdrop·방·통로·내부 장애물 벽의 right/up basis는 world right/up이고 음수 scale이 없으며, Collapsed는 inward North 하단, LargeHole은 inward South 상단에만 존재하고 East·West·null·door 제외 셀에는 둘 다 없음 |
 
 ### 39.2 PlayMode와 수동 Gate
 
@@ -2556,19 +2564,22 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 
 ### 39.3 Temple 벽 시각 다양화 Gate
 
-- `ProceduralWallVisualPolicyTests`는 역할 매핑·구성 오류·결정성·군집·희소 큰 구멍·기둥과
-  geometry 불변을 검증한다. 고정 Seed 42 기본 튜닝은 큰 구멍 하나가 선택되고 서로
-  인접하지 않는 경계 fixture를 포함한다.
-- `ProceduralLevelGeometryPlayModeTests`는 북·서 wall의 반대편 opening 보정에서 벽 진행
-  방향을 보존하고 남·동 wall의 기존 방향을 회귀하지 않는지, 네 방향 Collapsed·LargeHole의
-  열린 면과 같은 벽면 Basic wall의 full right/up/anchor basis 일치, Collapsed underlay의
-  world X/Y basis 유지와 무회전·무반사, `WallUnderlayTilemap` sorting `-5`와 wall `-4`의
-  순서, Tilemap·Collider geometry 불변을 검증한다.
-- 실제 `Game.unity` Seed 42에서 여섯 벽 역할의 참조·타일 수, 언더레이 수, 누락 참조와
-  Console 오류를 확인한다.
-- 1280×720과 1920×1080 캡처에서 한 화면의 큰 구멍이 최대 하나로 보이는지, 통행 가능한
-  틈으로 오인되지 않는지, 노후 군집의 가독성, clipping·누락 참조·방향 seam이 없는지를
-  수동 검토한다. 이는 수동 시각 인수 기준이며 viewport나 거리에 따른 자동 배치 규칙이 아니다.
+- `ProceduralWallVisualPolicyTests`는 역할 매핑·구성 오류·결정성·외곽 군집·희소 큰 구멍,
+  네 지원 크기의 내부 장애물 콘셉트와 strict plurality를 검증한다. 강제 역할 fixture는
+  내부 장애물에 Basic·Crack·Moss만 존재하고 Pillar·Collapsed·LargeHole이 없음을 확인한다.
+- 같은 fixture에서 모든 결정의 quarter turn은 0이어야 한다. Collapsed는 inward North,
+  LargeHole은 inward South에서만 허용하며 East·West·null과 door 제외 셀에는 둘 다 없어야 한다.
+  LargeHole 목표는 기존 전체 방향 안전 후보 분모로 계산하고 South 비인접 가용량이 충분하면
+  정확히 채우며 부족하면 가용량에서 멈춘다.
+- `ProceduralLevelGeometryPlayModeTests`는 모든 wall과 Backdrop의 local right/up이 world
+  right/up과 같고 reflection이 없으며 기존 sprite-center anchor translation을 유지하는지
+  검증한다. Collapsed underlay도 identity이고 셀 집합은 최종 Collapsed와 정확히 같아야 한다.
+  `WallUnderlayTilemap` sorting `-5`와 wall `-4`, Tilemap 셀, pit·door·Collider snapshot은 유지한다.
+- 실제 `Game.unity` 진입 경로가 기존 theme와 materializer를 통해 새 정책을 소비하고
+  여섯 역할 참조, 언더레이, 누락 참조와 Console 오류가 없는지 확인한다. 직렬화 변경은 만들지 않는다.
+- 대표 고정 Seed에서 Basic·Crack·Moss 중심 내부 장애물, Backdrop·방·직선 및 dogleg 통로·door
+  접합·오목 경계, South 상단 LargeHole과 North 하단 Collapsed 관찰 위치를 기록한다. 최종 미감은
+  사용자가 일반 Game 카메라와 close crop으로 판정하며 자동 검증 결과로 시각 통과를 대신하지 않는다.
 - Web 빌드·브라우저 검증은 명시적 요청이 없으면 실행하지 않으며 이 기능의 완료 Gate에
   포함하지 않는다.
 
@@ -2651,7 +2662,13 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 2.1.3 | 2026-08-09 00:50 KST | 보스 카드 패턴 검증과 최신 카드 피해·효과·Temple 검증 변경 이력의 병합 정합 | 이서영 |
 | 2.1.0 | 2026-08-08 16:10 KST | 보스 5단계 exact 콘텐츠·schema·rollback·봉인·커서·HUD·Game 경로와 액션 행동·탄막 불변 회귀 검증 행렬 추가 | 이서영 |
+| 2.1.1 | 2026-08-08 21:05 KST | 방패 밀치기·방패 던지기 단일 산식과 새 경계값 검증 계약 반영 | 이서영 |
+| 2.1.2 | 2026-08-08 22:10 KST | 소각 소비 화상당 7 피해와 방탄판 강화 무상한 획득 검증 계약 반영 | 이서영 |
+| 2.1.0 | 2026-08-08 19:30 KST | 카드 공격 13종 수치·단계별 내림·오버플로 원자성, 화상 중첩당 3 피해, 19종 설명·방탄판 강화 전수 검증 계약 추가 | 이서영 |
+| 2.0.1 | 2026-08-08 14:14 KST | 미니맵 최종 인수 Gate와 Temple 내부 장애물 콘셉트·identity·특수 역할 방향 회귀 Gate의 병합 정합 | 이서영 |
+| 1.10.0 | 2026-08-08 12:41 KST | 내부 장애물 콘셉트·strict plurality, 전체 벽 identity, North Collapsed·South LargeHole와 geometry·door·Collider 회귀 Gate 반영 | 이서영 |
 | 2.0.0 | 2026-08-08 07:50 KST | 카드 제거 최신 회귀 계약 위에 visited 1-hop frontier와 preview edge privacy, 보스·안전 상자 이미지, `ActiveRoom` 수명 및 Game 최종 인수 Gate 통합 | 이서영 |
 | 1.9.5 | 2026-08-08 03:28 KST | 신규 총기 기본 공격 3종을 포함한 원화 13종·실제 플레이 19종 계약과 카드 제거 production CardView Variant·중복 인스턴스·반응형 Grid·비적격·25장 확장 검증 추가 | 이서영 |
 | 1.9.4 | 2026-08-08 03:12 KST | 카드 제거·6종 매핑과 Temple 벽 basis·underlay 회귀 검증 계약의 병합 정합 | 이서영 |

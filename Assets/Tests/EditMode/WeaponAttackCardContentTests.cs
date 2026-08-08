@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using Game.Cards;
 using Game.Core.Runtime;
+using Game.Weapons;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -30,6 +31,8 @@ namespace Game.Tests.EditMode
                 CardsFolder + "card.basic_attack.shotgun.asset");
             CardData grenadeLauncher = Load<CardData>(
                 CardsFolder + "card.basic_attack.grenade_launcher.asset");
+            CardData handgun = Load<CardData>(
+                CardsFolder + "card.basic_attack.handgun.asset");
             CardEffectData sniperDamage = Load<CardEffectData>(
                 EffectsFolder + "card.basic_attack.sniper.damage.asset");
             CardEffectData rifleDamage = Load<CardEffectData>(
@@ -42,38 +45,52 @@ namespace Game.Tests.EditMode
                 EffectsFolder + "card.basic_attack.shotgun.damage.asset");
             CardEffectData grenadeLauncherDamage = Load<CardEffectData>(
                 EffectsFolder + "card.basic_attack.grenade_launcher.damage.asset");
+            CardEffectData handgunDamage = Load<CardEffectData>(
+                EffectsFolder + "card.basic_attack.handgun.damage.asset");
 
             AssertBaseCard(
                 sniper,
                 "card.basic_attack.sniper",
                 "저격 사격",
+                StandardWeaponIds.Sniper,
                 expectedEffectCount: 1);
             AssertBaseCard(
                 rifle,
                 "card.basic_attack.rifle",
                 "소총 사격",
+                StandardWeaponIds.Rifle,
                 expectedEffectCount: 1);
             AssertBaseCard(
                 flamethrower,
                 "card.basic_attack.flamethrower",
                 "화염 방사",
+                StandardWeaponIds.Flamethrower,
                 expectedEffectCount: 2);
             AssertBaseCard(
                 shotgun,
                 "card.basic_attack.shotgun",
                 "샷건 사격",
+                StandardWeaponIds.Shotgun,
                 expectedEffectCount: 1);
             AssertBaseCard(
                 grenadeLauncher,
                 "card.basic_attack.grenade_launcher",
                 "유탄 사격",
+                StandardWeaponIds.GrenadeLauncher,
+                expectedEffectCount: 1);
+            AssertBaseCard(
+                handgun,
+                "card.basic_attack.handgun",
+                "권총 사격",
+                StandardWeaponIds.Handgun,
                 expectedEffectCount: 1);
 
-            AssertDamageEffect(sniperDamage, expectedDamage: 4);
-            AssertDamageEffect(rifleDamage, expectedDamage: 7);
-            AssertDamageEffect(flamethrowerDamage, expectedDamage: 2);
-            AssertDamageEffect(shotgunDamage, expectedDamage: 6);
-            AssertDamageEffect(grenadeLauncherDamage, expectedDamage: 5);
+            AssertDamageEffect(sniperDamage, expectedDamage: 12);
+            AssertDamageEffect(rifleDamage, expectedDamage: 10);
+            AssertDamageEffect(flamethrowerDamage, expectedDamage: 3);
+            AssertDamageEffect(shotgunDamage, expectedDamage: 9);
+            AssertDamageEffect(grenadeLauncherDamage, expectedDamage: 15);
+            AssertDamageEffect(handgunDamage, expectedDamage: 5);
             AssertBurnEffect(flamethrowerBurn);
 
             Assert.That(sniper.Effects[0], Is.SameAs(sniperDamage));
@@ -84,6 +101,8 @@ namespace Game.Tests.EditMode
                 "Flamethrower must apply burn after immediate damage.");
             Assert.That(shotgun.Effects[0], Is.SameAs(shotgunDamage));
             Assert.That(grenadeLauncher.Effects[0], Is.SameAs(grenadeLauncherDamage));
+            Assert.That(handgun.Effects[0], Is.SameAs(handgunDamage));
+            Assert.That(handgunDamage, Is.Not.SameAs(sniperDamage));
 
             var distinctAssets = new HashSet<Object>
             {
@@ -92,21 +111,55 @@ namespace Game.Tests.EditMode
                 flamethrower,
                 shotgun,
                 grenadeLauncher,
+                handgun,
                 sniperDamage,
                 rifleDamage,
                 flamethrowerDamage,
                 flamethrowerBurn,
                 shotgunDamage,
-                grenadeLauncherDamage
+                grenadeLauncherDamage,
+                handgunDamage
             };
-            Assert.That(distinctAssets, Has.Count.EqualTo(11),
+            Assert.That(distinctAssets, Has.Count.EqualTo(13),
                 "Each card and effect must be a distinct persistent asset.");
+
+            BasicAttackCardCatalog catalog = Load<BasicAttackCardCatalog>(
+                CardsFolder + "BasicAttackCardCatalog.asset");
+            Assert.That(catalog.WeaponMappings, Has.Length.EqualTo(6));
+            string[] expectedWeaponIds =
+            {
+                StandardWeaponIds.Sniper,
+                StandardWeaponIds.Rifle,
+                StandardWeaponIds.Flamethrower,
+                StandardWeaponIds.Shotgun,
+                StandardWeaponIds.GrenadeLauncher,
+                StandardWeaponIds.Handgun
+            };
+            CardData[] expectedCards =
+            {
+                sniper,
+                rifle,
+                flamethrower,
+                shotgun,
+                grenadeLauncher,
+                handgun
+            };
+            for (int index = 0; index < expectedWeaponIds.Length; index++)
+            {
+                Assert.That(
+                    catalog.WeaponMappings[index].WeaponId,
+                    Is.EqualTo(expectedWeaponIds[index]));
+                Assert.That(
+                    catalog.WeaponMappings[index].AttackCard,
+                    Is.SameAs(expectedCards[index]));
+            }
         }
 
         private static void AssertBaseCard(
             CardData card,
             string expectedId,
             string expectedDisplayName,
+            string expectedWeaponTag,
             int expectedEffectCount)
         {
             Assert.That(card.TryValidate(out string error), Is.True, error);
@@ -116,6 +169,8 @@ namespace Game.Tests.EditMode
             Assert.That(card.CardType, Is.EqualTo(CardType.Attack));
             Assert.That(card.TargetType, Is.EqualTo(CardTargetType.SingleEnemy));
             Assert.That(card.Effects, Has.Length.EqualTo(expectedEffectCount));
+            Assert.That(card.Tags, Is.EqualTo(new[] { expectedWeaponTag }));
+            Assert.That(card.Artwork, Is.Not.Null);
         }
 
         private static void AssertDamageEffect(
@@ -127,6 +182,7 @@ namespace Game.Tests.EditMode
             Assert.That(effect.TargetRule,
                 Is.EqualTo(CardTargetRule.SelectedTarget));
             Assert.That(effect.BaseValue, Is.EqualTo(expectedDamage));
+            Assert.That(effect.FinalDamageMultiplier, Is.EqualTo(1f));
             Assert.That(effect.Duration, Is.Zero);
             Assert.That(effect.StackCount, Is.EqualTo(1));
             Assert.That(effect.StatusEffectId, Is.Null.Or.Empty);

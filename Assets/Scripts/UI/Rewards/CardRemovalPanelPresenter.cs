@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Game.Cards;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace Game.UI.Rewards
@@ -39,6 +40,7 @@ namespace Game.UI.Rewards
         private bool _isOverlayOpen;
         private bool _inputLatched;
         private bool _listenersRegistered;
+        private bool _navigationFocusActivated;
         private int _columnCount = 1;
 
         public bool Initialize(
@@ -119,6 +121,7 @@ namespace Game.UI.Rewards
             _visibleEntryCount = entries.Count;
             _isOverlayOpen = true;
             _inputLatched = false;
+            _navigationFocusActivated = false;
             gameObject.SetActive(true);
             _failureBanner.SetActive(false);
             _selectionPanel.SetActive(true);
@@ -152,7 +155,7 @@ namespace Game.UI.Rewards
             }
 
             ApplyResponsiveLayout();
-            SelectFirstEligible();
+            ClearSelection();
             return true;
         }
 
@@ -166,6 +169,7 @@ namespace Game.UI.Rewards
             _visibleEntryCount = 0;
             _isOverlayOpen = false;
             _inputLatched = false;
+            _navigationFocusActivated = false;
 
             if (_entries != null)
             {
@@ -202,6 +206,7 @@ namespace Game.UI.Rewards
 
             _isOverlayOpen = false;
             _inputLatched = false;
+            _navigationFocusActivated = false;
             if (_selectionPanel != null)
             {
                 _selectionPanel.SetActive(false);
@@ -255,6 +260,22 @@ namespace Game.UI.Rewards
                 return;
             }
 
+            if (!_navigationFocusActivated)
+            {
+                if (WasCancelPressedThisFrame())
+                {
+                    CancelOverlay();
+                    return;
+                }
+
+                if (!WasNavigationPressedThisFrame())
+                {
+                    return;
+                }
+
+                _navigationFocusActivated = true;
+            }
+
             EnsureFocusInsideActivePanel();
             EnsureFocusedEntryVisible();
         }
@@ -287,7 +308,15 @@ namespace Game.UI.Rewards
             _confirmationText.text =
                 $"'{card.DisplayName}' 카드를 영구 제거하시겠습니까?";
             ConfigureConfirmationNavigation();
-            Select(_confirmButton);
+            if (_navigationFocusActivated)
+            {
+                Select(_confirmButton);
+            }
+            else
+            {
+                ClearSelection();
+            }
+
             _onConfirmationStarted?.Invoke();
         }
 
@@ -683,6 +712,47 @@ namespace Game.UI.Rewards
             }
 
             EventSystem.current.SetSelectedGameObject(selectable.gameObject);
+        }
+
+        private static void ClearSelection()
+        {
+            EventSystem.current?.SetSelectedGameObject(null);
+        }
+
+        private static bool WasNavigationPressedThisFrame()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null
+                && (keyboard.leftArrowKey.wasPressedThisFrame
+                    || keyboard.rightArrowKey.wasPressedThisFrame
+                    || keyboard.upArrowKey.wasPressedThisFrame
+                    || keyboard.downArrowKey.wasPressedThisFrame
+                    || keyboard.aKey.wasPressedThisFrame
+                    || keyboard.dKey.wasPressedThisFrame
+                    || keyboard.wKey.wasPressedThisFrame
+                    || keyboard.sKey.wasPressedThisFrame))
+            {
+                return true;
+            }
+
+            Gamepad gamepad = Gamepad.current;
+            return gamepad != null
+                && (gamepad.dpad.left.wasPressedThisFrame
+                    || gamepad.dpad.right.wasPressedThisFrame
+                    || gamepad.dpad.up.wasPressedThisFrame
+                    || gamepad.dpad.down.wasPressedThisFrame);
+        }
+
+        private static bool WasCancelPressedThisFrame()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+            {
+                return true;
+            }
+
+            Gamepad gamepad = Gamepad.current;
+            return gamepad != null && gamepad.buttonEast.wasPressedThisFrame;
         }
 
         private static string SanitizeFailureMessage(string message)

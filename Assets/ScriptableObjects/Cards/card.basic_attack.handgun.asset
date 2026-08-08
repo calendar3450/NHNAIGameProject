@@ -13,13 +13,13 @@ MonoBehaviour:
   m_Name: card.basic_attack.handgun
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.basic_attack.handgun
-  DisplayName: "권총 사격"
-  Description: "적에게 피해 4를 줍니다."
+  DisplayName: "\uAD8C\uCD1D \uC0AC\uACA9"
+  Description: "\uC801\uC5D0\uAC8C 5 \uD53C\uD574\uB97C \uC90D\uB2C8\uB2E4."
   Cost: 1
   CardType: 0
   TargetType: 0
   Effects:
-  - {fileID: 11400000, guid: 59c010043ad79964c8f64e3085bb88cc, type: 2}
+  - {fileID: 11400000, guid: ab759c042c29d914c8986253f61f4c00, type: 2}
   Rarity: 0
   Tags:
   - weapon.handgun

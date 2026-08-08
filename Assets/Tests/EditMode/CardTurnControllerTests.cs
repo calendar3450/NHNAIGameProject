@@ -94,7 +94,7 @@ namespace Game.Tests.EditMode
             Assert.That(
                 resolutionOrder,
                 Is.EqualTo(new[] { "enemy-action", "burn" }));
-            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(96));
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(94));
             Assert.That(fixture.Enemy.StatusEffects[0].StackCount, Is.EqualTo(1));
         }
 
