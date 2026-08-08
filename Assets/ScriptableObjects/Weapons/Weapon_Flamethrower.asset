@@ -16,10 +16,10 @@ MonoBehaviour:
   DisplayName: "\uD654\uC5FC\uBC29\uC0AC\uAE30"
   Damage: 2
   FireRate: 10
-  ProjectileSpeed: 6
+  ProjectileSpeed: 9
   Spread: 8
   MagazineCapacity: 60
-  MaxReserveAmmo: 500
+  MaxReserveAmmo: 1500
   ReloadTime: 2
   ProjectilePrefab: {fileID: 0}
   ProjectileVisual:

@@ -22,7 +22,7 @@ MonoBehaviour:
   DetonationDistance: 7
   ExplosionRadius: 1.6
   MagazineCapacity: 6
-  MaxReserveAmmo: 30
+  MaxReserveAmmo: 90
   ReloadTime: 2
   ProjectilePrefab: {fileID: 0}
   ProjectileVisual:

@@ -20,7 +20,7 @@ MonoBehaviour:
   Spread: 0
   PierceCount: 2
   MagazineCapacity: 5
-  MaxReserveAmmo: 64
+  MaxReserveAmmo: 192
   ReloadTime: 2.5
   ProjectilePrefab: {fileID: 0}
   ProjectileVisual:

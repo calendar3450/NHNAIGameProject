@@ -26,7 +26,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: a4b0eb2a259f74549b254687b2007b4c, type: 2}
   - {fileID: 11400000, guid: fedeeb812cdc2574aa0de706399b165b, type: 2}
   - {fileID: 11400000, guid: 20791935283ab064eb4b9f8b87b84dfb, type: 2}
-  CardProbability: 0.95
+  CardProbability: 0.75
   SlotCount: 3
   GunPool:
   - {fileID: 11400000, guid: 924ec647da9a9f045a703592fad330b5, type: 2}
