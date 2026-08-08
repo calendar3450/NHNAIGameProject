@@ -7,31 +7,42 @@ namespace Game.GameFlow
     /// </summary>
     public enum TutorialPromptInput
     {
-        MoveKey,      // W/A/S/D 아무 키
-        RightClick,   // 대시
-        LeftClick,    // 사격
-        ReloadKey,    // R
-        TabKey        // 카드 모드 전환
+        MoveKey,       // W/A/S/D 아무 키
+        RightClick,    // 대시
+        LeftClick,     // 사격
+        ReloadKey,     // R
+        TabKey,        // 카드 모드 전환
+        AutoAdvance,   // 입력 없음 — 시간 경과(AutoAdvanceSeconds)로만 넘어가는 설명 프롬프트
+        CardPlayed,    // 카드 모드: 카드 1장 사용 성공 (OnCardPlayed)
+        TurnCompleted  // 카드 모드: 턴 종료 → 적 행동까지 완료 (OnTurnCompleted)
     }
 
     /// <summary>화면 중앙에 띄우는 "이 키를 눌러보세요" 안내 한 건. 게임 속도는 건드리지 않는다.</summary>
     public sealed class TutorialPrompt
     {
-        public TutorialPrompt(string keyLabel, string message, TutorialPromptInput input)
+        public TutorialPrompt(
+            string keyLabel,
+            string message,
+            TutorialPromptInput input,
+            float autoAdvanceSeconds = 0f)
         {
             KeyLabel = keyLabel;
             Message = message;
             Input = input;
+            AutoAdvanceSeconds = autoAdvanceSeconds;
         }
 
-        /// <summary>강조 표시할 키 이름 (예: "W A S D", "마우스 좌클릭").</summary>
+        /// <summary>강조 표시할 키·행동 이름 (예: "W A S D", "카드 클릭").</summary>
         public string KeyLabel { get; }
 
         /// <summary>키 아래에 붙는 행동 설명.</summary>
         public string Message { get; }
 
-        /// <summary>이 입력이 실제로 눌리면 프롬프트가 완료된다.</summary>
+        /// <summary>이 입력이 실제로 눌리면(또는 해당 이벤트가 일어나면) 프롬프트가 완료된다.</summary>
         public TutorialPromptInput Input { get; }
+
+        /// <summary>0보다 크면 이 시간(초)이 지났을 때 완료 없이 다음 프롬프트로 넘어간다.</summary>
+        public float AutoAdvanceSeconds { get; }
     }
 
     /// <summary>
@@ -43,6 +54,7 @@ namespace Game.GameFlow
     {
         private readonly Queue<TutorialPrompt> _pending = new Queue<TutorialPrompt>();
         private readonly HashSet<TutorialStep> _enqueuedSteps = new HashSet<TutorialStep>();
+        private bool _cardBasicsEnqueued;
 
         public bool HasPrompt => _pending.Count > 0;
 
@@ -74,10 +86,48 @@ namespace Game.GameFlow
             return true;
         }
 
+        /// <summary>
+        /// 첫 카드 모드 진입 시 카드 전투 기초 체인(의도 보기 → 카드 사용 → 턴 종료)을
+        /// 큐에 넣는다. 카드 모드가 화면을 차지한 상태이므로, 대기 중이던 이전 무대의
+        /// 프롬프트는 버려서 카드 안내가 바로 머리에 오게 한다. 두 번째 진입부터는 false.
+        /// </summary>
+        public bool TryEnqueueCardModeBasics()
+        {
+            if (_cardBasicsEnqueued)
+            {
+                return false;
+            }
+
+            _cardBasicsEnqueued = true;
+            _pending.Clear();
+            _pending.Enqueue(new TutorialPrompt(
+                "적 의도", "적의 의도 아이콘은 다음 턴 행동 예고예요 — 보고 대응하세요",
+                TutorialPromptInput.AutoAdvance, autoAdvanceSeconds: 6f));
+            _pending.Enqueue(new TutorialPrompt(
+                "카드 클릭", "카드를 클릭해 사용해 보세요 — 카드마다 에너지를 소모해요",
+                TutorialPromptInput.CardPlayed));
+            _pending.Enqueue(new TutorialPrompt(
+                "턴 종료", "카드를 다 썼으면 턴 종료를 누르세요 — 적이 예고한 행동을 실행해요",
+                TutorialPromptInput.TurnCompleted));
+            return true;
+        }
+
         /// <summary>현재 프롬프트가 기다리던 입력이면 완료 처리하고 true.</summary>
         public bool NotifyInput(TutorialPromptInput input)
         {
             if (_pending.Count == 0 || _pending.Peek().Input != input)
+            {
+                return false;
+            }
+
+            _pending.Dequeue();
+            return true;
+        }
+
+        /// <summary>현재 프롬프트를 완료 없이 넘긴다 (AutoAdvance 시간 경과). 넘겼으면 true.</summary>
+        public bool AdvanceCurrent()
+        {
+            if (_pending.Count == 0)
             {
                 return false;
             }
