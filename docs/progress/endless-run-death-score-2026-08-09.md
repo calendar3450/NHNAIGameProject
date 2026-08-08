@@ -2,11 +2,11 @@
 
 ## 문서 정보
 
-- 문서 상태: 구현 및 변경 범위 중심 루트 검증 완료, 최종 Game E2E 미실행
-- 버전: 0.1.0
+- 문서 상태: 최신 main 통합 및 충돌 영향 범위 루트 재검증 완료, 최종 Game E2E 미실행
+- 버전: 0.2.0
 - 큰 기능: 무한 런·사망 점수
 - 최초 작성일: 2026-08-09
-- 최종 수정 시간: 2026-08-09 03:09 KST
+- 최종 수정 시간: 2026-08-09 04:56 KST
 - 담당자: 이서영
 - 필수 공유 대상: 민정기
 - 관련 브랜치 또는 작업 범위: `feature/endless-run-death-score`, 기본 무한 런·층 전환·난이도 배율·사망 점수·로컬 최고 기록·결과 UI
@@ -26,6 +26,8 @@
 
 - `Assets/ScriptableObjects/GameFlow/EndlessRunBalanceSettings.asset`을 생성하고 `Assets/Scenes/Game.unity`의 `/Systems/EndlessRunFlowController`에 연결했다.
 - 같은 controller의 `TimeScaleController` 참조와 GameOver 결과 요약, 점수 분해, 최고 기록, 저장 실패, 완료 층 `ScrollRect`와 row template 참조를 확인했다.
+- 최신 `main` `2b65e5f`의 전투 힌트 UI Scene 변경과 충돌한 `Game.unity`는 main Scene을 기준으로 `EndlessRunSceneSetup`을 다시 실행해 의미 병합했다. `TargetSelectPrompt`, `ActionModeHint`, `EndlessRunResults`, `CompletedFloorScroll`, `FloorRowTemplate`과 각 controller 참조가 한 Scene에 함께 존재한다.
+- `PauseMenuController`는 main의 대상 선택 ESC 소비 가드와 Endless의 사망 후 런 포기 방지 가드를 모두 유지한다. `_battleMode`는 `/Systems/BattleModeController`를 참조한다.
 - 최종 Editor는 Unity 6000.5.4f1, PID 15020, 프로젝트 `C:\UnityProject\NHNAIGameProject`에 연결됐다. `Game.unity`는 active·loaded·dirty false, Play Mode stopped 상태다.
 
 ## 현재 자동 검증
@@ -37,6 +39,10 @@
   - `GameOverFlowPlayModeTests` 3: 사망 봉인/지연 표시, 실제 Game 결과 UI의 성공·저장 실패·빈 층·row 정리·버튼 latch, stale defeat generation 거부.
 - 리뷰 수정 뒤 직접 영향 테스트는 `RoomBattleTrackerTests` 17/17과 `GameOverFlowPlayModeTests` 3/3으로 재통과했다.
 - 최종 Console 조회에는 실제 `Error` 또는 `Exception` 항목이 없었다. PlayMode Scene 교체 중 발생한 AudioListener 중복 메시지는 일반 Log로 남았으며 테스트 실패를 만들지 않았다.
+- 최신 main 통합 뒤 충돌 영향 범위를 현재 checkout에서 다시 검증했다. Unity compile은 `completed` 뒤 최종 `up_to_date`, Console Error/Warning은 0/0이다.
+  - EditMode 36/36: `RoomBattleTrackerTests` 17, `ProceduralLevelSceneStructureTests` 4, `TutorialPromptQueueTests` 15.
+  - PlayMode 3/3: `GameOverFlowPlayModeTests` 3.
+  - Pipeline serialized-field 조회로 Endless balance/TimeScale, BattleMode target/action hint, PauseMenu battle/battleMode, GameOver row template 참조가 모두 non-null임을 확인했다.
 
 ## 코드 리뷰 결과
 
@@ -56,3 +62,4 @@
 | 버전 | 수정 시간 | 담당자 | 변경 내용 |
 |---|---|---|---|
 | 0.1.0 | 2026-08-09 03:09 KST | 이서영 | 무한 런·사망 점수 구현, Scene 연결, 집중 검증, 리뷰와 잔여 위험 기록 |
+| 0.2.0 | 2026-08-09 04:56 KST | 이서영 | 최신 main 전투 힌트 UI와 Game Scene 의미 병합, PauseMenu 양쪽 가드 보존, 충돌 영향 범위 39/39 재검증 |

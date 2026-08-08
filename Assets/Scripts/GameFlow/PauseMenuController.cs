@@ -36,6 +36,9 @@ namespace Game.GameFlow
         [Tooltip("사망(게임 오버) 이후 일시정지를 막기 위한 참조 — 비우면 항상 허용")]
         [SerializeField] private ActionBattleController _battle;
 
+        [Tooltip("대상 선택 중 ESC는 선택 취소로 소비 — 그 프레임엔 일시정지를 열지 않는다 (비우면 항상 허용)")]
+        [SerializeField] private BattleModeController _battleMode;
+
         [Tooltip("창 포커스를 잃으면(다른 앱·페이지 클릭 등) 자동 일시정지")]
         [SerializeField] private bool _pauseOnFocusLoss = true;
 
@@ -90,10 +93,22 @@ namespace Game.GameFlow
                 return;
             }
 
-            if (escapePressed)
+            if (escapePressed && !IsEscapeConsumedByTargetSelection())
             {
                 Pause();
             }
+        }
+
+        /// <summary>
+        /// 대상 선택 페이즈의 ESC는 '선택 취소' 입력이다 — 같은 프레임에 일시정지까지
+        /// 열리면 안 된다. 두 컨트롤러의 Update 실행 순서와 무관하게 막기 위해
+        /// 페이즈 상태와 소비 기록을 모두 본다.
+        /// </summary>
+        private bool IsEscapeConsumedByTargetSelection()
+        {
+            return _battleMode != null
+                && (_battleMode.IsSelectingTarget
+                    || _battleMode.ConsumedEscapeThisFrame);
         }
 
         private void OnApplicationFocus(bool hasFocus)

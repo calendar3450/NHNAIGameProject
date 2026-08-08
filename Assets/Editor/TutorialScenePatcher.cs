@@ -34,10 +34,31 @@ namespace Game.EditorTools
             "Assets/ScriptableObjects/Weapons/Weapon_Pistol.asset";
         private const string PistolHandSpritePath = "Assets/Art/Sprites/Weapons/pistol.png";
         private const string ActionHudArtRoot = "Assets/Art/UI/ActionHud";
-        private const string BannerObjectName = "TutorialBannerText";
+        private const string LegacyBannerObjectName = "TutorialBannerText";
+        private const string BannerObjectName = "TutorialBanner";
         private const string FlowObjectName = "TutorialFlow";
         private const string PromptPanelName = "TutorialPromptPanel";
         private const string PromptTextName = "PromptText";
+        private const string PauseMenuPanelName = "PauseMenuPanel";
+        private const string RoundedSpritePath = "UI/Skin/UISprite.psd";
+
+        // 전투 힌트 UI(TargetSelectPromptSceneSetup)와 같은 디자인 토큰
+        private static readonly Color MessageColor =
+            new Color(0.937f, 0.910f, 0.855f, 1f);          // #EFE8DA
+        private static readonly Color SubduedColor =
+            new Color(0.541f, 0.514f, 0.471f, 1f);          // #8A8378
+        private static readonly Color OrnamentColor =
+            new Color(0.353f, 0.329f, 0.294f, 1f);          // #5A544B
+        private static readonly Color RibbonBorderColor =
+            new Color(0.247f, 0.227f, 0.200f, 1f);          // #3F3A33
+        private static readonly Color RibbonFillColor =
+            new Color(0.028f, 0.025f, 0.020f, 0.88f);
+        private static readonly Color KeycapBorderColor =
+            new Color(0.420f, 0.396f, 0.361f, 1f);          // #6B655C
+        private static readonly Color KeycapFillColor =
+            new Color(0.078f, 0.071f, 0.059f, 1f);
+        private static readonly Color KeycapTextColor =
+            new Color(0.812f, 0.784f, 0.741f, 1f);          // #CFC8BD
 
         /// <summary>
         /// 튜토리얼 1회 완료(또는 T 스킵) 기록을 지운다 — 다음 플레이에서 배너가 다시 나온다.
@@ -87,16 +108,22 @@ namespace Game.EditorTools
             Scene scene = OpenScene(scenePath);
 
             ActionBattleController battle = FindSingle<ActionBattleController>(scene);
+            BattleModeController modeController =
+                FindSingle<BattleModeController>(scene);
             Room[] rooms = ReadBattleRooms(battle);
             ActionHudPresenter hud = FindSingle<ActionHudPresenter>(scene);
             TMP_FontAsset koreanFont = LoadKoreanFont();
-            TMP_Text banner = EnsureBanner(hud.gameObject, koreanFont);
+            TutorialBannerView bannerView =
+                EnsureBannerRibbon(hud.gameObject, koreanFont);
             EnsurePromptPanel(hud.gameObject, koreanFont,
                 out GameObject promptRoot, out TMP_Text promptText);
             TutorialFlowController flow = EnsureFlowController(scene);
 
             var serialized = new SerializedObject(flow);
             serialized.FindProperty("_battle").objectReferenceValue = battle;
+            // 카드 모드 기초 프롬프트용 세션 관찰 대상 — 미배선이면 카드 안내가 나오지 않는다.
+            serialized.FindProperty("_modeController").objectReferenceValue =
+                modeController;
             SerializedProperty roomsProperty = serialized.FindProperty("_rooms");
             roomsProperty.arraySize = rooms.Length;
             for (int i = 0; i < rooms.Length; i++)
@@ -104,7 +131,9 @@ namespace Game.EditorTools
                 roomsProperty.GetArrayElementAtIndex(i).objectReferenceValue = rooms[i];
             }
 
-            serialized.FindProperty("_bannerText").objectReferenceValue = banner;
+            // 리본 뷰가 배너를 담당한다 — 평문 텍스트 폴백은 비워 이중 표시를 막는다.
+            serialized.FindProperty("_bannerText").objectReferenceValue = null;
+            serialized.FindProperty("_bannerView").objectReferenceValue = bannerView;
             serialized.FindProperty("_promptRoot").objectReferenceValue = promptRoot;
             serialized.FindProperty("_promptText").objectReferenceValue = promptText;
             serialized.ApplyModifiedPropertiesWithoutUndo();
@@ -361,39 +390,170 @@ namespace Game.EditorTools
             entry.FindPropertyRelative("Sprite").objectReferenceValue = pistolSprite;
             entry.FindPropertyRelative("GripOffset").vector2Value = new Vector2(0.1f, 0.025f);
             entry.FindPropertyRelative("MuzzleOffset").vector2Value = new Vector2(0.45f, 0.1f);
+            // 권총은 짧아서 위쪽 조준의 어깨 뒤 연출에 통째로 가려진다 — 항상 몸 앞에 그린다.
+            entry.FindPropertyRelative("AlwaysInFront").boolValue = true;
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        private static TMP_Text EnsureBanner(GameObject hudCanvas, TMP_FontAsset koreanFont)
+        /// <summary>
+        /// 상단 배너 리본 — 전투 힌트 UI(TargetSelectPromptSceneSetup)와 같은
+        /// 디자인 언어(둥근 테두리 + 어두운 채움 + 키캡)로, 목표 문구 행과
+        /// T 스킵 키캡 행을 쌓는다. 폭은 문구 길이에 맞춰 늘어난다.
+        /// 멱등 — 이전 평문 배너와 재실행 잔재를 지우고 새로 만든다.
+        /// </summary>
+        private static TutorialBannerView EnsureBannerRibbon(
+            GameObject hudCanvas,
+            TMP_FontAsset koreanFont)
         {
-            Transform existing = hudCanvas.transform.Find(BannerObjectName);
-            GameObject target = existing != null
-                ? existing.gameObject
-                : new GameObject(BannerObjectName, typeof(RectTransform));
-            target.transform.SetParent(hudCanvas.transform, false);
-            // 카드 모드 패널보다 나중 형제로 두어 항상 위에 그려지게 한다.
-            target.transform.SetAsLastSibling();
+            DestroyStaleChild(hudCanvas, LegacyBannerObjectName);
+            DestroyStaleChild(hudCanvas, BannerObjectName);
 
-            TMP_Text text = target.GetComponent<TextMeshProUGUI>();
-            if (text == null)
+            Sprite rounded =
+                AssetDatabase.GetBuiltinExtraResource<Sprite>(RoundedSpritePath);
+
+            GameObject root = CreateUiObject(BannerObjectName, hudCanvas.transform);
+            // 카드 모드 패널보다는 위, 일시정지 오버레이보다는 아래.
+            root.transform.SetAsLastSibling();
+            Transform pausePanel = hudCanvas.transform.Find(PauseMenuPanelName);
+            if (pausePanel != null)
             {
-                text = target.AddComponent<TextMeshProUGUI>();
+                root.transform.SetSiblingIndex(pausePanel.GetSiblingIndex());
             }
 
-            text.font = koreanFont;
-            text.fontSize = 30f;
-            text.alignment = TextAlignmentOptions.Top;
-            text.color = new Color(1f, 0.92f, 0.6f, 1f);
-            text.raycastTarget = false;
-            text.text = string.Empty;
+            SetRect(root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(600f, 70f));
 
-            RectTransform rect = text.rectTransform;
-            rect.anchorMin = new Vector2(0.5f, 1f);
-            rect.anchorMax = new Vector2(0.5f, 1f);
-            rect.pivot = new Vector2(0.5f, 1f);
-            rect.anchoredPosition = new Vector2(0f, -14f);
-            rect.sizeDelta = new Vector2(1200f, 84f);
+            var layout = root.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(24, 24, 8, 8);
+            layout.spacing = 3f;
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+
+            var fitter = root.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            GameObject border = CreateUiObject("Border", root.transform);
+            StretchRect(border, Vector2.zero, Vector2.zero);
+            border.AddComponent<LayoutElement>().ignoreLayout = true;
+            AddSlicedImage(border, rounded, RibbonBorderColor);
+
+            GameObject fill = CreateUiObject("Fill", root.transform);
+            StretchRect(fill, new Vector2(2f, 2f), new Vector2(-2f, -2f));
+            fill.AddComponent<LayoutElement>().ignoreLayout = true;
+            AddSlicedImage(fill, rounded, RibbonFillColor);
+
+            // ── 1행: ◆ 목표 문구 ◆ ──
+            GameObject messageRow = CreateUiObject("MessageRow", root.transform);
+            var messageLayout = messageRow.AddComponent<HorizontalLayoutGroup>();
+            messageLayout.spacing = 12f;
+            messageLayout.childAlignment = TextAnchor.MiddleCenter;
+            messageLayout.childControlWidth = true;
+            messageLayout.childControlHeight = true;
+            messageLayout.childForceExpandWidth = false;
+            messageLayout.childForceExpandHeight = false;
+
+            CreateBannerText(messageRow.transform, "LeftDiamond",
+                koreanFont, 12f, "◆", OrnamentColor);
+            TMP_Text message = CreateBannerText(messageRow.transform, "MessageText",
+                koreanFont, 22f, string.Empty, MessageColor);
+            CreateBannerText(messageRow.transform, "RightDiamond",
+                koreanFont, 12f, "◆", OrnamentColor);
+
+            // ── 2행: [T] 스킵 안내 ──
+            GameObject skipRow = CreateUiObject("SkipRow", root.transform);
+            var skipLayout = skipRow.AddComponent<HorizontalLayoutGroup>();
+            skipLayout.spacing = 6f;
+            skipLayout.childAlignment = TextAnchor.MiddleCenter;
+            skipLayout.childControlWidth = true;
+            skipLayout.childControlHeight = true;
+            skipLayout.childForceExpandWidth = false;
+            skipLayout.childForceExpandHeight = false;
+
+            GameObject keycap = CreateUiObject("SkipKeycap", skipRow.transform);
+            var keycapLayout = keycap.AddComponent<LayoutElement>();
+            keycapLayout.preferredWidth = 24f;
+            keycapLayout.preferredHeight = 20f;
+            keycapLayout.minWidth = 24f;
+            keycapLayout.minHeight = 20f;
+            GameObject keycapBorder =
+                CreateUiObject("KeycapBorder", keycap.transform);
+            StretchRect(keycapBorder, Vector2.zero, Vector2.zero);
+            AddSlicedImage(keycapBorder, rounded, KeycapBorderColor);
+            GameObject keycapFill = CreateUiObject("KeycapFill", keycap.transform);
+            StretchRect(keycapFill, new Vector2(1.5f, 1.5f), new Vector2(-1.5f, -1.5f));
+            AddSlicedImage(keycapFill, rounded, KeycapFillColor);
+            TMP_Text keycapText = CreateBannerText(keycap.transform, "KeycapText",
+                koreanFont, 11f, "T", KeycapTextColor);
+            var keycapTextRect = keycapText.rectTransform;
+            keycapTextRect.anchorMin = Vector2.zero;
+            keycapTextRect.anchorMax = Vector2.one;
+            keycapTextRect.offsetMin = Vector2.zero;
+            keycapTextRect.offsetMax = new Vector2(0f, 1f);
+
+            CreateBannerText(skipRow.transform, "SkipText",
+                koreanFont, 13f, "튜토리얼 안내 끄기 — 다시 표시되지 않음", SubduedColor);
+
+            var view = root.AddComponent<TutorialBannerView>();
+            var viewSerialized = new SerializedObject(view);
+            viewSerialized.FindProperty("_message").objectReferenceValue = message;
+            viewSerialized.ApplyModifiedPropertiesWithoutUndo();
+
+            // TutorialFlowController의 첫 SetBanner가 켜기 전까지는 꺼져 있는다.
+            root.SetActive(false);
+            return view;
+        }
+
+        private static TMP_Text CreateBannerText(
+            Transform parent,
+            string name,
+            TMP_FontAsset koreanFont,
+            float fontSize,
+            string value,
+            Color color)
+        {
+            GameObject go = CreateUiObject(name, parent);
+            var text = go.AddComponent<TextMeshProUGUI>();
+            text.font = koreanFont;
+            text.text = value;
+            text.fontSize = fontSize;
+            text.alignment = TextAlignmentOptions.Center;
+            text.color = color;
+            text.raycastTarget = false;
             return text;
+        }
+
+        private static void AddSlicedImage(GameObject go, Sprite rounded, Color color)
+        {
+            var image = go.AddComponent<Image>();
+            image.sprite = rounded;
+            image.type = Image.Type.Sliced;
+            image.color = color;
+            image.raycastTarget = false;
+        }
+
+        private static void StretchRect(
+            GameObject go,
+            Vector2 offsetMin,
+            Vector2 offsetMax)
+        {
+            var rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = offsetMin;
+            rect.offsetMax = offsetMax;
+        }
+
+        private static void DestroyStaleChild(GameObject parent, string childName)
+        {
+            Transform stale = parent.transform.Find(childName);
+            if (stale != null)
+            {
+                UnityEngine.Object.DestroyImmediate(stale.gameObject);
+            }
         }
 
         /// <summary>

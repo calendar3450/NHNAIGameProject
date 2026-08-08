@@ -29,7 +29,17 @@ namespace Game.GameFlow
         public const string CardModeHint =
             "카드를 클릭해 사용하세요 — 3턴 완료 + 에너지 3이면 TAB으로 액션 복귀";
 
-        /// <summary>배너 하단에 항상 붙는 스킵 안내 (T: 끄면 다음 런부터 표시하지 않음).</summary>
+        /// <summary>
+        /// 첫 카드 모드의 기초 안내 체인(TutorialPromptQueue)이 진행 중일 때의 배너 문구 —
+        /// 복귀 조건(CardModeHint)은 체인이 끝난 뒤에 보여준다.
+        /// </summary>
+        public const string CardModeBasicsHint =
+            "카드 전투 — 화면 가운데 안내를 따라해 보세요";
+
+        /// <summary>
+        /// 평문 배너 폴백에서만 붙는 스킵 안내 꼬리표 — 리본 뷰(TutorialBannerView)는
+        /// T 키캡 행을 자체 표시하므로 붙이지 않는다.
+        /// </summary>
         public const string SkipHintSuffix =
             "\n<size=60%>T: 튜토리얼 안내 끄기 (다시 표시되지 않음)</size>";
 
