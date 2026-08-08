@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 2.0.1 |
-| 최종 수정일 | 2026-08-08 14:14 KST |
+| 버전 | 2.1.2 |
+| 최종 수정일 | 2026-08-08 22:10 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 및 액션 회귀 검토) |
@@ -669,10 +669,10 @@ PlayMode:
 | CORE-E-052 | 둔화 탄환 발사 | 발사 시점의 감소된 속도·피해를 스냅샷 |
 | CORE-E-053 | 발사 후 둔화 종료·재적용 | 이미 발사된 탄환의 속도·피해 불변 |
 | CORE-E-054 | 화상 재적용 | 적용량 합산, 최대 5, 부분 진행도 보존 |
-| CORE-E-055 | 화상 틱 | 현재 중첩의 2배 피해 후 중첩 1 감소 |
+| CORE-E-055 | 화상 틱 | 현재 중첩의 3배 피해 후 중첩 1 감소 |
 | CORE-E-056 | 화염 방패와 적 공격 | 타격 반응 해결 후 같은 적 행동 종료 화상 첫 틱 |
 | CORE-E-057 | 치명타와 화염 방패 반응 | 반응 해결 후 승패 확정, 동시 사망은 패배 |
-| CORE-E-058 | 기존 화상 3인 공격자의 화염 방패 반응 | 화상 2를 더해 5로 제한, 행동 종료 피해 10 후 화상 4 |
+| CORE-E-058 | 기존 화상 3인 공격자의 화염 방패 반응 | 화상 2를 더해 5로 제한, 행동 종료 피해 15 후 화상 4 |
 | CORE-E-059 | 수명 2단위 Block에 수명 1 일반 Block 획득 | Block 값 증가, 기존 부분 진행과 남은 수명 2단위 유지 |
 
 현재 필수 상태 이상은 둔화와 화상 2종이다. 대상이 적이면 기존 적 공격과
@@ -2141,10 +2141,10 @@ Window
 
 | ID | 테스트 | 기대 결과 |
 |---|---|---|
-| STATUS-E-010 | 적 대상 Burn의 적 행동 종료 | `Status`·`RespectBlock`으로 현재 중첩의 2배 피해 후 중첩 1 감소 |
-| STATUS-E-010A | 플레이어 대상 Burn의 턴 종료 요청 | 적 행동 전에 현재 중첩의 2배 피해 후 1 감소, 사망 시 적 행동 없음 |
+| STATUS-E-010 | 적 대상 Burn의 적 행동 종료 | `Status`·`RespectBlock`으로 현재 중첩의 3배 피해 후 중첩 1 감소 |
+| STATUS-E-010A | 플레이어 대상 Burn의 턴 종료 요청 | 적 행동 전에 현재 중첩의 3배 피해 후 1 감소, 사망 시 적 행동 없음 |
 | STATUS-E-010B | 적 행동이 플레이어에게 새 Burn 부여 | 같은 행동 직후 발동하지 않고 다음 플레이어 턴 종료에 첫 발동 |
-| STATUS-E-011 | 액션 3초 완료 | `Status`·`RespectBlock`으로 현재 중첩의 2배 피해 후 중첩 1 감소 |
+| STATUS-E-011 | 액션 3초 완료 | `Status`·`RespectBlock`으로 현재 중첩의 3배 피해 후 중첩 1 감소 |
 | STATUS-E-012 | 중첩 0 | 효과 제거 및 추가 피해 없음 |
 | STATUS-E-013 | 재적용 | 적용량 합산, 최대 5, `UnitProgressSeconds` 보존 |
 | STATUS-E-014 | Block 보유 | Block을 먼저 소모하고 남은 값만 체력 피해 |
@@ -2184,9 +2184,10 @@ Window
 | WEAPON-CARD-E-004 | null·blank ID | 오류 후 저격총(`weapon.sniper`)으로 복구 |
 | WEAPON-CARD-E-005 | 저격총 등록 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
 | WEAPON-CARD-E-006 | 저격총 매핑 누락 | fallback·세션 진입 실패, 상태 부분 변경 없음 |
-| WEAPON-CARD-E-010 | 저격총 snapshot | 현재 영구 덱의 슬롯이 비용 1·피해 4 저격총 카드로 치환 |
-| WEAPON-CARD-E-011 | 소총 snapshot | 프로필 슬롯 4장이 비용 1·피해 7 소총 카드로 치환 |
-| WEAPON-CARD-E-012 | 화염방사기 snapshot | 프로필 슬롯 4장이 비용 1·피해 2+화상 1 카드로 치환 |
+| WEAPON-CARD-E-010 | 저격총 snapshot | 현재 영구 덱의 슬롯이 비용 1·피해 12 저격총 카드로 치환 |
+| WEAPON-CARD-E-011 | 소총 snapshot | 프로필 슬롯 4장이 비용 1·피해 10 소총 카드로 치환 |
+| WEAPON-CARD-E-012 | 화염방사기 snapshot | 프로필 슬롯 4장이 비용 1·피해 3+화상 1 카드로 치환 |
+| WEAPON-CARD-E-012A | 샷건·유탄발사기·권총 snapshot | 비용 1·피해 9/15/5의 각 고유 카드로 치환하고 ID·태그·원화 참조 유지 |
 | WEAPON-CARD-E-013 | 영구 덱·출력 보존 | 입력 덱 불변, 출력 세션 덱의 비슬롯 참조·상대 순서와 원래 슬롯 위치를 유지하고 슬롯 참조만 교체 |
 | WEAPON-CARD-E-014 | 세션 중 장착 변경 | 현재 세션 불변, 다음 진입부터 새 카드 반영 |
 | WEAPON-CARD-E-015 | 슬롯 수 경계 | 시작 프로필 4장 미만은 실패, 런타임 1장 이상은 성공하고 0장은 실패, 총 덱 최소 없음 |
@@ -2194,7 +2195,7 @@ Window
 | WEAPON-CARD-E-017 | 보상 후보 | 기본 방어·슬롯·모든 기본 공격 계열을 제외하고 추가 드로우·둔화·신규 MVP 카드 10종의 정확한 12종 포함 |
 | WEAPON-CARD-E-018 | 카드 공격 전후 | 탄창·예비 탄약·재장전·쿨다운 불변 |
 | CARD-E-070 | 복합 효과 선검증 실패 | 에너지·카드 영역·체력·Block·상태 불변 |
-| CARD-E-071 | 화염 즉시 피해 후 생존 | 피해 2 후 화상 적용, 자원 정산 1회 |
+| CARD-E-071 | 화염 즉시 피해 후 생존 | 피해 3 후 화상 적용, 자원 정산 1회 |
 | CARD-E-072 | 화염 즉시 피해로 사망 | 화상 미적용, 자원 정산 1회 |
 | CARD-E-073 | 공격 해결 콜백 중 직접 덱 변이 시도 | 공개 덱 변이는 거절되고 바깥 카드 정산은 1회 완료 |
 | CARD-E-074 | `Dev_CardGame` 실제 입력 | TAB·적 선택·카드 버튼·턴 종료 후 다음 플레이어 턴 시작 |
@@ -2208,6 +2209,9 @@ Window
 | DAMAGE-E-007 | 사망·invalid 대상 Attack | 대상 상태 불변, 공격 시도 이벤트·가시 hook 0회, Resolver 실패 정책 일치 |
 | DAMAGE-E-008 | `DamageCause` 생략 호출 | 하위 호환 기본값 `Attack`, 공격 시도·가시 hook 1회 |
 | DAMAGE-E-009 | 완전 Block Attack 5 | `FinalDamage=5`, `BlockedDamage=5`, `HealthDamage=0`, 공격 시도·가시 hook 1회 |
+| DAMAGE-E-010 | 카드 고유 최종 배율 | 고정·Block·화상 공식의 카드 단계 계산 뒤 배율 적용·내림, `0`은 1로 호환 |
+| DAMAGE-E-011 | 잘못된 최종 배율·오버플로 | 음수·비유한 값·오버플로를 첫 상태 변경 전에 거부하고 전체 상태 불변 |
+| DAMAGE-E-012 | 카드 배율과 Slow 순서 | 카드 단계 내림 뒤 Slow 0.75를 별도로 적용해 내림 |
 
 | ID | 테스트 | 형태 | 기대 결과 |
 |---|---|---|---|
@@ -2219,13 +2223,14 @@ Window
 
 | ID | 테스트 | 기대 결과 |
 |---|---|---|
-| MVP-CARD-E-001 | 방패 밀치기 Block 5 | 피해 5, Block 5 유지 |
-| MVP-CARD-E-002 | 방패 던지기 Block 5 | 피해 7 시도 후 Block 0 |
+| MVP-CARD-E-001 | 방패 밀치기 Block 0/2/5/12 | 피해 3/5/8/15, Block 유지 |
+| MVP-CARD-E-002 | 방패 던지기 Block 1/2/5/12 | 피해 2/4/10/24 시도 후 Block 0 |
 | MVP-CARD-E-003 | 방패 던지기 Block 0 | 사용 거부, 에너지·손패·대상 불변 |
-| MVP-CARD-E-004 | 방탄판 강화 | Block 5와 선언 수명 2·획득 상한 12를 한 grant로 적용 |
+| MVP-CARD-E-004 | 방탄판 강화 | Block 5와 선언 수명 2를 상한 없이 한 grant로 적용 |
 | MVP-CARD-E-005 | 연료 투입 전 화상 snapshot | 첫 사용 드로우 0, 기존 화상 시 드로우 1 |
 | MVP-CARD-E-006 | 점화 | 직접 피해 후 즉시 화상, 중첩·부분 진행 불변 |
-| MVP-CARD-E-007 | 소각 | 화상 선소비 후 스택×5 피해, 방지되어도 복구 없음 |
+| MVP-CARD-E-007 | 소각 | 화상 선소비 후 1~5스택 피해 7/14/21/28/35, 방지되어도 복구 없음 |
+| MVP-CARD-E-007A | 소각 화상 5·플레이어 Slow 1 | 카드 피해 35 뒤 Slow 적용으로 26, 화상은 소비 |
 | MVP-CARD-E-008 | 화염 방패 다단·치명 공격 | 첫 타격 반응 1회, 같은 행동 종료 틱 후 결과 평가 |
 | MVP-CARD-E-009 | 화염 방패 0 피해·무적·완전 Block | 유효 Attack 시도에 모두 반응 |
 | MVP-CARD-E-010 | 적 행동 표시 순서 | Hit→Reaction→ActionEndStatus 불변 목록 |
@@ -2265,7 +2270,9 @@ Window
 | CARD-E-104 | 다단 행동 | 한 번 해결된 ordered `DamageResult`를 원래 순서로 반환 |
 | CARD-E-105 | 해결 전 오류 | 상태 불변과 안전한 카드 세션 중단 결과 |
 | CARD-E-106 | impact 이후 표시 실패 | 행동 재실행 없이 완료 경로 진행 |
-| CARD-E-107 | 카드 설명 Generator 기본 타입 | Damage·GainBlock·Draw·ApplyStatus 한글 형식과 효과 순서 일치 |
+| CARD-E-107 | 카드 설명 Generator 기본 타입 | Damage·GainBlock·Draw·ApplyStatus 한글 형식, 최종 피해·공식 내림, 효과 순서 일치 |
+| CARD-E-107A | 비기본 GainBlock 설명 | 방탄판 강화에 Block 5·상한 12·최소 수명 2가 모두 표시되고 기본 방어·티타늄 방패는 짧은 형식 유지 |
+| CARD-E-107B | 플레이 가능 카드 설명 전수 | 무기 6종과 지속 카드 13종의 실제 `Effects` 기반 설명 생성 성공, 대상·순서·상태·소비 누락 없음 |
 | CARD-E-108 | 상태 설명 inline Sprite | 내부 ID 대신 한글명과 대응 Sprite token 생성 |
 | CARD-E-109 | 소수 Duration 경계 | Resolver와 Generator가 같은 `ceil(Duration)` 턴 사용 |
 | CARD-E-110 | 미지원 `ModifyActionMode` | 의미 추측 없이 콘텐츠 검증 실패 |
@@ -2613,6 +2620,9 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 2.1.1 | 2026-08-08 21:05 KST | 방패 밀치기·방패 던지기 단일 산식과 새 경계값 검증 계약 반영 | 이서영 |
+| 2.1.2 | 2026-08-08 22:10 KST | 소각 소비 화상당 7 피해와 방탄판 강화 무상한 획득 검증 계약 반영 | 이서영 |
+| 2.1.0 | 2026-08-08 19:30 KST | 카드 공격 13종 수치·단계별 내림·오버플로 원자성, 화상 중첩당 3 피해, 19종 설명·방탄판 강화 전수 검증 계약 추가 | 이서영 |
 | 2.0.1 | 2026-08-08 14:14 KST | 미니맵 최종 인수 Gate와 Temple 내부 장애물 콘셉트·identity·특수 역할 방향 회귀 Gate의 병합 정합 | 이서영 |
 | 1.10.0 | 2026-08-08 12:41 KST | 내부 장애물 콘셉트·strict plurality, 전체 벽 identity, North Collapsed·South LargeHole와 geometry·door·Collider 회귀 Gate 반영 | 이서영 |
 | 2.0.0 | 2026-08-08 07:50 KST | 카드 제거 최신 회귀 계약 위에 visited 1-hop frontier와 preview edge privacy, 보스·안전 상자 이미지, `ActiveRoom` 수명 및 Game 최종 인수 Gate 통합 | 이서영 |

@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.basic_attack.flamethrower
   DisplayName: "\uD654\uC5FC \uBC29\uC0AC"
-  Description: "\uC801\uC5D0\uAC8C \uD53C\uD574\uB97C 2 \uC8FC\uACE0, \uC0B4\uC544\uB0A8\uC73C\uBA74
-    \uD654\uC0C1\uC744 1 \uBD80\uC5EC\uD569\uB2C8\uB2E4."
+  Description: "\uC801\uC5D0\uAC8C 3 \uD53C\uD574\uB97C \uC8FC\uACE0 \uD654\uC0C1<sprite
+    name=\"status_burn\">\uC744 1 \uBD80\uC5EC\uD569\uB2C8\uB2E4."
   Cost: 1
   CardType: 0
   TargetType: 0

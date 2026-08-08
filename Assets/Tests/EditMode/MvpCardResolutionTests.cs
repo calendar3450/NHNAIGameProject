@@ -23,42 +23,134 @@ namespace Game.Tests.EditMode
             createdAssets.Clear();
         }
 
-        [Test]
-        public void ShieldBash_UsesBlockSnapshotWithoutConsumingBlock()
+        [TestCase(0, 3)]
+        [TestCase(2, 5)]
+        [TestCase(5, 8)]
+        [TestCase(12, 15)]
+        public void ShieldBash_UsesBlockSnapshotWithoutConsumingBlock(
+            int block,
+            int expectedDamage)
         {
             CardData card = CreateCard(
                 "card.shield_bash",
                 CardType.Attack,
                 CardTargetType.SingleEnemy,
-                Effect(CardEffectType.DamageFromBlock, 2, CardTargetRule.SelectedTarget, multiplier: 0.75f));
+                Effect(CardEffectType.DamageFromBlock, 3, CardTargetRule.SelectedTarget,
+                    multiplier: 1f, finalDamageMultiplier: 1f));
             using Fixture fixture = CreateFixture(card);
-            fixture.Player.GainBlock(5);
+            if (block > 0)
+            {
+                fixture.Player.GainBlock(block);
+            }
 
             CardPlayResult result =
                 fixture.Controller.TryPlayCard(fixture.Card, fixture.Enemy);
 
             Assert.That(result.Succeeded, Is.True);
-            Assert.That(result.DamageResults[0].HealthDamage, Is.EqualTo(5));
-            Assert.That(fixture.Player.Block, Is.EqualTo(5));
+            Assert.That(
+                result.DamageResults[0].HealthDamage,
+                Is.EqualTo(expectedDamage));
+            Assert.That(fixture.Player.Block, Is.EqualTo(block));
+        }
+
+        [TestCase(0f, 5)]
+        [TestCase(1.5f, 7)]
+        public void ResolveDamageEffects_AppliesLegacyAndExplicitFinalMultiplier(
+            float finalDamageMultiplier,
+            int expectedDamage)
+        {
+            CardEffectData damage = Effect(
+                CardEffectType.Damage,
+                5,
+                CardTargetRule.SelectedTarget,
+                finalDamageMultiplier: finalDamageMultiplier);
+            CardData card = CreateCard(
+                "card.direct-path",
+                CardType.Attack,
+                CardTargetType.SingleEnemy,
+                damage);
+            var target = new EnemyState("enemy", 100);
+            var resolver = new CardEffectResolver(new DamageResolver());
+
+            IReadOnlyList<DamageResult> results = resolver.ResolveDamageEffects(
+                new CardRuntime(card),
+                target);
+
+            Assert.That(results, Has.Count.EqualTo(1));
+            Assert.That(results[0].HealthDamage, Is.EqualTo(expectedDamage));
         }
 
         [Test]
-        public void ShieldThrow_UsesBlockSnapshotThenConsumesAllBlock()
+        public void ResolveAttackEffects_AppliesFinalMultiplier()
+        {
+            CardEffectData damage = Effect(
+                CardEffectType.Damage,
+                5,
+                CardTargetRule.SelectedTarget,
+                finalDamageMultiplier: 1.5f);
+            CardData card = CreateCard(
+                "card.attack-path",
+                CardType.Attack,
+                CardTargetType.SingleEnemy,
+                damage);
+            var target = new EnemyState("enemy", 100);
+            var resolver = new CardEffectResolver(new DamageResolver());
+
+            IReadOnlyList<DamageResult> results = resolver.ResolveAttackEffects(
+                new CardRuntime(card),
+                target);
+
+            Assert.That(results, Has.Count.EqualTo(1));
+            Assert.That(results[0].HealthDamage, Is.EqualTo(7));
+        }
+
+        [Test]
+        public void PreparedAttack_AppliesFinalMultiplierBeforeSlow()
+        {
+            CardData card = CreateCard(
+                "card.slow-order",
+                CardType.Attack,
+                CardTargetType.SingleEnemy,
+                Effect(
+                    CardEffectType.Damage,
+                    3,
+                    CardTargetRule.SelectedTarget,
+                    finalDamageMultiplier: 1.5f));
+            using Fixture fixture = CreateFixture(card);
+            StatusEffects.ApplySlow(fixture.Player, 1, "test.slow");
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(result.DamageResults[0].HealthDamage, Is.EqualTo(3));
+        }
+
+        [TestCase(1, 2)]
+        [TestCase(2, 4)]
+        [TestCase(5, 10)]
+        [TestCase(12, 24)]
+        public void ShieldThrow_UsesBlockSnapshotThenConsumesAllBlock(
+            int block,
+            int expectedDamage)
         {
             CardData card = CreateCard(
                 "card.shield_throw",
                 CardType.Attack,
                 CardTargetType.SingleEnemy,
-                Effect(CardEffectType.DamageFromBlock, 0, CardTargetRule.SelectedTarget, multiplier: 1.5f),
+                Effect(CardEffectType.DamageFromBlock, 0, CardTargetRule.SelectedTarget,
+                    multiplier: 2f, finalDamageMultiplier: 1f),
                 Effect(CardEffectType.ConsumeBlock, 0, CardTargetRule.Self));
             using Fixture fixture = CreateFixture(card);
-            fixture.Player.GainBlock(5);
+            fixture.Player.GainBlock(block);
 
             CardPlayResult result =
                 fixture.Controller.TryPlayCard(fixture.Card, fixture.Enemy);
 
             Assert.That(result.Succeeded, Is.True);
-            Assert.That(result.DamageResults[0].HealthDamage, Is.EqualTo(7));
+            Assert.That(
+                result.DamageResults[0].HealthDamage,
+                Is.EqualTo(expectedDamage));
             Assert.That(fixture.Player.Block, Is.Zero);
         }
 
@@ -69,7 +161,8 @@ namespace Game.Tests.EditMode
                 "card.shield_throw",
                 CardType.Attack,
                 CardTargetType.SingleEnemy,
-                Effect(CardEffectType.DamageFromBlock, 0, CardTargetRule.SelectedTarget, multiplier: 1.5f),
+                Effect(CardEffectType.DamageFromBlock, 0, CardTargetRule.SelectedTarget,
+                    multiplier: 2f, finalDamageMultiplier: 1f),
                 Effect(CardEffectType.ConsumeBlock, 0, CardTargetRule.Self));
             using Fixture fixture = CreateFixture(card);
 
@@ -89,7 +182,8 @@ namespace Game.Tests.EditMode
                 "card.shield_throw",
                 CardType.Attack,
                 CardTargetType.SingleEnemy,
-                Effect(CardEffectType.DamageFromBlock, 0, CardTargetRule.SelectedTarget, multiplier: 1.5f),
+                Effect(CardEffectType.DamageFromBlock, 0, CardTargetRule.SelectedTarget,
+                    multiplier: 2f, finalDamageMultiplier: 1f),
                 Effect(CardEffectType.ConsumeBlock, 0, CardTargetRule.Self));
             using Fixture fixture = CreateFixture(card);
             fixture.Player.GainBlock(5);
@@ -104,7 +198,7 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void BallisticPlateUpgrade_GainsBlockAndExtendsLifetimeToCap()
+        public void BallisticPlateUpgrade_GainsBlockWithoutCapAndExtendsLifetime()
         {
             CardData card = CreateCard(
                 "card.ballistic_plate_upgrade",
@@ -113,11 +207,12 @@ namespace Game.Tests.EditMode
                 Effect(CardEffectType.GainBlock, 5, CardTargetRule.Self),
                 Effect(CardEffectType.ExtendBlockLifetime, 1, CardTargetRule.Self, limit: 2));
             using Fixture fixture = CreateFixture(card);
+            fixture.Player.GainBlock(10);
 
             CardPlayResult result = fixture.Controller.TryPlayCard(fixture.Card);
 
             Assert.That(result.Succeeded, Is.True);
-            Assert.That(fixture.Player.Block, Is.EqualTo(5));
+            Assert.That(fixture.Player.Block, Is.EqualTo(15));
             Assert.That(fixture.BlockRuntime.RemainingUnits, Is.EqualTo(2));
         }
 
@@ -181,7 +276,8 @@ namespace Game.Tests.EditMode
                 "card.ignite",
                 CardType.Attack,
                 CardTargetType.SingleEnemy,
-                Effect(CardEffectType.Damage, 2, CardTargetRule.SelectedTarget),
+                Effect(CardEffectType.Damage, 2, CardTargetRule.SelectedTarget,
+                    finalDamageMultiplier: 1.5f),
                 Effect(
                     CardEffectType.TriggerStatus,
                     0,
@@ -194,7 +290,7 @@ namespace Game.Tests.EditMode
                 fixture.Controller.TryPlayCard(fixture.Card, fixture.Enemy);
 
             Assert.That(result.Succeeded, Is.True);
-            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(92));
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(88));
             Assert.That(StatusEffects.GetBurnStacks(fixture.Enemy), Is.EqualTo(3));
         }
 
@@ -209,7 +305,8 @@ namespace Game.Tests.EditMode
                     CardEffectType.ConsumeStatusForDamage,
                     0,
                     CardTargetRule.SelectedTarget,
-                    multiplier: 5f,
+                    multiplier: 7f,
+                    finalDamageMultiplier: 1f,
                     statusId: StatusEffects.BurnId));
             using Fixture fixture = CreateFixture(card);
             StatusEffects.ApplyBurn(fixture.Enemy, 3, "test");
@@ -223,6 +320,90 @@ namespace Game.Tests.EditMode
             Assert.That(StatusEffects.HasBurn(fixture.Enemy), Is.False);
         }
 
+        [TestCase(1, 7)]
+        [TestCase(2, 14)]
+        [TestCase(3, 21)]
+        [TestCase(4, 28)]
+        [TestCase(5, 35)]
+        public void Incinerate_DealsApprovedDamageAndConsumesBurn(
+            int burnStacks,
+            int expectedDamage)
+        {
+            CardData card = CreateCard(
+                "card.incinerate",
+                CardType.Attack,
+                CardTargetType.SingleEnemy,
+                Effect(
+                    CardEffectType.ConsumeStatusForDamage,
+                    0,
+                    CardTargetRule.SelectedTarget,
+                    multiplier: 7f,
+                    finalDamageMultiplier: 1f,
+                    statusId: StatusEffects.BurnId));
+            using Fixture fixture = CreateFixture(card);
+            StatusEffects.ApplyBurn(fixture.Enemy, burnStacks, "test");
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(
+                result.DamageResults[0].HealthDamage,
+                Is.EqualTo(expectedDamage));
+            Assert.That(StatusEffects.HasBurn(fixture.Enemy), Is.False);
+        }
+
+        [Test]
+        public void Incinerate_AppliesFinalMultiplierBeforeSlow()
+        {
+            CardData card = CreateCard(
+                "card.incinerate",
+                CardType.Attack,
+                CardTargetType.SingleEnemy,
+                Effect(
+                    CardEffectType.ConsumeStatusForDamage,
+                    0,
+                    CardTargetRule.SelectedTarget,
+                    multiplier: 7f,
+                    finalDamageMultiplier: 1f,
+                    statusId: StatusEffects.BurnId));
+            using Fixture fixture = CreateFixture(card);
+            StatusEffects.ApplyBurn(fixture.Enemy, 5, "test");
+            StatusEffects.ApplySlow(fixture.Player, 1, "test.slow");
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.True);
+            Assert.That(result.DamageResults[0].HealthDamage, Is.EqualTo(26));
+            Assert.That(StatusEffects.HasBurn(fixture.Enemy), Is.False);
+        }
+
+        [Test]
+        public void FinalDamageOverflowInLateEffectRejectsWithoutMutation()
+        {
+            CardData card = CreateCard(
+                "card.invalid-overflow",
+                CardType.Attack,
+                CardTargetType.SingleEnemy,
+                Effect(CardEffectType.GainBlock, 5, CardTargetRule.Self),
+                Effect(
+                    CardEffectType.Damage,
+                    int.MaxValue,
+                    CardTargetRule.SelectedTarget,
+                    finalDamageMultiplier: 2f));
+            using Fixture fixture = CreateFixture(card);
+
+            CardPlayResult result =
+                fixture.Controller.TryPlayCard(fixture.Card, fixture.Enemy);
+
+            Assert.That(result.Succeeded, Is.False);
+            Assert.That(fixture.Player.Block, Is.Zero);
+            Assert.That(fixture.Enemy.CurrentHealth, Is.EqualTo(100));
+            Assert.That(fixture.Deck.CurrentEnergy, Is.EqualTo(3));
+            Assert.That(fixture.Deck.Hand, Does.Contain(fixture.Card));
+        }
+
         [Test]
         public void Incinerate_WithoutBurn_IsRejectedWithoutSettlement()
         {
@@ -234,7 +415,8 @@ namespace Game.Tests.EditMode
                     CardEffectType.ConsumeStatusForDamage,
                     0,
                     CardTargetRule.SelectedTarget,
-                    multiplier: 5f,
+                    multiplier: 7f,
+                    finalDamageMultiplier: 1f,
                     statusId: StatusEffects.BurnId));
             using Fixture fixture = CreateFixture(card);
 
@@ -301,7 +483,8 @@ namespace Game.Tests.EditMode
             CardTargetRule targetRule,
             float multiplier = 0f,
             int limit = 0,
-            string statusId = null)
+            string statusId = null,
+            float finalDamageMultiplier = 1f)
         {
             CardEffectData effect =
                 ScriptableObject.CreateInstance<CardEffectData>();
@@ -310,6 +493,7 @@ namespace Game.Tests.EditMode
             effect.BaseValue = baseValue;
             effect.StackCount = 1;
             effect.Multiplier = multiplier;
+            effect.FinalDamageMultiplier = finalDamageMultiplier;
             effect.Limit = limit;
             effect.StatusEffectId = statusId;
             effect.TargetRule = targetRule;

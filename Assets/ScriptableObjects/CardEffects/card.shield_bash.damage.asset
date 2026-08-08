@@ -13,12 +13,13 @@ MonoBehaviour:
   m_Name: card.shield_bash.damage
   m_EditorClassIdentifier: Game::Game.Cards.CardEffectData
   EffectType: 5
-  BaseValue: 2
+  BaseValue: 3
   BlockLifetimeUnits: 1
   BlockCap: 0
   Duration: 0
   StackCount: 1
-  Multiplier: 0.75
+  Multiplier: 1
+  FinalDamageMultiplier: 1
   Limit: 0
   StatusEffectId: 
   TargetRule: 0

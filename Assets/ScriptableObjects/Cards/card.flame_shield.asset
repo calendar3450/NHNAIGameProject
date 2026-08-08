@@ -14,9 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Cards.CardData
   Id: card.flame_shield
   DisplayName: "\uD654\uC5FC \uBC29\uD328"
-  Description: "\uBC29\uC5B4\uB3C4\uB97C 4 \uC5BB\uC2B5\uB2C8\uB2E4. \uB2E4\uC74C
-    \uC801 \uD589\uB3D9\uC758 \uCCAB \uACF5\uACA9 \uD6C4 \uACF5\uACA9\uC790\uC5D0\uAC8C
-    \uD654\uC0C1\uC744 2 \uBD80\uC5EC\uD569\uB2C8\uB2E4."
+  Description: "\uBC29\uC5B4\uB3C4\uB97C 4 \uC5BB\uACE0, \uC801\uC774 \uACF5\uACA9
+    \uC2DC \uD654\uC0C1 2\uB97C \uBD80\uC5EC\uD569\uB2C8\uB2E4."
   Cost: 1
   CardType: 1
   TargetType: 1

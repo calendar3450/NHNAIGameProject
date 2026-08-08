@@ -32,6 +32,10 @@ namespace Game.Cards
         [Min(0f)]
         public float Multiplier;
 
+        [Tooltip("카드 고유 피해 계산 뒤 적용하는 최종 피해 배율. 0은 기존 데이터 호환을 위해 1로 처리합니다.")]
+        [Min(0f)]
+        public float FinalDamageMultiplier = 1f;
+
         [Min(0)]
         public int Limit;
 
@@ -105,6 +109,14 @@ namespace Game.Cards
                 || Multiplier < 0f)
             {
                 error = $"Multiplier는 유한한 0 이상의 값이어야 합니다: {Multiplier}.";
+                return false;
+            }
+
+            if (float.IsNaN(FinalDamageMultiplier)
+                || float.IsInfinity(FinalDamageMultiplier)
+                || FinalDamageMultiplier < 0f)
+            {
+                error = $"FinalDamageMultiplier는 유한한 0 이상의 값이어야 합니다: {FinalDamageMultiplier}.";
                 return false;
             }
 

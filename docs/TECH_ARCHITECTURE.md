@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 1.8.1 |
-| 최종 수정일 | 2026-08-08 14:14 KST |
+| 버전 | 1.9.0 |
+| 최종 수정일 | 2026-08-08 19:30 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체 피해, 일반 조우 상태기·배치·꺾쇠 통합) |
@@ -670,6 +670,8 @@ CardEffectData
 - StackCount
 - StatusEffectId
 - TargetRule
+- Multiplier
+- FinalDamageMultiplier
 ```
 
 MVP에서는 `EffectType` 기반의 단순 Resolver를 사용한다.
@@ -684,6 +686,14 @@ MVP에서는 `EffectType` 기반의 단순 Resolver를 사용한다.
 `ModifyActionMode` enum 값은 현재 Resolver와 세부 데이터 계약이 없으므로 플레이 가능한 데모 카드에서 지원하지 않는다. 콘텐츠 검증은 이를 오류로 처리하며, UI가 의미를 추측해 설명을 생성하지 않는다.
 
 `ApplyStatus.Duration`은 UI와 Resolver가 공유하는 순수 정규화 규칙에서 `ceil(Duration)` 턴으로 변환한다. Resolver와 카드 설명 Generator가 반올림 공식을 각각 소유해서는 안 된다.
+
+`Multiplier`는 Block·화상 같은 효과별 원본 공식을 계산한다.
+`FinalDamageMultiplier`는 그 카드 고유 계산 결과에 적용하는 마지막 카드 단계
+배율이며 `0`은 기존 ScriptableObject 호환을 위해 `1`로 정규화한다.
+`CardEffectResolver`의 공용 계산 API가 공식 계산과 카드 배율의 단계별 내림,
+유한값·오버플로 검증을 소유하고 `CardCombatForecast`와
+`CardEffectDescriptionGenerator`도 같은 결과를 사용한다. 그 뒤 Slow 같은
+공통 전투 배율과 대상 Block·무적 처리는 기존 `DamageResolver`가 소유한다.
 
 카드가 여러 효과를 가지면 모든 효과를 먼저 검증하고 `Effects` 순서대로
 실행한다. 하나라도 유효하지 않으면 에너지, 카드 영역과 대상 상태를
@@ -1239,7 +1249,7 @@ MVP 상태 이상은 단위 시간과 중첩 기반으로 처리한다.
 - 기본 단위는 카드 모드 1턴, 액션 모드 3초이다.
 - 액션 단위 시간은 `StatusTimingConfig.ActionSecondsPerUnit` 같은 설정값으로 조절 가능해야 한다.
 - 둔화의 중첩 1개가 지속 단위 1개를 의미한다.
-- 화상은 단위 완료 시 `현재 중첩 × 2`의 `DamageCause.Status`,
+- 화상은 단위 완료 시 `현재 중첩 × 3`의 `DamageCause.Status`,
   `DamageBlockPolicy.RespectBlock` 피해를 준 뒤 중첩을 1 감소시킨다.
 - 둔화와 약화는 중첩이 남아 있는 동안 효과를 유지하고 단위 완료 시 중첩을 1 감소시킨다.
 - 모드 전환 시 남은 지속 단위·화상 중첩과 현재 단위 진행률을 유지한다.
@@ -1436,7 +1446,7 @@ GameResultPresenter
 | 좌우 카드 전투원 View | `CardCombatantHudPresenter` | 기존 Sprite 재사용, 현재/최대 체력과 Block·상태 표시 |
 | 적 의도 | `EnemyIntentPresenter` | 현재 카드 패턴 단계와 `EnemyIntentForecast` 읽기 전용, 아이콘·수치·tooltip·행동 전환 강조 |
 | 상태 효과 행 | `StatusEffectHudPresenter` | 버프 우선, `DisplayPriority` 내림차순, 체력바 폭 기준 줄바꿈 |
-| 카드 설명 | `CardEffectDescriptionGenerator` | `CardEffectData`에서 한글 문장 전체 자동 생성 |
+| 카드 설명 | `CardEffectDescriptionGenerator` | `CardEffectData`에서 최종 피해·공식·상한·수명을 포함한 한글 문장 전체 자동 생성 |
 | 손패 | `CardHandPresenter`, `CardView` | 하단 중앙 완만한 부채꼴, 카드 수 증가 시 겹침 확대, hover 대상만 상승·1.15배·최상단 |
 | 더미 | `CardPilePresenter`, `CardPileModalPresenter` | 읽기 전용 snapshot, 같은 `CardData` 묶음, 순서 비공개, 마스크된 세로 ScrollRect와 모달 재개방 시 최상단 초기화 |
 | 보상 | `RewardPanelPresenter`, `RewardSlotView` | 일반 3개·보스 5개 후보를 가용 폭 중앙에 배치하고 24px 외곽 여백·12px 간격·최소 폰트 크기를 보장 |
@@ -2638,6 +2648,7 @@ runtime profile·prefab map을 파생하며 누락·중복·잘못된 연결은 
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.9.0 | 2026-08-08 19:30 KST | `FinalDamageMultiplier`와 공용 직접 피해 계산 소유권, 단계별 내림·호환 규칙, 화상 중첩당 3 피해와 효과 기반 설명 책임 동기화 | 이서영 |
 | 1.8.1 | 2026-08-08 14:14 KST | 미니맵 presentation 구조와 Temple 내부 장애물 콘셉트·전체 벽 identity 구조의 병합 정합 | 이서영 |
 | 1.8.0 | 2026-08-08 12:41 KST | 내부 장애물별 Basic·Crack·Moss 콘셉트 소유권, 전체 벽 identity 투영과 North Collapsed·South LargeHole 적격성 반영 | 이서영 |
 | 1.8.0 | 2026-08-08 07:50 KST | 카드 제거·Temple 최신 구조 위에 visited 1-hop 미니맵 정책, preview edge privacy, frozen Text와 자식 의미 Image, `ActiveRoom` 가시성 및 Game 최종 authoring 경계 통합 | 이서영 |

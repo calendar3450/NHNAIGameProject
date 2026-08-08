@@ -114,7 +114,7 @@ namespace Game.Tests.EditMode
                     player,
                     block);
 
-                Assert.That(forecast.PlayerBurnDamage, Is.EqualTo(6));
+                Assert.That(forecast.PlayerBurnDamage, Is.EqualTo(9));
                 Assert.That(forecast.PlayerBurnIsLethal, Is.True);
             }
         }

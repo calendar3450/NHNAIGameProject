@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Game.Cards;
+using Game.Cards.Presentation;
 using Game.Core.Runtime;
 using Game.Rewards;
 using Game.UI.Cards.Demo;
@@ -49,11 +50,29 @@ namespace Game.EditorTools
             Debug.Log("[MvpCardContentBuilder] MVP card content is ready.");
         }
 
+        [MenuItem("Game/Setup/5A. Refresh Card Balance Content (No Reward Pools)")]
+        public static void RefreshCardBalanceContent()
+        {
+            IReadOnlyList<CardData> cards = EnsureCardAndPresentationContent();
+            SaveCardBalanceAssetsIfDirty(cards);
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            Debug.Log(
+                "[MvpCardContentBuilder] Card balance content is ready; reward pools were not changed.");
+        }
+
         internal static IReadOnlyList<CardData> EnsureContent()
+        {
+            IReadOnlyList<CardData> cards = EnsureCardAndPresentationContent();
+            EnsureRewardPools(cards);
+            return cards;
+        }
+
+        internal static IReadOnlyList<CardData> EnsureCardAndPresentationContent()
         {
             EnsureFolder(CardsFolder);
             EnsureFolder(EffectsFolder);
-            WeaponBasicAttackContentBuilder.EnsureContent();
+            BasicAttackCardCatalog weaponCatalog =
+                WeaponBasicAttackContentBuilder.EnsureContent();
 
             var cards = new List<CardData>
             {
@@ -65,21 +84,22 @@ namespace Game.EditorTools
                     CardType.Utility, CardTargetType.Self,
                     new[] { Effect("card.extra_draw", CardEffectType.Draw, CardTargetRule.Self, 2) },
                     "utility", "draw"),
-                Card("card.slow", "할로포인트 탄", "피해를 3 주고, 살아남은 적에게 둔화를 1 부여합니다.", 1,
+                Card("card.slow", "할로포인트 탄", "적에게 4 피해를 주고 둔화를 1턴 동안 적용합니다.", 1,
                     CardType.Attack, CardTargetType.SingleEnemy,
                     new[]
                     {
-                        Effect("card.slow.damage", CardEffectType.Damage, CardTargetRule.SelectedTarget, 3),
+                        Effect("card.slow.damage", CardEffectType.Damage, CardTargetRule.SelectedTarget,
+                            3, finalDamageMultiplier: 1.5f),
                         Effect("card.slow.status", CardEffectType.ApplyStatus, CardTargetRule.SelectedTarget,
                             duration: 1f, statusId: StatusEffects.SlowId)
                     },
                     "attack", "slow"),
-                Card("card.snipe", "저격", "피해를 11 줍니다.", 2,
+                Card("card.snipe", "결정적 한 발", "신중하게 노린 한 발로 피해를 20 줍니다.", 2,
                     CardType.Attack, CardTargetType.SingleEnemy,
-                    new[] { Effect("card.snipe.damage", CardEffectType.Damage, CardTargetRule.SelectedTarget, 11) },
+                    new[] { Effect("card.snipe.damage", CardEffectType.Damage, CardTargetRule.SelectedTarget, 20) },
                     "attack"),
                 Card("card.flame_shield", "화염 방패",
-                    "방어도를 4 얻습니다. 다음 적 행동의 첫 공격 후 공격자에게 화상을 2 부여합니다.", 1,
+                    "방어도를 4 얻고, 적이 공격 시 화상 2를 부여합니다.", 1,
                     CardType.Defense, CardTargetType.Self,
                     new[]
                     {
@@ -88,21 +108,22 @@ namespace Game.EditorTools
                             CardTargetRule.Self, stackCount: 2, statusId: StatusEffects.BurnId)
                     },
                     "defense", "burn"),
-                Card("card.shield_bash", "방패 밀치기", "피해를 2 + 현재 방어도의 75%만큼 줍니다.", 1,
+                Card("card.shield_bash", "방패 밀치기",
+                    "적에게 3 + 현재 방어도만큼 피해를 줍니다.", 1,
                     CardType.Attack, CardTargetType.SingleEnemy,
                     new[]
                     {
                         Effect("card.shield_bash.damage", CardEffectType.DamageFromBlock,
-                            CardTargetRule.SelectedTarget, 2, multiplier: 0.75f)
+                            CardTargetRule.SelectedTarget, 3, multiplier: 1f)
                     },
                     "attack", "block"),
                 Card("card.shield_throw", "방패 던지기",
-                    "현재 방어도의 150%만큼 피해를 주고 방어도를 모두 소모합니다.", 2,
+                    "방어도를 모두 소모하여, 적에게 현재 방어도 x2 만큼의 피해를 줍니다.", 2,
                     CardType.Attack, CardTargetType.SingleEnemy,
                     new[]
                     {
                         Effect("card.shield_throw.damage", CardEffectType.DamageFromBlock,
-                            CardTargetRule.SelectedTarget, multiplier: 1.5f),
+                            CardTargetRule.SelectedTarget, multiplier: 2f),
                         Effect("card.shield_throw.consume", CardEffectType.ConsumeBlock, CardTargetRule.Self)
                     },
                     "attack", "block"),
@@ -111,27 +132,28 @@ namespace Game.EditorTools
                     new[] { Effect("card.titanium_shield.block", CardEffectType.GainBlock, CardTargetRule.Self, 12) },
                     "defense", "block"),
                 Card("card.ballistic_plate_upgrade", "방탄판 강화",
-                    "방어도를 5 얻고 남은 수명을 1 늘립니다. 최대 2입니다.", 1,
+                    "방어도를 5 얻고 다음 턴에도 방어도를 유지합니다.", 1,
                     CardType.Defense, CardTargetType.Self,
                     new[]
                     {
                         Effect("card.ballistic_plate_upgrade.block", CardEffectType.GainBlock,
-                            CardTargetRule.Self, 5, blockLifetimeUnits: 2, blockCap: 12)
+                            CardTargetRule.Self, 5, blockLifetimeUnits: 2)
                     },
                     "defense", "block", "sustain"),
                 Card("card.incendiary_round", "소이탄",
-                    "피해를 5 주고, 살아남은 적에게 화상을 2 부여합니다.", 2,
+                    "적에게 7 피해를 주고 화상 2를 부여합니다.", 2,
                     CardType.Attack, CardTargetType.SingleEnemy,
                     new[]
                     {
                         Effect("card.incendiary_round.damage", CardEffectType.Damage,
-                            CardTargetRule.SelectedTarget, 5),
+                            CardTargetRule.SelectedTarget, 5,
+                            finalDamageMultiplier: 1.5f),
                         Effect("card.incendiary_round.burn", CardEffectType.ApplyStatus,
                             CardTargetRule.SelectedTarget, stackCount: 2, statusId: StatusEffects.BurnId)
                     },
                     "attack", "burn"),
                 Card("card.fuel_injection", "연료 투입",
-                    "화상을 1 부여합니다. 이미 화상 상태였다면 카드를 1장 뽑습니다.", 1,
+                    "적에게 화상 1을 부여합니다. 적이 화상 상태였다면 카드를 1장 뽑습니다.", 1,
                     CardType.Debuff, CardTargetType.SingleEnemy,
                     new[]
                     {
@@ -142,22 +164,25 @@ namespace Game.EditorTools
                     },
                     "burn", "utility"),
                 Card("card.ignite", "점화",
-                    "피해를 2 주고, 살아남은 적의 화상을 즉시 한 번 발동시킵니다.", 1,
+                    "적에게 3 피해를 주고 화상을 즉시 한 번 발동합니다.", 1,
                     CardType.Attack, CardTargetType.SingleEnemy,
                     new[]
                     {
-                        Effect("card.ignite.damage", CardEffectType.Damage, CardTargetRule.SelectedTarget, 2),
+                        Effect("card.ignite.damage", CardEffectType.Damage,
+                            CardTargetRule.SelectedTarget, 2,
+                            finalDamageMultiplier: 1.5f),
                         Effect("card.ignite.trigger", CardEffectType.TriggerStatus,
                             CardTargetRule.SelectedTarget, statusId: StatusEffects.BurnId)
                     },
                     "attack", "burn"),
                 Card("card.incinerate", "소각",
-                    "화상을 모두 소모하고, 소모한 수치의 5배만큼 피해를 줍니다.", 2,
+                    "대상의 화상을 모두 소모하고, 소모한 수치의 7배만큼 피해를 줍니다.", 2,
                     CardType.Attack, CardTargetType.SingleEnemy,
                     new[]
                     {
                         Effect("card.incinerate.consume", CardEffectType.ConsumeStatusForDamage,
-                            CardTargetRule.SelectedTarget, multiplier: 5f, statusId: StatusEffects.BurnId)
+                            CardTargetRule.SelectedTarget, multiplier: 7f,
+                            statusId: StatusEffects.BurnId)
                     },
                     "attack", "burn")
             };
@@ -171,8 +196,8 @@ namespace Game.EditorTools
                 }
             }
 
-            EnsureRewardPools(cards);
             EnsureBurnPresentation();
+            RefreshGeneratedDescriptions(cards, weaponCatalog);
             return cards;
         }
 
@@ -295,7 +320,8 @@ namespace Game.EditorTools
             int limit = 0,
             string statusId = null,
             int blockLifetimeUnits = 1,
-            int blockCap = 0)
+            int blockCap = 0,
+            float finalDamageMultiplier = 1f)
         {
             CardEffectData effect =
                 LoadOrCreate<CardEffectData>(EffectsFolder + "/" + assetId + ".asset");
@@ -308,6 +334,7 @@ namespace Game.EditorTools
             effect.Duration = duration;
             effect.StackCount = stackCount;
             effect.Multiplier = multiplier;
+            effect.FinalDamageMultiplier = finalDamageMultiplier;
             effect.Limit = limit;
             effect.StatusEffectId = statusId;
             EditorUtility.SetDirty(effect);
@@ -347,13 +374,121 @@ namespace Game.EditorTools
                 {
                     entry.DisplayName = "화상";
                     entry.Description =
-                        "적 행동 종료와 카드 턴 종료에 중첩 수치의 2배만큼 피해를 주고 1 감소합니다.";
+                        "액션 모드에서는 주기적으로, 카드 모드에서는 적 행동 종료와 카드 턴 종료에 "
+                        + $"중첩 수치의 {StatusEffects.BurnDamagePerStack}배만큼 피해를 주고 1 감소합니다.";
                     entry.CounterDisplayMode =
                         StatusEffectCounterDisplayMode.Strength;
                     EditorUtility.SetDirty(catalog);
                     return;
                 }
             }
+        }
+
+        private static void RefreshGeneratedDescriptions(
+            IReadOnlyList<CardData> persistentCards,
+            BasicAttackCardCatalog weaponCatalog)
+        {
+            const string catalogPath =
+                "Assets/ScriptableObjects/UI/CardMode/StatusEffectPresentationCatalog.asset";
+            StatusEffectPresentationCatalog statusCatalog =
+                AssetDatabase.LoadAssetAtPath<StatusEffectPresentationCatalog>(
+                    catalogPath);
+            if (statusCatalog == null)
+            {
+                throw new InvalidOperationException(
+                    "Status effect presentation catalog is required to refresh card descriptions.");
+            }
+
+            var generator = new CardEffectDescriptionGenerator(statusCatalog);
+            for (int index = 0; index < persistentCards.Count; index++)
+            {
+                RefreshGeneratedDescription(persistentCards[index], generator);
+            }
+
+            BasicAttackCardCatalog.WeaponCardMapping[] mappings =
+                weaponCatalog.WeaponMappings;
+            for (int index = 0; index < mappings.Length; index++)
+            {
+                RefreshGeneratedDescription(mappings[index].AttackCard, generator);
+            }
+        }
+
+        private static void RefreshGeneratedDescription(
+            CardData card,
+            CardEffectDescriptionGenerator generator)
+        {
+            if (!generator.TryGenerate(
+                    card,
+                    out string description,
+                    out string error))
+            {
+                throw new InvalidOperationException(
+                    $"Generated card {card.Id} has an invalid description: {error}");
+            }
+
+            card.Description = description;
+            EditorUtility.SetDirty(card);
+        }
+
+        private static void SaveCardBalanceAssetsIfDirty(
+            IReadOnlyList<CardData> persistentCards)
+        {
+            for (int index = 0; index < persistentCards.Count; index++)
+            {
+                SaveCardAndEffectsIfDirty(persistentCards[index]);
+            }
+
+            BasicAttackCardCatalog weaponCatalog =
+                AssetDatabase.LoadAssetAtPath<BasicAttackCardCatalog>(
+                    WeaponBasicAttackContentBuilder.CatalogPath);
+            if (weaponCatalog == null)
+            {
+                throw new InvalidOperationException(
+                    "Basic attack card catalog is missing after balance authoring.");
+            }
+
+            SaveCardAndEffectsIfDirty(weaponCatalog.BasicAttackSlotCard);
+            for (int index = 0;
+                 index < weaponCatalog.WeaponMappings.Length;
+                 index++)
+            {
+                SaveCardAndEffectsIfDirty(
+                    weaponCatalog.WeaponMappings[index].AttackCard);
+            }
+            AssetDatabase.SaveAssetIfDirty(weaponCatalog);
+
+            const string statusCatalogPath =
+                "Assets/ScriptableObjects/UI/CardMode/StatusEffectPresentationCatalog.asset";
+            StatusEffectPresentationCatalog statusCatalog =
+                AssetDatabase.LoadAssetAtPath<StatusEffectPresentationCatalog>(
+                    statusCatalogPath);
+            if (statusCatalog != null)
+            {
+                AssetDatabase.SaveAssetIfDirty(statusCatalog);
+            }
+        }
+
+        private static void SaveCardAndEffectsIfDirty(CardData card)
+        {
+            if (card == null)
+            {
+                throw new InvalidOperationException(
+                    "Generated card is missing while saving balance assets.");
+            }
+
+            if (card.Effects != null)
+            {
+                for (int index = 0; index < card.Effects.Length; index++)
+                {
+                    CardEffectData effect = card.Effects[index];
+                    if (effect != null)
+                    {
+                        AssetDatabase.SaveAssetIfDirty(effect);
+                    }
+                }
+            }
+
+            AssetDatabase.SaveAssetIfDirty(card);
         }
 
         private static void EnsureFolder(string path)

@@ -9,8 +9,8 @@
 | 항목     | 내용                                                          |
 | ------ | ----------------------------------------------------------- |
 | 문서 상태  | 초안 (갱신)                                                     |
-| 버전     | 1.6.2                                                       |
-| 최종 수정일 | 2026-08-08 18:51 KST                                |
+| 버전     | 1.7.3                                                       |
+| 최종 수정일 | 2026-08-08 22:10 KST                                |
 | 관련 문서  | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자    | 이서영                                                    |
 | 필수 공유 대상 | 민정기 (액션 무기·탄막과 일반 조우 예산·적 역할 데이터 계약) |
@@ -105,6 +105,8 @@
 
 - 대상 표현은 실제 `TargetRule`에 맞춰 생성한다.
 - 여러 효과는 `Effects` 순서를 유지해 효과당 한 문장을 생성한다.
+- `GainBlock`의 수명 1단위·상한 0은 기존 짧은 문장을 유지한다. 비기본 수명이나 상한이 있으면 획득량과 함께 상한·최소 수명을 모두 표시한다. 예: 방탄판 강화는 Block 5, 상한 12, 최소 수명 2단위를 빠뜨리지 않는다.
+- 고정 피해는 카드 고유 최종 피해 배율까지 적용하고 소수점을 버린 정수를 표시한다. Block·화상 공식 피해는 카드 고유 공식을 먼저 계산한 뒤 최종 배율을 적용하고 다시 소수점을 버리는 순서를 설명한다.
 - `ApplyStatus`의 표시 턴은 Resolver와 공유하는 `ceil(Duration)` 정규화 결과다.
 - 강도를 가진 상태 효과의 `S`는 런타임에 실제 적용할 정규화된 효과 강도다. 화염 방사의 화상 문장은 `적에게 화상{화상 Sprite} 1을 적용합니다.`로 생성한다.
 - 둔화처럼 지속 시간만 표시하는 상태 효과 설명은 배경과의 대비를 위해 inline Sprite 없이 표시 이름만 사용한다. 화상처럼 강도를 함께 표시하는 상태 효과는 `StatusEffectId`로 조회한 inline Sprite와 표시 이름을 사용한다.
@@ -124,16 +126,16 @@
 | `card.slot.basic_attack` | 기본 공격 슬롯 | 사용 불가 | 슬롯 | 세션 생성 전 무기별 카드로 치환 | 4 | 제외 | 확정 |
 | `card.basic_defense` | 기본 방어 | 1 | 방어 | 공유 Block 5 획득, 부분 진행 초기화, 수명 `max(현재, 1)` | 4 | 제외 | 확정 |
 | `card.extra_draw` | 추가 드로우 | 1 | 유틸 | 카드 2장 드로우 | 1 | 포함 | 확정 |
-| `card.slow` | 할로포인트 탄 | 1 | 공격·디버프 | 공격 피해 3 후 생존 대상에게 둔화 1 적용 | 1 | 포함 | 구현 |
+| `card.slow` | 할로포인트 탄 | 1 | 공격·디버프 | 공격 피해 4 후 생존 대상에게 둔화 1 적용 | 1 | 포함 | 구현 |
 
 | 무기 ID | 세션 전용 카드 ID | 한글명 | 비용 | 효과 | 영구 덱·보상 |
 |---|---|---|---:|---|---|
-| `weapon.sniper` | `card.basic_attack.sniper` | 저격 사격 | 1 | 단일 피해 4 | 포함하지 않음 |
-| `weapon.rifle` | `card.basic_attack.rifle` | 소총 사격 | 1 | 단일 피해 7 | 포함하지 않음 |
-| `weapon.flamethrower` | `card.basic_attack.flamethrower` | 화염 방사 | 1 | 즉시 피해 2 후 생존 대상에게 화상 1 적용 | 포함하지 않음 |
-| `weapon.shotgun` | `card.basic_attack.shotgun` | 샷건 사격 | 1 | 단일 피해 6 | 포함하지 않음 |
-| `weapon.grenade_launcher` | `card.basic_attack.grenade_launcher` | 유탄 사격 | 1 | 단일 피해 5 (전체 대상은 다중 적 카드 전투 도입 시 확장) | 포함하지 않음 |
-| `weapon.handgun` | `card.basic_attack.handgun` | 권총 사격 | 1 | 단일 피해 4 | 포함하지 않음 |
+| `weapon.sniper` | `card.basic_attack.sniper` | 저격 사격 | 1 | 단일 피해 12 | 포함하지 않음 |
+| `weapon.rifle` | `card.basic_attack.rifle` | 소총 사격 | 1 | 단일 피해 10 | 포함하지 않음 |
+| `weapon.flamethrower` | `card.basic_attack.flamethrower` | 화염 방사 | 1 | 즉시 피해 3 후 생존 대상에게 화상 1 적용 | 포함하지 않음 |
+| `weapon.shotgun` | `card.basic_attack.shotgun` | 샷건 사격 | 1 | 단일 피해 9 | 포함하지 않음 |
+| `weapon.grenade_launcher` | `card.basic_attack.grenade_launcher` | 유탄 사격 | 1 | 단일 피해 15 (전체 대상은 다중 적 카드 전투 도입 시 확장) | 포함하지 않음 |
+| `weapon.handgun` | `card.basic_attack.handgun` | 권총 사격 | 1 | 단일 피해 5 | 포함하지 않음 |
 
 레거시 `card.basic_attack`은 활성 시작 덱, 보상과 Scene 생성 경로에서
 사용하지 않는다. 최초 아키타입 시작 덱의 기본 공격 슬롯은 4장으로 제한하며 이번
@@ -147,16 +149,16 @@
 
 | 명세 ID | 카드 | 비용 | 계열 | 핵심 콘텐츠 수치 | 콘텐츠 ID | 보상 풀 |
 |---|---|---:|---|---|---|---|
-| `CARD-SPEC-005` | 저격 | 2 | 공통/지원 | 공격 피해 11 | `card.snipe` | 포함 |
+| `CARD-SPEC-005` | 결정적 한 발 | 2 | 공통/지원 | 공격 피해 20 | `card.snipe` | 포함 |
 | `CARD-SPEC-006` | 화염 방패 | 1 | 공통/지원 | Block 4, 반응 화상 2 | `card.flame_shield` | 포함 |
-| `CARD-SPEC-007` | 방패 밀치기 | 1 | 방어도 | 피해 `2 + floor(Block × 0.75)` | `card.shield_bash` | 포함 |
-| `CARD-SPEC-008` | 방패 던지기 | 2 | 방어도 | 피해 `floor(Block × 1.5)`, Block 전량 소비 | `card.shield_throw` | 포함 |
+| `CARD-SPEC-007` | 방패 밀치기 | 1 | 방어도 | 피해 `3 + Block` | `card.shield_bash` | 포함 |
+| `CARD-SPEC-008` | 방패 던지기 | 2 | 방어도 | 피해 `Block × 2`, Block 전량 소비 | `card.shield_throw` | 포함 |
 | `CARD-SPEC-009` | 티타늄 방패 | 2 | 방어도 | Block 12 | `card.titanium_shield` | 포함 |
-| `CARD-SPEC-010` | 방탄판 강화 | 1 | 방어도 | Block 5, 선언 수명 2단위, 획득 상한 12 | `card.ballistic_plate_upgrade` | 포함 |
-| `CARD-SPEC-011` | 소이탄 | 2 | 화상 | 공격 피해 5, 화상 2 | `card.incendiary_round` | 포함 |
+| `CARD-SPEC-010` | 방탄판 강화 | 1 | 방어도 | Block 5, 선언 수명 2단위, 획득 상한 없음 | `card.ballistic_plate_upgrade` | 포함 |
+| `CARD-SPEC-011` | 소이탄 | 2 | 화상 | 공격 피해 7, 화상 2 | `card.incendiary_round` | 포함 |
 | `CARD-SPEC-012` | 연료 투입 | 1 | 화상 | 화상 1, 조건부 드로우 1 | `card.fuel_injection` | 포함 |
-| `CARD-SPEC-013` | 점화 | 1 | 화상 | 공격 피해 2, 조건부 화상 즉시 발동 1회 | `card.ignite` | 포함 |
-| `CARD-SPEC-014` | 소각 | 2 | 화상 | 소비 화상 스택당 공격 피해 5 | `card.incinerate` | 포함 |
+| `CARD-SPEC-013` | 점화 | 1 | 화상 | 공격 피해 3, 조건부 화상 즉시 발동 1회 | `card.ignite` | 포함 |
+| `CARD-SPEC-014` | 소각 | 2 | 화상 | `소비 화상 스택 × 7` 공격 피해 | `card.incinerate` | 포함 |
 
 실제 새 런과 `Game.unity`는 다음 common 10장을 고정으로 사용한다.
 보상 선택으로 카드가 추가되면 11장 이상으로 성장한다.
@@ -195,6 +197,7 @@
 | `Duration`         | 지속(턴/초)                                                    |
 | `StackCount`       | 화상 적용·반응 중첩 수                                         |
 | `Multiplier`       | Block·화상 기반 피해 공식 배율                                  |
+| `FinalDamageMultiplier` | 카드 고유 피해 계산 뒤 적용하는 최종 배율. `0`은 기존 직렬화 데이터 호환을 위해 `1`로 해석 |
 | `Limit`            | Block 수명 연장 상한                                             |
 | `StatusEffectId`   | 부여할 상태 이상 ID. 런타임과 표시 Catalog의 연결 키 |
 | `TargetRule`       | 적용 대상 규칙                                                   |
@@ -205,7 +208,7 @@
 `ConsumeStatusForDamage`를 지원한다. `ModifyActionMode`는 미지원이다.
 
 복합 카드는 모든 효과를 선검증하고 목록 순서대로 실행한다. 화염 방사는
-피해 2를 먼저 적용하고 대상이 생존하면 `status.burn`을 적용한다. 피해로
+피해 3을 먼저 적용하고 대상이 생존하면 `status.burn`을 적용한다. 피해로
 사망하면 화상은 적용하지 않으며 에너지와 카드 이동은 성공 시 한 번만
 정산한다.
 
@@ -473,7 +476,7 @@
 | Id | 이름 | 카드 모드 값 | 액션 모드 값 | 중첩 방식 | MVP 여부 |
 |---|---|---|---|---|---|
 | `status.slow` | 둔화 | 가하는 피해 ×0.75, 둔화 1당 적 행동 1회 | 발사 시 탄환 속도·피해 ×0.75, 둔화 1당 3초 | 지속시간 합산·부분 진행 보존·상한 없음, 배율 비중첩 | 필수 |
-| `status.burn` | 화상 | 적 행동 종료마다 `중첩 × 2` 피해 후 중첩 1 감소 | 3초마다 `중첩 × 2` 피해 후 중첩 1 감소 | 적용량 합산, 최대 5, 부분 진행 보존 | 필수 |
+| `status.burn` | 화상 | 적 행동 종료마다 `중첩 × 3` 피해 후 중첩 1 감소 | 3초마다 `중첩 × 3` 피해 후 중첩 1 감소 | 적용량 합산, 최대 5, 부분 진행 보존 | 필수 |
 
 
 화상 피해는 `DamageCause.Status`, `DamageBlockPolicy.RespectBlock`을
@@ -507,7 +510,7 @@
 | 건너뛰기 허용     | 가능             | 확정    |
 | 지급 방식       | 클리어된 방 중앙에 보상 상자 등장 → 접촉 시 선택 패널 | 확정 |
 
-`card.slot.basic_attack`, 레거시 `card.basic_attack`과 세 무기별 세션 전용
+`card.slot.basic_attack`, 레거시 `card.basic_attack`과 여섯 무기별 세션 전용
 기본 공격 카드는 일반·보스 카드 보상 풀에서 제외한다.
 
 일반·보스 카드 풀은 `card.extra_draw`, `card.slow`와 3.2의 신규 카드 10종을
@@ -743,7 +746,7 @@ profile과 prefab map을 파생하고, 잘못된 pool·누락 prefab·중복 ID�
 
 | 콘텐츠   | MVP 목표     | 상태    |
 | ----- | ---------- | ----- |
-| 카드    | 논리 카드 14종, 실제 시작 덱 10장 1종, 개발 비교 14장 프로필 2종, 기본 공격 세션 정의 3종 | 명세 확정·일부 ID 후속 |
+| 카드    | 논리 카드 14종, 실제 시작 덱 10장 1종, 개발 비교 14장 프로필 2종, 기본 공격 세션 정의 6종 | 명세 확정·일부 ID 후속 |
 | 총기    | 표준 ID 3종, 실제 WeaponData는 후속 | 확정/후속 |
 | 일반 적  | 11종, 카드 고정 순환 11개 | 잠정 수치 구현 기준 |
 | 보스    | 1종         | 확정    |
@@ -798,6 +801,9 @@ profile과 prefab map을 파생하고, 잘못된 pool·누락 prefab·중복 ID�
 
 | 버전    | 날짜         | 변경 내용                                              | 작성자 |
 | ----- | ---------- | -------------------------------------------------- | --- |
+| 1.7.3 | 2026-08-08 22:10 KST | 소각 피해를 소비 화상당 7로 조정하고 방탄판 강화의 카드 전용 Block 획득 상한 제거 | 이서영 |
+| 1.7.2 | 2026-08-08 21:05 KST | 방패 밀치기·방패 던지기 피해를 각각 `3 + Block`, `Block × 2` 단일 산식으로 간략화 | 이서영 |
+| 1.7.1 | 2026-08-08 19:30 KST | 카드 공격 13종 최종 수치, `결정적 한 발`, 카드 고유 최종 피해 배율, 화상 중첩당 3 피해와 효과 기반 설명 계약 동기화 | 이서영 |
 | 1.7.0 | 2026-08-08 KST | 예비 탄약 3배(소총 480 등)·소총/화염방사기 탄속 1.5배·총기 보상 확률 25% 상향 반영, 4.2 총기 표를 실제 에셋 값(피해/탄속/예비/에셋명)으로 정합화 | 민정기 |
 | 1.6.2 | 2026-08-08 18:51 KST | 둔화 카드 설명은 텍스트 전용, 강도 표시 화상 설명은 inline Sprite 유지로 표시 계약 정합 | 이서영 |
 | 1.6.1 | 2026-08-08 14:14 KST | 카드 제거·6종 무기 카드 데이터와 Temple 내부 장애물 콘셉트·전체 벽 identity 계약의 병합 정합 | 이서영 |

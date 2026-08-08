@@ -18,7 +18,8 @@ MonoBehaviour:
   BlockCap: 0
   Duration: 0
   StackCount: 1
-  Multiplier: 1.5
+  Multiplier: 2
+  FinalDamageMultiplier: 1
   Limit: 0
   StatusEffectId: 
   TargetRule: 0

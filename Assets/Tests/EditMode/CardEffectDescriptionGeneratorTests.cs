@@ -83,6 +83,83 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void TryGenerate_DamageUsesFinalMultiplierAndLegacyZeroIsIdentity()
+        {
+            CardEffectData multiplied = CreateEffect(
+                CardEffectType.Damage,
+                5,
+                CardTargetRule.SelectedTarget);
+            multiplied.FinalDamageMultiplier = 1.5f;
+            CardEffectData legacy = CreateEffect(
+                CardEffectType.Damage,
+                6,
+                CardTargetRule.SelectedTarget);
+            legacy.FinalDamageMultiplier = 0f;
+            _card.Effects = new[] { multiplied, legacy };
+            var generator = new CardEffectDescriptionGenerator(_catalog);
+
+            bool success = generator.TryGenerate(
+                _card,
+                out string description,
+                out string error);
+
+            Assert.That(success, Is.True, error);
+            Assert.That(
+                description,
+                Is.EqualTo(
+                    "적에게 7 피해를 줍니다.\n"
+                    + "앞선 피해 후 대상이 살아남으면, 적에게 6 피해를 줍니다."));
+        }
+
+        [Test]
+        public void TryGenerate_DecisiveShotUsesApprovedPlayerFacingDescription()
+        {
+            _card.Id = "card.snipe";
+            _card.Effects = new[]
+            {
+                CreateEffect(
+                    CardEffectType.Damage,
+                    20,
+                    CardTargetRule.SelectedTarget)
+            };
+            var generator = new CardEffectDescriptionGenerator(_catalog);
+
+            bool success = generator.TryGenerate(
+                _card,
+                out string description,
+                out string error);
+
+            Assert.That(success, Is.True, error);
+            Assert.That(
+                description,
+                Is.EqualTo("신중하게 노린 한 발로 피해를 20 줍니다."));
+        }
+
+        [Test]
+        public void TryGenerate_NonDefaultBlockIncludesCapAndMinimumLifetime()
+        {
+            CardEffectData block = CreateEffect(
+                CardEffectType.GainBlock,
+                5,
+                CardTargetRule.Self);
+            block.BlockCap = 12;
+            block.BlockLifetimeUnits = 2;
+            _card.Effects = new[] { block };
+            var generator = new CardEffectDescriptionGenerator(_catalog);
+
+            bool success = generator.TryGenerate(
+                _card,
+                out string description,
+                out string error);
+
+            Assert.That(success, Is.True, error);
+            Assert.That(
+                description,
+                Is.EqualTo(
+                    "방어도를 최대 12까지 5 얻고, 방어도 수명을 최소 2단위로 갱신합니다."));
+        }
+
+        [Test]
         public void TryGenerate_SlowUsesDurationOnlyAndSharedCeilingRule()
         {
             CardEffectData slow = CreateEffect(
@@ -140,13 +217,44 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void TryGenerate_TargetEffectAfterDamageStatesSurvivalCondition()
+        {
+            CardEffectData damage = CreateEffect(
+                CardEffectType.Damage,
+                3,
+                CardTargetRule.SelectedTarget);
+            CardEffectData burn = CreateEffect(
+                CardEffectType.ApplyStatus,
+                0,
+                CardTargetRule.SelectedTarget);
+            burn.StatusEffectId = StatusEffects.BurnId;
+            burn.StackCount = 1;
+            _card.Effects = new[] { damage, burn };
+            var generator = new CardEffectDescriptionGenerator(_catalog);
+
+            bool success = generator.TryGenerate(
+                _card,
+                out string description,
+                out string error);
+
+            Assert.That(success, Is.True, error);
+            Assert.That(
+                description,
+                Is.EqualTo(
+                    "적에게 3 피해를 줍니다.\n"
+                    + "앞선 피해 후 대상이 살아남으면, 적에게 화상"
+                    + "<sprite name=\"status_burn\">을 1 부여합니다."));
+        }
+
+        [Test]
         public void TryGenerate_AdvancedMvpOperations_UsesOrderedKoreanFormats()
         {
             CardEffectData blockDamage = CreateEffect(
                 CardEffectType.DamageFromBlock,
-                2,
+                3,
                 CardTargetRule.SelectedTarget);
-            blockDamage.Multiplier = 0.75f;
+            blockDamage.Multiplier = 1f;
+            blockDamage.FinalDamageMultiplier = 1f;
             CardEffectData consumeBlock = CreateEffect(
                 CardEffectType.ConsumeBlock,
                 0,
@@ -178,6 +286,7 @@ namespace Game.Tests.EditMode
                 CardTargetRule.SelectedTarget);
             consumeBurn.StatusEffectId = StatusEffects.BurnId;
             consumeBurn.Multiplier = 5f;
+            consumeBurn.FinalDamageMultiplier = 1.5f;
             _card.Effects = new[]
             {
                 blockDamage,
@@ -196,13 +305,16 @@ namespace Game.Tests.EditMode
                 out string error);
 
             Assert.That(success, Is.True, error);
-            Assert.That(description, Does.Contain("현재 방어도의 75%"));
+            Assert.That(description, Does.Contain("3 + 현재 방어도만큼 피해"));
             Assert.That(description, Does.Contain("방어도를 모두 소모"));
             Assert.That(description, Does.Contain("최대 2"));
             Assert.That(description, Does.Contain("공격자에게 화상을 2"));
             Assert.That(description, Does.Contain("사용 전 화상 상태"));
             Assert.That(description, Does.Contain("즉시 한 번 발동"));
             Assert.That(description, Does.Contain("소모한 수치의 5배"));
+            Assert.That(
+                description,
+                Does.Contain("카드 고유 산식 계산 후 1.5배하고 소수점은 버립니다."));
         }
 
         [Test]

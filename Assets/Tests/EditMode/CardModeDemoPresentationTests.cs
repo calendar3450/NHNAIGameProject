@@ -25,10 +25,12 @@ namespace Game.Tests.EditMode
             blockDamage.EffectType = CardEffectType.DamageFromBlock;
             blockDamage.BaseValue = 2;
             blockDamage.Multiplier = 1f;
+            blockDamage.FinalDamageMultiplier = 1.5f;
             CardEffectData burnDamage =
                 ScriptableObject.CreateInstance<CardEffectData>();
             burnDamage.EffectType = CardEffectType.ConsumeStatusForDamage;
             burnDamage.Multiplier = 2f;
+            burnDamage.FinalDamageMultiplier = 1.5f;
             card.CardType = CardType.Attack;
             card.Effects = new[] { blockDamage, burnDamage };
 
@@ -41,7 +43,7 @@ namespace Game.Tests.EditMode
             Assert.That(created, Is.True);
             Assert.That(
                 forecast.AdjustedDirectDamageHits,
-                Is.EqualTo(new[] { 7, 4 }));
+                Is.EqualTo(new[] { 11, 6 }));
 
             Object.DestroyImmediate(burnDamage);
             Object.DestroyImmediate(blockDamage);
@@ -58,7 +60,7 @@ namespace Game.Tests.EditMode
             CardEndTurnStatusForecast forecast =
                 CardCombatForecast.CreateEndTurnStatus(player);
 
-            Assert.That(forecast.RawDamage, Is.EqualTo(6));
+            Assert.That(forecast.RawDamage, Is.EqualTo(9));
             Assert.That(forecast.IsLethal, Is.True);
         }
 
