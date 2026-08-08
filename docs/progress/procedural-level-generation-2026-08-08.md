@@ -2,11 +2,11 @@
 
 ## 문서 정보
 
-- 문서 상태: 자동 검증 완료, 사용자 시각 판정 대기
-- 버전: 1.1.0
+- 문서 상태: 구현·자동 검증·사용자 시각 검증 완료
+- 버전: 1.2.0
 - 큰 기능 단위: 절차적 레벨 생성
 - 최초 작성일: 2026-08-08
-- 최종 수정 시간: 2026-08-08 13:26 KST
+- 최종 수정 시간: 2026-08-08 14:03 KST
 - 담당자: 이서영
 - 필수 공유 대상: 민정기 (액션 모드 절차 레벨 시각·충돌 회귀 검토)
 - 관련 브랜치 또는 작업 범위: `feature/interior-obstacle-wall-visuals`, C# 후보
@@ -50,9 +50,10 @@
 - `recompile`은 현재 script가 이미 반영된 `up_to_date`, `recompile_status`는
   `failed=false`, error 0건이다.
 - `ProceduralWallVisualPolicyTests`: 17/17 PASS.
+- `ProceduralLevelThemeWallRoleTests`: 1/1 PASS.
 - `DungeonPlanGeneratorTests`: 6/6 PASS.
 - `DungeonLayoutValidatorTests`: 20/20 PASS.
-- `DungeonGenerationCalibrationTests`: explicit 16/16 PASS, 289.0초.
+- `DungeonGenerationCalibrationTests`: explicit 16/16 PASS, 282.84초.
 - `ProceduralFloorPacingTests`: 14/14 PASS.
 - `ProceduralLevelGeometryPlayModeTests`: 6/6 PASS.
 - 최종 유휴 Console은 clear 이후 log·warning·error 0건이다.
@@ -88,18 +89,21 @@ Backdrop·방 외벽, 직선 및 dogleg 통로, door 접합부와 오목 경계�
 벽돌 course, 경계 seam 단절, 잘못된 course의 특수 역할, underlay offset·floor bleed 또는
 식별되지 않는 장애물 콘셉트가 보이면 거부할 수 있다.
 
+사용자는 위 관찰 기준에 따른 시각 결과를 승인했다. 이 판정을 DUNGEON-019의 사용자
+Game 시각 Gate 통과로 기록한다.
+
 ## 미실행 항목과 남은 위험
 
-- 사용자 Game 시각 판정은 아직 실행하지 않았으며 기능의 최종 완료 조건으로 남아 있다.
 - Unity Performance Testing 패키지가 테스트 종료 때 삭제하는 임시 Resources JSON·`.meta`
   네 파일은 사용자 승인에 따라 `bef2382` 독립 `chore(test)` 커밋으로 추적 대상에서 제거했다.
   Temple 구현·테스트·공식 계약 커밋과 분리했으며 이후 Test Runner 정리는 기능 diff를 만들지 않는다.
 - Web 빌드와 브라우저 검증은 사용자 요청 범위가 아니므로 실행하지 않았다.
-- push, Pull Request 생성·수정·merge는 수행하지 않았다.
+- Web 빌드·브라우저 검증 외의 구현·자동·사용자 시각 Gate는 완료했다.
 
 ## 변경 이력
 
 | 버전 | 수정 시간 | 담당자 | 변경 내용 |
 |---|---|---|---|
+| 1.2.0 | 2026-08-08 14:03 KST | 이서영 | 사용자 Game 시각 승인, DUNGEON-019 최종 완료와 EditMode 합계 74/74 정정 |
 | 1.1.0 | 2026-08-08 13:26 KST | 이서영 | Performance Testing 임시 Resources 산출물 추적 제거와 DUNGEON-019 자동 검증 완료 상태 반영 |
-| 1.0.0 | 2026-08-08 13:11 KST | 이서영 | 후보 통합, 공식 계약 동기화, compile·Console·77/77 EditMode·6/6 PlayMode, Game 참조와 사용자 관찰 행렬 기록 |
+| 1.0.0 | 2026-08-08 13:11 KST | 이서영 | 후보 통합, 공식 계약 동기화, compile·Console·74/74 EditMode·6/6 PlayMode, Game 참조와 사용자 관찰 행렬 기록 |
