@@ -23,12 +23,16 @@ namespace Game.EditorTools
         public const string GameScenePath = "Assets/Scenes/Game.unity";
         public const string MenuPath =
             "Game/Setup/21. Patch Card Removal Reward in Game Scene";
+        public const string OverlayPrefabMenuPath =
+            "Game/Setup/20.5. Rebuild Card Removal Overlay Prefab";
         public const string RemovalPolicyAssetPath =
             "Assets/ScriptableObjects/Rewards/RewardRemovalPolicy.asset";
         public const string OverlayPrefabPath =
             "Assets/Prefabs/UI/CardRemovalOverlay.prefab";
         public const string RemovalCardPrefabPath =
             "Assets/Prefabs/UI/CardRemovalCardView.prefab";
+        public const string RemovalButtonSpritePath =
+            "Assets/Art/UI/CardMode/Common/ui_card_removal_button.png";
 
         private const string CardViewPrefabPath = "Assets/Prefabs/UI/CardView.prefab";
         private const string MissingArtworkPath =
@@ -76,6 +80,17 @@ namespace Game.EditorTools
 
             Debug.Log(
                 "[CardRemovalRewardScenePatcher] Game.unity 카드 제거 보상 UI와 정책 배선 완료.");
+        }
+
+        [MenuItem(OverlayPrefabMenuPath)]
+        public static void RebuildOverlayPrefab()
+        {
+            ConfigureRemovalButtonSpriteImporter();
+            EnsureOverlayPrefab();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            Debug.Log(
+                "[CardRemovalRewardScenePatcher] 카드 제거 오버레이 Prefab 재생성 완료.");
         }
 
         private static void ScheduleFinalSceneSave()
@@ -271,7 +286,7 @@ namespace Game.EditorTools
             GameObject selectionPanel = EnsureUiObject(root.transform, "SelectionPanel");
             Stretch((RectTransform)selectionPanel.transform);
             Image selectionBlocker = GetOrAdd<Image>(selectionPanel);
-            selectionBlocker.color = new Color(0.025f, 0.035f, 0.055f, 0.96f);
+            selectionBlocker.color = new Color(0.025f, 0.035f, 0.055f, 0.40f);
             selectionBlocker.raycastTarget = true;
             Text title = CreateOrUpdateText(
                 selectionPanel.transform,
@@ -296,7 +311,8 @@ namespace Game.EditorTools
             scrollRectTransform.offsetMin = Vector2.zero;
             scrollRectTransform.offsetMax = Vector2.zero;
             Image scrollBackground = GetOrAdd<Image>(scrollObject);
-            scrollBackground.color = new Color(0.08f, 0.11f, 0.16f, 0.98f);
+            scrollBackground.color = new Color(0.08f, 0.11f, 0.16f, 0.65f);
+            scrollBackground.raycastTarget = true;
 
             GameObject viewportObject = EnsureUiObject(scrollObject.transform, "Viewport");
             RectTransform viewport = (RectTransform)viewportObject.transform;
@@ -688,9 +704,30 @@ namespace Game.EditorTools
             rect.anchoredPosition = anchoredPosition;
             rect.sizeDelta = size;
             Image image = GetOrAdd<Image>(buttonObject);
-            image.color = new Color(0.22f, 0.38f, 0.58f, 1f);
+            Sprite buttonSprite = AssetDatabase.LoadAssetAtPath<Sprite>(
+                RemovalButtonSpritePath);
+            if (buttonSprite == null)
+            {
+                throw new InvalidOperationException(
+                    "Card removal button sprite is required: "
+                    + RemovalButtonSpritePath);
+            }
+
+            image.sprite = buttonSprite;
+            image.type = Image.Type.Sliced;
+            image.color = Color.white;
             Button button = GetOrAdd<Button>(buttonObject);
             button.targetGraphic = image;
+            button.transition = Selectable.Transition.ColorTint;
+            ColorBlock colors = button.colors;
+            colors.normalColor = new Color(0.72f, 0.82f, 0.95f, 1f);
+            colors.highlightedColor = Color.white;
+            colors.pressedColor = new Color(0.48f, 0.68f, 0.88f, 1f);
+            colors.selectedColor = Color.white;
+            colors.disabledColor = new Color(0.35f, 0.40f, 0.50f, 0.60f);
+            colors.colorMultiplier = 1f;
+            colors.fadeDuration = 0.06f;
+            button.colors = colors;
             Text label = CreateOrUpdateText(
                 buttonObject.transform,
                 "Label",
@@ -702,6 +739,31 @@ namespace Game.EditorTools
                 Color.white);
             Stretch((RectTransform)label.transform);
             return button;
+        }
+
+        private static void ConfigureRemovalButtonSpriteImporter()
+        {
+            AssetDatabase.ImportAsset(
+                RemovalButtonSpritePath,
+                ImportAssetOptions.ForceSynchronousImport);
+            var importer = AssetImporter.GetAtPath(RemovalButtonSpritePath)
+                as TextureImporter;
+            if (importer == null)
+            {
+                throw new InvalidOperationException(
+                    "Card removal button texture importer is required: "
+                    + RemovalButtonSpritePath);
+            }
+
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.spritePixelsPerUnit = 100f;
+            importer.spriteBorder = new Vector4(32f, 20f, 32f, 20f);
+            importer.filterMode = FilterMode.Bilinear;
+            importer.wrapMode = TextureWrapMode.Clamp;
+            importer.mipmapEnabled = false;
+            importer.alphaIsTransparency = true;
+            importer.SaveAndReimport();
         }
 
         private static Text CreateAnchoredText(

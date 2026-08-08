@@ -27,6 +27,10 @@ namespace Game.Tests.EditMode
             "Assets/Prefabs/UI/CardView.prefab";
         private const string RemovalCardPrefabPath =
             "Assets/Prefabs/UI/CardRemovalCardView.prefab";
+        private const string RemovalOverlayPrefabPath =
+            "Assets/Prefabs/UI/CardRemovalOverlay.prefab";
+        private const string RemovalButtonSpritePath =
+            "Assets/Art/UI/CardMode/Common/ui_card_removal_button.png";
         private const string DemoFontPath =
             "Assets/Art/Fonts/NanumGothic CardDemo SDF.asset";
         private const string DemoSourceFontPath =
@@ -88,7 +92,7 @@ namespace Game.Tests.EditMode
         public void GeneratedRemovalOverlay_KeepsTitleAboveScrollableCards()
         {
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(
-                "Assets/Prefabs/UI/CardRemovalOverlay.prefab");
+                RemovalOverlayPrefabPath);
             Assert.That(prefab, Is.Not.Null);
 
             RectTransform title = prefab.transform
@@ -101,6 +105,72 @@ namespace Game.Tests.EditMode
             Assert.That(title.anchorMax, Is.EqualTo(new Vector2(0.5f, 1f)));
             Assert.That(title.pivot, Is.EqualTo(new Vector2(0.5f, 1f)));
             Assert.That(scrollView.anchorMax.y, Is.LessThanOrEqualTo(0.86f));
+        }
+
+        [Test]
+        public void GeneratedRemovalOverlay_UsesThemedButtonsAndTranslucentSelection()
+        {
+            GameObject prefab =
+                AssetDatabase.LoadAssetAtPath<GameObject>(RemovalOverlayPrefabPath);
+            Sprite expectedSprite =
+                AssetDatabase.LoadAssetAtPath<Sprite>(RemovalButtonSpritePath);
+            Assert.That(prefab, Is.Not.Null);
+            Assert.That(expectedSprite, Is.Not.Null);
+
+            var importer = AssetImporter.GetAtPath(RemovalButtonSpritePath)
+                as TextureImporter;
+            Assert.That(importer, Is.Not.Null);
+            Assert.That(importer.textureType, Is.EqualTo(TextureImporterType.Sprite));
+            Assert.That(importer.spriteImportMode, Is.EqualTo(SpriteImportMode.Single));
+            Assert.That(importer.filterMode, Is.EqualTo(FilterMode.Bilinear));
+            Assert.That(importer.wrapMode, Is.EqualTo(TextureWrapMode.Clamp));
+            Assert.That(importer.mipmapEnabled, Is.False);
+            Assert.That(importer.alphaIsTransparency, Is.True);
+            Assert.That(importer.spriteBorder, Is.EqualTo(new Vector4(32f, 20f, 32f, 20f)));
+
+            string[] buttonPaths =
+            {
+                "SelectionPanel/SelectionCancelButton",
+                "ConfirmationPanel/ConfirmRemovalButton",
+                "ConfirmationPanel/ConfirmationCancelButton"
+            };
+            for (int index = 0; index < buttonPaths.Length; index++)
+            {
+                Transform buttonTransform = prefab.transform.Find(buttonPaths[index]);
+                Assert.That(buttonTransform, Is.Not.Null, buttonPaths[index]);
+                Image image = buttonTransform.GetComponent<Image>();
+                Button button = buttonTransform.GetComponent<Button>();
+                Assert.That(image, Is.Not.Null, buttonPaths[index]);
+                Assert.That(button, Is.Not.Null, buttonPaths[index]);
+                Assert.That(image.sprite, Is.SameAs(expectedSprite), buttonPaths[index]);
+                Assert.That(image.type, Is.EqualTo(Image.Type.Sliced), buttonPaths[index]);
+                Assert.That(image.color, Is.EqualTo(Color.white), buttonPaths[index]);
+                Assert.That(button.targetGraphic, Is.SameAs(image), buttonPaths[index]);
+                Assert.That(
+                    button.transition,
+                    Is.EqualTo(Selectable.Transition.ColorTint),
+                    buttonPaths[index]);
+                Assert.That(
+                    button.colors.disabledColor,
+                    Is.Not.EqualTo(button.colors.normalColor),
+                    buttonPaths[index]);
+            }
+
+            Image selectionBlocker = prefab.transform
+                .Find("SelectionPanel")
+                .GetComponent<Image>();
+            Image scrollBackground = prefab.transform
+                .Find("SelectionPanel/CardRemovalScrollView")
+                .GetComponent<Image>();
+            Image confirmationBlocker = prefab.transform
+                .Find("ConfirmationPanel")
+                .GetComponent<Image>();
+            Assert.That(selectionBlocker.color.a, Is.EqualTo(0.40f).Within(0.001f));
+            Assert.That(scrollBackground.color.a, Is.EqualTo(0.65f).Within(0.001f));
+            Assert.That(selectionBlocker.raycastTarget, Is.True);
+            Assert.That(scrollBackground.raycastTarget, Is.True);
+            Assert.That(confirmationBlocker.color.a, Is.EqualTo(0.96f).Within(0.001f));
+            Assert.That(confirmationBlocker.raycastTarget, Is.True);
         }
 
         [Test]

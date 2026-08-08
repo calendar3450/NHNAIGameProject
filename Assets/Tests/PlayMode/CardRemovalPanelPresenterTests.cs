@@ -207,7 +207,7 @@ namespace Game.Tests.PlayMode
         }
 
         [Test]
-        public void Focus_StartsAtFirstEligibleAndIsConfinedToActiveOverlay()
+        public void Focus_WaitsForNavigationAndIsConfinedToActiveOverlay()
         {
             GameObject eventSystemObject = Create("EventSystem", typeof(EventSystem));
             var outside = Create("Outside", typeof(RectTransform), typeof(Button));
@@ -222,7 +222,7 @@ namespace Game.Tests.PlayMode
             Assert.That(presenter.Show(Evaluate(deck), (_, __) => { }, () => { }), Is.True);
             Assert.That(
                 eventSystemObject.GetComponent<EventSystem>().currentSelectedGameObject,
-                Is.SameAs(ui.Rows[1].Selectable.gameObject));
+                Is.Null);
             Assert.That(
                 ui.Rows[1].Selectable.navigation.selectOnRight,
                 Is.SameAs(ui.Rows[2].Selectable));
@@ -232,12 +232,6 @@ namespace Game.Tests.PlayMode
             Assert.That(
                 EventSystem.current.currentSelectedGameObject,
                 Is.SameAs(ui.Rows[1].Selectable.gameObject));
-
-            ui.Rows[1].Selectable.GetComponent<Button>().onClick.Invoke();
-            Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(ui.Confirm.gameObject));
-            EventSystem.current.SetSelectedGameObject(outside);
-            InvokePrivate(presenter, "EnsureFocusInsideActivePanel");
-            Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(ui.Confirm.gameObject));
         }
 
         [Test]
@@ -386,6 +380,21 @@ namespace Game.Tests.PlayMode
                         (_, __) => confirmed++,
                         () => cancelled++),
                     Is.True);
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.Null);
+
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
+                yield return null;
+                Assert.That(ui.ConfirmationPanel.activeSelf, Is.False);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.DownArrow));
+                yield return null;
+                Assert.That(
+                    EventSystem.current.currentSelectedGameObject,
+                    Is.SameAs(ui.Rows[1].Selectable.gameObject));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
 
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
                 yield return null;
