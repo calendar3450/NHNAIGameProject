@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
+using System.Text;
 using Game.Cards;
+using Game.Cards.Presentation;
 using Game.Core.Runtime;
 using Game.Enemies;
 using Game.UI.Cards.Demo;
@@ -41,6 +44,19 @@ namespace Game.EditorTools
         private static readonly Color32 Buff = Hex("4EBF78");
         private static readonly Color32 Debuff = Hex("9B5DE5");
 
+        private static readonly string[] RequiredCardUiTexts =
+        {
+            "카드 제거",
+            "영구 덱에서 카드 1장을 선택해 제거합니다.",
+            "영구 제거할 카드 선택",
+            "선택한 카드를 영구 제거하시겠습니까?",
+            "기본 공격 슬롯은 최소 1장 필요합니다.",
+            "덱의 마지막 카드는 제거할 수 없습니다.",
+            "기본 공격 슬롯이 없어 제거할 수 없습니다.",
+            "이 카드는 지금 제거할 수 없습니다.",
+            "둔화 적용"
+        };
+
         [MenuItem("Game/Setup/4. Build Card Mode Demo Assets")]
         public static void Build()
         {
@@ -60,6 +76,14 @@ namespace Game.EditorTools
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             Debug.Log("[CardModeDemoAssetBuilder] Card-mode demo assets are ready.");
+        }
+
+        [MenuItem("Game/Setup/4.1 Repair Card Demo TMP Font")]
+        public static void RepairDedicatedFont()
+        {
+            CreateDedicatedFont();
+            Debug.Log(
+                "[CardModeDemoAssetBuilder] Card demo TMP font is repaired.");
         }
 
         private static void CreateSprites()
@@ -227,35 +251,180 @@ namespace Game.EditorTools
 
         private static void CreateDedicatedFont()
         {
-            if (AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(DemoFontPath) != null)
-            {
-                return;
-            }
-
             Font source = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
             if (source == null)
             {
                 throw new InvalidOperationException("NanumGothic source font is missing.");
             }
 
-            TMP_FontAsset fontAsset = TMP_FontAsset.CreateFontAsset(source);
-            fontAsset.name = "NanumGothic CardDemo SDF";
-            AssetDatabase.CreateAsset(fontAsset, DemoFontPath);
-            if (fontAsset.material != null && !AssetDatabase.Contains(fontAsset.material))
+            TMP_FontAsset fontAsset =
+                AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(DemoFontPath);
+            if (fontAsset == null)
             {
-                AssetDatabase.AddObjectToAsset(fontAsset.material, fontAsset);
+                fontAsset = TMP_FontAsset.CreateFontAsset(source);
+                fontAsset.name = "NanumGothic CardDemo SDF";
+                AssetDatabase.CreateAsset(fontAsset, DemoFontPath);
+            }
+            else if (fontAsset.sourceFontFile != source)
+            {
+                throw new InvalidOperationException(
+                    "Card demo TMP font source does not match NanumGothic-Regular.ttf.");
+            }
+
+            fontAsset.atlasPopulationMode = AtlasPopulationMode.Dynamic;
+            fontAsset.isMultiAtlasTexturesEnabled = true;
+
+            var serializedFont = new SerializedObject(fontAsset);
+            SerializedProperty clearDynamicDataOnBuild =
+                serializedFont.FindProperty("m_ClearDynamicDataOnBuild");
+            if (clearDynamicDataOnBuild == null)
+            {
+                throw new InvalidOperationException(
+                    "TMP font no longer exposes m_ClearDynamicDataOnBuild.");
+            }
+
+            clearDynamicDataOnBuild.boolValue = false;
+            serializedFont.ApplyModifiedPropertiesWithoutUndo();
+
+            string requiredText = CollectRequiredCardUiText();
+            bool alreadyContainsRequiredText = fontAsset.HasCharacters(
+                requiredText,
+                out _,
+                searchFallbacks: false,
+                tryAddCharacter: false);
+            if (!alreadyContainsRequiredText)
+            {
+                fontAsset.TryAddCharacters(requiredText, out _);
+                if (!fontAsset.HasCharacters(
+                        requiredText,
+                        out uint[] missingAfterGeneration,
+                        searchFallbacks: false,
+                        tryAddCharacter: false))
+                {
+                    throw new InvalidOperationException(
+                        "NanumGothic cannot generate required card UI glyphs: "
+                        + string.Join(", ", missingAfterGeneration));
+                }
+            }
+
+            PersistFontSubAssets(fontAsset);
+            EditorUtility.SetDirty(fontAsset);
+            AssetDatabase.SaveAssetIfDirty(fontAsset);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.ImportAsset(
+                DemoFontPath,
+                ImportAssetOptions.ForceSynchronousImport
+                | ImportAssetOptions.ForceUpdate);
+
+            TMP_FontAsset reloaded =
+                AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(DemoFontPath);
+            uint[] missingUnicodes = null;
+            bool hasAllCharacters = reloaded != null
+                && reloaded.HasCharacters(
+                    requiredText,
+                    out missingUnicodes,
+                    searchFallbacks: false,
+                    tryAddCharacter: false);
+            if (!hasAllCharacters)
+            {
+                string missing = missingUnicodes == null
+                    ? "font asset failed to reload"
+                    : string.Join(", ", missingUnicodes);
+                throw new InvalidOperationException(
+                    "Saved card demo TMP font is missing glyphs: " + missing);
+            }
+        }
+
+        private static string CollectRequiredCardUiText()
+        {
+            StatusEffectPresentationCatalog statusCatalog =
+                AssetDatabase.LoadAssetAtPath<StatusEffectPresentationCatalog>(
+                    UiAssetRoot + "/StatusEffectPresentationCatalog.asset");
+            if (statusCatalog == null)
+            {
+                throw new InvalidOperationException(
+                    "StatusEffectPresentationCatalog is missing.");
+            }
+
+            var descriptionGenerator =
+                new CardEffectDescriptionGenerator(statusCatalog);
+            var builder = new StringBuilder();
+            string[] cardPaths = AssetDatabase.FindAssets(
+                    "t:CardData",
+                    new[] { "Assets/ScriptableObjects/Cards" })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .ToArray();
+            for (int index = 0; index < cardPaths.Length; index++)
+            {
+                CardData card =
+                    AssetDatabase.LoadAssetAtPath<CardData>(cardPaths[index]);
+                if (card == null)
+                {
+                    throw new InvalidOperationException(
+                        "CardData failed to load: " + cardPaths[index]);
+                }
+
+                builder.Append(card.DisplayName);
+                builder.Append(card.Description);
+                if (!card.IsPlayable)
+                {
+                    continue;
+                }
+
+                if (!descriptionGenerator.TryGenerate(
+                        card,
+                        out string generatedDescription,
+                        out string error))
+                {
+                    throw new InvalidOperationException(
+                        $"Card description generation failed for {card.Id}: {error}");
+                }
+
+                builder.Append(generatedDescription);
+            }
+
+            for (int index = 0; index < RequiredCardUiTexts.Length; index++)
+            {
+                builder.Append(RequiredCardUiTexts[index]);
+            }
+
+            return new string(builder
+                .ToString()
+                .Distinct()
+                .OrderBy(character => character)
+                .ToArray());
+        }
+
+        private static void PersistFontSubAssets(TMP_FontAsset fontAsset)
+        {
+            Material material = fontAsset.material;
+            if (material != null && !AssetDatabase.Contains(material))
+            {
+                AssetDatabase.AddObjectToAsset(material, fontAsset);
             }
 
             Texture2D[] atlases = fontAsset.atlasTextures;
             for (int index = 0; index < atlases.Length; index++)
             {
-                if (atlases[index] != null && !AssetDatabase.Contains(atlases[index]))
+                Texture2D atlas = atlases[index];
+                if (atlas == null)
                 {
-                    AssetDatabase.AddObjectToAsset(atlases[index], fontAsset);
+                    continue;
                 }
+
+                if (!AssetDatabase.Contains(atlas))
+                {
+                    AssetDatabase.AddObjectToAsset(atlas, fontAsset);
+                }
+
+                EditorUtility.SetDirty(atlas);
             }
 
-            EditorUtility.SetDirty(fontAsset);
+            if (material != null)
+            {
+                EditorUtility.SetDirty(material);
+            }
         }
 
         private static void ConnectCardArtwork()
@@ -263,7 +432,13 @@ namespace Game.EditorTools
             var mappings = new Dictionary<string, CardArtworkMapping>
             {
                 ["card.basic_attack.sniper"] =
-                    new CardArtworkMapping("art_card_basic_attack_pistol.png", "권총 사격"),
+                    new CardArtworkMapping("art_card_basic_attack_sniper.png", "저격총 사격"),
+                ["card.basic_attack.shotgun"] =
+                    new CardArtworkMapping("art_card_basic_attack_shotgun.png", "산탄총 사격"),
+                ["card.basic_attack.grenade_launcher"] =
+                    new CardArtworkMapping(
+                        "art_card_basic_attack_grenade_launcher.png",
+                        "유탄 발사기 사격"),
                 ["card.basic_attack.rifle"] =
                     new CardArtworkMapping("art_card_basic_attack_rifle.png", "소총 사격"),
                 ["card.basic_attack.flamethrower"] =

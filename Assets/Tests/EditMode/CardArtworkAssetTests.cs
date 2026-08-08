@@ -125,6 +125,19 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void BasicAttackSlot_UsesHandgunArtwork()
+        {
+            CardData slot = LoadCard(BasicAttackCardCatalog.SlotCardId);
+            CardData handgun = LoadCard(BasicAttackCardCatalog.HandgunCardId);
+
+            Assert.That(handgun.Artwork, Is.Not.Null);
+            Assert.That(slot.Artwork, Is.SameAs(handgun.Artwork));
+            Assert.That(
+                AssetDatabase.GetAssetPath(slot.Artwork),
+                Is.EqualTo(ArtworkFolder + "art_card_basic_attack_pistol.png"));
+        }
+
+        [Test]
         public void MissingArtworkPreflight_PreservesEveryCardReference()
         {
             string[] cardIds = CardIds();
