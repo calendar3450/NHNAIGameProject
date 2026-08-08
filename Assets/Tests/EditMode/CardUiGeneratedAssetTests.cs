@@ -1,5 +1,10 @@
 #if UNITY_EDITOR
+using System;
 using System.IO;
+using System.Linq;
+using System.Text;
+using Game.Cards;
+using Game.Cards.Presentation;
 using Game.Development;
 using Game.UI.Cards;
 using Game.UI.Cards.Demo;
@@ -10,6 +15,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using Object = UnityEngine.Object;
 
 namespace Game.Tests.EditMode
 {
@@ -21,24 +27,175 @@ namespace Game.Tests.EditMode
             "Assets/Prefabs/UI/CardView.prefab";
         private const string RemovalCardPrefabPath =
             "Assets/Prefabs/UI/CardRemovalCardView.prefab";
+        private const string DemoFontPath =
+            "Assets/Art/Fonts/NanumGothic CardDemo SDF.asset";
+        private const string DemoSourceFontPath =
+            "Assets/Art/Fonts/NanumGothic-Regular.ttf";
         private const string IntegrationScenePath =
             "Assets/Scenes/Development/Dev_Integration.unity";
 
+        private static readonly string[] RequiredCardUiTexts =
+        {
+            "카드 제거",
+            "영구 덱에서 카드 1장을 선택해 제거합니다.",
+            "영구 제거할 카드 선택",
+            "선택한 카드를 영구 제거하시겠습니까?",
+            "기본 공격 슬롯은 최소 1장 필요합니다.",
+            "덱의 마지막 카드는 제거할 수 없습니다.",
+            "기본 공격 슬롯이 없어 제거할 수 없습니다.",
+            "이 카드는 지금 제거할 수 없습니다.",
+            "둔화 적용"
+        };
+
         [Test]
-        public void GeneratedRemovalCardPrefab_HasVisibleFocusOutline()
+        public void GeneratedRemovalCardPrefab_HasBorderOnlyFocusFrame()
         {
             GameObject prefab =
                 AssetDatabase.LoadAssetAtPath<GameObject>(RemovalCardPrefabPath);
             Assert.That(prefab, Is.Not.Null);
             Assert.That(prefab.GetComponent<CardView>().enabled, Is.False);
             Assert.That(prefab.GetComponent<CardRemovalEntryView>(), Is.Not.Null);
+            Assert.That(
+                prefab.GetComponent<Button>().transition,
+                Is.EqualTo(Selectable.Transition.None));
 
             Transform focusFrame = prefab.transform.Find("RemovalFocusFrame");
             Assert.That(focusFrame, Is.Not.Null);
-            Outline outline = focusFrame.GetComponent<Outline>();
-            Assert.That(outline, Is.Not.Null);
-            Assert.That(outline.useGraphicAlpha, Is.False);
-            Assert.That(outline.effectColor.a, Is.GreaterThanOrEqualTo(0.9f));
+            Assert.That(focusFrame.GetComponent<Graphic>(), Is.Null);
+            Assert.That(focusFrame.GetComponent<Outline>(), Is.Null);
+
+            foreach (string edgeName in new[] { "Top", "Bottom", "Left", "Right" })
+            {
+                Transform edge = focusFrame.Find(edgeName);
+                Assert.That(edge, Is.Not.Null, edgeName);
+                Image edgeImage = edge.GetComponent<Image>();
+                Assert.That(edgeImage, Is.Not.Null, edgeName);
+                Assert.That(edgeImage.raycastTarget, Is.False, edgeName);
+                Assert.That(edgeImage.color.a, Is.GreaterThanOrEqualTo(0.9f), edgeName);
+                RectTransform edgeRect = (RectTransform)edge;
+                if (edgeName == "Top" || edgeName == "Bottom")
+                {
+                    Assert.That(edgeRect.rect.height, Is.LessThanOrEqualTo(6f), edgeName);
+                }
+                else
+                {
+                    Assert.That(edgeRect.rect.width, Is.LessThanOrEqualTo(6f), edgeName);
+                }
+            }
+        }
+
+        [Test]
+        public void GeneratedRemovalOverlay_KeepsTitleAboveScrollableCards()
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/Prefabs/UI/CardRemovalOverlay.prefab");
+            Assert.That(prefab, Is.Not.Null);
+
+            RectTransform title = prefab.transform
+                .Find("SelectionPanel/Title") as RectTransform;
+            RectTransform scrollView = prefab.transform
+                .Find("SelectionPanel/CardRemovalScrollView") as RectTransform;
+            Assert.That(title, Is.Not.Null);
+            Assert.That(scrollView, Is.Not.Null);
+            Assert.That(title.anchorMin, Is.EqualTo(new Vector2(0.5f, 1f)));
+            Assert.That(title.anchorMax, Is.EqualTo(new Vector2(0.5f, 1f)));
+            Assert.That(title.pivot, Is.EqualTo(new Vector2(0.5f, 1f)));
+            Assert.That(scrollView.anchorMax.y, Is.LessThanOrEqualTo(0.86f));
+        }
+
+        [Test]
+        public void GeneratedCardDemoFont_PersistsAllProductionCardGlyphs()
+        {
+            UnityEngine.Object fontAsset =
+                AssetDatabase.LoadMainAssetAtPath(DemoFontPath);
+            Assert.That(fontAsset, Is.Not.Null);
+            Type fontAssetType = fontAsset.GetType();
+            Assert.That(fontAssetType.FullName, Is.EqualTo("TMPro.TMP_FontAsset"));
+
+            object sourceFontFile = fontAssetType
+                .GetProperty("sourceFontFile")
+                ?.GetValue(fontAsset);
+            Assert.That(
+                sourceFontFile,
+                Is.SameAs(AssetDatabase.LoadAssetAtPath<Font>(DemoSourceFontPath)));
+            Assert.That(
+                fontAssetType.GetProperty("atlasPopulationMode")
+                    ?.GetValue(fontAsset)
+                    ?.ToString(),
+                Is.EqualTo("Dynamic"));
+            Assert.That(
+                fontAssetType.GetProperty("isMultiAtlasTexturesEnabled")
+                    ?.GetValue(fontAsset),
+                Is.EqualTo(true));
+
+            var serializedFont = new SerializedObject(fontAsset);
+            SerializedProperty clearDynamicDataOnBuild =
+                serializedFont.FindProperty("m_ClearDynamicDataOnBuild");
+            Assert.That(clearDynamicDataOnBuild, Is.Not.Null);
+            Assert.That(clearDynamicDataOnBuild.boolValue, Is.False);
+
+            StatusEffectPresentationCatalog statusCatalog =
+                AssetDatabase.LoadAssetAtPath<StatusEffectPresentationCatalog>(
+                    "Assets/ScriptableObjects/UI/CardMode/StatusEffectPresentationCatalog.asset");
+            Assert.That(statusCatalog, Is.Not.Null);
+
+            var descriptionGenerator =
+                new CardEffectDescriptionGenerator(statusCatalog);
+            var requiredText = new StringBuilder();
+            string[] cardPaths = AssetDatabase.FindAssets(
+                    "t:CardData",
+                    new[] { "Assets/ScriptableObjects/Cards" })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .ToArray();
+            for (int index = 0; index < cardPaths.Length; index++)
+            {
+                CardData card =
+                    AssetDatabase.LoadAssetAtPath<CardData>(cardPaths[index]);
+                Assert.That(card, Is.Not.Null, cardPaths[index]);
+                requiredText.Append(card.DisplayName);
+                requiredText.Append(card.Description);
+                if (card.IsPlayable)
+                {
+                    bool generated = descriptionGenerator.TryGenerate(
+                        card,
+                        out string generatedDescription,
+                        out string error);
+                    Assert.That(generated, Is.True, $"{card.Id}: {error}");
+                    requiredText.Append(generatedDescription);
+                }
+            }
+
+            for (int index = 0; index < RequiredCardUiTexts.Length; index++)
+            {
+                requiredText.Append(RequiredCardUiTexts[index]);
+            }
+
+            var hasCharacters = fontAssetType.GetMethod(
+                "HasCharacters",
+                new[]
+                {
+                    typeof(string),
+                    typeof(uint[]).MakeByRefType(),
+                    typeof(bool),
+                    typeof(bool)
+                });
+            Assert.That(hasCharacters, Is.Not.Null);
+            object[] arguments =
+            {
+                requiredText.ToString(),
+                null,
+                false,
+                false
+            };
+            bool hasAllCharacters = (bool)hasCharacters.Invoke(fontAsset, arguments);
+            uint[] missingCharacters = (uint[])arguments[1];
+            Assert.That(
+                hasAllCharacters,
+                Is.True,
+                "Missing glyphs: " + (missingCharacters == null
+                    ? string.Empty
+                    : string.Join(", ", missingCharacters)));
         }
 
         [Test]

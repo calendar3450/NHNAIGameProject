@@ -103,6 +103,35 @@ namespace Game.Tests.PlayMode
         }
 
         [Test]
+        public void Show_BasicAttackSlotUsesHandgunArtworkAsset()
+        {
+            CardRemovalPanelPresenter presenter = CreatePresenter(2, out Harness ui);
+            CardData slot = AssetDatabase.LoadAssetAtPath<CardData>(
+                "Assets/ScriptableObjects/Cards/"
+                + BasicAttackCardCatalog.SlotCardId
+                + ".asset");
+            CardData handgun = AssetDatabase.LoadAssetAtPath<CardData>(
+                "Assets/ScriptableObjects/Cards/"
+                + BasicAttackCardCatalog.HandgunCardId
+                + ".asset");
+            Assert.That(slot, Is.Not.Null);
+            Assert.That(handgun, Is.Not.Null);
+            Assert.That(handgun.Artwork, Is.Not.Null);
+
+            Assert.That(
+                presenter.Show(
+                    Evaluate(new[] { slot }),
+                    (_, __) => { },
+                    () => { }),
+                Is.True);
+
+            Assert.That(ui.Rows[0].DisplayedArtwork, Is.Not.Null);
+            Assert.That(
+                AssetDatabase.GetAssetPath(ui.Rows[0].DisplayedArtwork),
+                Is.EqualTo(AssetDatabase.GetAssetPath(handgun.Artwork)));
+        }
+
+        [Test]
         public void Cancel_FromSelectionAndConfirmation_UsesOriginalCancellationCallback()
         {
             CardRemovalPanelPresenter presenter = CreatePresenter(4, out Harness ui);
@@ -209,6 +238,54 @@ namespace Game.Tests.PlayMode
             EventSystem.current.SetSelectedGameObject(outside);
             InvokePrivate(presenter, "EnsureFocusInsideActivePanel");
             Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(ui.Confirm.gameObject));
+        }
+
+        [Test]
+        public void EntryFocus_TogglesBorderWithoutTintingCardContent()
+        {
+            CardRemovalPanelPresenter presenter = CreatePresenter(4, out Harness ui);
+            CardData[] deck =
+            {
+                CreateSlotCard(),
+                CreateSlotCard(),
+                CreateCard("card.focus", "포커스 대상", "효과", 1, CardType.Utility)
+            };
+            Assert.That(
+                presenter.Show(Evaluate(deck), (_, __) => { }, () => { }),
+                Is.True);
+
+            CardRemovalEntryView entry = ui.Rows[2];
+            GameObject focusFrame = entry.transform
+                .Find("RemovalFocusFrame")
+                .gameObject;
+            Image background = entry.GetComponent<Image>();
+            Image artwork = entry.transform.Find("Artwork").GetComponent<Image>();
+            Color backgroundColor = background.color;
+            Color artworkColor = artwork.color;
+
+            entry.OnPointerEnter(null);
+            Assert.That(focusFrame.activeSelf, Is.True);
+            Assert.That(background.color, Is.EqualTo(backgroundColor));
+            Assert.That(artwork.color, Is.EqualTo(artworkColor));
+
+            entry.OnSelect(null);
+            entry.OnPointerExit(null);
+            Assert.That(focusFrame.activeSelf, Is.True);
+            entry.OnDeselect(null);
+            Assert.That(focusFrame.activeSelf, Is.False);
+
+            CardRemovalPanelPresenter lastSlotPresenter =
+                CreatePresenter(2, out Harness lastSlotUi);
+            Assert.That(
+                lastSlotPresenter.Show(
+                    Evaluate(new[] { CreateSlotCard() }),
+                    (_, __) => { },
+                    () => { }),
+                Is.True);
+            lastSlotUi.Rows[0].OnPointerEnter(null);
+            Assert.That(
+                lastSlotUi.Rows[0].transform.Find("RemovalFocusFrame").gameObject.activeSelf,
+                Is.False);
         }
 
         [Test]
@@ -567,6 +644,9 @@ namespace Game.Tests.PlayMode
                 typeof(Image),
                 typeof(Button));
             row.transform.SetParent(parent, false);
+            Button rowButton = row.GetComponent<Button>();
+            rowButton.transition = Selectable.Transition.None;
+            rowButton.targetGraphic = row.GetComponent<Image>();
             CardRemovalEntryView view = row.AddComponent<CardRemovalEntryView>();
             Image artwork = CreateImage(row.transform, "Artwork");
             GameObject disabledOverlay = CreateChild(row.transform, "RemovalDisabledOverlay");
@@ -576,7 +656,7 @@ namespace Game.Tests.PlayMode
             GameObject focusFrame = CreateChild(row.transform, "RemovalFocusFrame");
             Assert.That(
                 view.Initialize(
-                    row.GetComponent<Button>(),
+                    rowButton,
                     artwork,
                     CreateTmpText(row.transform, "Name"),
                     CreateTmpText(row.transform, "Cost"),

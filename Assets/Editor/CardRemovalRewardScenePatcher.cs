@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using Game.Cards;
 using Game.Rewards;
 using Game.UI.Cards;
 using Game.UI.Rewards;
@@ -32,7 +33,6 @@ namespace Game.EditorTools
         private const string CardViewPrefabPath = "Assets/Prefabs/UI/CardView.prefab";
         private const string MissingArtworkPath =
             "Assets/Art/UI/CardMode/Cards/Artwork/art_card_missing.png";
-
         private const string OverlayName = "CardRemovalOverlay";
         private const int EntryCapacity = 24;
 
@@ -53,6 +53,7 @@ namespace Game.EditorTools
             }
 
             RewardRemovalPolicyData policy = LoadOrCreateRemovalPolicy();
+            EnsureBasicAttackSlotArtwork();
             CardRemovalPanelPresenter removalPanel = LoadOrCreateOverlay(
                 rewardPanel.transform.parent,
                 out bool sceneChanged);
@@ -149,6 +150,28 @@ namespace Game.EditorTools
 
             EditorUtility.SetDirty(policy);
             return policy;
+        }
+
+        private static void EnsureBasicAttackSlotArtwork()
+        {
+            CardData slot = WeaponBasicAttackContentBuilder.LoadCard(
+                BasicAttackCardCatalog.SlotCardId);
+            CardData handgun = WeaponBasicAttackContentBuilder.LoadCard(
+                BasicAttackCardCatalog.HandgunCardId);
+            if (slot == null || handgun == null || handgun.Artwork == null)
+            {
+                throw new InvalidOperationException(
+                    "Basic attack slot and handgun artwork assets are required.");
+            }
+
+            if (slot.Artwork == handgun.Artwork)
+            {
+                return;
+            }
+
+            slot.Artwork = handgun.Artwork;
+            EditorUtility.SetDirty(slot);
+            AssetDatabase.SaveAssetIfDirty(slot);
         }
 
         private static CardRemovalPanelPresenter LoadOrCreateOverlay(
@@ -250,15 +273,19 @@ namespace Game.EditorTools
             Image selectionBlocker = GetOrAdd<Image>(selectionPanel);
             selectionBlocker.color = new Color(0.025f, 0.035f, 0.055f, 0.96f);
             selectionBlocker.raycastTarget = true;
-            CreateOrUpdateText(
+            Text title = CreateOrUpdateText(
                 selectionPanel.transform,
                 "Title",
                 "영구 제거할 카드 선택",
-                new Vector2(0f, -36f),
+                new Vector2(0f, -24f),
                 new Vector2(900f, 52f),
                 30,
                 TextAnchor.MiddleCenter,
                 new Color(0.94f, 0.91f, 0.82f, 1f));
+            RectTransform titleRect = (RectTransform)title.transform;
+            titleRect.anchorMin = new Vector2(0.5f, 1f);
+            titleRect.anchorMax = new Vector2(0.5f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
 
             GameObject scrollObject = EnsureUiObject(
                 selectionPanel.transform,
@@ -474,6 +501,13 @@ namespace Game.EditorTools
 
                 combatView.enabled = false;
                 Button button = root.GetComponent<Button>();
+                if (button == null)
+                {
+                    throw new InvalidOperationException(
+                        "Production CardView requires a Button component.");
+                }
+
+                button.transition = Selectable.Transition.None;
                 Image artwork = FindNamedComponent<Image>(root, "Artwork");
                 TMP_Text name = FindNamedComponent<TMP_Text>(root, "Name");
                 TMP_Text cost = FindNamedComponent<TMP_Text>(root, "Cost");
@@ -502,13 +536,41 @@ namespace Game.EditorTools
 
                 GameObject focusFrame = EnsureUiObject(root.transform, "RemovalFocusFrame");
                 Stretch((RectTransform)focusFrame.transform);
-                Image focusImage = GetOrAdd<Image>(focusFrame);
-                focusImage.color = new Color(1f, 1f, 1f, 0.01f);
-                focusImage.raycastTarget = false;
-                Outline outline = GetOrAdd<Outline>(focusFrame);
-                outline.effectColor = new Color(1f, 0.72f, 0.22f, 1f);
-                outline.effectDistance = new Vector2(4f, -4f);
-                outline.useGraphicAlpha = false;
+                RemoveComponent<Image>(focusFrame);
+                RemoveComponent<Outline>(focusFrame);
+                Color focusColor = new Color(1f, 0.72f, 0.22f, 1f);
+                EnsureFocusBorderEdge(
+                    focusFrame.transform,
+                    "Top",
+                    new Vector2(0f, 1f),
+                    new Vector2(1f, 1f),
+                    new Vector2(0.5f, 1f),
+                    new Vector2(0f, 4f),
+                    focusColor);
+                EnsureFocusBorderEdge(
+                    focusFrame.transform,
+                    "Bottom",
+                    Vector2.zero,
+                    new Vector2(1f, 0f),
+                    new Vector2(0.5f, 0f),
+                    new Vector2(0f, 4f),
+                    focusColor);
+                EnsureFocusBorderEdge(
+                    focusFrame.transform,
+                    "Left",
+                    Vector2.zero,
+                    new Vector2(0f, 1f),
+                    new Vector2(0f, 0.5f),
+                    new Vector2(4f, 0f),
+                    focusColor);
+                EnsureFocusBorderEdge(
+                    focusFrame.transform,
+                    "Right",
+                    new Vector2(1f, 0f),
+                    Vector2.one,
+                    new Vector2(1f, 0.5f),
+                    new Vector2(4f, 0f),
+                    focusColor);
                 focusFrame.SetActive(false);
 
                 disabledOverlay.transform.SetAsLastSibling();
@@ -579,7 +641,7 @@ namespace Game.EditorTools
             text.fontSize = fontSize;
             text.color = color;
             text.alignment = TextAlignmentOptions.Center;
-            text.enableWordWrapping = true;
+            text.textWrappingMode = TextWrappingModes.Normal;
             text.overflowMode = TextOverflowModes.Truncate;
             text.raycastTarget = false;
             return text;
@@ -715,6 +777,37 @@ namespace Game.EditorTools
         {
             T component = target.GetComponent<T>();
             return component != null ? component : Undo.AddComponent<T>(target);
+        }
+
+        private static void RemoveComponent<T>(GameObject target)
+            where T : Component
+        {
+            T component = target.GetComponent<T>();
+            if (component != null)
+            {
+                UnityEngine.Object.DestroyImmediate(component, true);
+            }
+        }
+
+        private static void EnsureFocusBorderEdge(
+            Transform parent,
+            string name,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            Vector2 pivot,
+            Vector2 sizeDelta,
+            Color color)
+        {
+            GameObject edgeObject = EnsureUiObject(parent, name);
+            RectTransform rect = (RectTransform)edgeObject.transform;
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.pivot = pivot;
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = sizeDelta;
+            Image image = GetOrAdd<Image>(edgeObject);
+            image.color = color;
+            image.raycastTarget = false;
         }
 
         private static void Stretch(RectTransform rect)
