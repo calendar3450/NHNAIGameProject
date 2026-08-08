@@ -1,6 +1,8 @@
 using Game.Battle;
+using Game.Cards;
 using Game.Core.Runtime;
 using Game.Infrastructure;
+using Game.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -11,7 +13,10 @@ namespace Game.GameFlow
     /// 1층 튜토리얼 안내 (GAME_DESIGN 4: 게임 시작 → 층 입장의 첫 층).
     /// 방 진행 이벤트(입장·클리어)를 단계로 환산해 상단 배너에 목표를 띄우고,
     /// 조작을 처음 배우는 순간에는 화면 중앙에 "이 키를 눌러보세요" 프롬프트를 띄워
-    /// 실제 입력으로 해제한다 (TutorialPromptQueue). 게임 속도는 건드리지 않는다.
+    /// 실제 입력으로 해제한다 (TutorialPromptQueue). 첫 카드 모드 진입 시에는
+    /// 카드 전투 기초 체인(의도 보기 → 카드 사용 → 턴 종료)을 같은 프롬프트 UI로
+    /// 띄우고, 키 대신 카드 이벤트(OnCardPlayed·OnTurnCompleted)로 완료한다.
+    /// 게임 속도는 건드리지 않는다.
     /// 프롬프트 UI가 배선되지 않은 씬에서는 배너만 동작한다.
     /// 강제 요소가 아니므로 일정 시간 입력이 없으면 프롬프트는 스스로 접힌다.
     /// 2층부터는(RunProgress.CurrentFloor > 1) 스스로 꺼져 아무것도 표시하지 않는다.
@@ -27,16 +32,28 @@ namespace Game.GameFlow
         /// <summary>입력 없이 이 시간이 지나면 프롬프트를 접는다 — 숙련자를 붙잡지 않는다.</summary>
         private const float PromptTimeoutSeconds = 8f;
 
+        /// <summary>
+        /// 카드 모드 프롬프트의 타임아웃 — 턴제라 시간이 멈춰 있으므로 읽고 고를
+        /// 여유를 더 준다. 그래도 무시하면 접는다.
+        /// </summary>
+        private const float CardPromptTimeoutSeconds = 20f;
+
         /// <summary>프롬프트 완료 직후 "좋아요!" 표시 시간 (unscaled).</summary>
         private const float PromptCelebrateSeconds = 0.6f;
 
         [SerializeField] private ActionBattleController _battle;
 
+        [Tooltip("카드 세션 관찰용 — 미배선이면 카드 모드 기초 프롬프트는 표시하지 않는다")]
+        [SerializeField] private BattleModeController _modeController;
+
         [Tooltip("전투 방 목록 — ActionBattleController._rooms와 같은 순서 (전투1 → 전투2 → 보스)")]
         [SerializeField] private Room[] _rooms;
 
-        [Tooltip("안내 문구를 표시할 상단 배너 텍스트")]
+        [Tooltip("안내 문구를 표시할 상단 배너 텍스트 (리본 뷰 미배선 시 폴백)")]
         [SerializeField] private TMP_Text _bannerText;
+
+        [Tooltip("스타일 배너 리본 (T 키캡 포함) — 배선되면 텍스트 폴백 대신 쓴다")]
+        [SerializeField] private TutorialBannerView _bannerView;
 
         [Header("인터랙티브 프롬프트 (둘 다 배선해야 동작 — 미배선 시 배너만)")]
         [Tooltip("중앙 프롬프트 패널 루트 — 프롬프트 표시 중에만 활성화된다")]
@@ -52,6 +69,7 @@ namespace Game.GameFlow
         private bool _isSubscribed;
         private float _promptElapsedUnscaled;
         private float _celebrateRemainingUnscaled;
+        private CardModeSession _observedCardSession;
 
         private bool PromptUiAvailable => _promptRoot != null && _promptText != null;
 
@@ -66,7 +84,10 @@ namespace Game.GameFlow
                 return;
             }
 
-            if (_battle == null || _rooms == null || _rooms.Length == 0 || _bannerText == null)
+            if (_battle == null
+                || _rooms == null
+                || _rooms.Length == 0
+                || (_bannerText == null && _bannerView == null))
             {
                 Debug.LogError("[TutorialFlowController] 필수 참조 미설정 — 씬 셋업 메뉴 16을 다시 실행하세요", this);
                 enabled = false;
@@ -74,8 +95,7 @@ namespace Game.GameFlow
             }
 
             Subscribe();
-            SetBanner(TutorialProgression.GetHint(_progression.CurrentStep)
-                + TutorialProgression.SkipHintSuffix);
+            SetBanner(TutorialProgression.GetHint(_progression.CurrentStep));
 
             if (PromptUiAvailable)
             {
@@ -86,6 +106,7 @@ namespace Game.GameFlow
         private void OnDestroy()
         {
             Unsubscribe();
+            UnsubscribeFromCardSession();
         }
 
         private void Update()
@@ -105,6 +126,7 @@ namespace Game.GameFlow
                 MarkCompleted();
                 SetBanner(null);
                 DismissPrompts();
+                UnsubscribeFromCardSession();
                 enabled = false;
                 return;
             }
@@ -117,13 +139,28 @@ namespace Game.GameFlow
                 return;
             }
 
+            ObserveCardSession();
+
             // 카드 모드 중에는 단계와 무관하게 카드 조작 안내를 우선한다.
+            // 기초 안내 체인이 진행 중이면 복귀 조건(CardModeHint)은 체인 뒤로 미룬다.
             bool inCardMode = context != null
                 && context.CurrentBattleMode == BattleMode.CardMode;
-            string hint = inCardMode
-                ? TutorialProgression.CardModeHint
-                : TutorialProgression.GetHint(_progression.CurrentStep);
-            SetBanner(hint + TutorialProgression.SkipHintSuffix);
+            string hint;
+            if (inCardMode)
+            {
+                bool basicsActive = PromptUiAvailable
+                    && _prompts.Current != null
+                    && IsCardModePrompt(_prompts.Current);
+                hint = basicsActive
+                    ? TutorialProgression.CardModeBasicsHint
+                    : TutorialProgression.CardModeHint;
+            }
+            else
+            {
+                hint = TutorialProgression.GetHint(_progression.CurrentStep);
+            }
+
+            SetBanner(hint);
 
             if (PromptUiAvailable)
             {
@@ -133,10 +170,12 @@ namespace Game.GameFlow
 
         private void UpdatePrompts(BattleContext context)
         {
-            // 액션 모드가 아니면(대상 선택·카드 전투·전환 연출) 프롬프트를 잠시 숨긴다.
+            // 대상 선택·전환 연출 중에는 프롬프트를 잠시 숨긴다 — 액션·카드 모드가 무대다.
             bool inActionMode = context == null
                 || context.CurrentBattleMode == BattleMode.ActionMode;
-            if (!inActionMode)
+            bool inCardMode = context != null
+                && context.CurrentBattleMode == BattleMode.CardMode;
+            if (!inActionMode && !inCardMode)
             {
                 SetPromptVisible(false);
                 return;
@@ -154,7 +193,9 @@ namespace Game.GameFlow
             }
 
             TutorialPrompt prompt = _prompts.Current;
-            if (prompt == null)
+            // 프롬프트는 자기 무대에서만 보인다 — 카드 프롬프트는 카드 모드에서,
+            // 키 프롬프트는 액션 모드에서 (모드가 어긋나면 숨기고 시간도 세지 않는다).
+            if (prompt == null || IsCardModePrompt(prompt) != inCardMode)
             {
                 SetPromptVisible(false);
                 return;
@@ -165,10 +206,32 @@ namespace Game.GameFlow
                 $"<size=140%><color=#FFD75A><b>{prompt.KeyLabel}</b></color></size>\n{prompt.Message}");
 
             _promptElapsedUnscaled += Time.unscaledDeltaTime;
-            if (_promptElapsedUnscaled >= PromptTimeoutSeconds)
+
+            if (prompt.AutoAdvanceSeconds > 0f)
+            {
+                // 설명 전용 프롬프트 — 입력을 기다리지 않고 시간이 지나면 넘어간다.
+                if (_promptElapsedUnscaled >= prompt.AutoAdvanceSeconds)
+                {
+                    _prompts.AdvanceCurrent();
+                    _promptElapsedUnscaled = 0f;
+                }
+
+                return;
+            }
+
+            float timeoutSeconds = inCardMode
+                ? CardPromptTimeoutSeconds
+                : PromptTimeoutSeconds;
+            if (_promptElapsedUnscaled >= timeoutSeconds)
             {
                 // 안내는 강제가 아니다 — 반응이 없으면 접고 배너 안내만 남긴다.
                 DismissPrompts();
+                return;
+            }
+
+            if (inCardMode)
+            {
+                // 카드 프롬프트는 키가 아니라 게임 이벤트(HandleCardPlayed 등)로 완료된다.
                 return;
             }
 
@@ -188,6 +251,14 @@ namespace Game.GameFlow
 
             _celebrateRemainingUnscaled = PromptCelebrateSeconds;
             SetPromptText("<color=#8CE99A><b>좋아요!</b></color>");
+        }
+
+        /// <summary>카드 모드에서만 표시·완료되는 프롬프트인지 (설명·카드 사용·턴 종료).</summary>
+        private static bool IsCardModePrompt(TutorialPrompt prompt)
+        {
+            return prompt.Input == TutorialPromptInput.AutoAdvance
+                || prompt.Input == TutorialPromptInput.CardPlayed
+                || prompt.Input == TutorialPromptInput.TurnCompleted;
         }
 
         private static TutorialPromptInput? ReadPromptInput()
@@ -236,6 +307,87 @@ namespace Game.GameFlow
             _prompts.Clear();
             _celebrateRemainingUnscaled = 0f;
             SetPromptVisible(false);
+        }
+
+        /// <summary>
+        /// 카드 세션의 생성·종료를 관찰한다. 새 세션이 생기면 카드 이벤트를 구독하고,
+        /// 첫 세션이면 기초 안내 체인을 큐잉한다. 세션이 끝나면(수동 복귀·대상 사망)
+        /// 남은 카드 프롬프트를 접는다 — 액션 모드에서 카드 안내는 무의미하다.
+        /// </summary>
+        private void ObserveCardSession()
+        {
+            CardModeSession session = _modeController != null
+                ? _modeController.ActiveCardSession
+                : null;
+            if (ReferenceEquals(session, _observedCardSession))
+            {
+                return;
+            }
+
+            UnsubscribeFromCardSession();
+            _observedCardSession = session;
+
+            if (session == null)
+            {
+                TutorialPrompt current = _prompts.Current;
+                if (current != null && IsCardModePrompt(current))
+                {
+                    DismissPrompts();
+                }
+
+                return;
+            }
+
+            session.CardBattleController.OnCardPlayed += HandleCardPlayed;
+            session.CardTurnController.OnTurnCompleted += HandleCardTurnCompleted;
+
+            if (PromptUiAvailable && _prompts.TryEnqueueCardModeBasics())
+            {
+                _promptElapsedUnscaled = 0f;
+                _celebrateRemainingUnscaled = 0f;
+            }
+        }
+
+        private void UnsubscribeFromCardSession()
+        {
+            if (_observedCardSession == null)
+            {
+                return;
+            }
+
+            _observedCardSession.CardBattleController.OnCardPlayed -=
+                HandleCardPlayed;
+            _observedCardSession.CardTurnController.OnTurnCompleted -=
+                HandleCardTurnCompleted;
+            _observedCardSession = null;
+        }
+
+        private void HandleCardPlayed(CardPlayResult result)
+        {
+            if (result != null && result.Succeeded)
+            {
+                CompletePromptFromEvent(TutorialPromptInput.CardPlayed);
+            }
+        }
+
+        private void HandleCardTurnCompleted(CardTurnResult result)
+        {
+            if (result != null && result.Succeeded)
+            {
+                CompletePromptFromEvent(TutorialPromptInput.TurnCompleted);
+            }
+        }
+
+        /// <summary>게임 이벤트로 완료되는 카드 프롬프트의 완료 처리 — 키 입력 경로와 같은 축하 연출.</summary>
+        private void CompletePromptFromEvent(TutorialPromptInput input)
+        {
+            if (!PromptUiAvailable || !_prompts.NotifyInput(input))
+            {
+                return;
+            }
+
+            _celebrateRemainingUnscaled = PromptCelebrateSeconds;
+            SetPromptText("<color=#8CE99A><b>좋아요!</b></color>");
         }
 
         private void Subscribe()
@@ -320,15 +472,39 @@ namespace Game.GameFlow
             return -1;
         }
 
+        /// <summary>
+        /// 배너 문구를 갱신한다 (스킵 안내 제외한 본문만 받는다). 리본 뷰가 있으면
+        /// 뷰가 T 키캡 행을 자체 표시하므로 본문만 넘기고, 텍스트 폴백에서만
+        /// 스킵 안내 꼬리표를 붙인다.
+        /// </summary>
         private void SetBanner(string text)
         {
-            if (_bannerText == null || _currentBanner == text)
+            if (_currentBanner == text)
             {
                 return;
             }
 
             _currentBanner = text;
-            _bannerText.text = text ?? string.Empty;
+            if (_bannerView != null)
+            {
+                if (string.IsNullOrEmpty(text))
+                {
+                    _bannerView.Hide();
+                }
+                else
+                {
+                    _bannerView.Show(text);
+                }
+
+                return;
+            }
+
+            if (_bannerText != null)
+            {
+                _bannerText.text = string.IsNullOrEmpty(text)
+                    ? string.Empty
+                    : text + TutorialProgression.SkipHintSuffix;
+            }
         }
 
         private void SetPromptVisible(bool visible)
