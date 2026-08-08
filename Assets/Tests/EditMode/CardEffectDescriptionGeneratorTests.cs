@@ -180,7 +180,7 @@ namespace Game.Tests.EditMode
             Assert.That(
                 description,
                 Is.EqualTo(
-                    "적에게 둔화<sprite name=\"status_slow\">를 3턴 동안 적용합니다."));
+                    "적에게 둔화를 3턴 동안 적용합니다."));
             Assert.That(
                 CardStatusEffectRules.TryNormalize(
                     slow,

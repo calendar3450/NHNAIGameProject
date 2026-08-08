@@ -1276,7 +1276,7 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator SlowCard_GeneratedPrefabRendersDescriptionAndInlineStatus()
+        public IEnumerator SlowCard_GeneratedPrefabRendersTextWithoutInlineStatus()
         {
             yield return LoadIntegrationScene();
             ActionBattleController battle = FindBattle();
@@ -1308,7 +1308,7 @@ namespace Game.Tests.PlayMode
             Assert.That(descriptionText, Does.Contain("둔화"));
             Assert.That(
                 descriptionText,
-                Does.Contain("<sprite name=\"status_slow\">"));
+                Does.Not.Contain("<sprite"));
             Assert.That(
                 ReadProperty<object>(description, "spriteAsset"),
                 Is.Not.Null);
@@ -1340,8 +1340,8 @@ namespace Game.Tests.PlayMode
 
             Assert.That(
                 hasRenderedSprite,
-                Is.True,
-                "The inline slow tag must produce a rendered Sprite element.");
+                Is.False,
+                "The slow card description must remain text-only.");
         }
 
         [UnityTest]
