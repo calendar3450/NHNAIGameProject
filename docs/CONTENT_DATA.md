@@ -9,8 +9,8 @@
 | 항목     | 내용                                                          |
 | ------ | ----------------------------------------------------------- |
 | 문서 상태  | 초안 (갱신)                                                     |
-| 버전     | 1.5.1                                                       |
-| 최종 수정일 | 2026-08-07 07:12 KST                                |
+| 버전     | 1.6.0                                                       |
+| 최종 수정일 | 2026-08-08 12:41 KST                                |
 | 관련 문서  | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자    | 이서영                                                    |
 | 필수 공유 대상 | 민정기 (액션 무기·탄막과 일반 조우 예산·적 역할 데이터 계약) |
@@ -660,17 +660,29 @@ Early 또는 초소형·소형 방은 증원 1회, Mid·Late이면서 중형 이
 | 벽 시각 역할 | Basic=`temple_wall_0`, Crack=`temple_wall_1`, Moss=`temple_wall_2`, Collapsed=`temple_wall_3`, Pillar=`temple_wall_4`, LargeHole=`temple_wall_5` |
 | 외곽 노후 군집 | 외곽 벽의 24%, 군집 길이 4~8셀, Crack:Moss:Collapsed 가중치 5:3:1 |
 | 군집 밖 벽 | Basic:Crack:Moss 가중치 90:6:4 |
-| 큰 구멍 비율 | 방향 적합 외곽 벽 후보의 `LargeHoleCoverage=0.0005` (0.05%) |
-| 기둥 적용 방 비율 | 내부 벽 장애물이 있는 방의 `PillarRoomCoverage=35%` |
+| 큰 구멍 비율 | 전체 방향 안전 외곽 벽 후보 수의 `LargeHoleCoverage=0.0005` (0.05%); 실제 배치는 `InwardDirection.South` 후보의 비인접 가용 수까지 |
+| 내부 벽 장애물 콘셉트 | Basic:Crack:Moss 선택 비율 40:30:30 |
+| Basic 장애물 역할 | Basic:Crack:Moss 가중치 80:12:8 |
+| Crack 장애물 역할 | Basic:Crack:Moss 가중치 30:60:10 |
+| Moss 장애물 역할 | Basic:Crack:Moss 가중치 30:10:60 |
 
-벽 시각 역할과 위 수치는 확정 콘텐츠 값이다. `temple_wall_3`은 안쪽 보행 바닥 방향이
-정확히 하나인 직선 외곽 벽에서만 사용하며 모서리·오목 경계·출입구 인접 셀은 제외한다.
-군집 밖 Crack·Moss 합계는 10% 이하이고, 전체 출력에서 각 역할의 4방향 연결 성분은
-cluster·군집 밖 경계를 합쳐도 최대 3셀이다. Backdrop과
-안개는 Basic만 사용한다. `temple_wall_4`는 외곽·Backdrop·안개·pit에서 제외하며, 내부 벽
-장애물이 있는 선택 방마다 장애물 최대 하나의 끝·모서리에 1~2셀만 사용하고 별도 언더레이를
-만들지 않는다. `temple_wall_5`는 서로 4방향 인접하지 않게 선택한다. 이 선택은 시각 표현만
-바꾸며 바닥·벽·보행 가능·Collider geometry, 장애물 비율과 예약 셀을 변경하지 않는다.
+벽 시각 역할과 위 수치는 확정 콘텐츠 값이다. Backdrop, 안개, 방 외벽, 통로벽과 내부 벽
+장애물은 모두 회전·반사 없이 원본 스프라이트의 identity 방향을 사용한다. 방향 metadata는
+역할 적격성 검증을 위해 유지한다. `temple_wall_3`은 `InwardDirection.North`인 화면 하단
+외곽 벽에만, `temple_wall_5`는 `InwardDirection.South`인 화면 상단 외곽 벽에만 배치한다.
+East·West·null 방향과 출입구 제외 셀에는 두 역할을 배정하지 않는다. 큰 구멍 목표 개수는
+기존 전체 방향 안전 외곽 벽 후보 수로 계산하고 South 후보에서만 서로 4방향 비인접하게
+선택하며, 비인접 South 가용 수가 부족하면 그 수에서 멈춘다.
+
+외곽 군집 밖 Crack·Moss 합계는 10% 이하이고 외곽 출력에서 Crack·Moss 각각의 4방향 연결
+성분은 cluster·군집 밖 경계를 합쳐도 최대 3셀이다. 각 내부 벽 장애물 `DungeonCellRect`는 독립적으로
+Basic, Crack, Moss 콘셉트 하나를 선택하고 해당 표로 셀 역할을 결정한다. 지원되는 2×2,
+2×3, 3×2, 3×3 크기에서는 콘셉트의 주 역할이 다른 각 역할보다 반드시 많다. 내부 장애물에는
+Basic, Crack, Moss만 허용하고 Collapsed, Pillar, LargeHole은 배정하지 않는다. Pillar 역할과
+`temple_wall_4` 테마 매핑은 호환성을 위해 유지하지만 `PillarRoomCoverage`와 자동 배정은 제거한다.
+Backdrop과 안개는 Basic만 사용한다. 최종 Collapsed 셀에만 identity floor underlay를 만든다.
+이 선택은 시각 표현만 바꾸며 floor·wall·walkable·pit 셀, topology, door opening·예약 셀,
+내부 장애물 geometry와 wall Collider를 변경하지 않는다.
 
 일반 전투방 적 배치는 벽·구덩이·장애물, 깊이 4셀의 모든 합법적 출입구 접근 영역,
 상자·출구 2셀, 플레이어 중심 4셀, 다른 적 중심 간 2셀을 제외하며 최대 적 반경
@@ -773,6 +785,7 @@ profile과 prefab map을 파생하고, 잘못된 pool·누락 prefab·중복 ID�
 
 | 버전    | 날짜         | 변경 내용                                              | 작성자 |
 | ----- | ---------- | -------------------------------------------------- | --- |
+| 1.6.0 | 2026-08-08 12:41 KST | 내부 벽 장애물 40:30:30 콘셉트와 역할 표, 전체 벽 identity, 상단 LargeHole·하단 Collapsed 적격성 및 Pillar 배정 제거 반영 | 이서영 |
 | 1.5.1 | 2026-08-07 07:12 KST | Crack·Moss의 cluster·군집 밖 통합 4방향 연결 성분을 역할별 최대 3셀로 명확화 | 이서영 |
 | 1.5.0 | 2026-08-07 06:42 KST | Temple 벽 6종 역할, 노후 군집·군집 밖 가중치, 큰 구멍 0.05%와 기둥 방 35% 확정 | 이서영 |
 | 1.4.1 | 2026-08-07 02:25 KST | 실제 시작 덱의 Scene 기준을 최종 `Game.unity`로 정정하고 Dev 비교 데이터를 특수 하네스 범위로 유지 | 이서영 |

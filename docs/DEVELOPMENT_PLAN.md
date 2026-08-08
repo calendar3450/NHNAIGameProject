@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현·검증 결과 반영 |
-| 버전 | 1.5.0 |
-| 최종 수정일 | 2026-08-07 06:42 KST |
+| 버전 | 1.6.1 |
+| 최종 수정일 | 2026-08-08 13:26 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 통합 및 회귀 검토) |
@@ -1031,6 +1031,7 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 | DUNGEON-016 | 8~24 리밸런스, 반복 임계 회귀, 컴파일·Console·focused/회귀 테스트·두 해상도·최대 전체 24체/동시 12체 성능 관측과 progress | 이서영·민정기 | DUNGEON-010~015 | 구현 진행 | 완료 Gate 예정 |
 | DUNGEON-017 | 공용 일반 조우 catalog, Coordinator 전환, Dev 갱신, 실제 Game 멱등 delta 승격과 다음 층 통합 | 이서영 | DUNGEON-010~016 | 구현·집중 자동 검증 완료 | 수동 Game·시각·성능 대기 |
 | DUNGEON-018 | Temple 벽 역할별 결정론적 시각 계획, Collapsed 언더레이와 Game 시각 다양화 | 이서영 | DUNGEON-002, DUNGEON-009 | 구현 완료 | 집중 EditMode·PlayMode, Game·두 해상도 시각 검증 완료 |
+| DUNGEON-019 | 내부 벽 장애물 40:30:30 콘셉트, 전체 벽 identity와 상단 LargeHole·하단 Collapsed 적격성 | 이서영 | DUNGEON-018 | 구현·자동 검증 완료 | 사용자 Game 시각 판정 대기 |
 
 기존 기반의 권장 구현 순서는 `001 → 002 → 003·004 → 005`이며, 승인된 공간 확장은
 `006 → 007·008 → 009` 순서다. `Dev_Integration.unity`는 수정하지 않는다. `Game.unity`는
@@ -1055,6 +1056,13 @@ pending retry의 warm-up 후 managed allocation 0 B/frame, pool 상한, Console 
 Collider, 장애물 생성과 통행 규칙을 확장하지 않는다. 관련 집중 자동 검증과 실제
 `Game.unity` Seed 42의 두 해상도 수동 시각 검토를 완료했으며 Web 빌드·브라우저 검증은
 요청 범위가 아니어서 실행하지 않았다.
+
+`DUNGEON-019`는 `DUNGEON-018`의 완료 이력을 다시 쓰지 않는 후속 시각 정책 단위다. 각 내부
+벽 장애물은 Basic·Crack·Moss 콘셉트를 독립적으로 선택하고, Backdrop·방·통로·내부 장애물의
+모든 벽은 identity 방향을 사용한다. LargeHole은 inward South 상단, Collapsed는 inward North
+하단에만 허용하며 Pillar 역할과 theme 매핑은 유지하되 자동 배정은 제거한다. Scene·Prefab·
+Material·theme와 geometry·door·Collider는 변경하지 않는다. 자동 검증 뒤 실제 Game 미감은
+사용자가 별도 판정한다.
 
 ## 11.5 모드 전환
 
@@ -1544,6 +1552,8 @@ CARD-009 카드 모드 세션 재초기화
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.6.1 | 2026-08-08 13:26 KST | DUNGEON-019의 Unity 자동 검증 완료와 사용자 Game 시각 판정 대기 상태 반영 | 이서영 |
+| 1.6.0 | 2026-08-08 12:41 KST | DUNGEON-018 이력을 보존한 내부 장애물 콘셉트·전체 벽 identity 후속 DUNGEON-019 추가 | 이서영 |
 | 1.5.0 | 2026-08-07 06:42 KST | 기존 tranche와 겹치지 않는 DUNGEON-018 Temple 벽 시각 다양화 구현·검증 완료 단위 추가 | 이서영 |
 | 1.4.0 | 2026-08-07 02:25 KST | 고정 Dev Scene 분업·중간 통합 단계를 폐지하고 `Game.unity` 기준 작업별 임시 Scene, 특수 하네스와 역사 기록 경계 반영 | 이서영 |
 | 1.3.1 | 2026-08-06 23:38 KST | 원자적 Game 선행 preflight authoring 경로와 최종 유휴 Console 0건 확인 반영 | 이서영 |
