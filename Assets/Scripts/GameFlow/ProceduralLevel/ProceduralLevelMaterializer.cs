@@ -449,7 +449,7 @@ namespace Game.GameFlow.ProceduralLevel
             {
                 int hash = unchecked(seed * 486187739 + cell.X * 73856093 + cell.Y * 19349663 + salt);
                 int index = (hash & int.MaxValue) % tiles.Length;
-                SetAlignedTile(tilemap, cell, tiles[index], Quaternion.identity);
+                SetAlignedTile(tilemap, cell, tiles[index]);
             }
         }
 
@@ -471,7 +471,7 @@ namespace Game.GameFlow.ProceduralLevel
                     salt,
                     weights,
                     totalWeight);
-                SetAlignedTile(tilemap, cell, tiles[index], Quaternion.identity);
+                SetAlignedTile(tilemap, cell, tiles[index]);
             }
         }
 
@@ -512,7 +512,7 @@ namespace Game.GameFlow.ProceduralLevel
         {
             foreach (ProceduralWallVisualDecision decision in visualPlan.Decisions.Values)
             {
-                SetWallVisualTile(tilemap, decision, theme.WallTileFor(decision.Role));
+                SetAlignedTile(tilemap, decision.Cell, theme.WallTileFor(decision.Role));
             }
         }
 
@@ -535,57 +535,23 @@ namespace Game.GameFlow.ProceduralLevel
                     salt,
                     weights,
                     totalWeight);
-                SetAlignedTile(tilemap, decision.Cell, tiles[index], Quaternion.identity);
+                SetAlignedTile(tilemap, decision.Cell, tiles[index]);
             }
         }
 
-        private static void SetWallVisualTile(
+        private static void SetAlignedTile(
             Tilemap tilemap,
-            ProceduralWallVisualDecision decision,
+            DungeonCell cell,
             TileBase tile)
-        {
-            Quaternion rotation = Quaternion.Euler(
-                0f,
-                0f,
-                decision.QuarterTurnsCounterClockwise * 90f);
-            bool isDirectionalOpening = decision.Role == ProceduralWallVisualRole.Collapsed
-                || decision.Role == ProceduralWallVisualRole.LargeHole;
-            bool reverseWallNormal = decision.Role != ProceduralWallVisualRole.Pillar
-                && (decision.InwardDirection == CardinalDirection.South
-                    || decision.InwardDirection == CardinalDirection.East);
-            // Opposite-facing wall sides reverse the normal for every wall-course sprite.
-            // Opening roles use the equivalent X reflection because their quarter-turn differs.
-            Vector3 scale = !reverseWallNormal
-                ? Vector3.one
-                : isDirectionalOpening
-                    ? new Vector3(-1f, 1f, 1f)
-                    : new Vector3(1f, -1f, 1f);
-            SetAlignedTile(tilemap, decision.Cell, tile, rotation, scale);
-        }
-
-        private static void SetAlignedTile(
-            Tilemap tilemap,
-            DungeonCell cell,
-            TileBase tile,
-            Quaternion rotation) =>
-            SetAlignedTile(tilemap, cell, tile, rotation, Vector3.one);
-
-        private static void SetAlignedTile(
-            Tilemap tilemap,
-            DungeonCell cell,
-            TileBase tile,
-            Quaternion rotation,
-            Vector3 scale)
         {
             Vector3Int tileCell = ProceduralGeometryProjection.TileCell(cell);
             tilemap.SetTile(tileCell, tile);
             Vector3 spriteBoundsCenter = tile is Tile tileAsset && tileAsset.sprite != null
                 ? tileAsset.sprite.bounds.center
                 : Vector3.zero;
-            Vector3 translation = -(rotation * Vector3.Scale(spriteBoundsCenter, scale));
             tilemap.SetTransformMatrix(
                 tileCell,
-                Matrix4x4.TRS(translation, rotation, scale));
+                Matrix4x4.Translate(-spriteBoundsCenter));
         }
     }
 }

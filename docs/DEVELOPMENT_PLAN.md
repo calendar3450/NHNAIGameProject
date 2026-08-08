@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현·검증 결과 반영 |
-| 버전 | 1.6.0 |
-| 최종 수정일 | 2026-08-08 07:50 KST |
+| 버전 | 1.6.3 |
+| 최종 수정일 | 2026-08-08 14:14 KST |
 | 관련 문서 | `GAME_DESIGN.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 통합 및 회귀 검토) |
@@ -1032,6 +1032,7 @@ ID 계약을 변경하므로 이서영·민정기 공동 범위이며, 실제 �
 | DUNGEON-017 | 공용 일반 조우 catalog, Coordinator 전환, Dev 갱신, 실제 Game 멱등 delta 승격과 다음 층 통합 | 이서영 | DUNGEON-010~016 | 구현·집중 자동 검증 완료 | 수동 Game·시각·성능 대기 |
 | DUNGEON-018 | Temple 벽 역할별 결정론적 시각 계획, Collapsed 언더레이와 Game 시각 다양화 | 이서영 | DUNGEON-002, DUNGEON-009 | 구현 완료 | 집중 EditMode·PlayMode, Game·두 해상도 시각 검증 완료 |
 | DUNGEON-019 | 모든 visited 방의 1-hop 미니맵 frontier, preview edge privacy, 특수 방 의미 이미지와 `ActiveRoom` 가시성 | 이서영 | DUNGEON-004, DUNGEON-008, DUNGEON-017 | 후보 구현 완료 | 루트 Game authoring·Unity 자동/수동 Gate 대기 |
+| DUNGEON-020 | 내부 벽 장애물 40:30:30 콘셉트, 전체 벽 identity와 상단 LargeHole·하단 Collapsed 적격성 | 이서영 | DUNGEON-018 | 구현 완료 | 자동·사용자 Game 시각 검증 완료 |
 
 기존 기반의 권장 구현 순서는 `001 → 002 → 003·004 → 005`이며, 승인된 공간 확장은
 `006 → 007·008 → 009` 순서다. `Dev_Integration.unity`는 수정하지 않는다. `Game.unity`는
@@ -1062,6 +1063,13 @@ Collider, 장애물 생성과 통행 규칙을 확장하지 않는다. 관련 �
 authoring helper와 EditMode·PlayMode 테스트는 feature 후보에서 함께 관리한다. 최종
 `Game.unity`의 기존 Text 참조를 유지한 자식 이미지 배선과 실제 Game 진입 검증은 루트
 Unity finalization이 소유하며, `Dev_ProceduralLevel.unity`는 보조 회귀 하네스로만 사용한다.
+
+`DUNGEON-020`은 `DUNGEON-018`의 완료 이력을 다시 쓰지 않는 후속 시각 정책 단위다. 각 내부
+벽 장애물은 Basic·Crack·Moss 콘셉트를 독립적으로 선택하고, Backdrop·방·통로·내부 장애물의
+모든 벽은 identity 방향을 사용한다. LargeHole은 inward South 상단, Collapsed는 inward North
+하단에만 허용하며 Pillar 역할과 theme 매핑은 유지하되 자동 배정은 제거한다. Scene·Prefab·
+Material·theme와 geometry·door·Collider는 변경하지 않는다. 자동 검증과 실제 Game 미감에
+대한 사용자 시각 판정을 완료했다.
 
 ## 11.5 모드 전환
 
@@ -1571,6 +1579,10 @@ Unity authoring과 통합 검증 순이다. U1 문서 변경은 동작을 바꾸
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 1.6.3 | 2026-08-08 14:14 KST | 최신 main의 DUNGEON-019 미니맵 계약을 보존하고 Temple 벽 후속 작업을 DUNGEON-020으로 정합화 | 이서영 |
+| 1.6.2 | 2026-08-08 14:03 KST | DUNGEON-020 사용자 Game 시각 승인과 최종 완료 상태 반영 | 이서영 |
+| 1.6.1 | 2026-08-08 13:26 KST | DUNGEON-020의 Unity 자동 검증 완료와 사용자 Game 시각 판정 대기 상태 반영 | 이서영 |
+| 1.6.0 | 2026-08-08 12:41 KST | DUNGEON-018 이력을 보존한 내부 장애물 콘셉트·전체 벽 identity 후속 DUNGEON-020 추가 | 이서영 |
 | 1.6.0 | 2026-08-08 07:50 KST | 카드 제거 보상 최신 통합 기준 위에 DUNGEON-019 미니맵 navigation 후보와 Game 최종 authoring·검증 대기 Gate 정합화 | 이서영 |
 | 1.5.3 | 2026-08-08 03:12 KST | 카드 제거 tranche와 DUNGEON-018 Temple 벽 시각 다양화 구현·검증 기록의 병합 정합 | 이서영 |
 | 1.5.2 | 2026-08-07 15:39 KST | production 제거 정책 값·Game serialized 배선 회귀 test 보강과 정규화 후보 root-finalization·Unity 재검증 대기 상태 반영 | 이서영 |

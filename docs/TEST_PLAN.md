@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 2.0.0 |
-| 최종 수정일 | 2026-08-08 07:50 KST |
+| 버전 | 2.0.1 |
+| 최종 수정일 | 2026-08-08 14:14 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 및 액션 회귀 검토) |
@@ -2444,9 +2444,10 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 | DUNGEON-E-039 | 꺾쇠 순수 계산 | 플레이어→적 직선과 48px inset rect 교점, 적 방향 회전, collider bounds가 rect에 닿는 순간 숨김을 상하좌우·모서리에서 검증 |
 | DUNGEON-E-040 | 꺾쇠 중첩·설정 | 안정적인 적 ID 순서로 그대로 중첩하고 분산·군집 없음, 22px arm·4px 두께·64도·색/alpha·2px 외곽선의 중앙 설정 변경 반영 |
 | DUNGEON-E-041 | 벽 역할·theme 검증 | Basic~LargeHole이 `temple_wall_0..5`와 정확히 대응하고 누락·중복·순서 오류는 fail-fast |
-| DUNGEON-E-042 | 결정론적 벽 시각 계획 | 같은 plan·Seed·튜닝은 노후 군집, 벽 역할, 방향, 언더레이와 기둥 위치가 동일하며 배경·안개는 Basic만 사용 |
-| DUNGEON-E-043 | 확정 벽 튜닝 | 노후 24%, 4~8셀, 군집 5:3:1, 군집 밖 90:6:4, `LargeHoleCoverage=0.0005`, `PillarRoomCoverage=35%`를 적용하고 Crack·Moss는 cluster·군집 밖을 합친 역할별 4방향 연결 성분 최대 3셀, 큰 구멍은 4방향 비인접 |
-| DUNGEON-E-044 | 벽 geometry 불변 | 시각 계획 전후 floor/wall/walkable/pit/내부 장애물·예약 셀과 Collider snapshot이 동일 |
+| DUNGEON-E-042 | 결정론적 벽 시각 계획 | 같은 plan·Seed·튜닝은 노후 군집, 장애물별 콘셉트·역할, 방향 metadata, 특수 역할, 언더레이와 identity transform이 동일하며 배경·안개는 Basic만 사용 |
+| DUNGEON-E-043 | 확정 벽 튜닝·콘셉트 | 외곽 노후 24%, 4~8셀, 군집 5:3:1, 군집 밖 90:6:4와 `LargeHoleCoverage=0.0005`를 유지하고 내부 장애물 콘셉트 40:30:30 및 역할 표 80:12:8·30:60:10·30:10:60을 적용하며 주 역할 strict plurality와 Basic·Crack·Moss 전용을 검증 |
+| DUNGEON-E-044 | 벽 geometry 불변 | 시각 계획 전후 floor/wall/walkable/pit/내부 장애물·예약 셀, topology, door blocker와 wall Collider snapshot이 동일 |
+| DUNGEON-E-045 | 벽 identity·특수 역할 적격성 | 모든 Backdrop·방·통로·내부 장애물 벽의 right/up basis는 world right/up이고 음수 scale이 없으며, Collapsed는 inward North 하단, LargeHole은 inward South 상단에만 존재하고 East·West·null·door 제외 셀에는 둘 다 없음 |
 
 ### 39.2 PlayMode와 수동 Gate
 
@@ -2514,19 +2515,22 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 
 ### 39.3 Temple 벽 시각 다양화 Gate
 
-- `ProceduralWallVisualPolicyTests`는 역할 매핑·구성 오류·결정성·군집·희소 큰 구멍·기둥과
-  geometry 불변을 검증한다. 고정 Seed 42 기본 튜닝은 큰 구멍 하나가 선택되고 서로
-  인접하지 않는 경계 fixture를 포함한다.
-- `ProceduralLevelGeometryPlayModeTests`는 북·서 wall의 반대편 opening 보정에서 벽 진행
-  방향을 보존하고 남·동 wall의 기존 방향을 회귀하지 않는지, 네 방향 Collapsed·LargeHole의
-  열린 면과 같은 벽면 Basic wall의 full right/up/anchor basis 일치, Collapsed underlay의
-  world X/Y basis 유지와 무회전·무반사, `WallUnderlayTilemap` sorting `-5`와 wall `-4`의
-  순서, Tilemap·Collider geometry 불변을 검증한다.
-- 실제 `Game.unity` Seed 42에서 여섯 벽 역할의 참조·타일 수, 언더레이 수, 누락 참조와
-  Console 오류를 확인한다.
-- 1280×720과 1920×1080 캡처에서 한 화면의 큰 구멍이 최대 하나로 보이는지, 통행 가능한
-  틈으로 오인되지 않는지, 노후 군집의 가독성, clipping·누락 참조·방향 seam이 없는지를
-  수동 검토한다. 이는 수동 시각 인수 기준이며 viewport나 거리에 따른 자동 배치 규칙이 아니다.
+- `ProceduralWallVisualPolicyTests`는 역할 매핑·구성 오류·결정성·외곽 군집·희소 큰 구멍,
+  네 지원 크기의 내부 장애물 콘셉트와 strict plurality를 검증한다. 강제 역할 fixture는
+  내부 장애물에 Basic·Crack·Moss만 존재하고 Pillar·Collapsed·LargeHole이 없음을 확인한다.
+- 같은 fixture에서 모든 결정의 quarter turn은 0이어야 한다. Collapsed는 inward North,
+  LargeHole은 inward South에서만 허용하며 East·West·null과 door 제외 셀에는 둘 다 없어야 한다.
+  LargeHole 목표는 기존 전체 방향 안전 후보 분모로 계산하고 South 비인접 가용량이 충분하면
+  정확히 채우며 부족하면 가용량에서 멈춘다.
+- `ProceduralLevelGeometryPlayModeTests`는 모든 wall과 Backdrop의 local right/up이 world
+  right/up과 같고 reflection이 없으며 기존 sprite-center anchor translation을 유지하는지
+  검증한다. Collapsed underlay도 identity이고 셀 집합은 최종 Collapsed와 정확히 같아야 한다.
+  `WallUnderlayTilemap` sorting `-5`와 wall `-4`, Tilemap 셀, pit·door·Collider snapshot은 유지한다.
+- 실제 `Game.unity` 진입 경로가 기존 theme와 materializer를 통해 새 정책을 소비하고
+  여섯 역할 참조, 언더레이, 누락 참조와 Console 오류가 없는지 확인한다. 직렬화 변경은 만들지 않는다.
+- 대표 고정 Seed에서 Basic·Crack·Moss 중심 내부 장애물, Backdrop·방·직선 및 dogleg 통로·door
+  접합·오목 경계, South 상단 LargeHole과 North 하단 Collapsed 관찰 위치를 기록한다. 최종 미감은
+  사용자가 일반 Game 카메라와 close crop으로 판정하며 자동 검증 결과로 시각 통과를 대신하지 않는다.
 - Web 빌드·브라우저 검증은 명시적 요청이 없으면 실행하지 않으며 이 기능의 완료 Gate에
   포함하지 않는다.
 
@@ -2609,6 +2613,8 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 2.0.1 | 2026-08-08 14:14 KST | 미니맵 최종 인수 Gate와 Temple 내부 장애물 콘셉트·identity·특수 역할 방향 회귀 Gate의 병합 정합 | 이서영 |
+| 1.10.0 | 2026-08-08 12:41 KST | 내부 장애물 콘셉트·strict plurality, 전체 벽 identity, North Collapsed·South LargeHole와 geometry·door·Collider 회귀 Gate 반영 | 이서영 |
 | 2.0.0 | 2026-08-08 07:50 KST | 카드 제거 최신 회귀 계약 위에 visited 1-hop frontier와 preview edge privacy, 보스·안전 상자 이미지, `ActiveRoom` 수명 및 Game 최종 인수 Gate 통합 | 이서영 |
 | 1.9.5 | 2026-08-08 03:28 KST | 신규 총기 기본 공격 3종을 포함한 원화 13종·실제 플레이 19종 계약과 카드 제거 production CardView Variant·중복 인스턴스·반응형 Grid·비적격·25장 확장 검증 추가 | 이서영 |
 | 1.9.4 | 2026-08-08 03:12 KST | 카드 제거·6종 매핑과 Temple 벽 basis·underlay 회귀 검증 계약의 병합 정합 | 이서영 |
