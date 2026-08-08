@@ -1,13 +1,16 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 using Game.Battle;
 using Game.Core.Runtime;
 using Game.GameFlow;
 using Game.UI;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace Game.Tests.PlayMode
@@ -39,6 +42,11 @@ namespace Game.Tests.PlayMode
             GameOverPanelPresenter panel =
                 Object.FindFirstObjectByType<GameOverPanelPresenter>(
                     FindObjectsInactive.Include);
+            GameOverFlowController flow =
+                Object.FindFirstObjectByType<GameOverFlowController>(
+                    FindObjectsInactive.Include);
+            Assert.That(flow, Is.Not.Null);
+            flow.SetRecordStoreForTests(new MemoryRunRecordStore());
             Assert.That(
                 panel,
                 Is.Not.Null,
@@ -54,6 +62,8 @@ namespace Game.Tests.PlayMode
             Assert.That(
                 battle.Context.BattleResult,
                 Is.EqualTo(BattleResult.Defeat));
+            Assert.That(flow.DefeatResult, Is.Not.Null);
+            Assert.That(flow.DefeatResult.Snapshot.ReachedFloor, Is.EqualTo(1));
             Assert.That(
                 panel.gameObject.activeSelf,
                 Is.False,
@@ -159,6 +169,166 @@ namespace Game.Tests.PlayMode
             }
 
             return null;
+        }
+
+        [UnityTest]
+        public IEnumerator GameScene_ResultPanelRendersCurrentBestAndCompletedFloors()
+        {
+            yield return LoadScene("Game");
+            GameOverPanelPresenter panel = Object.FindFirstObjectByType<GameOverPanelPresenter>(
+                FindObjectsInactive.Include);
+            Assert.That(panel, Is.Not.Null);
+            PauseMenuController pause = Object.FindFirstObjectByType<PauseMenuController>(
+                FindObjectsInactive.Include);
+            Assert.That(pause, Is.Not.Null);
+            MethodInfo markDefeated = typeof(PauseMenuController).GetMethod(
+                "HandleDefeated",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            MethodInfo abandon = typeof(PauseMenuController).GetMethod(
+                "HandleMainMenu",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(markDefeated, Is.Not.Null);
+            Assert.That(abandon, Is.Not.Null);
+            long runGeneration = RunProgress.CurrentRunGeneration;
+            markDefeated.Invoke(pause, null);
+            abandon.Invoke(pause, null);
+            Assert.That(
+                RunProgress.CurrentRunGeneration,
+                Is.EqualTo(runGeneration),
+                "Authoritative death must reject a late pause-menu abandon callback.");
+
+            var floors = new List<FloorRunRecord>
+            {
+                new FloorRunRecord(1, 90d, FloorGrade.S, 10000L, 1000L),
+                new FloorRunRecord(2, 310d, FloorGrade.A, 7500L, 500L)
+            };
+            var kills = new RunKillStatistics(3, 2, 1);
+            var calculator = new RunScoreCalculator(EndlessRunBalance.CreateDefault());
+            RunScoreBreakdown score = calculator.CalculateRunScore(
+                floors.Count,
+                19000L,
+                calculator.CalculateKillScore(kills));
+            var snapshot = new RunResultSnapshot(1L, 3, 400d, kills, floors, score);
+            RunRecordComparison comparison = RunRecordComparison.Create(
+                RunBestRecord.Empty,
+                score.FinalScore,
+                snapshot.ReachedFloor);
+            var result = new RunDefeatResult(snapshot, comparison, comparison.MergedRecord, true);
+
+            Assert.That(panel.Show(result, () => { }, () => { }), Is.True);
+            yield return null;
+
+            TMP_Text summary = panel.transform.Find("GameOverSubtitle").GetComponent<TMP_Text>();
+            Transform content = panel.transform.Find(
+                "EndlessRunResults/CompletedFloorScroll/Viewport/Content");
+            TMP_Text best = panel.transform.Find("EndlessRunResults/BestRecord").GetComponent<TMP_Text>();
+            TMP_Text breakdown = panel.transform.Find("EndlessRunResults/ScoreBreakdown").GetComponent<TMP_Text>();
+            TMP_Text saveFailure = panel.transform.Find("EndlessRunResults/SaveFailure").GetComponent<TMP_Text>();
+            TMP_Text empty = panel.transform.Find(
+                "EndlessRunResults/CompletedFloorScroll/Viewport/EmptyFloors").GetComponent<TMP_Text>();
+            Assert.That(summary.text, Does.Contain("도달 3층"));
+            Assert.That(summary.text, Does.Contain($"점수 {score.FinalScore:N0}"));
+            Assert.That(best.text, Does.Contain("NEW"));
+            Assert.That(breakdown.text, Does.Contain($"일반 {score.KillScore.NormalScore:N0}"));
+            Assert.That(breakdown.text, Does.Contain($"정예 {score.KillScore.EliteScore:N0}"));
+            Assert.That(breakdown.text, Does.Contain($"보스 {score.KillScore.BossScore:N0}"));
+            Assert.That(
+                breakdown.text,
+                Does.Contain($"부가 {score.RawSubordinateScore:N0} -> {score.AppliedSubordinateScore:N0}"));
+            Assert.That(empty.gameObject.activeSelf, Is.False);
+            Assert.That(content.childCount, Is.EqualTo(3), "template one plus two completed-floor rows");
+            Assert.That(content.Find("FloorResult_1"), Is.Not.Null);
+            Assert.That(content.Find("FloorResult_2"), Is.Not.Null);
+
+            int restartCount = 0;
+            int mainMenuCount = 0;
+            Assert.That(panel.Show(result, () => restartCount++, () => mainMenuCount++), Is.True);
+            Button restart = panel.transform.Find("다시하기Button").GetComponent<Button>();
+            Button mainMenu = panel.transform.Find("메인메뉴Button").GetComponent<Button>();
+            restart.onClick.Invoke();
+            restart.onClick.Invoke();
+            mainMenu.onClick.Invoke();
+            Assert.That(restartCount, Is.EqualTo(1));
+            Assert.That(mainMenuCount, Is.Zero);
+
+            var emptySnapshot = new RunResultSnapshot(
+                1L,
+                1,
+                12d,
+                new RunKillStatistics(0, 0, 0),
+                new List<FloorRunRecord>(),
+                calculator.CalculateRunScore(
+                    0,
+                    0L,
+                    calculator.CalculateKillScore(new RunKillStatistics(0, 0, 0))));
+            RunRecordComparison failedComparison = RunRecordComparison.Create(
+                RunBestRecord.Empty,
+                emptySnapshot.Score.FinalScore,
+                emptySnapshot.ReachedFloor);
+            var failedResult = new RunDefeatResult(
+                emptySnapshot,
+                failedComparison,
+                RunBestRecord.Empty,
+                recordSaveSucceeded: false);
+
+            Assert.That(panel.Show(failedResult, () => { }, () => { }), Is.True);
+            yield return null;
+
+            Assert.That(saveFailure.gameObject.activeSelf, Is.True);
+            Assert.That(saveFailure.text, Does.Contain("저장 실패"));
+            Assert.That(best.text, Does.Not.Contain("NEW"));
+            Assert.That(empty.gameObject.activeSelf, Is.True);
+            Assert.That(content.childCount, Is.EqualTo(1), "only the hidden row template remains");
+            Assert.That(content.Find("FloorResult_1"), Is.Null);
+            Assert.That(content.Find("FloorResult_2"), Is.Null);
+
+            // Shut the mode controller down while its scene references are still alive;
+            // Unity's cross-test scene unload order otherwise destroys the arrow first.
+            BattleModeController mode = Object.FindFirstObjectByType<BattleModeController>(
+                FindObjectsInactive.Include);
+            if (mode != null)
+            {
+                Object.DestroyImmediate(mode);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator StaleDefeatAfterRunReset_DoesNotSealFreshRun()
+        {
+            yield return LoadScene("Dev_ActionEnemy");
+            ActionBattleController battle = Object.FindFirstObjectByType<ActionBattleController>(
+                FindObjectsInactive.Include);
+            yield return WaitForBattleContext(battle);
+            GameOverFlowController flow = Object.FindFirstObjectByType<GameOverFlowController>(
+                FindObjectsInactive.Include);
+            GameOverPanelPresenter panel = Object.FindFirstObjectByType<GameOverPanelPresenter>(
+                FindObjectsInactive.Include);
+            Assert.That(flow, Is.Not.Null);
+            Assert.That(panel, Is.Not.Null);
+            flow.SetRecordStoreForTests(new MemoryRunRecordStore());
+            long defeatedRunGeneration = RunProgress.CurrentRunGeneration;
+
+            RunProgress.ResetRun();
+            battle.Context.PlayerState.ApplyDamage(battle.Context.PlayerState.CurrentHealth);
+            yield return null;
+
+            Assert.That(RunProgress.CurrentRunGeneration, Is.Not.EqualTo(defeatedRunGeneration));
+            Assert.That(flow.DefeatResult, Is.Null);
+            Assert.That(panel.gameObject.activeSelf, Is.False);
+        }
+
+        private sealed class MemoryRunRecordStore : IRunRecordStore
+        {
+            private RunBestRecord _record = RunBestRecord.Empty;
+
+            public RunBestRecord Read() => _record;
+
+            public bool TryWrite(RunBestRecord record, out RunBestRecord confirmedRecord)
+            {
+                _record = record;
+                confirmedRecord = record;
+                return true;
+            }
         }
     }
 }

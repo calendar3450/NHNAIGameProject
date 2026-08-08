@@ -293,6 +293,31 @@ namespace Game.Tests.EditMode
             AssertMinimapNavigationVisuals(unknownMarker, playerMarker);
         }
 
+        [Test]
+        public void GameScene_EndlessRunFlowAndResultPanelReferencesAreComplete()
+        {
+            Scene scene = EditorSceneManager.OpenScene(GameScenePath, OpenSceneMode.Single);
+            EndlessRunFlowController flow = FindComponents<EndlessRunFlowController>(scene).Single();
+            GameOverPanelPresenter panel = FindComponents<GameOverPanelPresenter>(scene).Single();
+
+            var flowObject = new SerializedObject(flow);
+            AssertReference(flowObject, "_balanceSettings");
+            AssertReference(flowObject, "_timeScaleController");
+            Assert.That(
+                AssetDatabase.GetAssetPath(flowObject.FindProperty("_balanceSettings").objectReferenceValue),
+                Is.EqualTo("Assets/ScriptableObjects/GameFlow/EndlessRunBalanceSettings.asset"));
+
+            var panelObject = new SerializedObject(panel);
+            AssertReference(panelObject, "_summaryText");
+            AssertReference(panelObject, "_scoreBreakdownText");
+            AssertReference(panelObject, "_bestRecordText");
+            AssertReference(panelObject, "_saveFailureText");
+            AssertReference(panelObject, "_emptyFloorsText");
+            AssertReference(panelObject, "_floorListContent");
+            AssertReference(panelObject, "_floorRowTemplate");
+            Assert.That(panel.GetComponentsInChildren<ScrollRect>(true), Has.Length.EqualTo(1));
+        }
+
         private static void AssertMinimapNavigationVisuals(Text unknownMarker, Text playerMarker)
         {
             Assert.That(unknownMarker.text, Is.EqualTo("?"));

@@ -1,4 +1,6 @@
 using System;
+using Game.GameFlow;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -15,6 +17,13 @@ namespace Game.UI
         [SerializeField] private CanvasGroup _canvasGroup;
         [SerializeField] private Button _restartButton;
         [SerializeField] private Button _mainMenuButton;
+        [SerializeField] private TMP_Text _summaryText;
+        [SerializeField] private TMP_Text _scoreBreakdownText;
+        [SerializeField] private TMP_Text _bestRecordText;
+        [SerializeField] private TMP_Text _saveFailureText;
+        [SerializeField] private TMP_Text _emptyFloorsText;
+        [SerializeField] private Transform _floorListContent;
+        [SerializeField] private RunResultFloorRowPresenter _floorRowTemplate;
 
         [Tooltip("오버레이 페이드 인 시간(초) — 월드 정지(timeScale 0) 중에도 흐르도록 unscaled 시간 사용")]
         [SerializeField] private float _fadeSeconds = 0.8f;
@@ -24,8 +33,21 @@ namespace Game.UI
         private float _fadeElapsed;
         private bool _isFading;
         private bool _areListenersRegistered;
+        private bool _hasInvokedAction;
 
         /// <summary>패널을 활성화하고 페이드 인을 시작한다. 참조 미설정이면 false.</summary>
+        public bool Show(RunDefeatResult result, Action onRestart, Action onMainMenu)
+        {
+            if (result == null)
+            {
+                Debug.LogError("[GameOverPanelPresenter] Run result is required.", this);
+                return false;
+            }
+
+            RenderResult(result);
+            return Show(onRestart, onMainMenu);
+        }
+
         public bool Show(Action onRestart, Action onMainMenu)
         {
             if (onRestart == null || onMainMenu == null)
@@ -42,6 +64,7 @@ namespace Game.UI
 
             _onRestart = onRestart;
             _onMainMenu = onMainMenu;
+            _hasInvokedAction = false;
 
             gameObject.SetActive(true);
             transform.SetAsLastSibling();   // 카드·보상 패널이 열려 있어도 그 위에 그린다
@@ -95,12 +118,25 @@ namespace Game.UI
 
         private void HandleRestartClicked()
         {
-            _onRestart?.Invoke();
+            InvokeActionOnce(_onRestart);
         }
 
         private void HandleMainMenuClicked()
         {
-            _onMainMenu?.Invoke();
+            InvokeActionOnce(_onMainMenu);
+        }
+
+        private void InvokeActionOnce(Action action)
+        {
+            if (_hasInvokedAction)
+            {
+                return;
+            }
+
+            _hasInvokedAction = true;
+            _canvasGroup.interactable = false;
+            UnregisterListeners();
+            action?.Invoke();
         }
 
         private void RegisterListeners()
@@ -125,6 +161,83 @@ namespace Game.UI
             _restartButton?.onClick.RemoveListener(HandleRestartClicked);
             _mainMenuButton?.onClick.RemoveListener(HandleMainMenuClicked);
             _areListenersRegistered = false;
+        }
+
+        private void RenderResult(RunDefeatResult result)
+        {
+            RunResultSnapshot snapshot = result.Snapshot;
+            RunKillStatistics kills = snapshot.KillStatistics;
+            if (_summaryText != null)
+            {
+                _summaryText.text =
+                    $"시간 {RunResultFloorRowPresenter.FormatTime(snapshot.TotalActiveSeconds)}   "
+                    + $"도달 {snapshot.ReachedFloor}층   완료 {snapshot.CompletedFloorCount}층   "
+                    + $"처치 {kills.TotalKills:N0}   점수 {snapshot.Score.FinalScore:N0}";
+            }
+
+            if (_scoreBreakdownText != null)
+            {
+                KillScoreBreakdown killScore = snapshot.Score.KillScore;
+                _scoreBreakdownText.text =
+                    $"층 {snapshot.Score.FloorPriorityScore:N0}  |  시간 {snapshot.Score.AccumulatedTimeScore:N0}  |  "
+                    + $"처치 {killScore.TotalScore:N0} "
+                    + $"(일반 {killScore.NormalScore:N0} / 정예 {killScore.EliteScore:N0} / 보스 {killScore.BossScore:N0})  |  "
+                    + $"부가 {snapshot.Score.RawSubordinateScore:N0} -> {snapshot.Score.AppliedSubordinateScore:N0}  |  "
+                    + $"최종 {snapshot.Score.FinalScore:N0}";
+            }
+
+            if (_bestRecordText != null)
+            {
+                string scoreMarker = result.RecordSaveSucceeded && result.RecordComparison.IsNewBestScore
+                    ? "  NEW"
+                    : string.Empty;
+                string floorMarker = result.RecordSaveSucceeded && result.RecordComparison.IsNewHighestFloor
+                    ? "  NEW"
+                    : string.Empty;
+                _bestRecordText.text =
+                    $"로컬 최고 점수 {result.DisplayedBestRecord.BestScore:N0}{scoreMarker}   |   "
+                    + $"최고 도달 {result.DisplayedBestRecord.HighestReachedFloor}층{floorMarker}";
+            }
+
+            if (_saveFailureText != null)
+            {
+                _saveFailureText.gameObject.SetActive(!result.RecordSaveSucceeded);
+                _saveFailureText.text = result.RecordSaveSucceeded ? string.Empty : "최고 기록 저장 실패";
+            }
+
+            PopulateFloorRows(snapshot);
+        }
+
+        private void PopulateFloorRows(RunResultSnapshot snapshot)
+        {
+            if (_floorListContent == null || _floorRowTemplate == null)
+            {
+                return;
+            }
+
+            for (int index = _floorListContent.childCount - 1; index >= 0; index--)
+            {
+                Transform child = _floorListContent.GetChild(index);
+                if (child != _floorRowTemplate.transform)
+                {
+                    Destroy(child.gameObject);
+                }
+            }
+
+            bool hasCompletedFloors = snapshot.CompletedFloors.Count > 0;
+            if (_emptyFloorsText != null)
+            {
+                _emptyFloorsText.gameObject.SetActive(!hasCompletedFloors);
+            }
+
+            _floorRowTemplate.gameObject.SetActive(false);
+            for (int index = 0; index < snapshot.CompletedFloors.Count; index++)
+            {
+                RunResultFloorRowPresenter row = Instantiate(_floorRowTemplate, _floorListContent);
+                row.name = $"FloorResult_{snapshot.CompletedFloors[index].Floor}";
+                row.gameObject.SetActive(true);
+                row.Bind(snapshot.CompletedFloors[index]);
+            }
         }
     }
 }

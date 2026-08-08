@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9557716e37fe745418c13cdc045e6eda, type: 3}
+  m_Name: EndlessRunBalanceSettings
+  m_EditorClassIdentifier: Game::Game.GameFlow.EndlessRunBalanceSettings
+  _floorOne:
+    _sSeconds: 180
+    _aSeconds: 240
+    _bSeconds: 300
+    _cSeconds: 420
+  _floorTwo:
+    _sSeconds: 240
+    _aSeconds: 330
+    _bSeconds: 420
+    _cSeconds: 540
+  _floorThree:
+    _sSeconds: 300
+    _aSeconds: 420
+    _bSeconds: 540
+    _cSeconds: 720
+  _floorTimeExtensionMultiplier: 1.1
+  _difficultyGrowthMultiplier: 1.1
+  _sGradeBaseScore: 10000
+  _aGradeBaseScore: 7500
+  _bGradeBaseScore: 5000
+  _cGradeBaseScore: 2500
+  _maximumTimeBonus: 2499
+  _normalKillScore: 100
+  _eliteKillBonus: 400
+  _bossKillBonus: 1900
+  _floorPriorityUnit: 1000000
+  _subordinateScoreCap: 999999
