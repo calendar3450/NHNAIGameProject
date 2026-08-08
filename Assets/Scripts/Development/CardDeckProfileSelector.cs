@@ -1,6 +1,7 @@
 using Game.Battle;
 using Game.Cards;
 using Game.GameFlow;
+using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -26,6 +27,8 @@ namespace Game.Development
 
         private bool? _lastSelectionEnabled;
         private string _lastProfileId;
+
+        public event Action<string> ProfileSelected;
 
         private void Awake()
         {
@@ -87,10 +90,16 @@ namespace Game.Development
                 return;
             }
 
+            bool canChoose = _cardDuel.CanChooseStarterDeckProfile;
             if (!_cardDuel.TrySelectStarterDeckProfile(profile, out string error))
             {
                 SetStatus("덱 선택 실패: " + error);
                 return;
+            }
+
+            if (canChoose)
+            {
+                ProfileSelected?.Invoke(profile.Id);
             }
 
             RefreshStatus();

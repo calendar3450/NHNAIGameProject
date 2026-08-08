@@ -89,6 +89,10 @@ namespace Game.Tests.EditMode
                 Assert.That(pattern.Id, Is.EqualTo(expectation.PatternId));
                 Assert.That(patternIds.Add(pattern.Id), Is.True, pattern.Id);
                 Assert.That(pattern.Steps, Has.Length.InRange(2, 4), pattern.Id);
+                Assert.That(
+                    pattern.ResetCursorOnSuccessfulManualExit,
+                    Is.False,
+                    pattern.Id);
 
                 EnemyCardPatternValidationResult validation =
                     EnemyCardPatternValidator.Validate(pattern);
@@ -97,6 +101,20 @@ namespace Game.Tests.EditMode
             }
 
             Assert.That(patternIds, Has.Count.EqualTo(11));
+        }
+
+        [Test]
+        public void NormalPatterns_RemainTwoToFourSteps()
+        {
+            foreach (Expectation expectation in Expectations)
+            {
+                EnemyCardPatternData pattern = LoadPattern(expectation);
+                Assert.That(pattern.Steps, Has.Length.InRange(2, 4), pattern.Id);
+                Assert.That(
+                    pattern.ResetCursorOnSuccessfulManualExit,
+                    Is.False,
+                    pattern.Id);
+            }
         }
 
         [Test, Order(0)]
@@ -197,6 +215,11 @@ namespace Game.Tests.EditMode
                     Is.EqualTo(contract.StatusEffectId ?? string.Empty),
                     step.Id);
                 Assert.That(step.StatusAmount, Is.EqualTo(contract.StatusAmount), step.Id);
+                Assert.That(step.ModeSealCardTurns, Is.Zero, step.Id);
+                Assert.That(
+                    step.ActionType,
+                    Is.Not.EqualTo(EnemyCardActionType.ModeSeal),
+                    step.Id);
             }
         }
 

@@ -195,6 +195,10 @@ namespace Game.Tests.EditMode
                 prepareItem.Tooltip,
                 Is.EqualTo("적이 다음 행동을 준비 중입니다."));
             Assert.That(statusItem.Value, Is.EqualTo("둔화 · 2"));
+            Assert.That(attackItem.DisplayName, Is.Empty);
+            Assert.That(blockItem.DisplayName, Is.Empty);
+            Assert.That(prepareItem.DisplayName, Is.Empty);
+            Assert.That(statusItem.DisplayName, Is.Empty);
             Assert.That(
                 statusItem.Tooltip,
                 Is.EqualTo("적이 둔화를 적용하려 합니다."));
@@ -505,6 +509,87 @@ namespace Game.Tests.EditMode
 
             Assert.That(item.Value, Is.EqualTo(expectedValue));
             Assert.That(item.Tooltip, Is.EqualTo(expectedTooltip));
+        }
+
+        [Test]
+        public void CardIntentMapper_ModeSeal_ShowsNameDurationTooltipAndCatalogMapping()
+        {
+            Sprite icon = CreateSprite();
+            IntentPresentationCatalog catalog =
+                ScriptableObject.CreateInstance<IntentPresentationCatalog>();
+            catalog.Configure(
+                fallback: null,
+                new[]
+                {
+                    new IntentPresentationCatalog.Entry(
+                        IntentPresentationKey.ModeSeal,
+                        IntentPresentationCategory.ModeSeal,
+                        icon)
+                });
+            var action = new EnemyCardPatternStepData
+            {
+                Id = "boss.warlord.mode-seal",
+                DisplayName = "모드 전환 봉인",
+                ActionType = EnemyCardActionType.ModeSeal,
+                ModeSealCardTurns = 2
+            };
+            EnemyIntentForecast forecast = new EnemyIntentForecast(
+                action, 0, 0, 0, 0, 0, 0, 0, 0, false);
+
+            IntentPresentationItem item =
+                IntentPresentationMapper.Map(action, forecast, catalog);
+
+            Assert.That(item.DisplayName, Is.EqualTo("모드 전환 봉인"));
+            Assert.That(item.Value, Is.EqualTo("2턴"));
+            Assert.That(
+                item.Tooltip,
+                Is.EqualTo("2회의 적 행동 동안 액션 모드 전환을 봉인합니다."));
+            Assert.That(item.Category, Is.EqualTo(IntentPresentationCategory.ModeSeal));
+            Assert.That(item.Icon, Is.SameAs(icon));
+            Assert.That(item.IsContentComplete, Is.True);
+            Assert.That(
+                catalog.TryResolve(
+                    IntentPresentationKey.ModeSeal,
+                    out IntentPresentationCategory category,
+                    out Sprite resolvedIcon),
+                Is.True);
+            Assert.That(category, Is.EqualTo(IntentPresentationCategory.ModeSeal));
+            Assert.That(resolvedIcon, Is.SameAs(icon));
+
+            Object.DestroyImmediate(catalog);
+            Object.DestroyImmediate(icon.texture);
+        }
+
+        [Test]
+        public void CardIntentMapper_ModeSealMissingMapping_RemainsContentIncompleteFallback()
+        {
+            Sprite fallback = CreateSprite();
+            IntentPresentationCatalog catalog =
+                ScriptableObject.CreateInstance<IntentPresentationCatalog>();
+            catalog.Configure(fallback, new List<IntentPresentationCatalog.Entry>());
+            var action = new EnemyCardPatternStepData
+            {
+                DisplayName = "모드 전환 봉인",
+                ActionType = EnemyCardActionType.ModeSeal,
+                ModeSealCardTurns = 2
+            };
+            EnemyIntentForecast forecast = new EnemyIntentForecast(
+                action, 0, 0, 0, 0, 0, 0, 0, 0, false);
+
+            IntentPresentationItem item =
+                IntentPresentationMapper.Map(action, forecast, catalog);
+
+            Assert.That(item.Category, Is.EqualTo(IntentPresentationCategory.Unknown));
+            Assert.That(item.Icon, Is.SameAs(fallback));
+            Assert.That(item.DisplayName, Is.Empty);
+            Assert.That(item.Value, Is.Empty);
+            Assert.That(item.IsContentComplete, Is.False);
+            Assert.That(
+                item.Tooltip,
+                Is.EqualTo("적의 다음 행동을 확인할 수 없습니다."));
+
+            Object.DestroyImmediate(catalog);
+            Object.DestroyImmediate(fallback.texture);
         }
 
         [TestCase(

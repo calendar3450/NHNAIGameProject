@@ -43,6 +43,22 @@ namespace Game.Cards
             SynchronizeCurrentActionId();
         }
 
+        /// <summary>
+        /// Applies the pattern-owned voluntary-exit policy without changing
+        /// patterns that preserve their cursor across mode switches.
+        /// </summary>
+        public bool ResetForSuccessfulManualExit()
+        {
+            if (!_pattern.ResetCursorOnSuccessfulManualExit)
+            {
+                return false;
+            }
+
+            _owner.CardPatternCursor = 0;
+            SynchronizeCurrentActionId();
+            return true;
+        }
+
         private void SynchronizeCurrentActionId()
         {
             _owner.CurrentCardActionId = CurrentStep.Id;

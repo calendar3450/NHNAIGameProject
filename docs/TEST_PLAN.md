@@ -5,11 +5,11 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 초안 |
-| 버전 | 2.1.2 |
-| 최종 수정일 | 2026-08-08 22:10 KST |
+| 버전 | 2.1.3 |
+| 최종 수정일 | 2026-08-09 00:50 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
-| 필수 공유 대상 | 민정기 (액션 투사체, 일반 조우 배치·증원·꺾쇠 및 액션 회귀 검토) |
+| 필수 공유 대상 | 민정기 (보스 액션 행동·탄막 불변 및 액션 회귀 검토) |
 
 ---
 
@@ -2402,6 +2402,48 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 위 항목은 승인 Product Contract의 AE1~AE21을 함께 증명한다. 카드 패턴
 층별 피해 배율은 열린 질문이므로 현재 테스트는 고정 카드 피해를 기대한다.
 
+### 38.4 `boss.warlord` 카드 패턴 집중 검증
+
+#### EditMode·콘텐츠 검증
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| BOSS-CARD-E-001 | 보스 기본 콘텐츠 | `boss.warlord`, HP 300, `card-pattern.boss-warlord`, 페이즈 없음, 정확히 5단계 |
+| BOSS-CARD-E-002 | 단계 identity·순서·수치 | `boss.warlord.machine-gun` `1×9`, `boss.warlord.homing-volley` `5×2`, `boss.warlord.precision-strike` `14×1`, `boss.warlord.mode-seal` 2회, `boss.warlord.strong-barrage` `4×5`를 정확한 순서로 고정 |
+| BOSS-CARD-E-003 | 순환 피해 | 단계별 원시 피해 `9/10/14/0/20`, 합계 53, 봉인 단계 피해·타수 0 |
+| BOSS-CARD-E-004 | 길이 경계 | generic 2~5 허용·6 거부, 일반 적은 정확히 2~4 유지, 보스는 정확히 5만 허용 |
+| BOSS-CARD-E-005 | `ModeSeal` 필드 검증 | 양수 `ModeSealCardTurns`와 damage/hit/Block/status 없음만 허용하며 공격 단계의 seal 값은 거부 |
+| BOSS-CARD-E-006 | 결정적 runtime 커서 | 최초 `0`, 성공 commit마다 `0→1→2→3→4→0`, 읽기·사망·검증 실패는 전진 없음 |
+| BOSS-CARD-E-007 | 봉인 transaction·rollback | 기존 봉인 tick 뒤 현재 ModeSeal 활성화, fault 시 봉인·HP·Block·상태·반응·완료 수·커서·현재 의도 전부 복원 |
+| BOSS-CARD-E-008 | 봉인 시간선 | 4단계 직후 2, 5단계 `2→1`, 다음 1단계 `1→0`, 다음 2단계 PlayerCardPhase에서 기존 gate 통과 가능 |
+| BOSS-CARD-E-009 | 성공 수동 복귀 초기화 | 3회 완료·에너지 충족 보스 수동 복귀 commit만 에너지 1회 소비 후 커서와 현재 카드 행동을 1단계로 초기화 |
+| BOSS-CARD-E-010 | 초기화 제외 경로 | 실패·취소 수동 복귀, 자동·사망·terminal 정리는 보스 커서를 보존하고 일반 적 성공 복귀도 기존 커서를 보존 |
+| BOSS-CARD-E-011 | 카드 봉인 수명주기 | 선택 보스 사망·자동 복귀·전투 종료에서 카드 소유 봉인만 제거하고 고립된 봉인이 남지 않음 |
+| BOSS-CARD-E-012 | 액션 모드 불변 회귀 | ActionList 순서와 `enemy.warlord.machine_gun 2×6`, `enemy.warlord.homing_volley 4×3`, `enemy.warlord.seal_barrage 3×17`, 세 BulletPattern 참조·값, 이동과 `BossModeSealCaster` 불변 |
+
+#### HUD·PlayMode·Game 통합
+
+| ID | 테스트 | 기대 결과 |
+|---|---|---|
+| BOSS-CARD-P-001 | Game 진입 경로 | `Game.unity` 실제 보스 선택에서 카드 모드 진입, 5단계 순환, 봉인, 수동 복귀·재진입과 사망 정리 동작 |
+| BOSS-CARD-P-002 | 현재 단계 HUD | 현재 한국어 행동명은 전용 한 줄, 수치는 별도 한 줄이며 성공 commit 뒤에만 다음 단계로 갱신 |
+| BOSS-CARD-P-003 | 봉인 의도 literal | 이름 `모드 전환 봉인`, 값 `2턴`, tooltip `2회의 적 행동 동안 액션 모드 전환을 봉인합니다.`, `icon_intent_harmful.png` 정확히 사용 |
+| BOSS-CARD-P-004 | 활성 봉인 복귀 사유 | `모드 전환 봉인 · 2턴`→`모드 전환 봉인 · 1턴`→0에서 기존 복귀 사유/활성 상태 복원 |
+| BOSS-CARD-P-005 | 보스 초상화 | 실제 `boss.warlord` 초상화를 해석하고 `enemy-boss-1` 또는 일반 fallback을 사용하지 않음 |
+| BOSS-CARD-P-006 | 콘텐츠 fail-fast | 봉인 icon·보스 초상화·패턴 참조가 누락되면 fallback 없이 콘텐츠 검증 실패, 비용·세션·공유 상태 불변 |
+| BOSS-CARD-P-007 | 기존 gate 결합 | 3회 완료·에너지 조건과 봉인 상태를 함께 검사하고, 봉인 0인 2단계 PlayerCardPhase에서만 성공 복귀 가능 |
+| BOSS-CARD-P-008 | 액션 회귀 실행 | 카드 모드 추가 뒤에도 기존 보스 액션 행동·탄막·봉인 시전 실행 결과가 변경되지 않음 |
+
+#### 수동·시각 Gate
+
+- `1280×720`과 `1920×1080`에서 다섯 한국어 행동명과 값이 한 줄 안에서
+  겹치거나 줄바꿈되지 않고 필요 시 기존 HUD 폭 안에서 auto-size되는지 확인한다.
+- 봉인 icon·tooltip, 활성 봉인 `2턴→1턴→해제`, 실제 보스 초상화와 성공
+  수동 복귀 뒤 다음 진입의 기관총 연사 표시를 확인한다.
+- `Game.unity` 실제 진입에서 액션 모드 기관총·유도탄·봉인 탄막의 수치,
+  탄환 수·궤적·행동 순서와 `BossModeSealCaster`가 카드 값에 맞춰 바뀌지
+  않았는지 확인한다.
+
 ---
 
 ## 39. 절차적 1층 생성 집중 검증
@@ -2620,6 +2662,8 @@ Web 빌드는 기본 검증 범위에 포함하지 않는다. 사용자가 명�
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 2.1.3 | 2026-08-09 00:50 KST | 보스 카드 패턴 검증과 최신 카드 피해·효과·Temple 검증 변경 이력의 병합 정합 | 이서영 |
+| 2.1.0 | 2026-08-08 16:10 KST | 보스 5단계 exact 콘텐츠·schema·rollback·봉인·커서·HUD·Game 경로와 액션 행동·탄막 불변 회귀 검증 행렬 추가 | 이서영 |
 | 2.1.1 | 2026-08-08 21:05 KST | 방패 밀치기·방패 던지기 단일 산식과 새 경계값 검증 계약 반영 | 이서영 |
 | 2.1.2 | 2026-08-08 22:10 KST | 소각 소비 화상당 7 피해와 방탄판 강화 무상한 획득 검증 계약 반영 | 이서영 |
 | 2.1.0 | 2026-08-08 19:30 KST | 카드 공격 13종 수치·단계별 내림·오버플로 원자성, 화상 중첩당 3 피해, 19종 설명·방탄판 강화 전수 검증 계약 추가 | 이서영 |

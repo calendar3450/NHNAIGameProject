@@ -78,5 +78,33 @@ namespace Game.UI.Cards.Demo
                 entries.Add(mappings[index]);
             }
         }
+
+        /// <summary>Replaces or appends one exact mapping without rebuilding the catalog.</summary>
+        public void Upsert(string definitionId, Sprite portrait)
+        {
+            if (string.IsNullOrWhiteSpace(definitionId))
+            {
+                throw new ArgumentException("Enemy definition ID is required.", nameof(definitionId));
+            }
+            if (portrait == null)
+            {
+                throw new ArgumentNullException(nameof(portrait));
+            }
+
+            for (int index = 0; index < entries.Count; index++)
+            {
+                if (entries[index] != null
+                    && string.Equals(
+                        entries[index].DefinitionId,
+                        definitionId,
+                        StringComparison.Ordinal))
+                {
+                    entries[index] = new Entry(definitionId, portrait);
+                    return;
+                }
+            }
+
+            entries.Add(new Entry(definitionId, portrait));
+        }
     }
 }

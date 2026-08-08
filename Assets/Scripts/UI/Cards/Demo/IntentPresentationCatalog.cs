@@ -126,5 +126,28 @@ namespace Game.UI.Cards.Demo
                 entries.Add(mappings[index]);
             }
         }
+
+        /// <summary>Replaces or appends one semantic mapping without rebuilding the catalog.</summary>
+        public void Upsert(
+            IntentPresentationKey key,
+            IntentPresentationCategory category,
+            Sprite icon)
+        {
+            if (icon == null)
+            {
+                throw new ArgumentNullException(nameof(icon));
+            }
+
+            for (int index = 0; index < entries.Count; index++)
+            {
+                if (entries[index] != null && entries[index].Matches(key))
+                {
+                    entries[index] = new Entry(key, category, icon);
+                    return;
+                }
+            }
+
+            entries.Add(new Entry(key, category, icon));
+        }
     }
 }

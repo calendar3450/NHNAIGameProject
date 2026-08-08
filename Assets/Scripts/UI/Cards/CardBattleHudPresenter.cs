@@ -810,6 +810,9 @@ namespace Game.UI.Cards
                     ? string.Empty
                     : canReturn
                         ? "액션 모드 전환 가능 (TAB)"
+                        : battleContext.IsModeSwitchSealed
+                            && battleContext.ModeSealRemainingCardTurns > 0
+                            ? ActionModeDisabledReason
                         : $"진행도 {battleContext.CardModeCompletedTurns}"
                             + $" / {actionModePolicy.CardTurnsBeforeActionMode}"
                             + $" · 에너지 {deckRuntime.CurrentEnergy}"
@@ -819,6 +822,13 @@ namespace Game.UI.Cards
 
         private string BuildActionModeDisabledReason()
         {
+            if (battleContext.IsModeSwitchSealed
+                && battleContext.ModeSealRemainingCardTurns > 0)
+            {
+                return "모드 전환 봉인 · "
+                    + $"{battleContext.ModeSealRemainingCardTurns}턴";
+            }
+
             if (battleContext.IsCardTurnResolving)
             {
                 return "행동 해결 중입니다";

@@ -372,6 +372,9 @@ namespace Game.Battle
                 return false;
             }
 
+            _cardSession.CardTurnController
+                .ResetPatternForSuccessfulManualExit();
+
             _isTransitioning = true;
             _battle.Context.CurrentBattleMode =
                 BattleMode.ModeTransitionToAction;

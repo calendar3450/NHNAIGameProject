@@ -5,17 +5,19 @@ namespace Game.Enemies
 {
     public enum EnemyCardActionType
     {
-        Attack,
-        Block,
-        Prepare,
-        ApplyStatus,
-        AttackThenStatus
+        Attack = 0,
+        Block = 1,
+        Prepare = 2,
+        ApplyStatus = 3,
+        AttackThenStatus = 4,
+        ModeSeal = 5
     }
 
     [Serializable]
     public sealed class EnemyCardPatternStepData
     {
         public string Id;
+        public string DisplayName;
         public EnemyCardActionType ActionType;
 
         [Min(0)] public int DamagePerHit;
@@ -28,11 +30,13 @@ namespace Game.Enemies
 
         public string StatusEffectId;
         [Min(0)] public int StatusAmount;
+
+        [Min(0)] public int ModeSealCardTurns;
     }
 
     /// <summary>
     /// 액션 탄막 데이터와 독립된 카드 모드 전용 고정 순환이다.
-    /// 일반 적은 조건부 분기 없이 Steps를 순서대로 반복한다.
+    /// 적은 조건부 분기 없이 Steps를 순서대로 반복한다.
     /// </summary>
     [CreateAssetMenu(
         menuName = "Game/Enemy Card Pattern Data",
@@ -41,5 +45,6 @@ namespace Game.Enemies
     {
         public string Id;
         public EnemyCardPatternStepData[] Steps = Array.Empty<EnemyCardPatternStepData>();
+        public bool ResetCursorOnSuccessfulManualExit;
     }
 }
