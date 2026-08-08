@@ -55,7 +55,7 @@ namespace Game.EditorTools
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             CreateCatalogs();
             CreateDedicatedFont();
-            CreateInlineStatusSpriteAsset();
+            CreateInlineStatusSpriteAssetIfMissing();
             ConnectCardArtwork();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
@@ -75,13 +75,13 @@ namespace Game.EditorTools
 
             CreateGeneratedHudIcon("Icons/icon_intent_attack.png", HudSpriteSheetQuadrant.TopLeft);
             CreateGeneratedHudIcon("Icons/icon_intent_defense.png", HudSpriteSheetQuadrant.TopRight);
-            CreateIcon("Icons/icon_intent_prepare.png", Gold, IconKind.Hourglass);
+            CreateIconIfMissing("Icons/icon_intent_prepare.png", Gold, IconKind.Hourglass);
             CreateIcon("Icons/icon_intent_slow.png", Debuff, IconKind.Clock);
             CreateIcon("Icons/icon_intent_burn.png", Danger, IconKind.Flame);
             CreateGeneratedHudIcon("Icons/icon_block_shield.png", HudSpriteSheetQuadrant.BottomLeft);
             CreateGeneratedHudIcon("Icons/icon_block_shield_broken.png", HudSpriteSheetQuadrant.BottomRight);
-            CreateIcon("Icons/icon_status_slow.png", Debuff, IconKind.Clock);
-            CreateIcon("Icons/icon_status_burn.png", Danger, IconKind.Flame);
+            CreateIconIfMissing("Icons/icon_status_slow.png", Debuff, IconKind.Clock);
+            CreateIconIfMissing("Icons/icon_status_burn.png", Danger, IconKind.Flame);
             CreateIcon("Icons/icon_energy.png", Gold, IconKind.Bolt);
 
             CreatePanel("Cards/ui_card_frame_common.png", 256, 384, 12, Panel, PanelLight);
@@ -318,7 +318,6 @@ namespace Game.EditorTools
             importer.wrapMode = TextureWrapMode.Clamp;
             importer.SaveAndReimport();
 
-            AssetDatabase.DeleteAsset(InlineSpriteAssetPath);
             Texture2D atlasTexture =
                 AssetDatabase.LoadAssetAtPath<Texture2D>(InlineAtlasPath);
             Sprite slowSprite = LoadSprite(slowIconPath);
@@ -362,6 +361,45 @@ namespace Game.EditorTools
             AssetDatabase.AddObjectToAsset(material, spriteAsset);
             spriteAsset.UpdateLookupTables();
             EditorUtility.SetDirty(spriteAsset);
+        }
+
+        private static void CreateInlineStatusSpriteAssetIfMissing()
+        {
+            bool atlasExists = File.Exists(Path.GetFullPath(InlineAtlasPath));
+            TMP_SpriteAsset spriteAsset =
+                AssetDatabase.LoadAssetAtPath<TMP_SpriteAsset>(InlineSpriteAssetPath);
+            InlineStatusAssetBuildAction action =
+                DetermineInlineStatusAssetBuildAction(
+                    atlasExists,
+                    spriteAsset != null);
+            if (action == InlineStatusAssetBuildAction.Preserve)
+            {
+                return;
+            }
+
+            if (action == InlineStatusAssetBuildAction.FailMissingAtlas)
+            {
+                throw new InvalidOperationException(
+                    "The inline status sprite asset exists but its atlas is missing. "
+                    + "Refusing to recreate the serialized asset and change its GUID.");
+            }
+
+            CreateInlineStatusSpriteAsset();
+        }
+
+        private static InlineStatusAssetBuildAction
+            DetermineInlineStatusAssetBuildAction(
+                bool atlasExists,
+                bool spriteAssetExists)
+        {
+            if (atlasExists && spriteAssetExists)
+            {
+                return InlineStatusAssetBuildAction.Preserve;
+            }
+
+            return spriteAssetExists
+                ? InlineStatusAssetBuildAction.FailMissingAtlas
+                : InlineStatusAssetBuildAction.Create;
         }
 
         private static void AddSpriteCharacter(
@@ -514,6 +552,28 @@ namespace Game.EditorTools
                         break;
                 }
             });
+        }
+
+        private static void CreateIconIfMissing(
+            string relativePath,
+            Color32 color,
+            IconKind kind,
+            int size = 64)
+        {
+            string path = Path.GetFullPath(Root + "/" + relativePath);
+            CreateFileIfMissing(
+                path,
+                () => CreateIcon(relativePath, color, kind, size));
+        }
+
+        private static void CreateFileIfMissing(string path, Action create)
+        {
+            if (File.Exists(path))
+            {
+                return;
+            }
+
+            create();
         }
 
         private static void CreateGeneratedHudIcon(
@@ -818,6 +878,13 @@ namespace Game.EditorTools
             Coin,
             Close,
             Missing
+        }
+
+        private enum InlineStatusAssetBuildAction
+        {
+            Preserve,
+            Create,
+            FailMissingAtlas
         }
 
         private enum HudSpriteSheetQuadrant
