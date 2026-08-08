@@ -120,7 +120,11 @@ namespace Game.GameFlow
             WeaponRuntime equippedRuntime = _battle != null && _battle.Player != null
                 ? _battle.Player.Weapon
                 : null;
-            RunProgress.AdvanceFloor(
+            long runGeneration = RunProgress.CurrentRunGeneration;
+            int completedFloor = RunProgress.CurrentFloor;
+            if (!RunProgress.TryCompleteCurrentFloor(
+                runGeneration,
+                completedFloor,
                 _cardDuel != null && _cardDuel.PlayerDeck != null
                     ? _cardDuel.PlayerDeck.Cards
                     : null,
@@ -129,8 +133,16 @@ namespace Game.GameFlow
                 weapons?.EquippedWeaponId,
                 equippedRuntime?.CurrentMagazineAmmo,
                 equippedRuntime?.CurrentReserveAmmo,
-                _cardDuel != null ? _cardDuel.SelectedDeckProfileId : null);
-            Debug.Log($"[FloorPortal] Floor {RunProgress.CurrentFloor - 1} completed — advancing to floor {RunProgress.CurrentFloor}.");
+                _cardDuel != null ? _cardDuel.SelectedDeckProfileId : null))
+            {
+                _isTransitioning = false;
+                Debug.LogError(
+                    $"[FloorPortal] Floor {completedFloor} transition was rejected for run {runGeneration}.",
+                    this);
+                return;
+            }
+
+            Debug.Log($"[FloorPortal] Floor {completedFloor} completed — advancing to floor {RunProgress.CurrentFloor}.");
             if (string.IsNullOrEmpty(_nextSceneName))
             {
                 SceneReloader.ReloadActiveScene();
