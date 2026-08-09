@@ -25912,8 +25912,8 @@ MonoBehaviour:
     AlwaysInFront: 0
   - Name: "\uAD8C\uCD1D"
     Sprite: {fileID: 21300000, guid: 624ab068d5aea4f40965d099fe60bd4a, type: 3}
-    GripOffset: {x: 0.1, y: 0.025}
-    MuzzleOffset: {x: 0.45, y: 0.1}
+    GripOffset: {x: 0.45, y: 0.025}
+    MuzzleOffset: {x: 0.35, y: 0.125}
     AlwaysInFront: 1
   _bodySortingOrder: 10
   _muzzleFlashRenderer: {fileID: 1944096058}

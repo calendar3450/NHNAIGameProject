@@ -388,8 +388,11 @@ namespace Game.EditorTools
             SerializedProperty entry = weapons.GetArrayElementAtIndex(5);
             entry.FindPropertyRelative("Name").stringValue = "권총";
             entry.FindPropertyRelative("Sprite").objectReferenceValue = pistolSprite;
-            entry.FindPropertyRelative("GripOffset").vector2Value = new Vector2(0.1f, 0.025f);
-            entry.FindPropertyRelative("MuzzleOffset").vector2Value = new Vector2(0.45f, 0.1f);
+            // 권총 아트는 24px 캔버스의 왼쪽(x1~9)에만 그려져 있어 중앙 피벗 기준 전체가
+            // 뒤쪽이다 — 그립이 손에 오도록 크게 앞으로 당긴다.
+            // SoldierVisualSceneSetup의 권총 엔트리와 반드시 같은 값이어야 한다.
+            entry.FindPropertyRelative("GripOffset").vector2Value = new Vector2(0.45f, 0.025f);
+            entry.FindPropertyRelative("MuzzleOffset").vector2Value = new Vector2(0.35f, 0.125f);
             // 권총은 짧아서 위쪽 조준의 어깨 뒤 연출에 통째로 가려진다 — 항상 몸 앞에 그린다.
             entry.FindPropertyRelative("AlwaysInFront").boolValue = true;
             serialized.ApplyModifiedPropertiesWithoutUndo();

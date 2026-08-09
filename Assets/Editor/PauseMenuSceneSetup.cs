@@ -113,10 +113,11 @@ namespace Game.EditorTools
             rect.offsetMin = Vector2.zero;
             rect.offsetMax = Vector2.zero;
 
-            // 뒤의 멈춘 화면이 비치도록 반투명 — 게임 오버(0.95)보다 옅게.
+            // 뒤의 멈춘 화면이 살짝 비치는 선에서 최대한 어둡게 — 밝은 카드 UI 위에서도
+            // 패널이 또렷이 읽혀야 한다 (PauseMenuPanelPresenter.MinOverlayAlpha와 동일 값).
             // raycastTarget이 아래 HUD·카드 UI로의 클릭을 막는다.
             var overlay = panel.AddComponent<Image>();
-            overlay.color = new Color(0.03f, 0.04f, 0.08f, 0.72f);
+            overlay.color = new Color(0.03f, 0.04f, 0.08f, 0.88f);
 
             TMP_FontAsset koreanFont =
                 AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(KoreanFontAssetPath);
