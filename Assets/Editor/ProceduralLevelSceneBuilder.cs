@@ -45,6 +45,7 @@ namespace Game.EditorTools
         private const string RewardTablePath = "Assets/ScriptableObjects/Rewards/RewardTable_Normal.asset";
         private const string BossRewardTablePath = "Assets/ScriptableObjects/Rewards/RewardTable_Boss.asset";
         private const string DoorSpritePath = "Assets/Art/Sprites/Environment/temple_door.png";
+        private const string PortalSpritePath = "UI/Skin/Knob.psd";
         private const string BossMarkerSpritePath =
             "Assets/Art/Sprites/Enemies/boss_warlord_idle_sheet.png";
         private const string BossMarkerSpriteName = "boss_warlord_idle_0";
@@ -131,6 +132,7 @@ namespace Game.EditorTools
             RewardTableData rewardTable = RequireAsset<RewardTableData>(RewardTablePath);
             RewardTableData bossRewardTable = RequireAsset<RewardTableData>(BossRewardTablePath);
             Sprite doorSprite = RequireAsset<Sprite>(DoorSpritePath);
+            Sprite portalSprite = RequireBuiltinSprite(PortalSpritePath);
             TileBase[] floorTiles = LoadIndexedTiles("temple_floor_", FloorTileWeights.Length);
             if (floorTiles.Length != FloorTileWeights.Length)
             {
@@ -231,7 +233,8 @@ namespace Game.EditorTools
                 FloorTileWeights,
                 wallTiles,
                 pitTiles,
-                doorSprite);
+                doorSprite,
+                portalSprite);
             var minimap = proceduralRoot.AddComponent<ProceduralMinimapPresenter>();
             CreateMinimapUi(hud.gameObject, minimap);
             var fog = proceduralRoot.AddComponent<ProceduralFogPresenter>();
@@ -540,6 +543,7 @@ namespace Game.EditorTools
             RequireAsset<RewardTableData>(RewardTablePath);
             RequireAsset<RewardTableData>(BossRewardTablePath);
             RequireAsset<Sprite>(DoorSpritePath);
+            RequireBuiltinSprite(PortalSpritePath);
             LoadIndexedTiles("temple_floor_", FloorTileWeights.Length);
             LoadTiles("temple_wall_");
             LoadTiles("temple_pit_");
@@ -551,6 +555,17 @@ namespace Game.EditorTools
         {
             T asset = AssetDatabase.LoadAssetAtPath<T>(path);
             return asset != null ? asset : throw new InvalidOperationException($"Missing required asset: {path}");
+        }
+
+        private static Sprite RequireBuiltinSprite(string path)
+        {
+            Sprite sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>(path);
+            if (sprite == null)
+            {
+                throw new InvalidOperationException($"Missing built-in sprite: {path}");
+            }
+
+            return sprite;
         }
 
         private static GameObject Child(GameObject parent, string name)

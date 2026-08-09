@@ -15,7 +15,7 @@ MonoBehaviour:
   Id: enemy_hit
   Clips:
   - {fileID: 8300000, guid: 2ba21af32238a344688277a349e1691d, type: 3}
-  Volume: 0.9
+  Volume: 0.3
   PitchMin: 0.9
   PitchMax: 1.1
   Cooldown: 0.04

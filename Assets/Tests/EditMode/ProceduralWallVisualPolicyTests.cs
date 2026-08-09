@@ -641,6 +641,7 @@ namespace Game.Tests.EditMode
                 new[] { 1 },
                 walls,
                 new TileBase[] { pit },
+                floor.sprite,
                 floor.sprite);
             return theme;
         }

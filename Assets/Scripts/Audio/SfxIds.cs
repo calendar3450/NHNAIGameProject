@@ -7,6 +7,7 @@ namespace Game.Audio
     public static class SfxIds
     {
         public const string PistolShot = "pistol_shot";
+        public const string Reload = "reload";
         public const string FlamethrowerLoop = "flamethrower_loop";
         public const string EnemyHit = "enemy_hit";
         public const string PlayerHurt = "player_hurt";

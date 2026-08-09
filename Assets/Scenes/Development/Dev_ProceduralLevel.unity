@@ -1239,6 +1239,7 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 35c01e823e0854381ac55fe915ce128c, type: 2}
     - {fileID: 11400000, guid: e4aff4a58bd7a4dbb8248ace4a00215b, type: 2}
     _doorSprite: {fileID: 21300000, guid: 45c871925c0e1ad4c8dbf98775ec2750, type: 3}
+    _portalSprite: {fileID: 10913, guid: 0000000000000000f000000000000000, type: 0}
 --- !u!4 &66717147
 Transform:
   m_ObjectHideFlags: 0
@@ -8016,6 +8017,7 @@ MonoBehaviour:
   _cardDuel: {fileID: 1537659991}
   _basicAttackCardCatalog: {fileID: 11400000, guid: dee153b05683c27408e67bf7fed39ae4, type: 2}
   _actionHud: {fileID: 1352806104}
+  _targetArrow: {fileID: 0}
   _cardModePanel: {fileID: 1999874406}
   _cardBattleHud: {fileID: 1999874409}
   _starterDeck:

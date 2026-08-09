@@ -61,6 +61,7 @@ MonoBehaviour:
   _voiceCount: 8
   _library:
   - {fileID: 11400000, guid: 46c6b8c1f45b99b419ee5e6fe882801e, type: 2}
+  - {fileID: 11400000, guid: 5e13dcb1457ad42bf97cb7f6ac71c28f, type: 2}
   - {fileID: 11400000, guid: c609e16660369f14383e0b001fad9fb7, type: 2}
   - {fileID: 11400000, guid: 1d0963cd5ad3b2740bf91b0a16ef27f8, type: 2}
   - {fileID: 11400000, guid: 3982177e777de2a47be3d3715aafad5f, type: 2}
@@ -84,6 +85,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game::Game.Audio.BgmPlayer
   _outputGroup: {fileID: 24300002, guid: 247874a4529019646ad791d9563df3ea, type: 2}
   _defaultFadeSeconds: 1.5
+  _maxVolume: 0.5
 --- !u!114 &5192637480011223847
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -94,7 +96,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3141684f192c42d6b6046e7c2ed85a2e, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Game::Game.Audio.BgmSceneBinder
   _menuSceneName: MainMenu
   _menuTrack: {fileID: 8300000, guid: 861e4c1bc4ec4c21a85a652af903f68f, type: 3}

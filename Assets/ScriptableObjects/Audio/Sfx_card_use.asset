@@ -15,7 +15,7 @@ MonoBehaviour:
   Id: card_use
   Clips:
   - {fileID: 8300000, guid: 1a3ed7e5121342f408e43723c78bfe71, type: 3}
-  Volume: 0.9
+  Volume: 0.3
   PitchMin: 0.98
   PitchMax: 1.02
   Cooldown: 0.05
