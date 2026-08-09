@@ -12,7 +12,8 @@ namespace Game.Tests.EditMode
 {
     /// <summary>
     /// CONTENT_DATA 9.2 보스 보상 롤 검증: 확정 총기 슬롯의 무작위 배치, 총기 풀 세트 내
-    /// 중복 불가, 카드 풀 소진 시 총기 강등, 총기 풀 소진 시 빈칸 유지.
+    /// 중복 불가, 카드 풀 소진 시 총기 강등, 총기 풀 소진 시 카드 강등(두 풀 모두
+    /// 소진된 경우에만 빈칸).
     /// </summary>
     public sealed class RewardRollerGunTests
     {
@@ -54,13 +55,13 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void Roll_GunSlots_NoDuplicateGunWithinOneSet_AndBlankWhenExhausted()
+        public void Roll_GunSlots_NoDuplicateGunWithinOneSet_AndCardWhenExhausted()
         {
             List<WeaponData> guns = CreateGuns(2);
-            // 세 슬롯 모두 총 굴림(1f) — 총기 2정 소진 후 마지막 슬롯은 빈칸
+            // 세 슬롯 모두 총 굴림(1f) — 총기 2정 소진 후 마지막 슬롯은 카드로 강등 (??? 빈칸 금지)
             var random = new FakeRandomProvider(
                 values: new[] { 1f, 1f, 1f },
-                rangeValues: new[] { 0, 0 });
+                rangeValues: new[] { 0, 0, 0 });
             RewardRoller roller = CreateRoller(
                 poolSize: 3, slotCount: 3, random, guns, guaranteedGunSlots: 0);
 
@@ -68,9 +69,9 @@ namespace Game.Tests.EditMode
 
             Assert.That(((GunItem)candidates[0].Item).Weapon, Is.SameAs(guns[0]));
             Assert.That(((GunItem)candidates[1].Item).Weapon, Is.SameAs(guns[1]));
-            Assert.That(candidates[2].Kind, Is.EqualTo(RewardSlotKind.Gun));
-            Assert.That(candidates[2].Item, Is.Null);
-            Assert.That(candidates[2].IsSelectable, Is.False);
+            Assert.That(candidates[2].Kind, Is.EqualTo(RewardSlotKind.Card));
+            Assert.That(candidates[2].Card, Is.Not.Null);
+            Assert.That(candidates[2].IsSelectable, Is.True);
         }
 
         [Test]
