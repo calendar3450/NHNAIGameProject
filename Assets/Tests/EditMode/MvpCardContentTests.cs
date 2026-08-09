@@ -123,7 +123,7 @@ namespace Game.Tests.EditMode
                 CardEffectType.GainBlock);
             Assert.That(Load("card.basic_defense").Effects[0].BaseValue, Is.EqualTo(5));
 
-            AssertCard("card.extra_draw", 1, CardType.Utility, CardTargetType.Self,
+            AssertCard("card.extra_draw", 0, CardType.Utility, CardTargetType.Self,
                 CardEffectType.Draw);
             Assert.That(Load("card.extra_draw").Effects[0].BaseValue, Is.EqualTo(2));
 

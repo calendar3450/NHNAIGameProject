@@ -85,7 +85,8 @@ namespace Game.EditorTools
             CardTargetRule targetRule,
             int baseValue,
             string statusEffectId = null,
-            float duration = 0f)
+            float duration = 0f,
+            int cost = 1)
         {
             CardEffectData effect =
                 LoadOrCreate<CardEffectData>(EffectPath(id), out _);
@@ -110,7 +111,7 @@ namespace Game.EditorTools
 
             // Gameplay contract is migrated while user-authored name, description,
             // rarity, tags, and artwork on existing cards remain untouched.
-            card.Cost = 1;
+            card.Cost = cost;
             card.CardType = cardType;
             card.TargetType = targetType;
             card.Effects = new[] { effect };

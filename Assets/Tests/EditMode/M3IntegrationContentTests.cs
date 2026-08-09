@@ -57,7 +57,7 @@ namespace Game.Tests.EditMode
         private static readonly ExpectedCard[] ExpectedCards =
         {
             new ExpectedCard("card.basic_defense", 1, CardType.Defense, CardTargetType.Self, CardEffectType.GainBlock, CardTargetRule.Self, 5),
-            new ExpectedCard("card.extra_draw", 1, CardType.Utility, CardTargetType.Self, CardEffectType.Draw, CardTargetRule.Self, 2)
+            new ExpectedCard("card.extra_draw", 0, CardType.Utility, CardTargetType.Self, CardEffectType.Draw, CardTargetRule.Self, 2)
         };
 
         [Test]

@@ -319,7 +319,8 @@ namespace Game.EditorTools
             WeaponBasicAttackContentBuilder.EnsureSharedPersistentCard(
                 "card.extra_draw", "추가 드로우", "카드 2장 드로우",
                 CardType.Utility, CardTargetType.Self,
-                CardEffectType.Draw, CardTargetRule.Self, 2);
+                CardEffectType.Draw, CardTargetRule.Self, 2,
+                cost: 0);
             WeaponBasicAttackContentBuilder.EnsureSharedPersistentCard(
                 "card.slow", "둔화", "적에게 둔화를 2턴 적용합니다.",
                 CardType.Debuff, CardTargetType.SingleEnemy,
