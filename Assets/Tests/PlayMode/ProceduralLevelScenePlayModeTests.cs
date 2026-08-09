@@ -96,6 +96,17 @@ namespace Game.Tests.PlayMode
             Assert.That(portal.IsOpen, Is.False);
             Assert.That((Vector2)portal.transform.position,
                 Is.EqualTo(ProceduralGeometryProjection.CellCenter(bossExit)));
+            Assert.That(portal.transform.localScale, Is.EqualTo(new Vector3(4f, 4f, 1f)));
+            SpriteRenderer portalRenderer = portal.GetComponent<SpriteRenderer>();
+            Assert.That(portalRenderer, Is.Not.Null);
+            Assert.That(portalRenderer.sprite, Is.Not.Null);
+            Assert.That(portalRenderer.sprite.name, Is.EqualTo("Knob"));
+            Assert.That(portalRenderer.color, Is.EqualTo(new Color(0.35f, 0.9f, 1f)));
+            Assert.That(portalRenderer.sortingOrder, Is.EqualTo(1));
+            CircleCollider2D portalCollider = portal.GetComponent<CircleCollider2D>();
+            Assert.That(portalCollider, Is.Not.Null);
+            Assert.That(portalCollider.isTrigger, Is.True);
+            Assert.That(portalCollider.radius, Is.EqualTo(0.25f));
 
             Assert.That(DungeonPlanValidator.TryValidate(coordinator.CurrentPlan, out string error), Is.True, error);
             int expectedCombatRooms = coordinator.CurrentPlan.Rooms.Count(room =>

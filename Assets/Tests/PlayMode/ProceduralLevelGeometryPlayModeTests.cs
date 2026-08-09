@@ -298,6 +298,7 @@ namespace Game.Tests.PlayMode
                 System.Array.Empty<int>(),
                 System.Array.Empty<TileBase>(),
                 System.Array.Empty<TileBase>(),
+                null,
                 null);
 
             Assert.Throws<System.InvalidOperationException>(() => materializer.Prepare(plan, 8));
@@ -357,6 +358,7 @@ namespace Game.Tests.PlayMode
                 new[] { 1 },
                 wallTiles,
                 new TileBase[] { pitTile },
+                sprite,
                 sprite);
             return materializer;
         }
