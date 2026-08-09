@@ -129,7 +129,7 @@ namespace Game.GameFlow
         private static int _bossKills;
         private static RunResultSnapshot _sealedRunResult;
 
-        /// <summary>현재 층 (1부터 시작).</summary>
+        /// <summary>현재 층. Tutorial은 0층, 절차적 던전은 1층부터 시작한다.</summary>
         public static int CurrentFloor { get; private set; } = 1;
 
         /// <summary>Number of reward opportunities normally completed during the current run.</summary>
@@ -201,6 +201,19 @@ namespace Game.GameFlow
 
         public static EndlessRunBalance EndlessBalance => _endlessBalance;
 
+        public static bool TryBeginTutorialFloor(long runGeneration)
+        {
+            if (runGeneration != _runGeneration
+                || CurrentFloor != 1
+                || _activeRunClock.HasActiveFloor)
+            {
+                return false;
+            }
+
+            CurrentFloor = 0;
+            return true;
+        }
+
         public static void InstallEndlessBalance(EndlessRunBalance balance)
         {
             if (balance == null)
@@ -223,7 +236,7 @@ namespace Game.GameFlow
         {
             get
             {
-                double multiplier = _enemyScalingPolicy.GetMultiplier(CurrentFloor);
+                double multiplier = _enemyScalingPolicy.GetMultiplier(System.Math.Max(1, CurrentFloor));
                 return multiplier >= float.MaxValue ? float.MaxValue : (float)multiplier;
             }
         }
@@ -231,12 +244,12 @@ namespace Game.GameFlow
         /// <summary>기본 최대 체력을 현재 층 난이도로 환산한다 (최소 1 보장).</summary>
         public static int ScaleEnemyHealth(int baseMaxHealth)
         {
-            return _enemyScalingPolicy.ScaleMaximumHealth(baseMaxHealth, CurrentFloor);
+            return _enemyScalingPolicy.ScaleMaximumHealth(baseMaxHealth, System.Math.Max(1, CurrentFloor));
         }
 
         public static int ScaleEnemyDirectDamage(int baseDamage)
         {
-            return _enemyScalingPolicy.ScaleDirectDamage(baseDamage, CurrentFloor);
+            return _enemyScalingPolicy.ScaleDirectDamage(baseDamage, System.Math.Max(1, CurrentFloor));
         }
 
         public static void TickActiveRun(double unscaledDeltaSeconds, bool isPaused)
@@ -275,14 +288,18 @@ namespace Game.GameFlow
             }
 
             int completedFloor = floor - 1;
-            FloorTimeScore timeScore = new RunScoreCalculator(_endlessBalance)
-                .CalculateFloorTimeScore(completedFloor, completedFloorSeconds);
-            _completedFloorRecords.Add(new FloorRunRecord(
-                completedFloor,
-                completedFloorSeconds,
-                timeScore.Grade,
-                timeScore.GradeBaseScore,
-                timeScore.TimeBonusScore));
+            if (completedFloor > 0)
+            {
+                FloorTimeScore timeScore = new RunScoreCalculator(_endlessBalance)
+                    .CalculateFloorTimeScore(completedFloor, completedFloorSeconds);
+                _completedFloorRecords.Add(new FloorRunRecord(
+                    completedFloor,
+                    completedFloorSeconds,
+                    timeScore.Grade,
+                    timeScore.GradeBaseScore,
+                    timeScore.TimeBonusScore));
+            }
+
             _recordedEnemyKills.Clear();
             return true;
         }
@@ -295,6 +312,7 @@ namespace Game.GameFlow
         {
             if (runGeneration != _runGeneration
                 || expectedFloor != CurrentFloor
+                || CurrentFloor == 0
                 || enemy == null
                 || scoreClass < RunEnemyScoreClass.Normal
                 || scoreClass > RunEnemyScoreClass.Boss

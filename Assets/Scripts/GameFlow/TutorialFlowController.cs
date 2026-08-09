@@ -10,7 +10,7 @@ using UnityEngine.InputSystem;
 namespace Game.GameFlow
 {
     /// <summary>
-    /// 1층 튜토리얼 안내 (GAME_DESIGN 4: 게임 시작 → 층 입장의 첫 층).
+    /// 0층 튜토리얼 안내 (GAME_DESIGN 4: 게임 시작 → 첫 던전 층 입장 전 안내).
     /// 방 진행 이벤트(입장·클리어)를 단계로 환산해 상단 배너에 목표를 띄우고,
     /// 조작을 처음 배우는 순간에는 화면 중앙에 "이 키를 눌러보세요" 프롬프트를 띄워
     /// 실제 입력으로 해제한다 (TutorialPromptQueue). 첫 카드 모드 진입 시에는
@@ -19,7 +19,7 @@ namespace Game.GameFlow
     /// 게임 속도는 건드리지 않는다.
     /// 프롬프트 UI가 배선되지 않은 씬에서는 배너만 동작한다.
     /// 강제 요소가 아니므로 일정 시간 입력이 없으면 프롬프트는 스스로 접힌다.
-    /// 2층부터는(RunProgress.CurrentFloor > 1) 스스로 꺼져 아무것도 표시하지 않는다.
+    /// 1층부터는(RunProgress.CurrentFloor > 0) 스스로 꺼져 아무것도 표시하지 않는다.
     /// </summary>
     public sealed class TutorialFlowController : MonoBehaviour
     {
@@ -75,7 +75,7 @@ namespace Game.GameFlow
 
         private void Awake()
         {
-            if (RunProgress.CurrentFloor != 1
+            if (RunProgress.CurrentFloor != 0
                 || PlayerPrefs.GetInt(CompletedPrefsKey, 0) == 1)
             {
                 SetBanner(null);

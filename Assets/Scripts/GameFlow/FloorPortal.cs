@@ -25,6 +25,9 @@ namespace Game.GameFlow
         private RewardFlowController _proceduralRewardFlow;
         private bool _isOpen;
         private bool _isTransitioning;
+#if UNITY_EDITOR
+        private bool _editorValidationMode;
+#endif
 
         public bool IsOpen => _isOpen;
 
@@ -43,6 +46,12 @@ namespace Game.GameFlow
 
         private void Start()
         {
+#if UNITY_EDITOR
+            if (_editorValidationMode)
+            {
+                return;
+            }
+#endif
             if (_bossRoom == null && _proceduralRewardFlow == null)
             {
                 Debug.LogError("[FloorPortal] Boss room or procedural reward flow is not configured.", this);
@@ -143,6 +152,36 @@ namespace Game.GameFlow
             }
 
             Debug.Log($"[FloorPortal] Floor {completedFloor} completed — advancing to floor {RunProgress.CurrentFloor}.");
+            if (FloorTransitionPresenter.Instance != null
+                && FloorTransitionPresenter.Instance.TryBeginPortalTransition(ReloadNextScene))
+            {
+                return;
+            }
+
+            ReloadNextScene();
+        }
+
+#if UNITY_EDITOR
+        public void ConfigureForEditorValidation()
+        {
+            _editorValidationMode = true;
+            enabled = true;
+            SetOpen(false);
+        }
+
+        public void OpenForEditorValidation()
+        {
+            if (!_editorValidationMode)
+            {
+                throw new System.InvalidOperationException("Editor validation mode is not configured.");
+            }
+
+            SetOpen(true);
+        }
+#endif
+
+        private void ReloadNextScene()
+        {
             if (string.IsNullOrEmpty(_nextSceneName))
             {
                 SceneReloader.ReloadActiveScene();

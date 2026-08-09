@@ -8,6 +8,9 @@ namespace Game.GameFlow
     {
         [SerializeField] private EndlessRunBalanceSettings _balanceSettings;
         [SerializeField] private TimeScaleController _timeScaleController;
+        [SerializeField] private bool _beginAtTutorialFloorOnAwake;
+        [SerializeField] private bool _commitPlayableFloorOnAwake;
+        [SerializeField] private bool _trackActiveTime = true;
 
         public bool IsConfigured { get; private set; }
 
@@ -32,12 +35,28 @@ namespace Game.GameFlow
             }
 
             RunProgress.InstallEndlessBalance(balance);
+
+            if (_beginAtTutorialFloorOnAwake
+                && !RunProgress.TryBeginTutorialFloor(RunProgress.CurrentRunGeneration))
+            {
+                FailClosed("Tutorial floor 0 could not be started.");
+                return;
+            }
+
             IsConfigured = true;
+
+            if (_commitPlayableFloorOnAwake
+                && !RunProgress.TryCommitPlayableFloor(
+                    RunProgress.CurrentRunGeneration,
+                    RunProgress.CurrentFloor))
+            {
+                FailClosed($"Playable floor {RunProgress.CurrentFloor} could not be committed.");
+            }
         }
 
         private void Update()
         {
-            if (!IsConfigured)
+            if (!IsConfigured || !_trackActiveTime)
             {
                 return;
             }
