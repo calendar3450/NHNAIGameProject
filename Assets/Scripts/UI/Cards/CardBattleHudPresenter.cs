@@ -194,6 +194,7 @@ namespace Game.UI.Cards
 
             RegisterListeners();
             RegisterHudTooltipTriggers();
+            ApplyButtonFeedback();
             RefreshAll();
             return true;
         }
@@ -297,6 +298,7 @@ namespace Game.UI.Cards
             RegisterListeners();
             RegisterCoordinatorListener();
             RegisterHudTooltipTriggers();
+            ApplyButtonFeedback();
             RefreshAll();
         }
 
@@ -411,6 +413,17 @@ namespace Game.UI.Cards
             actionModeButton?.onClick.RemoveListener(
                 HandleActionModeReturnClicked);
             areListenersRegistered = false;
+        }
+
+        /// <summary>
+        /// 턴 버튼들이 '지금 눌리는 상태인지'를 시각적으로 보여주게 한다.
+        /// 씬에 저장된 기본 ColorBlock은 호버 변화가 사실상 없어 여기서 덮어쓴다.
+        /// </summary>
+        private void ApplyButtonFeedback()
+        {
+            UiButtonFeedback.Apply(endTurnButton);
+            UiButtonFeedback.Apply(completeEnemyTurnButton);
+            UiButtonFeedback.Apply(actionModeButton);
         }
 
         private void HandleActionModeReturnClicked()
