@@ -15,7 +15,7 @@ MonoBehaviour:
   Id: player_hurt
   Clips:
   - {fileID: 8300000, guid: e6139c60cb250b0458ce469b4186739b, type: 3}
-  Volume: 1
+  Volume: 0.3
   PitchMin: 0.95
   PitchMax: 1.05
   Cooldown: 0.2

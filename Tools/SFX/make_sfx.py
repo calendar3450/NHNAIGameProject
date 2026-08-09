@@ -156,9 +156,11 @@ SOUNDS = [
         {'wave': 'noise', 'f0': 5000, 'f1': 5000, 'attack': 0.04, 'sustain': 0.08, 'decay': 0.12,
          'lpf': (900, 5200), 'hpf': 350},
     ], None),
+    # 카드를 테이블에 내려놓는 느낌: 저역 "툭" + 종이 스치는 짧은 노이즈, 존재감 낮게
     ('card_use', [
-        {'wave': 'square', 'f0': 660, 'f1': 700, 'duty': 0.5, 'sustain': 0.05, 'decay': 0.12,
-         'arp': (0.06, 1.5)},
+        {'wave': 'sine', 'f0': 190, 'f1': 65, 'decay': 0.09, 'curve': 2.0},
+        {'wave': 'noise', 'f0': 22050, 'f1': 22050, 'attack': 0.01, 'decay': 0.11,
+         'lpf': (1400, 350), 'curve': 2.0, 'gain': 0.3},
     ], None),
     ('pickup', [
         {'wave': 'square', 'f0': 990, 'f1': 990, 'duty': 0.5, 'sustain': 0.06, 'decay': 0.18,

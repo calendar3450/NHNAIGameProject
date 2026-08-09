@@ -29,13 +29,13 @@ namespace Game.EditorTools
         {
             ("pistol_shot", 0.45f, 0.92f, 1.08f, 0.04f, false),
             ("flamethrower_loop", 0.4f, 0.97f, 1.03f, 0f, true),
-            ("enemy_hit", 0.9f, 0.9f, 1.1f, 0.04f, false),
-            ("player_hurt", 1f, 0.95f, 1.05f, 0.2f, false),
+            ("enemy_hit", 0.3f, 0.9f, 1.1f, 0.04f, false),
+            ("player_hurt", 0.3f, 0.95f, 1.05f, 0.2f, false),
             ("dash", 0.2f, 0.95f, 1.05f, 0.1f, false),
-            ("card_use", 0.9f, 0.98f, 1.02f, 0.05f, false),
+            ("card_use", 0.3f, 0.98f, 1.02f, 0.05f, false),
             ("pickup", 0.9f, 1f, 1f, 0.05f, false),
             ("door_open", 1f, 0.97f, 1.03f, 0.3f, false),
-            ("explosion", 1f, 0.93f, 1.07f, 0.08f, false),
+            ("explosion", 0.3f, 0.93f, 1.07f, 0.08f, false),
             ("ui_click", 0.7f, 1f, 1f, 0.02f, false),
         };
 
