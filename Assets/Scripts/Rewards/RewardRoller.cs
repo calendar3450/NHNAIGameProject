@@ -122,7 +122,8 @@ namespace Game.Rewards
         /// <summary>
         /// 보상 후보를 슬롯 수만큼 생성한다. 확정 총기 슬롯이 먼저 무작위 위치에 배정되고,
         /// 나머지 슬롯은 카드 확률을 굴린다. 풀이 세트 도중 소진되면 카드 슬롯은 남은 총기로,
-        /// 총기 슬롯은 빈칸으로 강등된다 (보상 내 중복 불가 규칙 유지).
+        /// 총기 슬롯은 남은 카드로 강등된다 (보상 내 중복 불가 규칙 유지). 두 풀이 모두
+        /// 소진된 극단적인 경우에만 빈칸("???")이 남는다.
         /// </summary>
         public IReadOnlyList<RewardCandidate> Roll()
         {
@@ -177,37 +178,51 @@ namespace Game.Rewards
 
                 if (isGuaranteedGunSlot[slot])
                 {
-                    candidates[slot] = TakeGunOrBlank(remainingGuns);
+                    candidates[slot] = TakeGunCardOrBlank(remainingGuns, remainingCards);
                     continue;
                 }
 
                 bool rolledCard = _random.Value < _cardProbability;
                 if (rolledCard && remainingCards.Count > 0)
                 {
-                    int index = NextIndex(remainingCards.Count);
-                    candidates[slot] = RewardCandidate.ForCard(remainingCards[index]);
-                    remainingCards.RemoveAt(index);
+                    candidates[slot] = TakeCard(remainingCards);
                 }
                 else
                 {
-                    // 총 굴림 또는 카드 풀 소진 — 남은 총기가 있으면 총기, 없으면 빈칸
-                    candidates[slot] = TakeGunOrBlank(remainingGuns);
+                    // 총 굴림 또는 카드 풀 소진 — 남은 총기가 있으면 총기, 없으면 카드로 강등
+                    candidates[slot] = TakeGunCardOrBlank(remainingGuns, remainingCards);
                 }
             }
 
             return candidates;
         }
 
-        private RewardCandidate TakeGunOrBlank(List<WeaponData> remainingGuns)
+        private RewardCandidate TakeGunCardOrBlank(
+            List<WeaponData> remainingGuns,
+            List<CardData> remainingCards)
         {
-            if (remainingGuns.Count == 0)
+            if (remainingGuns.Count > 0)
             {
-                return RewardCandidate.BlankGun();
+                int index = NextIndex(remainingGuns.Count);
+                var candidate = RewardCandidate.ForGun(new GunItem(remainingGuns[index]));
+                remainingGuns.RemoveAt(index);
+                return candidate;
             }
 
-            int index = NextIndex(remainingGuns.Count);
-            var candidate = RewardCandidate.ForGun(new GunItem(remainingGuns[index]));
-            remainingGuns.RemoveAt(index);
+            // 총기 풀 소진 — 선택 불가한 빈칸("???") 대신 남은 카드를 내놓는다
+            if (remainingCards.Count > 0)
+            {
+                return TakeCard(remainingCards);
+            }
+
+            return RewardCandidate.BlankGun();
+        }
+
+        private RewardCandidate TakeCard(List<CardData> remainingCards)
+        {
+            int index = NextIndex(remainingCards.Count);
+            var candidate = RewardCandidate.ForCard(remainingCards[index]);
+            remainingCards.RemoveAt(index);
             return candidate;
         }
 
