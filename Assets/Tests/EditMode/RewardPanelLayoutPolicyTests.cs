@@ -16,7 +16,9 @@ namespace Game.Tests.EditMode
             RewardPanelLayout layout = RewardPanelLayoutPolicy.Calculate(width, count);
 
             Assert.That(layout.VisibleCount, Is.EqualTo(count));
-            Assert.That(layout.SlotWidth, Is.GreaterThan(0f));
+            Assert.That(
+                layout.SlotWidth,
+                Is.EqualTo(RewardPanelLayoutPolicy.PreferredSlotWidth));
             Assert.That(layout.LeftEdge, Is.GreaterThanOrEqualTo(-width * 0.5f + 24f));
             Assert.That(layout.RightEdge, Is.LessThanOrEqualTo(width * 0.5f - 24f));
             Assert.That(layout.CenterX(0), Is.EqualTo(-layout.CenterX(count - 1)).Within(0.01f));

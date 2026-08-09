@@ -1,6 +1,8 @@
 using System;
+using System.Text;
 using Game.Cards;
 using Game.Rewards;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -14,6 +16,11 @@ namespace Game.UI.Rewards
     public sealed class RewardSlotView : MonoBehaviour
     {
         private const string BlankSlotName = "???";
+        private const string CardRemovalArtworkResourcePath =
+            "Sprites/Rewards/art_reward_card_removal";
+
+        private static Sprite cardRemovalArtwork;
+        private static bool cardRemovalArtworkLoadAttempted;
 
         [SerializeField] private Button _selectButton;
         [SerializeField] private Image _artworkImage;
@@ -21,6 +28,10 @@ namespace Game.UI.Rewards
         [SerializeField] private Text _nameText;
         [SerializeField] private Text _descriptionText;
         [SerializeField] private Text _typeText;
+        [SerializeField] private TMP_Text _costTmpText;
+        [SerializeField] private TMP_Text _nameTmpText;
+        [SerializeField] private TMP_Text _descriptionTmpText;
+        [SerializeField] private GameObject _costBadgeRoot;
 
         private RewardCandidate _candidate;
         private Action<RewardCandidate> _clickHandler;
@@ -55,6 +66,54 @@ namespace Game.UI.Rewards
             _nameText = slotName;
             _descriptionText = description;
             _typeText = slotType;
+            _costTmpText = null;
+            _nameTmpText = null;
+            _descriptionTmpText = null;
+            _costBadgeRoot = null;
+            NormalizePresentation();
+
+            if (_isBound)
+            {
+                RefreshDisplay();
+                RegisterClickListener();
+            }
+
+            RefreshInteractable();
+            return true;
+        }
+
+        public bool InitializeModern(
+            Button button,
+            Image artwork,
+            TMP_Text cost,
+            TMP_Text slotName,
+            TMP_Text description,
+            GameObject costBadgeRoot)
+        {
+            if (button == null
+                || artwork == null
+                || cost == null
+                || slotName == null
+                || description == null
+                || costBadgeRoot == null)
+            {
+                Debug.LogError(
+                    "[RewardSlotView] Modern reward UI references are required.",
+                    this);
+                return false;
+            }
+
+            UnregisterClickListener();
+            _selectButton = button;
+            _artworkImage = artwork;
+            _costText = null;
+            _nameText = null;
+            _descriptionText = null;
+            _typeText = null;
+            _costTmpText = cost;
+            _nameTmpText = slotName;
+            _descriptionTmpText = description;
+            _costBadgeRoot = costBadgeRoot;
             NormalizePresentation();
 
             if (_isBound)
@@ -76,7 +135,9 @@ namespace Game.UI.Rewards
             }
 
             rect.anchoredPosition = new Vector2(centerX, rect.anchoredPosition.y);
-            rect.sizeDelta = new Vector2(width, rect.sizeDelta.y);
+            rect.sizeDelta = new Vector2(
+                width,
+                HasCompleteModernTextSet() ? 336f : rect.sizeDelta.y);
             NormalizePresentation();
         }
 
@@ -173,10 +234,11 @@ namespace Game.UI.Rewards
             if (_candidate.Kind == RewardSlotKind.Card && _candidate.Card != null)
             {
                 CardData data = _candidate.Card;
-                _costText.text = data.Cost.ToString();
-                _nameText.text = data.DisplayName;
-                _descriptionText.text = data.Description ?? string.Empty;
-                _typeText.text = data.CardType.ToString();
+                SetCostBadgeVisible(true);
+                SetCostText(data.Cost.ToString());
+                SetNameText(data.DisplayName);
+                SetDescriptionText(FlattenTmpSpriteTags(data.Description));
+                SetLegacyTypeText(data.CardType.ToString());
                 _artworkImage.sprite = data.Artwork;
                 _artworkImage.enabled = data.Artwork != null;
                 return;
@@ -184,12 +246,13 @@ namespace Game.UI.Rewards
 
             if (_candidate.Kind == RewardSlotKind.Gun && _candidate.Item != null)
             {
-                _costText.text = string.Empty;
-                _nameText.text = _candidate.Item.DisplayName;
-                _descriptionText.text = _candidate.Item is Game.Items.GunItem gun
+                SetCostBadgeVisible(false);
+                SetCostText(string.Empty);
+                SetNameText(_candidate.Item.DisplayName);
+                SetDescriptionText(_candidate.Item is Game.Items.GunItem gun
                     ? $"피해 {gun.Weapon.Damage} · 연사 {gun.Weapon.FireRate:0.#}/초 · 탄창 {gun.Weapon.MagazineCapacity}"
-                    : string.Empty;
-                _typeText.text = "총기";
+                    : string.Empty);
+                SetLegacyTypeText("총기");
                 Sprite gunArtwork = WeaponRewardArtLibrary.Resolve(_candidate.Item.Id);
                 _artworkImage.sprite = gunArtwork;
                 _artworkImage.enabled = gunArtwork != null;
@@ -198,45 +261,34 @@ namespace Game.UI.Rewards
 
             if (_candidate.Kind == RewardSlotKind.CardRemoval)
             {
-                _costText.text = string.Empty;
-                _nameText.text = "카드 제거";
-                _descriptionText.text = "영구 덱에서 카드 1장을 선택해 제거합니다.";
-                _typeText.text = "덱 정리";
-                _artworkImage.sprite = null;
-                _artworkImage.enabled = false;
+                SetCostBadgeVisible(false);
+                SetCostText(string.Empty);
+                SetNameText("카드 제거");
+                SetDescriptionText("영구 덱에서 카드 1장을 선택해 제거합니다.");
+                SetLegacyTypeText("덱 정리");
+                Sprite removalArtwork = ResolveCardRemovalArtwork();
+                _artworkImage.sprite = removalArtwork;
+                _artworkImage.enabled = removalArtwork != null;
                 return;
             }
 
             // 빈 총기 슬롯 — 풀 소진 등으로 배정할 총기가 없을 때 자리만 유지
-            _costText.text = string.Empty;
-            _nameText.text = BlankSlotName;
-            _descriptionText.text = string.Empty;
-            _typeText.text = string.Empty;
+            SetCostBadgeVisible(false);
+            SetCostText(string.Empty);
+            SetNameText(BlankSlotName);
+            SetDescriptionText(string.Empty);
+            SetLegacyTypeText(string.Empty);
             _artworkImage.sprite = null;
             _artworkImage.enabled = false;
         }
 
         private void ClearDisplay()
         {
-            if (_costText != null)
-            {
-                _costText.text = string.Empty;
-            }
-
-            if (_nameText != null)
-            {
-                _nameText.text = string.Empty;
-            }
-
-            if (_descriptionText != null)
-            {
-                _descriptionText.text = string.Empty;
-            }
-
-            if (_typeText != null)
-            {
-                _typeText.text = string.Empty;
-            }
+            SetCostBadgeVisible(false);
+            SetCostText(string.Empty);
+            SetNameText(string.Empty);
+            SetDescriptionText(string.Empty);
+            SetLegacyTypeText(string.Empty);
 
             if (_artworkImage != null)
             {
@@ -260,10 +312,68 @@ namespace Game.UI.Rewards
         {
             return _selectButton != null
                 && _artworkImage != null
-                && _costText != null
+                && HasCompleteLegacyTextSet() != HasCompleteModernTextSet();
+        }
+
+        private bool HasCompleteLegacyTextSet()
+        {
+            return _costText != null
                 && _nameText != null
                 && _descriptionText != null
                 && _typeText != null;
+        }
+
+        private bool HasCompleteModernTextSet()
+        {
+            return _costTmpText != null
+                && _nameTmpText != null
+                && _descriptionTmpText != null
+                && _costBadgeRoot != null;
+        }
+
+        private void SetCostText(string value)
+        {
+            SetText(_costText, _costTmpText, value);
+        }
+
+        private void SetNameText(string value)
+        {
+            SetText(_nameText, _nameTmpText, value);
+        }
+
+        private void SetDescriptionText(string value)
+        {
+            SetText(_descriptionText, _descriptionTmpText, value);
+        }
+
+        private void SetLegacyTypeText(string value)
+        {
+            if (_typeText != null)
+            {
+                _typeText.text = value ?? string.Empty;
+            }
+        }
+
+        private void SetCostBadgeVisible(bool visible)
+        {
+            if (_costBadgeRoot != null)
+            {
+                _costBadgeRoot.SetActive(visible);
+            }
+        }
+
+        private static void SetText(Text legacyText, TMP_Text modernText, string value)
+        {
+            string normalized = value ?? string.Empty;
+            if (legacyText != null)
+            {
+                legacyText.text = normalized;
+            }
+
+            if (modernText != null)
+            {
+                modernText.text = normalized;
+            }
         }
 
         private void NormalizePresentation()
@@ -272,7 +382,7 @@ namespace Game.UI.Rewards
             ConfigureText(_nameText, 16, 20, HorizontalWrapMode.Wrap);
             ConfigureText(_descriptionText, 12, 20, HorizontalWrapMode.Wrap);
             ConfigureText(_typeText, 12, 20, HorizontalWrapMode.Wrap);
-            if (_artworkImage != null)
+            if (_artworkImage != null && HasCompleteLegacyTextSet())
             {
                 _artworkImage.preserveAspect = true;
             }
@@ -294,6 +404,77 @@ namespace Game.UI.Rewards
             text.resizeTextForBestFit = true;
             text.resizeTextMinSize = minimumSize;
             text.resizeTextMaxSize = maximumSize;
+        }
+
+        private static string FlattenTmpSpriteTags(string description)
+        {
+            if (string.IsNullOrEmpty(description))
+            {
+                return string.Empty;
+            }
+
+            const string spriteTagPrefix = "<sprite";
+            int scanIndex = 0;
+            int copyIndex = 0;
+            StringBuilder flattened = null;
+            while (scanIndex < description.Length)
+            {
+                int tagStart = description.IndexOf(
+                    spriteTagPrefix,
+                    scanIndex,
+                    StringComparison.OrdinalIgnoreCase);
+                if (tagStart < 0)
+                {
+                    break;
+                }
+
+                int markerEnd = tagStart + spriteTagPrefix.Length;
+                if (markerEnd < description.Length
+                    && !char.IsWhiteSpace(description[markerEnd])
+                    && description[markerEnd] != '='
+                    && description[markerEnd] != '>')
+                {
+                    scanIndex = markerEnd;
+                    continue;
+                }
+
+                int tagEnd = description.IndexOf('>', markerEnd);
+                if (tagEnd < 0)
+                {
+                    break;
+                }
+
+                flattened ??= new StringBuilder(description.Length);
+                flattened.Append(description, copyIndex, tagStart - copyIndex);
+                copyIndex = tagEnd + 1;
+                scanIndex = copyIndex;
+            }
+
+            if (flattened == null)
+            {
+                return description;
+            }
+
+            flattened.Append(description, copyIndex, description.Length - copyIndex);
+            return flattened.ToString();
+        }
+
+        private static Sprite ResolveCardRemovalArtwork()
+        {
+            if (!cardRemovalArtworkLoadAttempted)
+            {
+                cardRemovalArtworkLoadAttempted = true;
+                cardRemovalArtwork =
+                    Resources.Load<Sprite>(CardRemovalArtworkResourcePath);
+                if (cardRemovalArtwork == null)
+                {
+                    Debug.LogWarning(
+                        "[RewardSlotView] 카드 제거 보상 원화를 찾지 못했습니다: "
+                        + CardRemovalArtworkResourcePath);
+                }
+            }
+
+            return cardRemovalArtwork;
         }
     }
 }

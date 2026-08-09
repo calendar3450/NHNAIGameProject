@@ -47,6 +47,10 @@ namespace Game.EditorTools
             Scene scene = OpenGameScene();
             RewardFlowController controller = FindSingle<RewardFlowController>(scene);
             RewardPanelPresenter rewardPanel = FindSingle<RewardPanelPresenter>(scene);
+            RewardCandidateSlotAuthoring.EnsurePrefab();
+            bool sceneChanged = RewardCandidateSlotAuthoring.EnsureGameSlots(
+                rewardPanel,
+                5);
             RewardSlotView[] rewardSlots = ReadPrivateField<RewardSlotView[]>(
                 rewardPanel,
                 "_slots");
@@ -60,7 +64,8 @@ namespace Game.EditorTools
             EnsureBasicAttackSlotArtwork();
             CardRemovalPanelPresenter removalPanel = LoadOrCreateOverlay(
                 rewardPanel.transform.parent,
-                out bool sceneChanged);
+                out bool overlayChanged);
+            sceneChanged |= overlayChanged;
             sceneChanged |= SetPrivateField(controller, "_removalPolicy", policy);
             sceneChanged |= SetPrivateField(controller, "_cardRemovalPanel", removalPanel);
 

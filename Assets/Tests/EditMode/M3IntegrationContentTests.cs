@@ -39,6 +39,8 @@ namespace Game.Tests.EditMode
             "Assets/Prefabs/UI/CardRemovalOverlay.prefab";
         private const string CardRemovalCardPrefabPath =
             "Assets/Prefabs/UI/CardRemovalCardView.prefab";
+        private const string RewardSlotPrefabPath =
+            "Assets/Prefabs/UI/RewardCandidateSlotView.prefab";
         private const string CardsFolder = "Assets/ScriptableObjects/Cards/";
         private const string EffectsFolder = "Assets/ScriptableObjects/CardEffects/";
         private const string BasicEnemyActionPath =
@@ -451,6 +453,42 @@ namespace Game.Tests.EditMode
                 GameObject overlay = FindGameObject(scene, "CardRemovalOverlay");
                 Assert.That(overlay, Is.Not.Null);
                 Assert.That(overlay.activeSelf, Is.False);
+            }
+            finally
+            {
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.ClosePreviewScene(scene);
+                }
+            }
+        }
+
+        [Test]
+        public void Game_RewardPanelUsesFiveSharedCardViewSlots()
+        {
+            Scene scene = EditorSceneManager.OpenPreviewScene(GameScenePath);
+            try
+            {
+                RewardPanelPresenter rewardPanel =
+                    FindComponent<RewardPanelPresenter>(scene);
+                Assert.That(rewardPanel, Is.Not.Null);
+                RewardSlotView[] slots = ReadPrivateField<RewardSlotView[]>(
+                    rewardPanel,
+                    "_slots");
+                Assert.That(slots, Has.Length.EqualTo(5));
+                for (int index = 0; index < slots.Length; index++)
+                {
+                    Assert.That(slots[index], Is.Not.Null, index.ToString());
+                    Assert.That(
+                        PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(
+                            slots[index].gameObject),
+                        Is.EqualTo(RewardSlotPrefabPath),
+                        index.ToString());
+                    Assert.That(
+                        slots[index].GetComponent<CardView>().enabled,
+                        Is.False,
+                        index.ToString());
+                }
             }
             finally
             {
