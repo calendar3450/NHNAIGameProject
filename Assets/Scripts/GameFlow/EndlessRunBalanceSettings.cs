@@ -32,31 +32,27 @@ namespace Game.GameFlow
     {
         [Header("Floor Time Thresholds")]
         [SerializeField] private FloorTimeThresholdSettings _floorOne =
-            new FloorTimeThresholdSettings(180d, 240d, 300d, 420d);
+            new FloorTimeThresholdSettings(300d, 480d, 720d, 900d);
         [SerializeField] private FloorTimeThresholdSettings _floorTwo =
-            new FloorTimeThresholdSettings(240d, 330d, 420d, 540d);
+            new FloorTimeThresholdSettings(420d, 660d, 960d, 1200d);
         [SerializeField] private FloorTimeThresholdSettings _floorThree =
-            new FloorTimeThresholdSettings(300d, 420d, 540d, 720d);
+            new FloorTimeThresholdSettings(540d, 840d, 1200d, 1620d);
         [SerializeField, Min(1f)] private double _floorTimeExtensionMultiplier = 1.1d;
 
         [Header("Enemy Scaling")]
         [SerializeField, Min(1f)] private double _difficultyGrowthMultiplier = 1.1d;
 
-        [Header("Floor Time Score")]
-        [SerializeField, Min(0)] private long _sGradeBaseScore = 10000L;
-        [SerializeField, Min(0)] private long _aGradeBaseScore = 7500L;
-        [SerializeField, Min(0)] private long _bGradeBaseScore = 5000L;
-        [SerializeField, Min(0)] private long _cGradeBaseScore = 2500L;
-        [SerializeField, Min(0)] private long _maximumTimeBonus = 2499L;
-
-        [Header("Kill Score")]
-        [SerializeField, Min(0)] private long _normalKillScore = 100L;
-        [SerializeField, Min(0)] private long _eliteKillBonus = 400L;
-        [SerializeField, Min(0)] private long _bossKillBonus = 1900L;
-
-        [Header("Floor Priority")]
-        [SerializeField, Min(1)] private long _floorPriorityUnit = 1000000L;
-        [SerializeField, Min(0)] private long _subordinateScoreCap = 999999L;
+        [Header("Floor Score")]
+        [SerializeField, Min(0)] private long _clearScore = 500L;
+        [SerializeField, Min(0)] private long _sTimeScore = 250L;
+        [SerializeField, Min(0)] private long _aTimeScore = 200L;
+        [SerializeField, Min(0)] private long _bTimeScore = 150L;
+        [SerializeField, Min(0)] private long _cTimeScore = 100L;
+        [SerializeField, Min(0)] private long _overLimitTimeScore = 50L;
+        [SerializeField, Min(0)] private long _normalKillScore = 2L;
+        [SerializeField, Min(0)] private long _eliteKillScore = 6L;
+        [SerializeField, Min(0)] private long _bossKillScore = 20L;
+        [SerializeField, Min(0)] private long _floorScoreMultiplierStepPercent = 5L;
 
         public bool TryCreateBalance(out EndlessRunBalance balance, out string error)
         {
@@ -80,16 +76,16 @@ namespace Game.GameFlow
                     },
                     _difficultyGrowthMultiplier,
                     _floorTimeExtensionMultiplier,
-                    _sGradeBaseScore,
-                    _aGradeBaseScore,
-                    _bGradeBaseScore,
-                    _cGradeBaseScore,
-                    _maximumTimeBonus,
+                    _clearScore,
+                    _sTimeScore,
+                    _aTimeScore,
+                    _bTimeScore,
+                    _cTimeScore,
+                    _overLimitTimeScore,
                     _normalKillScore,
-                    _eliteKillBonus,
-                    _bossKillBonus,
-                    _floorPriorityUnit,
-                    _subordinateScoreCap);
+                    _eliteKillScore,
+                    _bossKillScore,
+                    _floorScoreMultiplierStepPercent);
                 return true;
             }
             catch (ArgumentException exception)

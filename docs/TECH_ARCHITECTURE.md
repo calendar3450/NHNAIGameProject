@@ -5,9 +5,9 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 2.0.0 |
-| 최종 수정일 | 2026-08-09 01:46 KST |
-| 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
+| 버전 | 2.2.0 |
+| 최종 수정일 | 2026-08-09 20:37 KST |
+| 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md`, `ENDLESS_SCORE_REQUIREMENTS.md` |
 | 담당자 | 이서영 |
 | 필수 공유 대상 | 민정기 (액션 투사체 피해, 보스 행동·탄막 불변, 일반 조우 통합) |
 
@@ -2676,6 +2676,10 @@ runtime profile·prefab map을 파생하며 누락·중복·잘못된 연결은 
 활성 시간·등급·점수를 확정하고 새 층 clock을 시작한다. `GameClear` 없이 사망 전까지 반복하며
 공유 체력·덱·런 진행 소유권을 바꾸지 않는다.
 
+Tutorial은 `RunProgress`의 0층으로 시작한다. Tutorial의 `EndlessRunFlowController`는 0층을 포털 transaction에 필요한 플레이 가능 층으로 커밋하지만 active-time tick을 호출하지 않으며, `RunProgress`도 0층 처치와 완료 층 기록을 제외한다. 0층 적 수치 조회는 1층 배율로 clamp하고, Tutorial 포털 완료는 0→1 전환으로 Game 첫 절차 층에 진입한다.
+
+`FloorTransitionPresenter`는 포털 진입 시 unscaled 전환 시작 시각을 보존하고 fade-in 직후 Scene reload를 실행한다. 절차적 생성은 남은 최소 표시 시간과 병행하며, `ProceduralLevelCoordinator`의 생성 성공 통지와 Inspector의 `_minimumTravelSeconds`가 모두 충족된 뒤에만 오버레이를 fade-out한다. 전환 중 `ProceduralLevelLoadingPresenter`의 일반 생성 문구는 렌더링하지 않되 생성 오류는 숨기지 않는다.
+
 ## 38. 카드 제거 보상 소유권과 원자성
 
 - `PermanentDeckRemovalPolicy`는 안정 인덱스, 예상 `CardData` 참조, 기본 공격 슬롯 최소 1장을 순수 C#으로 검증한다. 이 런타임 불변조건의 결과로 영구 덱은 비어 있을 수 없지만, 그 외의 총 덱 장수 하한은 두지 않는다. 실제 제거 거부는 단일 기본 공격 슬롯의 `LastBasicAttackSlot`과 기본 공격 슬롯이 없는 손상 덱의 `NoBasicAttackSlot`이 담당한다. `WouldEmptyDeck`은 enum과 UI 메시지 호환을 위해 남긴 예약 결과로 현재 producer가 없다. 시작 프로필의 기본 공격 슬롯 최소 4장 검증은 `CardDeckProfileData`에만 적용한다.
@@ -2687,15 +2691,18 @@ runtime profile·prefab map을 파생하며 누락·중복·잘못된 연결은 
 ## 39. 무한 런 소유권
 
 - `Game.unity`의 얇은 flow adapter가 `EndlessRunBalanceSettings`를 검증해 새 런 동안 고정된 불변 balance snapshot을 `RunProgress`에 설치하고 활성 clock tick만 위임한다. 누락·오류 설정은 적 생성과 피해 계산 전에 fail-closed한다.
-- `RunProgress`는 generation·현재 층·pending 완료·완료 층 기록·처치 통계·사망 결과의 단일 권위다. UI와 PlayerPrefs adapter는 스냅샷을 소비할 뿐 원장을 직접 변경하지 않는다.
+- `RunProgress`는 generation·현재 층·pending 완료·층별 처치 통계·완료 층 원점수와 배율 적용 결과·사망 결과의 단일 권위다. UI와 PlayerPrefs adapter는 스냅샷을 소비할 뿐 원장을 직접 변경하지 않는다.
 - `ProceduralLevelCoordinator`는 다음 플레이 가능 층 commit, `FloorPortal`은 층 완료 transaction, `RoomBattleTracker`는 `EnemyState` 참조 기반 분류 처치, `GameOverFlowController`는 사망 결과 봉인, `PauseMenuController`는 무점수 포기만 발행한다.
 - 적 최대 HP, 액션·보스·카드 직접 피해와 카드 intent는 공통 `EndlessEnemyScalingPolicy`를 사용한다. 상태 피해는 이 정책을 사용하지 않는다.
 - 로컬 최고 총점과 최고 도달 층은 독립 값이지만 하나의 versioned PlayerPrefs payload로 저장하며 Set/Save 뒤 즉시 read-back 일치까지를 저장 성공으로 본다. `ResetRun`은 이 payload를 지우지 않는다.
+- 점수 계산기는 층 클리어·처치·고정 시간 등급 원점수와 선형 층 배율을 분리해 계산하고, 배율을 마지막에 한 번 적용한 최근접 정수 결과를 불변 층 기록으로 반환한다. 전역 부가 점수 cap은 두지 않는다.
 
 ## 40. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 2.2.0 | 2026-08-09 20:37 KST | Tutorial 0층 원장 경계와 최소 시간·생성 완료 이중 Gate 기반 전환 Presenter 소유권 반영 | 이서영 |
+| 2.1.0 | 2026-08-09 18:56 KST | 층별 처치 원장, 원점수와 최종 배율 결과의 불변 기록 및 전역 부가 점수 cap 제거 소유권 반영 | 이서영 |
 | 2.0.0 | 2026-08-09 01:46 KST | 무한 런 composition root, 런 원장·층 transaction·공통 배율·사망 봉인·단일 최고 기록 payload 소유권 반영 | 이서영 |
 | 1.9.1 | 2026-08-09 00:50 KST | 보스 카드 패턴·봉인 구조와 최신 카드 피해·화상 계산 구조 변경 이력의 병합 정합 | 이서영 |
 | 1.9.0 | 2026-08-08 16:10 KST | 카드 패턴 공통 2~5·일반 2~4 schema, `ModeSeal` transaction·정리 소유권, 보스 수동 복귀 초기화와 HUD·액션 데이터 격리 계약 추가 | 이서영 |

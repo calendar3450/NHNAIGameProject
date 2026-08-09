@@ -32,6 +32,7 @@ namespace Game.EditorTools
             }
 
             EndlessRunBalanceSettings settings = GetOrCreateBalanceSettings();
+            ConfigureBalanceSettings(settings);
             Transform systems = GameObject.Find("Systems")?.transform;
             TimeScaleController timeScale = Object.FindFirstObjectByType<TimeScaleController>();
             GameOverPanelPresenter panel = Object.FindFirstObjectByType<GameOverPanelPresenter>(
@@ -64,6 +65,44 @@ namespace Game.EditorTools
             settings = ScriptableObject.CreateInstance<EndlessRunBalanceSettings>();
             AssetDatabase.CreateAsset(settings, BalanceAssetPath);
             return settings;
+        }
+
+        private static void ConfigureBalanceSettings(EndlessRunBalanceSettings settings)
+        {
+            EndlessRunBalance defaults = EndlessRunBalance.CreateDefault();
+            var serialized = new SerializedObject(settings);
+            SetThresholds(serialized.FindProperty("_floorOne"), defaults.GetFloorTimeThresholds(1));
+            SetThresholds(serialized.FindProperty("_floorTwo"), defaults.GetFloorTimeThresholds(2));
+            SetThresholds(serialized.FindProperty("_floorThree"), defaults.GetFloorTimeThresholds(3));
+            serialized.FindProperty("_floorTimeExtensionMultiplier").doubleValue =
+                defaults.FloorTimeExtensionMultiplier;
+            serialized.FindProperty("_difficultyGrowthMultiplier").doubleValue =
+                defaults.DifficultyGrowthMultiplier;
+            serialized.FindProperty("_clearScore").longValue = defaults.ClearScore;
+            serialized.FindProperty("_sTimeScore").longValue = defaults.STimeScore;
+            serialized.FindProperty("_aTimeScore").longValue = defaults.ATimeScore;
+            serialized.FindProperty("_bTimeScore").longValue = defaults.BTimeScore;
+            serialized.FindProperty("_cTimeScore").longValue = defaults.CTimeScore;
+            serialized.FindProperty("_overLimitTimeScore").longValue = defaults.OverLimitTimeScore;
+            serialized.FindProperty("_normalKillScore").longValue = defaults.NormalKillScore;
+            serialized.FindProperty("_eliteKillScore").longValue = defaults.EliteKillScore;
+            serialized.FindProperty("_bossKillScore").longValue = defaults.BossKillScore;
+            serialized.FindProperty("_floorScoreMultiplierStepPercent").longValue =
+                defaults.FloorScoreMultiplierStepPercent;
+            if (serialized.ApplyModifiedPropertiesWithoutUndo())
+            {
+                EditorUtility.SetDirty(settings);
+            }
+        }
+
+        private static void SetThresholds(
+            SerializedProperty property,
+            FloorTimeThresholds thresholds)
+        {
+            property.FindPropertyRelative("_sSeconds").doubleValue = thresholds.SSeconds;
+            property.FindPropertyRelative("_aSeconds").doubleValue = thresholds.ASeconds;
+            property.FindPropertyRelative("_bSeconds").doubleValue = thresholds.BSeconds;
+            property.FindPropertyRelative("_cSeconds").doubleValue = thresholds.CSeconds;
         }
 
         private static void ConfigureFlowController(
@@ -141,7 +180,7 @@ namespace Game.EditorTools
             out RunResultFloorRowPresenter template,
             out TMP_Text empty)
         {
-            GameObject scrollObject = CreateRect(parent, "CompletedFloorScroll", new Vector2(0f, 10f), new Vector2(1100f, 360f));
+            GameObject scrollObject = CreateRect(parent, "CompletedFloorScroll", new Vector2(0f, 10f), new Vector2(1400f, 360f));
             Image background = scrollObject.AddComponent<Image>();
             background.color = new Color(0.03f, 0.03f, 0.05f, 0.8f);
             ScrollRect scroll = scrollObject.AddComponent<ScrollRect>();
@@ -154,7 +193,7 @@ namespace Game.EditorTools
             viewportImage.color = new Color(0f, 0f, 0f, 0.01f);
             viewportObject.AddComponent<Mask>().showMaskGraphic = false;
 
-            GameObject contentObject = CreateRect(viewportObject.transform, "Content", Vector2.zero, new Vector2(1060f, 0f));
+            GameObject contentObject = CreateRect(viewportObject.transform, "Content", Vector2.zero, new Vector2(1360f, 0f));
             RectTransform contentRect = contentObject.GetComponent<RectTransform>();
             contentRect.anchorMin = new Vector2(0.5f, 1f);
             contentRect.anchorMax = new Vector2(0.5f, 1f);
@@ -171,14 +210,14 @@ namespace Game.EditorTools
             empty = CreateText(viewportObject.transform, "EmptyFloors", style, Vector2.zero, new Vector2(900f, 60f), 24f);
             empty.text = "완료한 층이 없습니다";
 
-            GameObject rowObject = CreateRect(content, "FloorRowTemplate", Vector2.zero, new Vector2(1040f, 48f));
-            rowObject.AddComponent<LayoutElement>().preferredHeight = 48f;
+            GameObject rowObject = CreateRect(content, "FloorRowTemplate", Vector2.zero, new Vector2(1340f, 54f));
+            rowObject.AddComponent<LayoutElement>().preferredHeight = 54f;
             Image rowBackground = rowObject.AddComponent<Image>();
             rowBackground.color = new Color(0.12f, 0.13f, 0.18f, 0.95f);
-            TMP_Text floor = CreateColumn(rowObject.transform, "Floor", style, 0f, 0.15f);
-            TMP_Text time = CreateColumn(rowObject.transform, "Time", style, 0.15f, 0.35f);
-            TMP_Text grade = CreateColumn(rowObject.transform, "Grade", style, 0.35f, 0.52f);
-            TMP_Text score = CreateColumn(rowObject.transform, "Score", style, 0.52f, 1f);
+            TMP_Text floor = CreateColumn(rowObject.transform, "Floor", style, 0f, 0.10f, 20f);
+            TMP_Text time = CreateColumn(rowObject.transform, "Time", style, 0.10f, 0.23f, 20f);
+            TMP_Text grade = CreateColumn(rowObject.transform, "Grade", style, 0.23f, 0.36f, 20f);
+            TMP_Text score = CreateColumn(rowObject.transform, "Score", style, 0.36f, 1f, 18f);
             template = rowObject.AddComponent<RunResultFloorRowPresenter>();
             var templateSerialized = new SerializedObject(template);
             templateSerialized.FindProperty("_floorText").objectReferenceValue = floor;
@@ -192,9 +231,15 @@ namespace Game.EditorTools
             scroll.content = contentRect;
         }
 
-        private static TMP_Text CreateColumn(Transform parent, string name, TMP_Text style, float minX, float maxX)
+        private static TMP_Text CreateColumn(
+            Transform parent,
+            string name,
+            TMP_Text style,
+            float minX,
+            float maxX,
+            float fontSize)
         {
-            TMP_Text text = CreateText(parent, name, style, Vector2.zero, Vector2.zero, 20f);
+            TMP_Text text = CreateText(parent, name, style, Vector2.zero, Vector2.zero, fontSize);
             RectTransform rect = text.rectTransform;
             rect.anchorMin = new Vector2(minX, 0f);
             rect.anchorMax = new Vector2(maxX, 1f);

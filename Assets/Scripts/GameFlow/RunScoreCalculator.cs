@@ -4,23 +4,24 @@ namespace Game.GameFlow
 {
     public readonly struct FloorTimeScore
     {
-        public FloorTimeScore(FloorGrade grade, long gradeBaseScore, long timeBonusScore)
+        public FloorTimeScore(FloorGrade grade, long score)
         {
-            if (gradeBaseScore < 0L || timeBonusScore < 0L)
+            if (grade <= FloorGrade.None || grade > FloorGrade.S)
             {
-                throw new ArgumentOutOfRangeException(nameof(gradeBaseScore));
+                throw new ArgumentOutOfRangeException(nameof(grade));
+            }
+
+            if (score < 0L)
+            {
+                throw new ArgumentOutOfRangeException(nameof(score));
             }
 
             Grade = grade;
-            GradeBaseScore = gradeBaseScore;
-            TimeBonusScore = timeBonusScore;
-            TotalScore = RunScoreCalculator.SaturatingAdd(gradeBaseScore, timeBonusScore);
+            Score = score;
         }
 
         public FloorGrade Grade { get; }
-        public long GradeBaseScore { get; }
-        public long TimeBonusScore { get; }
-        public long TotalScore { get; }
+        public long Score { get; }
     }
 
     public readonly struct KillScoreBreakdown
@@ -48,27 +49,20 @@ namespace Game.GameFlow
 
     public readonly struct RunScoreBreakdown
     {
-        public RunScoreBreakdown(
-            long floorPriorityScore,
-            long accumulatedTimeScore,
-            KillScoreBreakdown killScore,
-            long rawSubordinateScore,
-            long appliedSubordinateScore,
-            long finalScore)
+        public RunScoreBreakdown(long completedFloorScore, long incompleteFloorScore)
         {
-            FloorPriorityScore = floorPriorityScore;
-            AccumulatedTimeScore = accumulatedTimeScore;
-            KillScore = killScore;
-            RawSubordinateScore = rawSubordinateScore;
-            AppliedSubordinateScore = appliedSubordinateScore;
-            FinalScore = finalScore;
+            if (completedFloorScore < 0L || incompleteFloorScore < 0L)
+            {
+                throw new ArgumentOutOfRangeException(nameof(completedFloorScore));
+            }
+
+            CompletedFloorScore = completedFloorScore;
+            IncompleteFloorScore = incompleteFloorScore;
+            FinalScore = RunScoreCalculator.SaturatingAdd(completedFloorScore, incompleteFloorScore);
         }
 
-        public long FloorPriorityScore { get; }
-        public long AccumulatedTimeScore { get; }
-        public KillScoreBreakdown KillScore { get; }
-        public long RawSubordinateScore { get; }
-        public long AppliedSubordinateScore { get; }
+        public long CompletedFloorScore { get; }
+        public long IncompleteFloorScore { get; }
         public long FinalScore { get; }
     }
 
@@ -96,77 +90,108 @@ namespace Game.GameFlow
             }
 
             FloorTimeThresholds thresholds = _balance.GetFloorTimeThresholds(floor);
-            if (completionSeconds <= thresholds.SSeconds)
-            {
-                return CalculateGradeScore(FloorGrade.S, completionSeconds, 0d, thresholds.SSeconds);
-            }
+            FloorGrade grade = ResolveGrade(completionSeconds, thresholds);
+            return new FloorTimeScore(grade, _balance.GetTimeScore(grade));
+        }
 
-            if (completionSeconds <= thresholds.ASeconds)
-            {
-                return CalculateGradeScore(
-                    FloorGrade.A,
-                    completionSeconds,
-                    thresholds.SSeconds,
-                    thresholds.ASeconds);
-            }
-
-            if (completionSeconds <= thresholds.BSeconds)
-            {
-                return CalculateGradeScore(
-                    FloorGrade.B,
-                    completionSeconds,
-                    thresholds.ASeconds,
-                    thresholds.BSeconds);
-            }
-
-            if (completionSeconds <= thresholds.CSeconds)
-            {
-                return CalculateGradeScore(
-                    FloorGrade.C,
-                    completionSeconds,
-                    thresholds.BSeconds,
-                    thresholds.CSeconds);
-            }
-
-            return new FloorTimeScore(FloorGrade.None, 0L, 0L);
+        private static FloorGrade ResolveGrade(
+            double completionSeconds,
+            FloorTimeThresholds thresholds)
+        {
+            if (completionSeconds <= thresholds.SSeconds) return FloorGrade.S;
+            if (completionSeconds <= thresholds.ASeconds) return FloorGrade.A;
+            if (completionSeconds <= thresholds.BSeconds) return FloorGrade.B;
+            if (completionSeconds <= thresholds.CSeconds) return FloorGrade.C;
+            return FloorGrade.OverLimit;
         }
 
         public KillScoreBreakdown CalculateKillScore(RunKillStatistics statistics)
         {
-            long normal = SaturatingMultiply(statistics.NormalKills, _balance.NormalKillScore);
-            long elitePerKill = SaturatingAdd(_balance.NormalKillScore, _balance.EliteKillBonus);
-            long bossPerKill = SaturatingAdd(_balance.NormalKillScore, _balance.BossKillBonus);
-            long elite = SaturatingMultiply(statistics.EliteKills, elitePerKill);
-            long boss = SaturatingMultiply(statistics.BossKills, bossPerKill);
-            return new KillScoreBreakdown(normal, elite, boss);
+            return new KillScoreBreakdown(
+                SaturatingMultiply(statistics.NormalKills, _balance.NormalKillScore),
+                SaturatingMultiply(statistics.EliteKills, _balance.EliteKillScore),
+                SaturatingMultiply(statistics.BossKills, _balance.BossKillScore));
         }
 
-        public RunScoreBreakdown CalculateRunScore(
-            int completedFloorCount,
-            long accumulatedTimeScore,
-            KillScoreBreakdown killScore)
+        public FloorRunRecord CalculateCompletedFloorScore(
+            int floor,
+            double completionSeconds,
+            RunKillStatistics statistics)
         {
-            if (completedFloorCount < 0)
+            FloorTimeScore time = CalculateFloorTimeScore(floor, completionSeconds);
+            KillScoreBreakdown kills = CalculateKillScore(statistics);
+            long rawScore = SaturatingAdd(
+                SaturatingAdd(_balance.ClearScore, kills.TotalScore),
+                time.Score);
+            long multiplierPercent = CalculateMultiplierPercent(floor);
+            return new FloorRunRecord(
+                floor,
+                isCompleted: true,
+                completionSeconds,
+                time.Grade,
+                statistics,
+                _balance.ClearScore,
+                kills,
+                time.Score,
+                multiplierPercent,
+                CalculateFinalFloorScore(rawScore, multiplierPercent));
+        }
+
+        public FloorRunRecord CalculateIncompleteFloorScore(
+            int floor,
+            double elapsedSeconds,
+            RunKillStatistics statistics)
+        {
+            if (floor <= 0)
             {
-                throw new ArgumentOutOfRangeException(nameof(completedFloorCount));
+                throw new ArgumentOutOfRangeException(nameof(floor));
             }
 
-            if (accumulatedTimeScore < 0L)
+            if (double.IsNaN(elapsedSeconds)
+                || double.IsInfinity(elapsedSeconds)
+                || elapsedSeconds < 0d)
             {
-                throw new ArgumentOutOfRangeException(nameof(accumulatedTimeScore));
+                throw new ArgumentOutOfRangeException(nameof(elapsedSeconds));
             }
 
-            long floorPriorityScore = SaturatingMultiply(completedFloorCount, _balance.FloorPriorityUnit);
-            long rawSubordinateScore = SaturatingAdd(accumulatedTimeScore, killScore.TotalScore);
-            long appliedSubordinateScore = Math.Min(_balance.SubordinateScoreCap, rawSubordinateScore);
-            long finalScore = SaturatingAdd(floorPriorityScore, appliedSubordinateScore);
-            return new RunScoreBreakdown(
-                floorPriorityScore,
-                accumulatedTimeScore,
-                killScore,
-                rawSubordinateScore,
-                appliedSubordinateScore,
-                finalScore);
+            KillScoreBreakdown kills = CalculateKillScore(statistics);
+            long multiplierPercent = CalculateMultiplierPercent(floor);
+            return new FloorRunRecord(
+                floor,
+                isCompleted: false,
+                elapsedSeconds,
+                FloorGrade.None,
+                statistics,
+                clearScore: 0L,
+                kills,
+                timeScore: 0L,
+                multiplierPercent,
+                CalculateFinalFloorScore(kills.TotalScore, multiplierPercent));
+        }
+
+        public long CalculateFinalFloorScore(int floor, long rawScore)
+        {
+            if (floor <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(floor));
+            }
+
+            if (rawScore < 0L)
+            {
+                throw new ArgumentOutOfRangeException(nameof(rawScore));
+            }
+
+            return CalculateFinalFloorScore(rawScore, CalculateMultiplierPercent(floor));
+        }
+
+        public long CalculateMultiplierPercent(int floor)
+        {
+            if (floor <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(floor));
+            }
+
+            return SaturatingAdd(100L, SaturatingMultiply(floor - 1L, _balance.FloorScoreMultiplierStepPercent));
         }
 
         internal static long SaturatingAdd(long left, long right)
@@ -194,20 +219,17 @@ namespace Game.GameFlow
             return left > long.MaxValue / right ? long.MaxValue : left * right;
         }
 
-        private FloorTimeScore CalculateGradeScore(
-            FloorGrade grade,
-            double completionSeconds,
-            double lowerBound,
-            double upperBound)
+        private static long CalculateFinalFloorScore(long rawScore, long multiplierPercent)
         {
-            double clampedTime = Math.Max(lowerBound, Math.Min(upperBound, completionSeconds));
-            double interval = upperBound - lowerBound;
-            double normalizedBonus = interval <= 0d
-                ? 0d
-                : (upperBound - clampedTime) / interval;
-            long timeBonus = (long)Math.Floor(normalizedBonus * _balance.MaximumTimeBonus);
-            timeBonus = Math.Max(0L, Math.Min(_balance.MaximumTimeBonus, timeBonus));
-            return new FloorTimeScore(grade, _balance.GetGradeBaseScore(grade), timeBonus);
+            long whole = SaturatingMultiply(rawScore / 100L, multiplierPercent);
+            long fractionalNumerator = SaturatingMultiply(rawScore % 100L, multiplierPercent);
+            long fractional = fractionalNumerator / 100L;
+            if (fractionalNumerator % 100L >= 50L)
+            {
+                fractional = SaturatingAdd(fractional, 1L);
+            }
+
+            return SaturatingAdd(whole, fractional);
         }
     }
 }

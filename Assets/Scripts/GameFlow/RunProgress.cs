@@ -127,6 +127,9 @@ namespace Game.GameFlow
         private static int _normalKills;
         private static int _eliteKills;
         private static int _bossKills;
+        private static int _currentFloorNormalKills;
+        private static int _currentFloorEliteKills;
+        private static int _currentFloorBossKills;
         private static RunResultSnapshot _sealedRunResult;
 
         /// <summary>현재 층. Tutorial은 0층, 절차적 던전은 1층부터 시작한다.</summary>
@@ -155,6 +158,11 @@ namespace Game.GameFlow
         public static double CurrentFloorActiveSeconds => _activeRunClock.CurrentFloorElapsedSeconds;
         public static RunKillStatistics KillStatistics =>
             new RunKillStatistics(_normalKills, _eliteKills, _bossKills);
+        public static RunKillStatistics CurrentFloorKillStatistics =>
+            new RunKillStatistics(
+                _currentFloorNormalKills,
+                _currentFloorEliteKills,
+                _currentFloorBossKills);
         public static RunResultSnapshot SealedRunResult => _sealedRunResult;
 
         public static int BeginDungeonGeneration(int? seedOverride = null)
@@ -264,7 +272,9 @@ namespace Game.GameFlow
 
         public static bool TryCommitPlayableFloor(long runGeneration, int floor)
         {
-            if (runGeneration != _runGeneration || floor != CurrentFloor)
+            if (runGeneration != _runGeneration
+                || floor != CurrentFloor
+                || _sealedRunResult != null)
             {
                 return false;
             }
@@ -290,17 +300,17 @@ namespace Game.GameFlow
             int completedFloor = floor - 1;
             if (completedFloor > 0)
             {
-                FloorTimeScore timeScore = new RunScoreCalculator(_endlessBalance)
-                    .CalculateFloorTimeScore(completedFloor, completedFloorSeconds);
-                _completedFloorRecords.Add(new FloorRunRecord(
+                _completedFloorRecords.Add(new RunScoreCalculator(_endlessBalance)
+                    .CalculateCompletedFloorScore(
                     completedFloor,
                     completedFloorSeconds,
-                    timeScore.Grade,
-                    timeScore.GradeBaseScore,
-                    timeScore.TimeBonusScore));
+                    CurrentFloorKillStatistics));
             }
 
             _recordedEnemyKills.Clear();
+            _currentFloorNormalKills = 0;
+            _currentFloorEliteKills = 0;
+            _currentFloorBossKills = 0;
             return true;
         }
 
@@ -313,6 +323,9 @@ namespace Game.GameFlow
             if (runGeneration != _runGeneration
                 || expectedFloor != CurrentFloor
                 || CurrentFloor == 0
+                || _sealedRunResult != null
+                || !_activeRunClock.Matches(runGeneration, expectedFloor)
+                || _activeRunClock.IsTransitionSuspended
                 || enemy == null
                 || scoreClass < RunEnemyScoreClass.Normal
                 || scoreClass > RunEnemyScoreClass.Boss
@@ -325,12 +338,15 @@ namespace Game.GameFlow
             {
                 case RunEnemyScoreClass.Elite:
                     _eliteKills++;
+                    _currentFloorEliteKills++;
                     break;
                 case RunEnemyScoreClass.Boss:
                     _bossKills++;
+                    _currentFloorBossKills++;
                     break;
                 default:
                     _normalKills++;
+                    _currentFloorNormalKills++;
                     break;
             }
 
@@ -339,34 +355,28 @@ namespace Game.GameFlow
 
         public static bool TrySealDefeat(long runGeneration, out RunResultSnapshot snapshot)
         {
-            if (runGeneration != _runGeneration || _sealedRunResult != null)
+            if (runGeneration != _runGeneration
+                || CurrentFloor <= 0
+                || _sealedRunResult != null
+                || !_activeRunClock.Matches(runGeneration, CurrentFloor))
             {
                 snapshot = _sealedRunResult;
                 return false;
             }
 
-            long accumulatedTimeScore = 0L;
-            for (int index = 0; index < _completedFloorRecords.Count; index++)
-            {
-                accumulatedTimeScore = RunScoreCalculator.SaturatingAdd(
-                    accumulatedTimeScore,
-                    _completedFloorRecords[index].TotalTimeScore);
-            }
-
             var calculator = new RunScoreCalculator(_endlessBalance);
             RunKillStatistics kills = KillStatistics;
-            KillScoreBreakdown killScore = calculator.CalculateKillScore(kills);
-            RunScoreBreakdown score = calculator.CalculateRunScore(
-                _completedFloorRecords.Count,
-                accumulatedTimeScore,
-                killScore);
+            FloorRunRecord incompleteFloor = calculator.CalculateIncompleteFloorScore(
+                CurrentFloor,
+                _activeRunClock.CurrentFloorElapsedSeconds,
+                CurrentFloorKillStatistics);
             _sealedRunResult = new RunResultSnapshot(
                 _runGeneration,
                 CurrentFloor,
                 _activeRunClock.TotalActiveSeconds,
                 kills,
                 _completedFloorRecords,
-                score);
+                incompleteFloor);
             snapshot = _sealedRunResult;
             return true;
         }
@@ -445,6 +455,37 @@ namespace Game.GameFlow
                 || completionKind == RewardOpportunityCompletionKind.UnopenedChestAbandoned;
         }
 
+        public static int CalculateCarriedHealthAfterFloorClear(
+            int completedFloor,
+            int currentHealth,
+            int maximumHealth)
+        {
+            if (completedFloor < 0)
+            {
+                throw new System.ArgumentOutOfRangeException(nameof(completedFloor));
+            }
+
+            if (maximumHealth <= 0)
+            {
+                throw new System.ArgumentOutOfRangeException(nameof(maximumHealth));
+            }
+
+            if (currentHealth < 0 || currentHealth > maximumHealth)
+            {
+                throw new System.ArgumentOutOfRangeException(nameof(currentHealth));
+            }
+
+            if (completedFloor == 0)
+            {
+                return currentHealth;
+            }
+
+            int recovery = (maximumHealth / 2) + (maximumHealth % 2);
+            return currentHealth >= maximumHealth - recovery
+                ? maximumHealth
+                : currentHealth + recovery;
+        }
+
         /// <summary>
         /// 다음 층으로 진행하며 보유 덱, 플레이어 체력, 무기 인벤토리와 장착 무기의 탄약을 실어 보낸다.
         /// 덱이 null이면 다음 층은 시작 덱으로, 체력이 null이면 최대 체력으로,
@@ -464,6 +505,7 @@ namespace Game.GameFlow
             if (runGeneration != _runGeneration
                 || expectedFloor != CurrentFloor
                 || expectedFloor == int.MaxValue
+                || _sealedRunResult != null
                 || !_activeRunClock.Matches(runGeneration, expectedFloor))
             {
                 return false;
@@ -587,6 +629,9 @@ namespace Game.GameFlow
             _normalKills = 0;
             _eliteKills = 0;
             _bossKills = 0;
+            _currentFloorNormalKills = 0;
+            _currentFloorEliteKills = 0;
+            _currentFloorBossKills = 0;
             _sealedRunResult = null;
             _endlessBalance = EndlessRunBalance.CreateDefault();
             _enemyScalingPolicy = new EndlessEnemyScalingPolicy(_endlessBalance);
