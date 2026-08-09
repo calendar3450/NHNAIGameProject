@@ -73,15 +73,16 @@ namespace Game.GameFlow.ProceduralLevel
 
         private ProceduralLevelMaterialization _current;
 
-        public Sprite PortalSprite => _theme.DoorSprite;
+        public Sprite PortalSprite => _theme.PortalSprite;
 
         public void ConfigureTheme(
             TileBase[] floorTiles,
             int[] floorTileWeights,
             TileBase[] wallTiles,
             TileBase[] pitTiles,
-            Sprite doorSprite) =>
-            _theme.Configure(floorTiles, floorTileWeights, wallTiles, pitTiles, doorSprite);
+            Sprite doorSprite,
+            Sprite portalSprite) =>
+            _theme.Configure(floorTiles, floorTileWeights, wallTiles, pitTiles, doorSprite, portalSprite);
 
         public void ValidateConfiguration() => _theme.Validate();
 

@@ -703,21 +703,14 @@ namespace Game.GameFlow.ProceduralLevel
             var portalObject = new GameObject("ProceduralFloorPortal");
             portalObject.transform.SetParent(_runtimeRoot, false);
             portalObject.transform.position = ProceduralGeometryProjection.CellCenter(anchor);
+            portalObject.transform.localScale = new Vector3(4f, 4f, 1f);
             var collider = portalObject.AddComponent<CircleCollider2D>();
-            collider.radius = 1.25f;
+            collider.radius = 0.25f;
             collider.isTrigger = true;
             var renderer = portalObject.AddComponent<SpriteRenderer>();
             renderer.sprite = _materializer.PortalSprite;
-            renderer.color = new Color(0.2f, 1f, 0.82f);
-            renderer.sortingOrder = 2;
-            if (renderer.sprite != null)
-            {
-                Vector2 size = renderer.sprite.bounds.size;
-                portalObject.transform.localScale = new Vector3(
-                    size.x > 0f ? 2f / size.x : 1f,
-                    size.y > 0f ? 2f / size.y : 1f,
-                    1f);
-            }
+            renderer.color = new Color(0.35f, 0.9f, 1f);
+            renderer.sortingOrder = 1;
 
             _floorPortal = portalObject.AddComponent<FloorPortal>();
             if (configureRewardFlow)
