@@ -187,87 +187,10 @@ namespace Game.EditorTools
         /// <summary>보상 슬롯을 보스 후보 수(5)에 맞춰 재구성한다. 일반 보상(3)은 남는 슬롯이 자동 비활성화된다.</summary>
         private static void RebuildSlots(RewardPanelPresenter rewardPanel)
         {
-            Transform panel = rewardPanel.transform;
-            for (int i = panel.childCount - 1; i >= 0; i--)
-            {
-                Transform child = panel.GetChild(i);
-                if (child.name.StartsWith("RewardSlot_"))
-                {
-                    Object.DestroyImmediate(child.gameObject);
-                }
-            }
-
-            var slots = new RewardSlotView[BossSlotCount];
-            float spacing = 260f;
-            float startX = -spacing * (BossSlotCount - 1) / 2f;   // 5칸: -520 ~ 520
-            for (int i = 0; i < BossSlotCount; i++)
-            {
-                slots[i] = CreateRewardSlot(
-                    panel, $"RewardSlot_{i}", new Vector2(startX + spacing * i, 20f));
-            }
-
-            SetPrivateField(rewardPanel, "_slots", slots);
-        }
-
-        /// <summary>DevActionEnemySceneSetup.CreateRewardSlot과 같은 레이아웃 (CardView 프리팹 준용).</summary>
-        private static RewardSlotView CreateRewardSlot(Transform parent, string name, Vector2 anchoredPosition)
-        {
-            var slotGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-            slotGo.transform.SetParent(parent, false);
-            var rect = slotGo.GetComponent<RectTransform>();
-            rect.anchoredPosition = anchoredPosition;
-            rect.sizeDelta = new Vector2(240f, 340f);
-
-            var background = slotGo.GetComponent<Image>();
-            background.color = new Color(0.13f, 0.17f, 0.24f, 1f);
-            var button = slotGo.GetComponent<Button>();
-            button.targetGraphic = background;
-
-            var artworkGo = new GameObject("Artwork", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            artworkGo.transform.SetParent(slotGo.transform, false);
-            var artworkRect = artworkGo.GetComponent<RectTransform>();
-            artworkRect.anchoredPosition = new Vector2(0f, 80f);
-            artworkRect.sizeDelta = new Vector2(200f, 130f);
-            var artwork = artworkGo.GetComponent<Image>();
-            artwork.raycastTarget = false;
-            artwork.enabled = false;
-
-            Text costText = CreateLegacyText(slotGo.transform, "CostText", new Vector2(-95f, 150f), new Vector2(50f, 30f), TextAnchor.MiddleLeft, "");
-            Text nameText = CreateLegacyText(slotGo.transform, "NameText", new Vector2(0f, -10f), new Vector2(220f, 32f), TextAnchor.MiddleCenter, "");
-            Text descriptionText = CreateLegacyText(slotGo.transform, "DescriptionText", new Vector2(0f, -70f), new Vector2(220f, 80f), TextAnchor.UpperCenter, "");
-            Text typeText = CreateLegacyText(slotGo.transform, "TypeText", new Vector2(0f, -140f), new Vector2(220f, 28f), TextAnchor.MiddleCenter, "");
-            costText.raycastTarget = false;
-            nameText.raycastTarget = false;
-            descriptionText.raycastTarget = false;
-            typeText.raycastTarget = false;
-
-            var view = slotGo.AddComponent<RewardSlotView>();
-            SetPrivateField(view, "_selectButton", button);
-            SetPrivateField(view, "_artworkImage", artwork);
-            SetPrivateField(view, "_costText", costText);
-            SetPrivateField(view, "_nameText", nameText);
-            SetPrivateField(view, "_descriptionText", descriptionText);
-            SetPrivateField(view, "_typeText", typeText);
-            return view;
-        }
-
-        private static Text CreateLegacyText(Transform parent, string name, Vector2 anchoredPosition, Vector2 size, TextAnchor alignment, string value)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
-            go.transform.SetParent(parent, false);
-            var rect = go.GetComponent<RectTransform>();
-            rect.anchoredPosition = anchoredPosition;
-            rect.sizeDelta = size;
-
-            var text = go.GetComponent<Text>();
-            text.font = KoreanFontUtility.LoadLegacyKoreanFont();
-            text.fontSize = 20;
-            text.text = value;
-            text.alignment = alignment;
-            text.color = Color.white;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.verticalOverflow = VerticalWrapMode.Truncate;
-            return text;
+            RewardCandidateSlotAuthoring.EnsurePrefab();
+            RewardCandidateSlotAuthoring.EnsureGameSlots(
+                rewardPanel,
+                BossSlotCount);
         }
 
         private static void ValidateTable(RewardTableData table)

@@ -30,7 +30,7 @@ namespace Game.UI.Rewards
     {
         public const float OuterMargin = 24f;
         public const float MinimumGap = 12f;
-        public const float PreferredSlotWidth = 240f;
+        public const float PreferredSlotWidth = 224f;
 
         public static RewardPanelLayout Calculate(float availableWidth, int visibleCount)
         {

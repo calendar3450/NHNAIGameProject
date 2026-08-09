@@ -6,6 +6,7 @@ using System.Text;
 using Game.Cards;
 using Game.Cards.Presentation;
 using Game.Development;
+using Game.UI;
 using Game.UI.Cards;
 using Game.UI.Cards.Demo;
 using Game.UI.Rewards;
@@ -25,12 +26,16 @@ namespace Game.Tests.EditMode
             "Assets/Scenes/Development/Dev_CoreCard.unity";
         private const string PrefabPath =
             "Assets/Prefabs/UI/CardView.prefab";
+        private const string RewardSlotPrefabPath =
+            "Assets/Prefabs/UI/RewardCandidateSlotView.prefab";
         private const string RemovalCardPrefabPath =
             "Assets/Prefabs/UI/CardRemovalCardView.prefab";
         private const string RemovalOverlayPrefabPath =
             "Assets/Prefabs/UI/CardRemovalOverlay.prefab";
         private const string RemovalButtonSpritePath =
             "Assets/Art/UI/CardMode/Common/ui_card_removal_button.png";
+        private const string RemovalRewardArtworkPath =
+            "Assets/Resources/Sprites/Rewards/art_reward_card_removal.png";
         private const string DemoFontPath =
             "Assets/Art/Fonts/NanumGothic CardDemo SDF.asset";
         private const string DemoSourceFontPath =
@@ -50,6 +55,124 @@ namespace Game.Tests.EditMode
             "이 카드는 지금 제거할 수 없습니다.",
             "둔화 적용"
         };
+
+        [Test]
+        public void CardRemovalRewardArtwork_UsesApprovedImportContract()
+        {
+            TextureImporter importer =
+                AssetImporter.GetAtPath(RemovalRewardArtworkPath) as TextureImporter;
+            Texture2D texture =
+                AssetDatabase.LoadAssetAtPath<Texture2D>(RemovalRewardArtworkPath);
+            Sprite sprite =
+                AssetDatabase.LoadAssetAtPath<Sprite>(RemovalRewardArtworkPath);
+
+            Assert.That(importer, Is.Not.Null);
+            Assert.That(texture, Is.Not.Null);
+            Assert.That(sprite, Is.Not.Null);
+            Assert.That(texture.width, Is.EqualTo(512));
+            Assert.That(texture.height, Is.EqualTo(336));
+            Assert.That(importer.textureType, Is.EqualTo(TextureImporterType.Sprite));
+            Assert.That(importer.spriteImportMode, Is.EqualTo(SpriteImportMode.Single));
+            Assert.That(importer.filterMode, Is.EqualTo(FilterMode.Point));
+            Assert.That(importer.mipmapEnabled, Is.False);
+            Assert.That(importer.wrapMode, Is.EqualTo(TextureWrapMode.Clamp));
+            Assert.That(importer.sRGBTexture, Is.True);
+            Assert.That(importer.textureCompression, Is.EqualTo(TextureImporterCompression.Uncompressed));
+        }
+
+        [Test]
+        public void RewardCandidateSlotPrefab_MatchesCardViewVisualContract()
+        {
+            GameObject cardPrefab =
+                AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+            GameObject rewardPrefab =
+                AssetDatabase.LoadAssetAtPath<GameObject>(RewardSlotPrefabPath);
+            Assert.That(cardPrefab, Is.Not.Null);
+            Assert.That(rewardPrefab, Is.Not.Null);
+            Assert.That(
+                PrefabUtility.GetCorrespondingObjectFromSource(rewardPrefab),
+                Is.SameAs(cardPrefab));
+
+            Assert.That(rewardPrefab.GetComponent<CardView>(), Is.Not.Null);
+            Assert.That(rewardPrefab.GetComponent<CardView>().enabled, Is.False);
+            RewardSlotView rewardView = rewardPrefab.GetComponent<RewardSlotView>();
+            Assert.That(rewardView, Is.Not.Null);
+
+            Assert.That(
+                rewardPrefab.GetComponent<RectTransform>().sizeDelta,
+                Is.EqualTo(cardPrefab.GetComponent<RectTransform>().sizeDelta));
+            Assert.That(
+                rewardPrefab.GetComponent<Image>().sprite,
+                Is.SameAs(cardPrefab.GetComponent<Image>().sprite));
+            Assert.That(
+                rewardPrefab.GetComponent<Image>().type,
+                Is.EqualTo(cardPrefab.GetComponent<Image>().type));
+            Assert.That(
+                rewardPrefab.GetComponent<Button>().targetGraphic,
+                Is.SameAs(rewardPrefab.GetComponent<Image>()));
+
+            string[] visualPaths =
+            {
+                "Artwork",
+                "Name",
+                "CostBadge",
+                "CostBadge/Cost",
+                "DescriptionPanel",
+                "DescriptionPanel/Description"
+            };
+            foreach (string path in visualPaths)
+            {
+                RectTransform expected = cardPrefab.transform.Find(path)
+                    as RectTransform;
+                RectTransform actual = rewardPrefab.transform.Find(path)
+                    as RectTransform;
+                Assert.That(expected, Is.Not.Null, path);
+                Assert.That(actual, Is.Not.Null, path);
+                Assert.That(actual.anchoredPosition, Is.EqualTo(expected.anchoredPosition), path);
+                Assert.That(actual.sizeDelta, Is.EqualTo(expected.sizeDelta), path);
+            }
+
+            Assert.That(
+                rewardPrefab.transform.Find("CostBadge").GetComponent<Image>().sprite,
+                Is.SameAs(cardPrefab.transform.Find("CostBadge").GetComponent<Image>().sprite));
+            Assert.That(
+                rewardPrefab.transform.Find("DescriptionPanel").GetComponent<Image>().sprite,
+                Is.SameAs(cardPrefab.transform.Find("DescriptionPanel").GetComponent<Image>().sprite));
+            Assert.That(
+                rewardPrefab.transform.Find("DescriptionPanel").GetComponent<Image>().type,
+                Is.EqualTo(cardPrefab.transform.Find("DescriptionPanel").GetComponent<Image>().type));
+            Assert.That(
+                rewardPrefab.transform.Find("Artwork").GetComponent<Image>().preserveAspect,
+                Is.EqualTo(cardPrefab.transform.Find("Artwork").GetComponent<Image>().preserveAspect));
+            AssertTmpStyleMatches(cardPrefab, rewardPrefab, "CostBadge/Cost");
+            AssertTmpStyleMatches(cardPrefab, rewardPrefab, "Name");
+            AssertTmpStyleMatches(
+                cardPrefab,
+                rewardPrefab,
+                "DescriptionPanel/Description");
+
+            var serializedRewardView = new SerializedObject(rewardView);
+            AssertAssigned(serializedRewardView, "_selectButton");
+            AssertAssigned(serializedRewardView, "_artworkImage");
+            AssertAssigned(serializedRewardView, "_costTmpText");
+            AssertAssigned(serializedRewardView, "_nameTmpText");
+            AssertAssigned(serializedRewardView, "_descriptionTmpText");
+            AssertAssigned(serializedRewardView, "_costBadgeRoot");
+            Assert.That(rewardPrefab.transform.Find("Unavailable").gameObject.activeSelf, Is.False);
+            Assert.That(
+                rewardPrefab.transform.Find("CombatPreviewStatusIcon").gameObject.activeSelf,
+                Is.False);
+            Assert.That(rewardPrefab.GetComponent<UiButtonFeedback>(), Is.Not.Null);
+            Button rewardButton = rewardPrefab.GetComponent<Button>();
+            Assert.That(rewardButton.transition, Is.EqualTo(Selectable.Transition.ColorTint));
+            ColorBlock rewardColors = rewardButton.colors;
+            Assert.That(
+                rewardColors.highlightedColor.grayscale,
+                Is.GreaterThan(rewardColors.normalColor.grayscale));
+            Assert.That(
+                rewardColors.pressedColor.grayscale,
+                Is.LessThan(rewardColors.normalColor.grayscale));
+        }
 
         [Test]
         public void GeneratedRemovalCardPrefab_HasBorderOnlyFocusFrame()
@@ -747,6 +870,50 @@ namespace Game.Tests.EditMode
                 property.objectReferenceValue,
                 Is.Not.Null,
                 $"{serializedObject.targetObject.name}.{propertyName} is unassigned.");
+        }
+
+        private static void AssertTmpStyleMatches(
+            GameObject expectedRoot,
+            GameObject actualRoot,
+            string path)
+        {
+            Component expected = RequireTmpText(expectedRoot, path);
+            Component actual = RequireTmpText(actualRoot, path);
+            string[] propertyNames =
+            {
+                "font",
+                "fontSize",
+                "alignment",
+                "enableWordWrapping",
+                "overflowMode",
+                "margin",
+                "richText"
+            };
+            foreach (string propertyName in propertyNames)
+            {
+                var expectedProperty = expected.GetType().GetProperty(propertyName);
+                var actualProperty = actual.GetType().GetProperty(propertyName);
+                Assert.That(expectedProperty, Is.Not.Null, $"{path}.{propertyName}");
+                Assert.That(actualProperty, Is.Not.Null, $"{path}.{propertyName}");
+                Assert.That(
+                    actualProperty.GetValue(actual),
+                    Is.EqualTo(expectedProperty.GetValue(expected)),
+                    $"{path}.{propertyName}");
+            }
+        }
+
+        private static Component RequireTmpText(GameObject root, string path)
+        {
+            Transform target = root.transform.Find(path);
+            Assert.That(target, Is.Not.Null, path);
+            Component component = target
+                .GetComponents<Component>()
+                .FirstOrDefault(candidate =>
+                    candidate != null
+                    && candidate.GetType().Namespace == "TMPro"
+                    && candidate.GetType().GetProperty("font") != null);
+            Assert.That(component, Is.Not.Null, path);
+            return component;
         }
 
         private static void AssertActiveButton(Scene scene, string objectName)

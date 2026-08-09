@@ -1104,10 +1104,13 @@ namespace Game.EditorTools
             title.rectTransform.sizeDelta = new Vector2(1000f, 40f);
             title.fontSize = 26f;
 
+            RewardCandidateSlotAuthoring.EnsurePrefab();
             var slots = new RewardSlotView[3];
-            slots[0] = CreateRewardSlot(panel.transform, "RewardSlot_0", new Vector2(-280f, 20f));
+            float rewardSpacing = RewardPanelLayoutPolicy.PreferredSlotWidth
+                + RewardPanelLayoutPolicy.MinimumGap;
+            slots[0] = CreateRewardSlot(panel.transform, "RewardSlot_0", new Vector2(-rewardSpacing, 20f));
             slots[1] = CreateRewardSlot(panel.transform, "RewardSlot_1", new Vector2(0f, 20f));
-            slots[2] = CreateRewardSlot(panel.transform, "RewardSlot_2", new Vector2(280f, 20f));
+            slots[2] = CreateRewardSlot(panel.transform, "RewardSlot_2", new Vector2(rewardSpacing, 20f));
 
             Button skipButton = CreateLegacyButton(panel.transform, "건너뛰기", new Vector2(0f, -240f));
 
@@ -1155,46 +1158,13 @@ namespace Game.EditorTools
             return presenter;
         }
 
-        /// <summary>보상 슬롯 1개: 선택 버튼(배경) + 아트워크 + 비용·이름·설명·타입 텍스트 (CardView 프리팹 레이아웃 준용).</summary>
+        /// <summary>손패 CardView 시각 셸을 공유하는 보상 슬롯 1개.</summary>
         internal static RewardSlotView CreateRewardSlot(Transform parent, string name, Vector2 anchoredPosition)
         {
-            var slotGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-            slotGo.transform.SetParent(parent, false);
-            var rect = slotGo.GetComponent<RectTransform>();
-            rect.anchoredPosition = anchoredPosition;
-            rect.sizeDelta = new Vector2(240f, 340f);
-
-            var background = slotGo.GetComponent<Image>();
-            background.color = new Color(0.13f, 0.17f, 0.24f, 1f);
-            var button = slotGo.GetComponent<Button>();
-            button.targetGraphic = background;
-
-            var artworkGo = new GameObject("Artwork", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            artworkGo.transform.SetParent(slotGo.transform, false);
-            var artworkRect = artworkGo.GetComponent<RectTransform>();
-            artworkRect.anchoredPosition = new Vector2(0f, 80f);
-            artworkRect.sizeDelta = new Vector2(200f, 130f);
-            var artwork = artworkGo.GetComponent<Image>();
-            artwork.raycastTarget = false;
-            artwork.enabled = false;
-
-            Text costText = CreateLegacyText(slotGo.transform, "CostText", new Vector2(-95f, 150f), new Vector2(50f, 30f), TextAnchor.MiddleLeft, "");
-            Text nameText = CreateLegacyText(slotGo.transform, "NameText", new Vector2(0f, -10f), new Vector2(220f, 32f), TextAnchor.MiddleCenter, "");
-            Text descriptionText = CreateLegacyText(slotGo.transform, "DescriptionText", new Vector2(0f, -70f), new Vector2(220f, 80f), TextAnchor.UpperCenter, "");
-            Text typeText = CreateLegacyText(slotGo.transform, "TypeText", new Vector2(0f, -140f), new Vector2(220f, 28f), TextAnchor.MiddleCenter, "");
-            costText.raycastTarget = false;
-            nameText.raycastTarget = false;
-            descriptionText.raycastTarget = false;
-            typeText.raycastTarget = false;
-
-            var view = slotGo.AddComponent<RewardSlotView>();
-            SetPrivateField(view, "_selectButton", button);
-            SetPrivateField(view, "_artworkImage", artwork);
-            SetPrivateField(view, "_costText", costText);
-            SetPrivateField(view, "_nameText", nameText);
-            SetPrivateField(view, "_descriptionText", descriptionText);
-            SetPrivateField(view, "_typeText", typeText);
-            return view;
+            return RewardCandidateSlotAuthoring.InstantiateSlot(
+                parent,
+                name,
+                anchoredPosition);
         }
 
         /// <summary>영구 덱 12장: 기본 공격 슬롯 4 · 방어 4 · 드로우 2 · 둔화 2.</summary>

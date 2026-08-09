@@ -44,6 +44,7 @@ namespace Game.UI
             colors.disabledColor = new Color(0.55f, 0.55f, 0.55f, 1f);
             colors.colorMultiplier = 1f;
             colors.fadeDuration = 0.08f;
+            button.transition = Selectable.Transition.ColorTint;
             button.colors = colors;
 
             if (button.GetComponent<UiButtonFeedback>() == null)
