@@ -55,7 +55,7 @@ namespace Game.GameFlow
             double totalActiveSeconds,
             RunKillStatistics killStatistics,
             IEnumerable<FloorRunRecord> completedFloors,
-            RunScoreBreakdown score)
+            FloorRunRecord incompleteFloor)
         {
             if (runGeneration <= 0L)
             {
@@ -79,28 +79,37 @@ namespace Game.GameFlow
                 throw new ArgumentNullException(nameof(completedFloors));
             }
 
-            var floorCopies = new List<FloorRunRecord>();
+            var completedCopies = new List<FloorRunRecord>();
+            var resultRows = new List<FloorRunRecord>();
+            long completedScore = 0L;
             foreach (FloorRunRecord floor in completedFloors)
             {
-                if (floor == null)
+                if (floor == null || !floor.IsCompleted)
                 {
-                    throw new ArgumentException("Completed floor records cannot contain null.", nameof(completedFloors));
+                    throw new ArgumentException("Completed floor records must be non-null and completed.", nameof(completedFloors));
                 }
 
-                floorCopies.Add(floor);
+                completedCopies.Add(floor);
+                resultRows.Add(floor);
+                completedScore = RunScoreCalculator.SaturatingAdd(completedScore, floor.FinalScore);
             }
 
-            if (floorCopies.Count >= reachedFloor)
+            if (incompleteFloor == null
+                || incompleteFloor.IsCompleted
+                || incompleteFloor.Floor != reachedFloor)
             {
-                throw new ArgumentException("Reached floor must be higher than the completed floor count.", nameof(reachedFloor));
+                throw new ArgumentException("The incomplete floor must match the reached floor.", nameof(incompleteFloor));
             }
 
+            resultRows.Add(incompleteFloor);
             RunGeneration = runGeneration;
             ReachedFloor = reachedFloor;
             TotalActiveSeconds = totalActiveSeconds;
             KillStatistics = killStatistics;
-            CompletedFloors = new ReadOnlyCollection<FloorRunRecord>(floorCopies);
-            Score = score;
+            CompletedFloors = new ReadOnlyCollection<FloorRunRecord>(completedCopies);
+            IncompleteFloor = incompleteFloor;
+            FloorResults = new ReadOnlyCollection<FloorRunRecord>(resultRows);
+            Score = new RunScoreBreakdown(completedScore, incompleteFloor.FinalScore);
         }
 
         public long RunGeneration { get; }
@@ -109,6 +118,8 @@ namespace Game.GameFlow
         public double TotalActiveSeconds { get; }
         public RunKillStatistics KillStatistics { get; }
         public IReadOnlyList<FloorRunRecord> CompletedFloors { get; }
+        public FloorRunRecord IncompleteFloor { get; }
+        public IReadOnlyList<FloorRunRecord> FloorResults { get; }
         public RunScoreBreakdown Score { get; }
     }
 }

@@ -32,9 +32,9 @@ namespace Game.Tests.EditMode
 
         [TestCase("")]
         [TestCase("not-json")]
-        [TestCase("{\"schemaVersion\":2,\"bestScore\":\"10\",\"highestFloor\":\"2\"}")]
         [TestCase("{\"schemaVersion\":1,\"bestScore\":\"-1\",\"highestFloor\":\"2\"}")]
         [TestCase("{\"schemaVersion\":1,\"bestScore\":\"9223372036854775808\",\"highestFloor\":\"2\"}")]
+        [TestCase("{\"schemaVersion\":3,\"bestScore\":\"10\",\"highestFloor\":\"2\"}")]
         public void Read_MissingOrInvalidPayload_FallsBackToZero(string payload)
         {
             if (!string.IsNullOrEmpty(payload))
@@ -43,6 +43,16 @@ namespace Game.Tests.EditMode
             }
 
             Assert.That(_store.Read(), Is.EqualTo(RunBestRecord.Empty));
+        }
+
+        [Test]
+        public void Read_LegacyV1_ResetsScoreAndPreservesHighestFloor()
+        {
+            _backend.SetString(
+                "test.endless.best",
+                "{\"schemaVersion\":1,\"bestScore\":\"999999\",\"highestFloor\":\"7\"}");
+
+            Assert.That(_store.Read(), Is.EqualTo(new RunBestRecord(0L, 7)));
         }
 
         [Test]

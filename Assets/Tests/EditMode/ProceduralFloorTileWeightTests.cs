@@ -98,6 +98,7 @@ namespace Game.Tests.EditMode
                 weights,
                 new[] { wallTile },
                 new[] { pitTile },
+                doorSprite,
                 doorSprite);
 
             Assert.Throws<InvalidOperationException>(theme.Validate);

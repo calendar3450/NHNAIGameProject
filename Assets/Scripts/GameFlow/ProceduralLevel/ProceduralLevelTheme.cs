@@ -22,12 +22,14 @@ namespace Game.GameFlow.ProceduralLevel
         [SerializeField] private TileBase[] _wallTiles;
         [SerializeField] private TileBase[] _pitTiles;
         [SerializeField] private Sprite _doorSprite;
+        [SerializeField] private Sprite _portalSprite;
 
         public TileBase[] FloorTiles => _floorTiles;
         public int[] FloorTileWeights => _floorTileWeights;
         public TileBase[] WallTiles => _wallTiles;
         public TileBase[] PitTiles => _pitTiles;
         public Sprite DoorSprite => _doorSprite;
+        public Sprite PortalSprite => _portalSprite;
 
         public TileBase WallTileFor(ProceduralWallVisualRole role)
         {
@@ -45,13 +47,15 @@ namespace Game.GameFlow.ProceduralLevel
             int[] floorTileWeights,
             TileBase[] wallTiles,
             TileBase[] pitTiles,
-            Sprite doorSprite)
+            Sprite doorSprite,
+            Sprite portalSprite)
         {
             _floorTiles = floorTiles;
             _floorTileWeights = floorTileWeights;
             _wallTiles = wallTiles;
             _pitTiles = pitTiles;
             _doorSprite = doorSprite;
+            _portalSprite = portalSprite;
         }
 
         public void Validate()
@@ -64,6 +68,11 @@ namespace Game.GameFlow.ProceduralLevel
             if (_doorSprite == null)
             {
                 throw new InvalidOperationException("Procedural level theme is missing the door sprite.");
+            }
+
+            if (_portalSprite == null)
+            {
+                throw new InvalidOperationException("Procedural level theme is missing the portal sprite.");
             }
         }
 

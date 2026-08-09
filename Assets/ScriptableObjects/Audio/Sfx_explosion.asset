@@ -15,7 +15,7 @@ MonoBehaviour:
   Id: explosion
   Clips:
   - {fileID: 8300000, guid: e200aa347f9943c4b80e1882e1712399, type: 3}
-  Volume: 1
+  Volume: 0.3
   PitchMin: 0.93
   PitchMax: 1.07
   Cooldown: 0.08

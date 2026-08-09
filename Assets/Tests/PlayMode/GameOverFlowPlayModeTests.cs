@@ -38,6 +38,11 @@ namespace Game.Tests.PlayMode
                 Object.FindFirstObjectByType<ActionBattleController>(
                     FindObjectsInactive.Include);
             yield return WaitForBattleContext(battle);
+            Assert.That(
+                RunProgress.TryCommitPlayableFloor(
+                    RunProgress.CurrentRunGeneration,
+                    RunProgress.CurrentFloor),
+                Is.True);
 
             GameOverPanelPresenter panel =
                 Object.FindFirstObjectByType<GameOverPanelPresenter>(
@@ -197,18 +202,19 @@ namespace Game.Tests.PlayMode
                 Is.EqualTo(runGeneration),
                 "Authoritative death must reject a late pause-menu abandon callback.");
 
+            var calculator = new RunScoreCalculator(EndlessRunBalance.CreateDefault());
             var floors = new List<FloorRunRecord>
             {
-                new FloorRunRecord(1, 90d, FloorGrade.S, 10000L, 1000L),
-                new FloorRunRecord(2, 310d, FloorGrade.A, 7500L, 500L)
+                calculator.CalculateCompletedFloorScore(1, 90d, new RunKillStatistics(1, 0, 0)),
+                calculator.CalculateCompletedFloorScore(2, 310d, new RunKillStatistics(2, 1, 0))
             };
             var kills = new RunKillStatistics(3, 2, 1);
-            var calculator = new RunScoreCalculator(EndlessRunBalance.CreateDefault());
-            RunScoreBreakdown score = calculator.CalculateRunScore(
-                floors.Count,
-                19000L,
-                calculator.CalculateKillScore(kills));
-            var snapshot = new RunResultSnapshot(1L, 3, 400d, kills, floors, score);
+            FloorRunRecord incomplete = calculator.CalculateIncompleteFloorScore(
+                3,
+                19d,
+                new RunKillStatistics(0, 1, 1));
+            var snapshot = new RunResultSnapshot(1L, 3, 400d, kills, floors, incomplete);
+            RunScoreBreakdown score = snapshot.Score;
             RunRecordComparison comparison = RunRecordComparison.Create(
                 RunBestRecord.Empty,
                 score.FinalScore,
@@ -229,16 +235,19 @@ namespace Game.Tests.PlayMode
             Assert.That(summary.text, Does.Contain("도달 3층"));
             Assert.That(summary.text, Does.Contain($"점수 {score.FinalScore:N0}"));
             Assert.That(best.text, Does.Contain("NEW"));
-            Assert.That(breakdown.text, Does.Contain($"일반 {score.KillScore.NormalScore:N0}"));
-            Assert.That(breakdown.text, Does.Contain($"정예 {score.KillScore.EliteScore:N0}"));
-            Assert.That(breakdown.text, Does.Contain($"보스 {score.KillScore.BossScore:N0}"));
-            Assert.That(
-                breakdown.text,
-                Does.Contain($"부가 {score.RawSubordinateScore:N0} -> {score.AppliedSubordinateScore:N0}"));
+            Assert.That(breakdown.text, Does.Contain($"{score.CompletedFloorScore:N0}"));
+            Assert.That(breakdown.text, Does.Contain($"{score.IncompleteFloorScore:N0}"));
+            Assert.That(breakdown.text, Does.Contain($"{score.FinalScore:N0}"));
             Assert.That(empty.gameObject.activeSelf, Is.False);
-            Assert.That(content.childCount, Is.EqualTo(3), "template one plus two completed-floor rows");
+            Assert.That(content.childCount, Is.EqualTo(4), "template plus completed and incomplete floor rows");
             Assert.That(content.Find("FloorResult_1"), Is.Not.Null);
             Assert.That(content.Find("FloorResult_2"), Is.Not.Null);
+            Assert.That(content.Find("FloorResult_3"), Is.Not.Null);
+            TMP_Text incompleteGrade = content.Find("FloorResult_3/Grade").GetComponent<TMP_Text>();
+            TMP_Text incompleteScore = content.Find("FloorResult_3/Score").GetComponent<TMP_Text>();
+            Assert.That(incompleteGrade.text, Is.EqualTo("미완료"));
+            Assert.That(incompleteScore.text, Does.Contain("×1.10"));
+            Assert.That(incompleteScore.text, Does.Contain($"= {incomplete.FinalScore:N0}"));
 
             int restartCount = 0;
             int mainMenuCount = 0;
@@ -251,16 +260,17 @@ namespace Game.Tests.PlayMode
             Assert.That(restartCount, Is.EqualTo(1));
             Assert.That(mainMenuCount, Is.Zero);
 
+            FloorRunRecord emptyIncomplete = calculator.CalculateIncompleteFloorScore(
+                1,
+                12d,
+                new RunKillStatistics(0, 0, 0));
             var emptySnapshot = new RunResultSnapshot(
                 1L,
                 1,
                 12d,
                 new RunKillStatistics(0, 0, 0),
                 new List<FloorRunRecord>(),
-                calculator.CalculateRunScore(
-                    0,
-                    0L,
-                    calculator.CalculateKillScore(new RunKillStatistics(0, 0, 0))));
+                emptyIncomplete);
             RunRecordComparison failedComparison = RunRecordComparison.Create(
                 RunBestRecord.Empty,
                 emptySnapshot.Score.FinalScore,
@@ -277,9 +287,9 @@ namespace Game.Tests.PlayMode
             Assert.That(saveFailure.gameObject.activeSelf, Is.True);
             Assert.That(saveFailure.text, Does.Contain("저장 실패"));
             Assert.That(best.text, Does.Not.Contain("NEW"));
-            Assert.That(empty.gameObject.activeSelf, Is.True);
-            Assert.That(content.childCount, Is.EqualTo(1), "only the hidden row template remains");
-            Assert.That(content.Find("FloorResult_1"), Is.Null);
+            Assert.That(empty.gameObject.activeSelf, Is.False);
+            Assert.That(content.childCount, Is.EqualTo(2), "template plus the incomplete first-floor row");
+            Assert.That(content.Find("FloorResult_1"), Is.Not.Null);
             Assert.That(content.Find("FloorResult_2"), Is.Null);
 
             // Shut the mode controller down while its scene references are still alive;

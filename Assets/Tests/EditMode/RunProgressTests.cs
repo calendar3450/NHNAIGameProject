@@ -404,6 +404,24 @@ namespace Game.Tests.EditMode
             Assert.That(RunProgress.ConsumeCarriedPlayerHealth(), Is.Null);
         }
 
+        [TestCase(1, 30, 100, 80)]
+        [TestCase(1, 80, 100, 100)]
+        [TestCase(1, 20, 101, 71)]
+        [TestCase(0, 30, 100, 30)]
+        public void CalculateCarriedHealthAfterFloorClear_RecoversHalfMaximumHealth(
+            int completedFloor,
+            int currentHealth,
+            int maximumHealth,
+            int expectedHealth)
+        {
+            Assert.That(
+                RunProgress.CalculateCarriedHealthAfterFloorClear(
+                    completedFloor,
+                    currentHealth,
+                    maximumHealth),
+                Is.EqualTo(expectedHealth));
+        }
+
         [Test]
         public void AdvanceFloor_WithoutHealth_LeavesNoCarriedHealth()
         {
@@ -452,16 +470,16 @@ namespace Game.Tests.EditMode
                 },
                 2d,
                 defaults.FloorTimeExtensionMultiplier,
-                defaults.SGradeBaseScore,
-                defaults.AGradeBaseScore,
-                defaults.BGradeBaseScore,
-                defaults.CGradeBaseScore,
-                defaults.MaximumTimeBonus,
+                defaults.ClearScore,
+                defaults.STimeScore,
+                defaults.ATimeScore,
+                defaults.BTimeScore,
+                defaults.CTimeScore,
+                defaults.OverLimitTimeScore,
                 defaults.NormalKillScore,
-                defaults.EliteKillBonus,
-                defaults.BossKillBonus,
-                defaults.FloorPriorityUnit,
-                defaults.SubordinateScoreCap);
+                defaults.EliteKillScore,
+                defaults.BossKillScore,
+                defaults.FloorScoreMultiplierStepPercent);
             RunProgress.InstallEndlessBalance(custom);
             RunProgress.InstallEndlessBalance(defaults);
 
@@ -482,6 +500,13 @@ namespace Game.Tests.EditMode
             long generation = RunProgress.CurrentRunGeneration;
             Assert.That(RunProgress.TryCommitPlayableFloor(generation, 1), Is.True);
             RunProgress.TickActiveRun(12d, isPaused: false);
+            Assert.That(
+                RunProgress.TryRecordEnemyKill(
+                    generation,
+                    1,
+                    new EnemyState("floor-one-normal", 10),
+                    RunEnemyScoreClass.Normal),
+                Is.True);
 
             Assert.That(
                 RunProgress.TryCompleteCurrentFloor(generation, 1, null),
@@ -493,6 +518,11 @@ namespace Game.Tests.EditMode
             Assert.That(RunProgress.CompletedFloorRecords, Has.Count.EqualTo(1));
             Assert.That(RunProgress.CompletedFloorRecords[0].Floor, Is.EqualTo(1));
             Assert.That(RunProgress.CompletedFloorRecords[0].CompletionSeconds, Is.EqualTo(12d));
+            Assert.That(
+                RunProgress.CompletedFloorRecords[0].KillStatistics,
+                Is.EqualTo(new RunKillStatistics(1, 0, 0)));
+            Assert.That(RunProgress.CompletedFloorRecords[0].FinalScore, Is.EqualTo(752L));
+            Assert.That(RunProgress.CurrentFloorKillStatistics, Is.EqualTo(new RunKillStatistics(0, 0, 0)));
             Assert.That(RunProgress.TotalActiveSeconds, Is.EqualTo(12d));
         }
 
@@ -554,6 +584,7 @@ namespace Game.Tests.EditMode
         public void RecordEnemyKill_CountsClassesAndRejectsDuplicateOrStaleIdentity()
         {
             long generation = RunProgress.CurrentRunGeneration;
+            Assert.That(RunProgress.TryCommitPlayableFloor(generation, 1), Is.True);
             var normal = new EnemyState("normal", 10);
             var elite = new EnemyState("elite", 10);
             var boss = new EnemyState("boss", 10);
@@ -583,8 +614,48 @@ namespace Game.Tests.EditMode
             Assert.That(snapshot.ReachedFloor, Is.EqualTo(2));
             Assert.That(snapshot.TotalActiveSeconds, Is.EqualTo(17d));
             Assert.That(snapshot.CompletedFloors, Has.Count.EqualTo(1));
-            Assert.That(snapshot.Score.AccumulatedTimeScore, Is.EqualTo(snapshot.CompletedFloors[0].TotalTimeScore));
+            Assert.That(snapshot.CompletedFloors[0].TimeScore, Is.GreaterThan(0L));
+            Assert.That(snapshot.IncompleteFloor.Floor, Is.EqualTo(2));
+            Assert.That(snapshot.IncompleteFloor.ClearScore, Is.Zero);
+            Assert.That(snapshot.IncompleteFloor.TimeScore, Is.Zero);
+            Assert.That(
+                snapshot.Score.FinalScore,
+                Is.EqualTo(snapshot.CompletedFloors[0].FinalScore + snapshot.IncompleteFloor.FinalScore));
             Assert.That(RunProgress.TotalActiveSeconds, Is.EqualTo(17d));
+        }
+
+        [Test]
+        public void SealDefeat_KeepsCompletedAndIncompleteFloorKillsSeparated()
+        {
+            long generation = RunProgress.CurrentRunGeneration;
+            Assert.That(RunProgress.TryCommitPlayableFloor(generation, 1), Is.True);
+            Assert.That(
+                RunProgress.TryRecordEnemyKill(
+                    generation,
+                    1,
+                    new EnemyState("floor-one-normal", 10),
+                    RunEnemyScoreClass.Normal),
+                Is.True);
+            Assert.That(RunProgress.TryCompleteCurrentFloor(generation, 1, null), Is.True);
+            Assert.That(RunProgress.TryCommitPlayableFloor(generation, 2), Is.True);
+            Assert.That(
+                RunProgress.TryRecordEnemyKill(
+                    generation,
+                    2,
+                    new EnemyState("floor-two-elite", 10),
+                    RunEnemyScoreClass.Elite),
+                Is.True);
+
+            Assert.That(RunProgress.TrySealDefeat(generation, out RunResultSnapshot snapshot), Is.True);
+
+            Assert.That(
+                snapshot.CompletedFloors[0].KillStatistics,
+                Is.EqualTo(new RunKillStatistics(1, 0, 0)));
+            Assert.That(
+                snapshot.IncompleteFloor.KillStatistics,
+                Is.EqualTo(new RunKillStatistics(0, 1, 0)));
+            Assert.That(snapshot.CompletedFloors[0].KillScore.TotalScore, Is.EqualTo(2L));
+            Assert.That(snapshot.IncompleteFloor.KillScore.TotalScore, Is.EqualTo(6L));
         }
 
         [Test]
@@ -596,6 +667,16 @@ namespace Game.Tests.EditMode
             Assert.That(RunProgress.TrySealDefeat(generation, out RunResultSnapshot first), Is.True);
             Assert.That(RunProgress.TrySealDefeat(generation, out RunResultSnapshot duplicate), Is.False);
             Assert.That(duplicate, Is.SameAs(first));
+            Assert.That(RunProgress.TryCommitPlayableFloor(generation, 1), Is.False);
+            Assert.That(
+                RunProgress.TryRecordEnemyKill(
+                    generation,
+                    1,
+                    new EnemyState("after-seal", 10),
+                    RunEnemyScoreClass.Normal),
+                Is.False);
+            Assert.That(RunProgress.TryCompleteCurrentFloor(generation, 1, null), Is.False);
+            Assert.That(RunProgress.SealedRunResult, Is.SameAs(first));
         }
 
         [Test]

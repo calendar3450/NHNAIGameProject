@@ -944,19 +944,22 @@ namespace Game.GameFlow.ProceduralLevel
                 List<DungeonCell> anchors = SelectAnchors(
                     baseFloor,
                     bounds.Center,
-                    room.Kind == DungeonRoomKind.Boss ? 9 : 8);
+                    8);
                 DungeonCell center = anchors[0];
                 List<DungeonCell> initialAnchors = anchors.Skip(1).Take(4).ToList();
                 List<DungeonCell> reinforcementAnchors = anchors.Skip(5).Take(3).ToList();
+                DungeonCell? bossExitAnchor = room.Kind == DungeonRoomKind.Boss
+                    ? SelectBossExitAnchor(baseFloor, bounds.Center, anchors)
+                    : (DungeonCell?)null;
                 var reserved = BuildReservedCells(
                     baseFloor,
                     doorsByRoom[room.Id].Select(door => door.Socket),
                     center,
                     initialAnchors,
                     reinforcementAnchors);
-                if (room.Kind == DungeonRoomKind.Boss)
+                if (bossExitAnchor.HasValue)
                 {
-                    ReserveFootprint(reserved, anchors[8]);
+                    ReserveFootprint(reserved, bossExitAnchor.Value);
                 }
                 CreateObstacles(
                     room.Kind,
@@ -965,9 +968,6 @@ namespace Game.GameFlow.ProceduralLevel
                     reserved,
                     out List<DungeonCellRect> walls,
                     out List<DungeonCellRect> pits);
-                DungeonCell? bossExitAnchor = room.Kind == DungeonRoomKind.Boss
-                    ? anchors[8]
-                    : (DungeonCell?)null;
                 geometryRooms.Add(new DungeonRoomGeometryPlan(
                     room.Id,
                     bounds,
@@ -1428,6 +1428,28 @@ namespace Game.GameFlow.ProceduralLevel
             }
 
             throw new InvalidOperationException("room-anchor-spacing");
+        }
+
+        private static DungeonCell SelectBossExitAnchor(
+            IReadOnlyCollection<DungeonCell> floor,
+            DungeonCell preferredCenter,
+            IReadOnlyCollection<DungeonCell> occupiedAnchors)
+        {
+            var floorSet = new HashSet<DungeonCell>(floor);
+            List<DungeonCell> candidates = floorSet
+                .Where(cell => HasCrossClearance(floorSet, cell))
+                .Where(cell => occupiedAnchors.All(anchor =>
+                    Math.Abs(anchor.X - cell.X) + Math.Abs(anchor.Y - cell.Y) >= 4))
+                .OrderByDescending(cell => cell.X)
+                .ThenBy(cell => Math.Abs(cell.Y - preferredCenter.Y))
+                .ThenBy(cell => cell)
+                .ToList();
+            if (candidates.Count == 0)
+            {
+                throw new InvalidOperationException("boss-exit-anchor-capacity");
+            }
+
+            return candidates[0];
         }
 
         private static bool HasCrossClearance(ISet<DungeonCell> floor, DungeonCell cell) =>

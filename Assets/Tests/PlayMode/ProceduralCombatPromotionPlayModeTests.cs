@@ -143,8 +143,8 @@ namespace Game.Tests.PlayMode
 
             Assert.That(portal.IsOpen, Is.True);
             int previousFloor = RunProgress.CurrentFloor;
-            battle.Player.PlayerState.ApplyDamage(7);
-            int carriedHealth = battle.Player.PlayerState.CurrentHealth;
+            battle.Player.PlayerState.ApplyDamage(60);
+            int expectedRecoveredHealth = 90;
             Collider2D playerCollider = battle.Player.GetComponent<Collider2D>();
             Assert.That(playerCollider, Is.Not.Null);
             Assert.That(playerCollider.GetComponent<CombatantBinder>(), Is.Not.Null);
@@ -190,7 +190,9 @@ namespace Game.Tests.PlayMode
             Assert.That(GetField(reloadedCoordinator, "_normalEnemyEncounterCatalog"), Is.Not.Null);
 
             ActionBattleController reloadedBattle = Object.FindAnyObjectByType<ActionBattleController>();
-            Assert.That(reloadedBattle.Player.PlayerState.CurrentHealth, Is.EqualTo(carriedHealth));
+            Assert.That(
+                reloadedBattle.Player.PlayerState.CurrentHealth,
+                Is.EqualTo(expectedRecoveredHealth));
         }
 
         private static IEnumerator LoadGame(Action<ProceduralLevelCoordinator> completed)

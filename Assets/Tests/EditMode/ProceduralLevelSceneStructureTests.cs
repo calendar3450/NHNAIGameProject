@@ -176,6 +176,13 @@ namespace Game.Tests.EditMode
             AssertArrayReferences(materializerObject, "_theme._wallTiles");
             AssertArrayReferences(materializerObject, "_theme._pitTiles");
             AssertReference(materializerObject, "_theme._doorSprite");
+            Assert.That(
+                AssetDatabase.GetAssetPath(materializerObject.FindProperty("_theme._doorSprite").objectReferenceValue),
+                Is.EqualTo("Assets/Art/Sprites/Environment/temple_door.png"));
+            AssertReference(materializerObject, "_theme._portalSprite");
+            Assert.That(
+                materializerObject.FindProperty("_theme._portalSprite").objectReferenceValue,
+                Is.SameAs(AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd")));
 
             ActionHudPresenter actionHud = FindComponents<ActionHudPresenter>(scene).Single();
             var actionHudObject = new SerializedObject(actionHud);

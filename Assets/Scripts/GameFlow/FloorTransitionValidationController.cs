@@ -117,23 +117,20 @@ namespace Game.GameFlow
 
         private void RefreshScoreSummary()
         {
-            long accumulatedTimeScore = 0L;
+            long completedScore = 0L;
             foreach (FloorRunRecord record in RunProgress.CompletedFloorRecords)
             {
-                accumulatedTimeScore += record.TotalTimeScore;
+                completedScore = RunScoreCalculator.SaturatingAdd(completedScore, record.FinalScore);
             }
 
             var calculator = new RunScoreCalculator(RunProgress.EndlessBalance);
-            KillScoreBreakdown kills = calculator.CalculateKillScore(RunProgress.KillStatistics);
-            RunScoreBreakdown score = calculator.CalculateRunScore(
-                RunProgress.CompletedFloorRecords.Count,
-                accumulatedTimeScore,
-                kills);
+            KillScoreBreakdown currentKills = calculator.CalculateKillScore(
+                RunProgress.CurrentFloorKillStatistics);
             _scoreSummary.text =
                 $"현재 {RunProgress.CurrentFloor}층\n"
-                + $"완료 {RunProgress.CompletedFloorRecords.Count}층 × 1,000 = {score.FloorPriorityScore:N0}\n"
-                + $"시간 {score.AccumulatedTimeScore:N0} / 처치 {score.KillScore.TotalScore:N0}\n"
-                + $"현재 계산 점수 {score.FinalScore:N0}";
+                + $"완료 {RunProgress.CompletedFloorRecords.Count}층 = {completedScore:N0}\n"
+                + $"현재 층 처치 점수 {currentKills.TotalScore:N0}\n"
+                + $"확정 점수 {completedScore:N0}";
         }
 
         private static float ReadAxis(KeyControl negative, KeyControl positive)

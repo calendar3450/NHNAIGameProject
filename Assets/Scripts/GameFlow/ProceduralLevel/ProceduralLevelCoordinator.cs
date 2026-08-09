@@ -73,6 +73,50 @@ namespace Game.GameFlow.ProceduralLevel
         public int? LastFailedSeed => _lastFailedSeed;
         public string LastGenerationError => _lastGenerationError;
 
+#if UNITY_EDITOR
+        public bool TryPrepareBossRoomForEditorValidation()
+        {
+            if (_plan == null
+                || _exploration == null
+                || _battle == null
+                || _battle.Player == null
+                || _battle.ActiveRoom != null)
+            {
+                return false;
+            }
+
+            string[] directCombatRoute = { "C1", "C2", "C3", "C4", "C5", "C6" };
+            for (int index = 0; index < directCombatRoute.Length; index++)
+            {
+                string roomId = directCombatRoute[index];
+                if (!_combatRooms.ContainsKey(roomId) || !EnterRoom(roomId))
+                {
+                    return false;
+                }
+
+                _exploration.MarkCleared(roomId);
+            }
+
+            if (!_combatRooms.TryGetValue(_plan.BossRoomId, out Room bossRoom)
+                || !EnterRoom(_plan.BossRoomId))
+            {
+                return false;
+            }
+
+            DungeonRoomGeometryPlan bossGeometry = _plan.Geometry.RoomById(_plan.BossRoomId);
+            _battle.Player.transform.position = WorldAnchor(bossGeometry.CenterAnchor);
+            Collider2D playerCollider = _battle.Player.GetComponent<Collider2D>();
+            if (playerCollider == null)
+            {
+                return false;
+            }
+
+            ApplyExplorationPresentation();
+            bossRoom.NotifyProceduralEntry(playerCollider);
+            return ReferenceEquals(_battle.ActiveRoom, bossRoom);
+        }
+#endif
+
         private IEnumerator Start()
         {
             yield return null;
@@ -715,21 +759,14 @@ namespace Game.GameFlow.ProceduralLevel
             var portalObject = new GameObject("ProceduralFloorPortal");
             portalObject.transform.SetParent(_runtimeRoot, false);
             portalObject.transform.position = ProceduralGeometryProjection.CellCenter(anchor);
+            portalObject.transform.localScale = new Vector3(4f, 4f, 1f);
             var collider = portalObject.AddComponent<CircleCollider2D>();
-            collider.radius = 1.25f;
+            collider.radius = 0.25f;
             collider.isTrigger = true;
             var renderer = portalObject.AddComponent<SpriteRenderer>();
             renderer.sprite = _materializer.PortalSprite;
-            renderer.color = new Color(0.2f, 1f, 0.82f);
-            renderer.sortingOrder = 2;
-            if (renderer.sprite != null)
-            {
-                Vector2 size = renderer.sprite.bounds.size;
-                portalObject.transform.localScale = new Vector3(
-                    size.x > 0f ? 2f / size.x : 1f,
-                    size.y > 0f ? 2f / size.y : 1f,
-                    1f);
-            }
+            renderer.color = new Color(0.35f, 0.9f, 1f);
+            renderer.sortingOrder = 1;
 
             _floorPortal = portalObject.AddComponent<FloorPortal>();
             if (configureRewardFlow)

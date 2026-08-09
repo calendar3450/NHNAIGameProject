@@ -131,13 +131,17 @@ namespace Game.GameFlow
                 : null;
             long runGeneration = RunProgress.CurrentRunGeneration;
             int completedFloor = RunProgress.CurrentFloor;
+            int carriedPlayerHealth = RunProgress.CalculateCarriedHealthAfterFloorClear(
+                completedFloor,
+                binder.State.CurrentHealth,
+                binder.State.MaxHealth);
             if (!RunProgress.TryCompleteCurrentFloor(
                 runGeneration,
                 completedFloor,
                 _cardDuel != null && _cardDuel.PlayerDeck != null
                     ? _cardDuel.PlayerDeck.Cards
                     : null,
-                binder.State.CurrentHealth,
+                carriedPlayerHealth,
                 weapons?.RegisteredWeaponIds,
                 weapons?.EquippedWeaponId,
                 equippedRuntime?.CurrentMagazineAmmo,
