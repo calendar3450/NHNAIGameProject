@@ -13,29 +13,29 @@ MonoBehaviour:
   m_Name: EndlessRunBalanceSettings
   m_EditorClassIdentifier: Game::Game.GameFlow.EndlessRunBalanceSettings
   _floorOne:
-    _sSeconds: 180
-    _aSeconds: 240
-    _bSeconds: 300
-    _cSeconds: 420
-  _floorTwo:
-    _sSeconds: 240
-    _aSeconds: 330
-    _bSeconds: 420
-    _cSeconds: 540
-  _floorThree:
     _sSeconds: 300
-    _aSeconds: 420
-    _bSeconds: 540
-    _cSeconds: 720
+    _aSeconds: 480
+    _bSeconds: 720
+    _cSeconds: 900
+  _floorTwo:
+    _sSeconds: 420
+    _aSeconds: 660
+    _bSeconds: 960
+    _cSeconds: 1200
+  _floorThree:
+    _sSeconds: 540
+    _aSeconds: 840
+    _bSeconds: 1200
+    _cSeconds: 1620
   _floorTimeExtensionMultiplier: 1.1
   _difficultyGrowthMultiplier: 1.1
-  _sGradeBaseScore: 10000
-  _aGradeBaseScore: 7500
-  _bGradeBaseScore: 5000
-  _cGradeBaseScore: 2500
-  _maximumTimeBonus: 2499
-  _normalKillScore: 100
-  _eliteKillBonus: 400
-  _bossKillBonus: 1900
-  _floorPriorityUnit: 1000000
-  _subordinateScoreCap: 999999
+  _clearScore: 500
+  _sTimeScore: 250
+  _aTimeScore: 200
+  _bTimeScore: 150
+  _cTimeScore: 100
+  _overLimitTimeScore: 50
+  _normalKillScore: 2
+  _eliteKillScore: 6
+  _bossKillScore: 20
+  _floorScoreMultiplierStepPercent: 5

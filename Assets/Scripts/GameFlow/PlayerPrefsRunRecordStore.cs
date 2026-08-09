@@ -17,7 +17,8 @@ namespace Game.GameFlow
     {
         public const string DefaultKey = "Game.EndlessRun.BestRecord";
 
-        private const int CurrentSchemaVersion = 1;
+        private const int LegacySchemaVersion = 1;
+        private const int CurrentSchemaVersion = 2;
 
         private readonly IPlayerPrefsBackend _backend;
         private readonly string _key;
@@ -118,7 +119,8 @@ namespace Game.GameFlow
             {
                 Payload payload = JsonUtility.FromJson<Payload>(serialized);
                 if (payload == null
-                    || payload.schemaVersion != CurrentSchemaVersion
+                    || (payload.schemaVersion != LegacySchemaVersion
+                        && payload.schemaVersion != CurrentSchemaVersion)
                     || !long.TryParse(
                         payload.bestScore,
                         NumberStyles.None,
@@ -135,7 +137,9 @@ namespace Game.GameFlow
                     return RunBestRecord.Empty;
                 }
 
-                return new RunBestRecord(bestScore, highestFloor);
+                return payload.schemaVersion == LegacySchemaVersion
+                    ? new RunBestRecord(0L, highestFloor)
+                    : new RunBestRecord(bestScore, highestFloor);
             }
             catch (Exception)
             {

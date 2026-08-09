@@ -5,10 +5,11 @@ namespace Game.GameFlow
     public enum FloorGrade
     {
         None = 0,
-        C = 1,
-        B = 2,
-        A = 3,
-        S = 4
+        OverLimit = 1,
+        C = 2,
+        B = 3,
+        A = 4,
+        S = 5
     }
 
     public readonly struct FloorTimeThresholds : IEquatable<FloorTimeThresholds>
@@ -73,69 +74,54 @@ namespace Game.GameFlow
             FloorTimeThresholds[] authoredFloorThresholds,
             double difficultyGrowthMultiplier,
             double floorTimeExtensionMultiplier,
-            long sGradeBaseScore,
-            long aGradeBaseScore,
-            long bGradeBaseScore,
-            long cGradeBaseScore,
-            long maximumTimeBonus,
+            long clearScore,
+            long sTimeScore,
+            long aTimeScore,
+            long bTimeScore,
+            long cTimeScore,
+            long overLimitTimeScore,
             long normalKillScore,
-            long eliteKillBonus,
-            long bossKillBonus,
-            long floorPriorityUnit,
-            long subordinateScoreCap)
+            long eliteKillScore,
+            long bossKillScore,
+            long floorScoreMultiplierStepPercent)
         {
             ValidateThresholds(authoredFloorThresholds);
             ValidateFiniteAtLeastOne(difficultyGrowthMultiplier, nameof(difficultyGrowthMultiplier));
             ValidateFiniteAtLeastOne(floorTimeExtensionMultiplier, nameof(floorTimeExtensionMultiplier));
-            ValidateGradeScores(
-                sGradeBaseScore,
-                aGradeBaseScore,
-                bGradeBaseScore,
-                cGradeBaseScore,
-                maximumTimeBonus);
+            ValidateNonNegative(clearScore, nameof(clearScore));
+            ValidateTimeScores(sTimeScore, aTimeScore, bTimeScore, cTimeScore, overLimitTimeScore);
             ValidateNonNegative(normalKillScore, nameof(normalKillScore));
-            ValidateNonNegative(eliteKillBonus, nameof(eliteKillBonus));
-            ValidateNonNegative(bossKillBonus, nameof(bossKillBonus));
-
-            if (floorPriorityUnit <= 0L)
-            {
-                throw new ArgumentOutOfRangeException(nameof(floorPriorityUnit), "Floor priority unit must be positive.");
-            }
-
-            if (subordinateScoreCap < 0L || subordinateScoreCap >= floorPriorityUnit)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(subordinateScoreCap),
-                    "Subordinate score cap must be non-negative and lower than the floor priority unit.");
-            }
+            ValidateNonNegative(eliteKillScore, nameof(eliteKillScore));
+            ValidateNonNegative(bossKillScore, nameof(bossKillScore));
+            ValidateNonNegative(floorScoreMultiplierStepPercent, nameof(floorScoreMultiplierStepPercent));
 
             _authoredFloorThresholds = (FloorTimeThresholds[])authoredFloorThresholds.Clone();
             DifficultyGrowthMultiplier = difficultyGrowthMultiplier;
             FloorTimeExtensionMultiplier = floorTimeExtensionMultiplier;
-            SGradeBaseScore = sGradeBaseScore;
-            AGradeBaseScore = aGradeBaseScore;
-            BGradeBaseScore = bGradeBaseScore;
-            CGradeBaseScore = cGradeBaseScore;
-            MaximumTimeBonus = maximumTimeBonus;
+            ClearScore = clearScore;
+            STimeScore = sTimeScore;
+            ATimeScore = aTimeScore;
+            BTimeScore = bTimeScore;
+            CTimeScore = cTimeScore;
+            OverLimitTimeScore = overLimitTimeScore;
             NormalKillScore = normalKillScore;
-            EliteKillBonus = eliteKillBonus;
-            BossKillBonus = bossKillBonus;
-            FloorPriorityUnit = floorPriorityUnit;
-            SubordinateScoreCap = subordinateScoreCap;
+            EliteKillScore = eliteKillScore;
+            BossKillScore = bossKillScore;
+            FloorScoreMultiplierStepPercent = floorScoreMultiplierStepPercent;
         }
 
         public double DifficultyGrowthMultiplier { get; }
         public double FloorTimeExtensionMultiplier { get; }
-        public long SGradeBaseScore { get; }
-        public long AGradeBaseScore { get; }
-        public long BGradeBaseScore { get; }
-        public long CGradeBaseScore { get; }
-        public long MaximumTimeBonus { get; }
+        public long ClearScore { get; }
+        public long STimeScore { get; }
+        public long ATimeScore { get; }
+        public long BTimeScore { get; }
+        public long CTimeScore { get; }
+        public long OverLimitTimeScore { get; }
         public long NormalKillScore { get; }
-        public long EliteKillBonus { get; }
-        public long BossKillBonus { get; }
-        public long FloorPriorityUnit { get; }
-        public long SubordinateScoreCap { get; }
+        public long EliteKillScore { get; }
+        public long BossKillScore { get; }
+        public long FloorScoreMultiplierStepPercent { get; }
 
         public FloorTimeThresholds GetFloorTimeThresholds(int floor)
         {
@@ -160,18 +146,20 @@ namespace Game.GameFlow
                 ScaleAndRoundThreshold(source.CSeconds, multiplier));
         }
 
-        public long GetGradeBaseScore(FloorGrade grade)
+        public long GetTimeScore(FloorGrade grade)
         {
             switch (grade)
             {
                 case FloorGrade.S:
-                    return SGradeBaseScore;
+                    return STimeScore;
                 case FloorGrade.A:
-                    return AGradeBaseScore;
+                    return ATimeScore;
                 case FloorGrade.B:
-                    return BGradeBaseScore;
+                    return BTimeScore;
                 case FloorGrade.C:
-                    return CGradeBaseScore;
+                    return CTimeScore;
+                case FloorGrade.OverLimit:
+                    return OverLimitTimeScore;
                 default:
                     return 0L;
             }
@@ -182,22 +170,22 @@ namespace Game.GameFlow
             return new EndlessRunBalance(
                 new[]
                 {
-                    new FloorTimeThresholds(180d, 240d, 300d, 420d),
-                    new FloorTimeThresholds(240d, 330d, 420d, 540d),
-                    new FloorTimeThresholds(300d, 420d, 540d, 720d)
+                    new FloorTimeThresholds(300d, 480d, 720d, 900d),
+                    new FloorTimeThresholds(420d, 660d, 960d, 1200d),
+                    new FloorTimeThresholds(540d, 840d, 1200d, 1620d)
                 },
                 DefaultDifficultyGrowthMultiplier,
                 DefaultFloorTimeExtensionMultiplier,
-                10000L,
-                7500L,
-                5000L,
-                2500L,
-                2499L,
+                500L,
+                250L,
+                200L,
+                150L,
                 100L,
-                400L,
-                1900L,
-                1000000L,
-                999999L);
+                50L,
+                2L,
+                6L,
+                20L,
+                5L);
         }
 
         private static void ValidateThresholds(FloorTimeThresholds[] thresholds)
@@ -225,27 +213,20 @@ namespace Game.GameFlow
             }
         }
 
-        private static void ValidateGradeScores(
+        private static void ValidateTimeScores(
             long sScore,
             long aScore,
             long bScore,
             long cScore,
-            long maximumTimeBonus)
+            long overLimitScore)
         {
-            ValidateNonNegative(cScore, nameof(cScore));
-            if (sScore <= aScore || aScore <= bScore || bScore <= cScore)
+            ValidateNonNegative(overLimitScore, nameof(overLimitScore));
+            if (sScore <= aScore
+                || aScore <= bScore
+                || bScore <= cScore
+                || cScore <= overLimitScore)
             {
-                throw new ArgumentException("Grade base scores must be ordered S > A > B > C.");
-            }
-
-            if (maximumTimeBonus < 0L
-                || maximumTimeBonus > sScore - aScore
-                || maximumTimeBonus > aScore - bScore
-                || maximumTimeBonus > bScore - cScore)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(maximumTimeBonus),
-                    "Maximum time bonus cannot exceed an adjacent grade base-score gap.");
+                throw new ArgumentException("Time scores must be ordered S > A > B > C > over-limit.");
             }
         }
 

@@ -22,16 +22,25 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void TryCreateBalance_DefaultSettings_CreateImmutableSnapshot()
+        public void TryCreateBalance_DefaultSettings_CreateApprovedScoreSnapshot()
         {
             bool created = _settings.TryCreateBalance(out EndlessRunBalance balance, out string error);
 
             Assert.That(created, Is.True, error);
             Assert.That(balance.GetFloorTimeThresholds(1),
-                Is.EqualTo(new FloorTimeThresholds(180d, 240d, 300d, 420d)));
+                Is.EqualTo(new FloorTimeThresholds(300d, 480d, 720d, 900d)));
             Assert.That(balance.GetFloorTimeThresholds(4),
-                Is.EqualTo(new FloorTimeThresholds(330d, 462d, 594d, 792d)));
-            Assert.That(balance.MaximumTimeBonus, Is.EqualTo(2499L));
+                Is.EqualTo(new FloorTimeThresholds(594d, 924d, 1320d, 1782d)));
+            Assert.That(balance.ClearScore, Is.EqualTo(500L));
+            Assert.That(balance.STimeScore, Is.EqualTo(250L));
+            Assert.That(balance.ATimeScore, Is.EqualTo(200L));
+            Assert.That(balance.BTimeScore, Is.EqualTo(150L));
+            Assert.That(balance.CTimeScore, Is.EqualTo(100L));
+            Assert.That(balance.OverLimitTimeScore, Is.EqualTo(50L));
+            Assert.That(balance.NormalKillScore, Is.EqualTo(2L));
+            Assert.That(balance.EliteKillScore, Is.EqualTo(6L));
+            Assert.That(balance.BossKillScore, Is.EqualTo(20L));
+            Assert.That(balance.FloorScoreMultiplierStepPercent, Is.EqualTo(5L));
         }
 
         [Test]
@@ -47,27 +56,15 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void TryCreateBalance_TimeBonusReachesNextGradeBand_IsAllowed()
+        public void TryCreateBalance_TimeScoresOutOfOrder_FailsClosed()
         {
-            SetPrivateField("_maximumTimeBonus", 2500L);
-
-            bool created = _settings.TryCreateBalance(out EndlessRunBalance balance, out string error);
-
-            Assert.That(created, Is.True, error);
-            Assert.That(balance, Is.Not.Null);
-            Assert.That(balance.MaximumTimeBonus, Is.EqualTo(2500L));
-        }
-
-        [Test]
-        public void TryCreateBalance_TimeBonusExceedsNextGradeBand_FailsClosed()
-        {
-            SetPrivateField("_maximumTimeBonus", 2501L);
+            SetPrivateField("_bTimeScore", 201L);
 
             bool created = _settings.TryCreateBalance(out EndlessRunBalance balance, out string error);
 
             Assert.That(created, Is.False);
             Assert.That(balance, Is.Null);
-            Assert.That(error, Does.Contain("time bonus"));
+            Assert.That(error, Does.Contain("ordered"));
         }
 
         private void SetPrivateField(string fieldName, object value)

@@ -20,10 +20,22 @@ namespace Game.UI
 
             if (_floorText != null) _floorText.text = $"{record.Floor}층";
             if (_timeText != null) _timeText.text = FormatTime(record.CompletionSeconds);
-            if (_gradeText != null) _gradeText.text = record.Grade == FloorGrade.None ? "등급 없음" : record.Grade.ToString();
+            if (_gradeText != null)
+            {
+                _gradeText.text = !record.IsCompleted
+                    ? "미완료"
+                    : record.Grade == FloorGrade.OverLimit
+                        ? "시간 초과"
+                        : record.Grade.ToString();
+            }
+
             if (_scoreText != null)
             {
-                _scoreText.text = $"{record.GradeBaseScore:N0} + {record.TimeBonusScore:N0} = {record.TotalTimeScore:N0}";
+                RunKillStatistics kills = record.KillStatistics;
+                _scoreText.text =
+                    $"({record.ClearScore:N0} + 처치 {record.KillScore.TotalScore:N0}"
+                    + $"(일반 {kills.NormalKills}/엘리트 {kills.EliteKills}/보스 {kills.BossKills})"
+                    + $" + 시간 {record.TimeScore:N0}) ×{record.Multiplier:0.00} = {record.FinalScore:N0}";
             }
         }
 

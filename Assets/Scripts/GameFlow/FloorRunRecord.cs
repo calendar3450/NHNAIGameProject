@@ -4,12 +4,17 @@ namespace Game.GameFlow
 {
     public sealed class FloorRunRecord
     {
-        public FloorRunRecord(
+        internal FloorRunRecord(
             int floor,
+            bool isCompleted,
             double completionSeconds,
             FloorGrade grade,
-            long gradeBaseScore,
-            long timeBonusScore)
+            RunKillStatistics killStatistics,
+            long clearScore,
+            KillScoreBreakdown killScore,
+            long timeScore,
+            long multiplierPercent,
+            long finalScore)
         {
             if (floor <= 0)
             {
@@ -28,29 +33,47 @@ namespace Game.GameFlow
                 throw new ArgumentOutOfRangeException(nameof(grade));
             }
 
-            if (gradeBaseScore < 0L || timeBonusScore < 0L)
+            if (clearScore < 0L || timeScore < 0L || multiplierPercent < 100L || finalScore < 0L)
             {
-                throw new ArgumentOutOfRangeException(nameof(gradeBaseScore), "Floor score components cannot be negative.");
+                throw new ArgumentOutOfRangeException(nameof(clearScore));
             }
 
-            if (grade == FloorGrade.None && (gradeBaseScore != 0L || timeBonusScore != 0L))
+            if (isCompleted && grade == FloorGrade.None)
             {
-                throw new ArgumentException("An ungraded completed floor must have zero time score.", nameof(grade));
+                throw new ArgumentException("A completed floor requires a time grade.", nameof(grade));
+            }
+
+            if (!isCompleted && (grade != FloorGrade.None || clearScore != 0L || timeScore != 0L))
+            {
+                throw new ArgumentException("An incomplete floor cannot award clear or time score.", nameof(isCompleted));
             }
 
             Floor = floor;
+            IsCompleted = isCompleted;
             CompletionSeconds = completionSeconds;
             Grade = grade;
-            GradeBaseScore = gradeBaseScore;
-            TimeBonusScore = timeBonusScore;
-            TotalTimeScore = RunScoreCalculator.SaturatingAdd(gradeBaseScore, timeBonusScore);
+            KillStatistics = killStatistics;
+            ClearScore = clearScore;
+            KillScore = killScore;
+            TimeScore = timeScore;
+            RawScore = RunScoreCalculator.SaturatingAdd(
+                RunScoreCalculator.SaturatingAdd(clearScore, killScore.TotalScore),
+                timeScore);
+            MultiplierPercent = multiplierPercent;
+            FinalScore = finalScore;
         }
 
         public int Floor { get; }
+        public bool IsCompleted { get; }
         public double CompletionSeconds { get; }
         public FloorGrade Grade { get; }
-        public long GradeBaseScore { get; }
-        public long TimeBonusScore { get; }
-        public long TotalTimeScore { get; }
+        public RunKillStatistics KillStatistics { get; }
+        public long ClearScore { get; }
+        public KillScoreBreakdown KillScore { get; }
+        public long TimeScore { get; }
+        public long RawScore { get; }
+        public long MultiplierPercent { get; }
+        public long FinalScore { get; }
+        public double Multiplier => MultiplierPercent / 100d;
     }
 }
