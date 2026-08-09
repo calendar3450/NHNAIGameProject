@@ -57,7 +57,7 @@ namespace Game.GameFlow
             if (!_hasActiveFloor
                 || !_isTransitionSuspended
                 || runGeneration != _runGeneration
-                || nextFloor <= 1
+                || nextFloor <= 0
                 || nextFloor != _currentFloor + 1)
             {
                 return false;
@@ -114,7 +114,7 @@ namespace Game.GameFlow
                 throw new ArgumentOutOfRangeException(nameof(runGeneration));
             }
 
-            if (floor <= 0)
+            if (floor < 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(floor));
             }

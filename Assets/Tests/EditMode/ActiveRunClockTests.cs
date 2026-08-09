@@ -45,6 +45,19 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void TutorialFloorZero_CanTransitionToFirstDungeonFloor()
+        {
+            Assert.That(_clock.TryBeginFirstPlayableFloor(10L, 0), Is.True);
+            Assert.That(_clock.TrySuspendForTransition(10L, 0), Is.True);
+
+            bool entered = _clock.TryEnterNextPlayableFloor(10L, 1, out double completedSeconds);
+
+            Assert.That(entered, Is.True);
+            Assert.That(completedSeconds, Is.Zero);
+            Assert.That(_clock.CurrentFloor, Is.EqualTo(1));
+        }
+
+        [Test]
         public void DuplicatePlayableFloorCommit_IsIdempotent()
         {
             Assert.That(_clock.TryBeginFirstPlayableFloor(10L, 1), Is.True);

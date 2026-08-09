@@ -12,6 +12,9 @@ namespace Game.GameFlow.ProceduralLevel
         public bool IsVisible { get; private set; }
         public bool IsErrorVisible { get; private set; }
         public string ErrorMessage { get; private set; }
+        public bool ShouldRender => IsVisible
+            && (IsErrorVisible
+                || FloorTransitionPresenter.Instance?.IsTravelTransitionActive != true);
 
         public void Show()
         {
@@ -39,7 +42,7 @@ namespace Game.GameFlow.ProceduralLevel
 
         private void OnGUI()
         {
-            if (!IsVisible)
+            if (!ShouldRender)
             {
                 return;
             }

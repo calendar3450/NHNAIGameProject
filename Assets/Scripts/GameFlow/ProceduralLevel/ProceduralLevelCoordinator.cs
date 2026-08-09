@@ -237,9 +237,11 @@ namespace Game.GameFlow.ProceduralLevel
                 _lastFailedSeed = null;
                 _lastGenerationError = null;
                 RestoreGenerationPresentation();
+                FloorTransitionPresenter.Instance?.NotifyFloorReady(RunProgress.CurrentFloor);
             }
             else
             {
+                FloorTransitionPresenter.Instance?.CancelForGenerationError();
                 PresentGenerationError(
                     seed,
                     failureDiagnostic ?? "Prepared floor could not be committed. See Console for details.");

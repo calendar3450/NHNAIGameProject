@@ -497,6 +497,32 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void TutorialFloorZero_TransitionsToFloorOneWithoutScoreContribution()
+        {
+            long generation = RunProgress.CurrentRunGeneration;
+            var tutorialEnemy = new EnemyState("tutorial", 10);
+
+            Assert.That(RunProgress.TryBeginTutorialFloor(generation), Is.True);
+            Assert.That(RunProgress.CurrentFloor, Is.Zero);
+            Assert.That(RunProgress.ScaleEnemyHealth(30), Is.EqualTo(30));
+            Assert.That(RunProgress.ScaleEnemyDirectDamage(8), Is.EqualTo(8));
+            Assert.That(RunProgress.TryCommitPlayableFloor(generation, 0), Is.True);
+            Assert.That(
+                RunProgress.TryRecordEnemyKill(
+                    generation,
+                    0,
+                    tutorialEnemy,
+                    RunEnemyScoreClass.Normal),
+                Is.False);
+
+            Assert.That(RunProgress.TryCompleteCurrentFloor(generation, 0, null), Is.True);
+            Assert.That(RunProgress.CurrentFloor, Is.EqualTo(1));
+            Assert.That(RunProgress.TryCommitPlayableFloor(generation, 1), Is.True);
+            Assert.That(RunProgress.CompletedFloorRecords, Is.Empty);
+            Assert.That(RunProgress.KillStatistics, Is.EqualTo(new RunKillStatistics(0, 0, 0)));
+        }
+
+        [Test]
         public void CompleteCurrentFloor_DuplicateAndStaleRequestsDoNotAdvance()
         {
             long generation = RunProgress.CurrentRunGeneration;
