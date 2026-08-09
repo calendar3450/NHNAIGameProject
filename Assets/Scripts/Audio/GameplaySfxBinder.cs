@@ -21,6 +21,7 @@ namespace Game.Audio
         private AudioSource _flameLoop;
         private float _lastFlameShotTime;
         private bool _wasDashing;
+        private bool _wasReloading;
 
         private void OnEnable()
         {
@@ -77,6 +78,7 @@ namespace Game.Audio
             }
 
             _wasDashing = false;
+            _wasReloading = false;
             if (_battle == null)
             {
                 return;
@@ -108,6 +110,16 @@ namespace Game.Audio
             }
 
             _wasDashing = isDashing;
+
+            // 재장전 시작 감지 — 무기 교체 시 WeaponRuntime 인스턴스가 통째로 바뀌므로
+            // 이벤트 재구독 대신 대시와 같은 상승 에지 폴링으로 처리한다
+            bool isReloading = _battle.Player.Weapon != null && _battle.Player.Weapon.IsReloading;
+            if (isReloading && !_wasReloading)
+            {
+                SfxPlayer.Play(SfxIds.Reload);
+            }
+
+            _wasReloading = isReloading;
 
             // 화염방사기 루프 정지: 발사 쿨다운 초과(탄약 소진·조준 해제) 또는 월드 정지.
             // 발사 간격은 scaled 시간으로 일정하므로 불릿 타임에서도 타임아웃이 유효하다.

@@ -28,6 +28,7 @@ namespace Game.EditorTools
             float Cooldown, bool Loop)[] Sounds =
         {
             ("pistol_shot", 0.45f, 0.92f, 1.08f, 0.04f, false),
+            ("reload", 0.4f, 0.97f, 1.03f, 0.3f, false),
             ("flamethrower_loop", 0.4f, 0.97f, 1.03f, 0f, true),
             ("enemy_hit", 0.3f, 0.9f, 1.1f, 0.04f, false),
             ("player_hurt", 0.3f, 0.95f, 1.05f, 0.2f, false),
