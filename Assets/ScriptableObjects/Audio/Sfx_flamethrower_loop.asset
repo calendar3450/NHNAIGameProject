@@ -15,7 +15,7 @@ MonoBehaviour:
   Id: flamethrower_loop
   Clips:
   - {fileID: 8300000, guid: ca1caa3ffde4b364884b18e2c6f648d6, type: 3}
-  Volume: 0.8
+  Volume: 0.4
   PitchMin: 0.97
   PitchMax: 1.03
   Cooldown: 0

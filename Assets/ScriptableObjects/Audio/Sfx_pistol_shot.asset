@@ -15,7 +15,7 @@ MonoBehaviour:
   Id: pistol_shot
   Clips:
   - {fileID: 8300000, guid: 443f444aea353334a9e99a3424b076cf, type: 3}
-  Volume: 0.9
+  Volume: 0.45
   PitchMin: 0.92
   PitchMax: 1.08
   Cooldown: 0.04
