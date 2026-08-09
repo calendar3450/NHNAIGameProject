@@ -15,6 +15,9 @@ namespace Game.Audio
         [Tooltip("트랙 전환 기본 페이드 시간(초)")]
         [SerializeField, Min(0.01f)] private float _defaultFadeSeconds = 1.5f;
 
+        [Tooltip("BGM 최대 볼륨 — SFX 대비 밸런스를 위해 낮춰 잡는다")]
+        [SerializeField, Range(0f, 1f)] private float _maxVolume = 0.5f;
+
         private static BgmPlayer s_instance;
 
         private AudioSource[] _sources;
@@ -55,7 +58,7 @@ namespace Game.Audio
             for (int i = 0; i < 2; i++)
             {
                 AudioSource source = _sources[i];
-                float target = i == _active && source.clip != null ? 1f : 0f;
+                float target = i == _active && source.clip != null ? _maxVolume : 0f;
                 source.volume = Mathf.MoveTowards(source.volume, target, delta);
                 if (i != _active && source.volume <= 0f && source.isPlaying)
                 {
