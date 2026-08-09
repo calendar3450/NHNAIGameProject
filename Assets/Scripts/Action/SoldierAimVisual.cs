@@ -24,6 +24,9 @@ namespace Game.ActionMode
 
             [Tooltip("총구 위치 (GunPivot 로컬) — 발사점·총구 화염이 여기에 붙는다")]
             public Vector2 MuzzleOffset;
+
+            [Tooltip("위쪽 조준 시에도 항상 몸 앞에 그린다 — 권총처럼 짧아서 어깨 뒤 연출에 통째로 가려지는 무기용")]
+            public bool AlwaysInFront;
         }
 
         private const float FramesPerSecond = 6f;
@@ -95,6 +98,7 @@ namespace Game.ActionMode
         private int _gunSortingOrder;
         private float _flashElapsed = float.MaxValue;   // MaxValue = 비활성
         private Vector2 _gripOffset;                    // 현재 무기의 기본 그립 위치 (당김 모션의 기준)
+        private bool _gunAlwaysInFront;                 // 현재 무기의 어깨 뒤 연출 제외 여부
         private float _recoilDistance;                  // 현재 반동 밀림 거리 — 0으로 지수 감쇠
         private bool _magazineEjectedThisReload;
         private SpriteRenderer _magazineDebris;
@@ -287,7 +291,9 @@ namespace Game.ActionMode
             _gunPivot.localScale = new Vector3(1f, mirrored ? -1f : 1f, 1f);
 
             // 위쪽 조준이면 총이 어깨 뒤로 들어간다. (-2로 내려 화염(+1)도 몸 뒤에 머물게 한다)
-            bool gunBehindBody = angle > 30f && angle < 150f;
+            // 단 권총처럼 짧은 무기(AlwaysInFront)는 몸에 통째로 가려지므로 연출에서 제외한다.
+            bool gunBehindBody =
+                !_gunAlwaysInFront && angle > 30f && angle < 150f;
             _gunSortingOrder = _bodySortingOrder + (gunBehindBody ? -2 : 1);
             _gunRenderer.sortingOrder = _gunSortingOrder;
         }
@@ -583,6 +589,7 @@ namespace Game.ActionMode
             _weaponIndex = index;
             WeaponVisual weapon = _weapons[_weaponIndex];
             _gunRenderer.sprite = weapon.Sprite;
+            _gunAlwaysInFront = weapon.AlwaysInFront;
             _gripOffset = weapon.GripOffset;
             _gunRenderer.transform.localPosition = weapon.GripOffset;
             if (_muzzleFlashRenderer != null)

@@ -159,12 +159,6 @@ namespace Game.Audio
 
         private void HandleWeaponChanged(string weaponId)
         {
-            // 전투 시작 직후 기본 무기 장착 이벤트는 획득음이 아니다 — 초반 1초는 무시
-            if (Time.timeSinceLevelLoad > 1f)
-            {
-                SfxPlayer.Play(SfxIds.Pickup);
-            }
-
             if (_flameLoop != null)
             {
                 SfxPlayer.StopLoop(_flameLoop);

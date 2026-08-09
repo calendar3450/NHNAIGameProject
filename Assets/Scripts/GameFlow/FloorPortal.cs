@@ -25,6 +25,9 @@ namespace Game.GameFlow
         private RewardFlowController _proceduralRewardFlow;
         private bool _isOpen;
         private bool _isTransitioning;
+#if UNITY_EDITOR
+        private bool _editorValidationMode;
+#endif
 
         public bool IsOpen => _isOpen;
 
@@ -43,6 +46,12 @@ namespace Game.GameFlow
 
         private void Start()
         {
+#if UNITY_EDITOR
+            if (_editorValidationMode)
+            {
+                return;
+            }
+#endif
             if (_bossRoom == null && _proceduralRewardFlow == null)
             {
                 Debug.LogError("[FloorPortal] Boss room or procedural reward flow is not configured.", this);
@@ -120,7 +129,11 @@ namespace Game.GameFlow
             WeaponRuntime equippedRuntime = _battle != null && _battle.Player != null
                 ? _battle.Player.Weapon
                 : null;
-            RunProgress.AdvanceFloor(
+            long runGeneration = RunProgress.CurrentRunGeneration;
+            int completedFloor = RunProgress.CurrentFloor;
+            if (!RunProgress.TryCompleteCurrentFloor(
+                runGeneration,
+                completedFloor,
                 _cardDuel != null && _cardDuel.PlayerDeck != null
                     ? _cardDuel.PlayerDeck.Cards
                     : null,
@@ -129,8 +142,46 @@ namespace Game.GameFlow
                 weapons?.EquippedWeaponId,
                 equippedRuntime?.CurrentMagazineAmmo,
                 equippedRuntime?.CurrentReserveAmmo,
-                _cardDuel != null ? _cardDuel.SelectedDeckProfileId : null);
-            Debug.Log($"[FloorPortal] Floor {RunProgress.CurrentFloor - 1} completed — advancing to floor {RunProgress.CurrentFloor}.");
+                _cardDuel != null ? _cardDuel.SelectedDeckProfileId : null))
+            {
+                _isTransitioning = false;
+                Debug.LogError(
+                    $"[FloorPortal] Floor {completedFloor} transition was rejected for run {runGeneration}.",
+                    this);
+                return;
+            }
+
+            Debug.Log($"[FloorPortal] Floor {completedFloor} completed — advancing to floor {RunProgress.CurrentFloor}.");
+            if (FloorTransitionPresenter.Instance != null
+                && FloorTransitionPresenter.Instance.TryBeginPortalTransition(ReloadNextScene))
+            {
+                return;
+            }
+
+            ReloadNextScene();
+        }
+
+#if UNITY_EDITOR
+        public void ConfigureForEditorValidation()
+        {
+            _editorValidationMode = true;
+            enabled = true;
+            SetOpen(false);
+        }
+
+        public void OpenForEditorValidation()
+        {
+            if (!_editorValidationMode)
+            {
+                throw new System.InvalidOperationException("Editor validation mode is not configured.");
+            }
+
+            SetOpen(true);
+        }
+#endif
+
+        private void ReloadNextScene()
+        {
             if (string.IsNullOrEmpty(_nextSceneName))
             {
                 SceneReloader.ReloadActiveScene();

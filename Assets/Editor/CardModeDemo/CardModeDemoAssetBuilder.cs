@@ -201,7 +201,12 @@ namespace Game.EditorTools
                         "enemy.ballista",
                         LoadSpriteFrame(
                             "Assets/Art/Sprites/Enemies/ballista_statue_idle_sheet.png",
-                            "ballista_statue_idle_0"))
+                            "ballista_statue_idle_0")),
+                    new EnemyCardViewCatalog.Entry(
+                        "boss.warlord",
+                        LoadSpriteFrame(
+                            "Assets/Art/Sprites/Enemies/boss_warlord_idle_sheet.png",
+                            "boss_warlord_idle_0"))
                 });
             EditorUtility.SetDirty(enemyCatalog);
 
@@ -215,7 +220,8 @@ namespace Game.EditorTools
                     new IntentPresentationCatalog.Entry(IntentPresentationKey.Defense, IntentPresentationCategory.Defense, LoadSprite(Root + "/Icons/icon_intent_defense.png")),
                     new IntentPresentationCatalog.Entry(IntentPresentationKey.Prepare, IntentPresentationCategory.Prepare, LoadSprite(Root + "/Icons/icon_intent_prepare.png")),
                     new IntentPresentationCatalog.Entry(IntentPresentationKey.Slow, IntentPresentationCategory.Slow, LoadSprite(Root + "/Icons/icon_intent_slow.png")),
-                    new IntentPresentationCatalog.Entry(IntentPresentationKey.Burn, IntentPresentationCategory.Burn, LoadSprite(Root + "/Icons/icon_intent_burn.png"))
+                    new IntentPresentationCatalog.Entry(IntentPresentationKey.Burn, IntentPresentationCategory.Burn, LoadSprite(Root + "/Icons/icon_intent_burn.png")),
+                    new IntentPresentationCatalog.Entry(IntentPresentationKey.ModeSeal, IntentPresentationCategory.ModeSeal, LoadSprite(Root + "/Icons/icon_intent_harmful.png"))
                 });
             EditorUtility.SetDirty(intentCatalog);
 

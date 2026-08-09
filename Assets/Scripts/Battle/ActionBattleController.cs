@@ -529,6 +529,15 @@ namespace Game.Battle
             }
         }
 
+        private void HandleClassifiedEnemyDied(EnemyState enemy, RunEnemyScoreClass scoreClass)
+        {
+            RunProgress.TryRecordEnemyKill(
+                RunProgress.CurrentRunGeneration,
+                RunProgress.CurrentFloor,
+                enemy,
+                scoreClass);
+        }
+
         private void HandleLegacyReinforcement()
         {
             if (_reinforcementSpawned)
@@ -611,7 +620,10 @@ namespace Game.Battle
                 }
 
                 int plannedReinforcementWaves = Math.Max(0, room.PlannedWaveCount - 1);
-                tracker = new RoomBattleTracker(batch.States, room.PlannedReinforcementEnemyCount);
+                tracker = new RoomBattleTracker(
+                    batch.States,
+                    room.PlannedReinforcementEnemyCount,
+                    room.RunEnemyScoreClass);
                 context = new BattleContext(_playerState, batch.States);
                 context.AttachBattleCompletionGate(tracker);
                 room.CommitActivation(batch);
@@ -648,7 +660,7 @@ namespace Game.Battle
                 _enemyProjectilePool,
                 this);
             Context = new BattleContext(_playerState, enemyStates);
-            _tracker = new RoomBattleTracker(enemyStates);
+            _tracker = new RoomBattleTracker(enemyStates, 0, room.RunEnemyScoreClass);
             _usesPreparedBatches = false;
             _reinforcementState = null;
             _reinforcementSpawned = false;
@@ -660,6 +672,7 @@ namespace Game.Battle
             Context.CurrentBattleMode = BattleMode.ActionMode;
             Context.GrantCardModeCooldownBypass();
             _tracker.OnEnemyDied += HandleTrackedEnemyDied;
+            _tracker.OnClassifiedEnemyDied += HandleClassifiedEnemyDied;
             _tracker.OnAllEnemiesDead += HandleRoomCleared;
             _reinforcementRetryElapsed = 0f;
             CaptureReinforcementPlayerCell();
@@ -1018,6 +1031,7 @@ namespace Game.Battle
 
             _defeatAnnounced = true;
             Context?.EvaluateBattleResult();
+            _tracker?.FlushDefeatedEnemiesForTerminalResult();
             LatchTerminalSimulation();
             ReleaseEncounterTracking();
 
@@ -1039,6 +1053,7 @@ namespace Game.Battle
             }
 
             _tracker.OnEnemyDied -= HandleTrackedEnemyDied;
+            _tracker.OnClassifiedEnemyDied -= HandleClassifiedEnemyDied;
             _tracker.OnAllEnemiesDead -= HandleRoomCleared;
             Context?.DetachBattleCompletionGate(_tracker);
             _tracker.Dispose();

@@ -5,11 +5,11 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 상태 | 구현 구조 반영 |
-| 버전 | 1.9.0 |
-| 최종 수정일 | 2026-08-08 19:30 KST |
+| 버전 | 2.0.0 |
+| 최종 수정일 | 2026-08-09 01:46 KST |
 | 관련 문서 | `COMBAT_RULES.md`, `GAME_STATE_FLOW.md`, `MVP_CARD_SPECIFICATION.md`, `DEVELOPMENT_PLAN.md`, `TEST_PLAN.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자 | 이서영 |
-| 필수 공유 대상 | 민정기 (액션 투사체 피해, 일반 조우 상태기·배치·꺾쇠 통합) |
+| 필수 공유 대상 | 민정기 (액션 투사체 피해, 보스 행동·탄막 불변, 일반 조우 통합) |
 
 ---
 
@@ -480,7 +480,7 @@ RunState
 - WeaponInventory
 - AcquiredRewards
 - RunStatistics
-- IsRunCompleted
+- IsDeathResultFinalized
 ```
 
 책임:
@@ -736,11 +736,13 @@ EnemyActionData
 ```text
 EnemyCardPatternData
 - Id
-- Steps[2..4]
+- Steps[2..5]
+- ResetCursorOnSuccessfulManualExit // 기본 false, 보스 전용 opt-in
 
 EnemyCardPatternStepData
 - Id
-- ActionType                 // Attack, Block, Prepare, ApplyStatus, AttackThenStatus
+- DisplayName               // 선택적 한국어 의도 이름
+- ActionType                 // Attack, Block, Prepare, ApplyStatus, AttackThenStatus, ModeSeal
 - DamagePerHit
 - HitCount
 - BlockAmount
@@ -748,7 +750,13 @@ EnemyCardPatternStepData
 - BlockCap
 - StatusEffectId
 - StatusAmount
+- ModeSealCardTurns          // ModeSeal 전용 양수 카드 적 행동 횟수
 ```
+
+공통 schema는 2~5단계를 표현하지만 콘텐츠별 경계는 별도로 검증한다. 일반
+적은 정확히 2~4단계이고 `boss.warlord`는 정확히 5단계다. `ModeSeal`은
+`ModeSealCardTurns > 0`만 가지고 피해, 타수, Block과 상태 필드는 비어야 한다.
+기존 직렬화 enum 값은 유지하고 `ModeSeal`은 마지막 새 값으로 추가한다.
 
 ## 9.5 `WeaponData`
 
@@ -1265,10 +1273,12 @@ MVP 상태 이상은 단위 시간과 중첩 기반으로 처리한다.
 ## 16.1 모드별 행동 데이터
 
 `EnemyActionData`와 `EnemyState.CurrentActionId`는 액션 행동·탄막과 액션
-진행만 소유한다. `EnemyCardPatternData`는 카드 전용 2~4단계 고정 순환을
+진행만 소유한다. `EnemyCardPatternData`는 카드 전용 2~5단계 고정 순환을
 소유하고 `EnemyState.CardPatternCursor`와 `CurrentCardActionId`는 적
-인스턴스별 카드 진행을 소유한다. 두 모드는 HP, Block, Slow와 Burn만
-공유하며 행동 데이터와 진행 위치는 공유하지 않는다.
+인스턴스별 카드 진행을 소유한다. 일반 적 콘텐츠는 이 공통 schema 안에서
+2~4단계를 유지한다. 두 모드는 HP, Block, Slow와 Burn만 공유하며 행동
+데이터와 진행 위치는 공유하지 않는다. 카드 값은 액션 `ActionList`,
+`EnemyActionData`, `BulletPattern`에 자동 동기화되지 않는다.
 
 ## 16.2 `EnemyPatternController`
 
@@ -2387,7 +2397,7 @@ Block 기반 피해는 카드 해결 시작 시 현재 Block을 스냅샷한다.
 
 ---
 
-## 35. 일반 적 카드 패턴 구현 소유권
+## 35. 카드 패턴 구현 소유권
 
 ### 35.1 카드 패턴 검증과 런타임
 
@@ -2396,6 +2406,11 @@ Block 기반 피해는 카드 해결 시작 시 현재 Block을 스냅샷한다.
 Slow/Burn 허용 상태와 복합 순서를 검증한다. `EnemyCardPatternRuntime`은
 `EnemyState.CardPatternCursor`를 읽고 현재 단계를 제공하되 커서를 직접
 전진시키지 않는다. 성공한 적 행동 transaction만 커서를 한 번 전진시킨다.
+
+Validator의 generic 길이 범위는 2~5다. 일반 적 콘텐츠 검증은 정확히
+2~4단계, `boss.warlord` 콘텐츠 검증은 정확히 5단계를 추가로 요구한다.
+`ModeSeal`은 양수 duration과 비적용 필드 없음, 공격 단계는 seal 필드 없음이
+필수다. `ResetCursorOnSuccessfulManualExit`은 기본 false이며 보스 패턴만 true다.
 
 ### 35.2 Block 전투 수명 소유권
 
@@ -2424,6 +2439,13 @@ snapshot 복제본에서 하나의 결과로 계획한다. 검증이 끝난 결�
 행동이 바꾼 상태, 반응, 커서와 완료 수만 복원하며 이미 확정된 카드 사용과
 플레이어 행동 창 결과는 유지한다.
 
+카드 행동 봉인은 `BattleContext` snapshot에 포함한다. 성공한 적 행동은 기존
+카드 봉인을 먼저 1회 tick하고, 현재 단계가 `ModeSeal`이면 같은 commit
+후처리에서 새 `ModeSealCardTurns`를 활성화한다. `EnemyCardActionResolver`는
+`ModeSeal`을 피해·Block·상태 없는 결과로만 해석하고 공유 봉인을 직접
+변경하지 않는다. 계산·commit 실패는 봉인 snapshot, 커서, 현재 카드 행동과
+완료 행동 수를 함께 복원한다.
+
 ### 35.4 의도 forecast와 HUD
 
 `EnemyIntentForecast`는 카드 행동 resolver와 같은 순수 계산 정책을
@@ -2433,6 +2455,14 @@ snapshot 복제본에서 하나의 결과로 계획한다. 검증이 끝난 결�
 복합 해결 순서를 제공한다. Presenter는 forecast를 표시만 하고 전투 상태를
 변경하지 않는다.
 
+보스 단계의 선택적 `DisplayName`은 전용 한 줄 TMP 레이블에, forecast 값은
+별도 한 줄 값 레이블에 표시한다. `ModeSeal`은 이름 `모드 전환 봉인`, 값
+`2턴`, tooltip `2회의 적 행동 동안 액션 모드 전환을 봉인합니다.`와
+`Assets/Art/UI/CardMode/Icons/icon_intent_harmful.png`를 명시적으로 해석한다.
+활성 봉인의 복귀 사유 formatter는 `모드 전환 봉인 · N턴`을 반환하고 0이면
+기존 복귀 formatter로 위임한다. 보스 초상화나 봉인 icon 누락은 fallback이
+아니라 콘텐츠 검증 오류다.
+
 ### 35.5 콘텐츠 Builder와 Scene 경계
 
 `NormalEnemyCardPatternContentBuilder`는
@@ -2440,6 +2470,15 @@ snapshot 복제본에서 하나의 결과로 계획한다. 검증이 끝난 결�
 `EnemyData.CardPattern` 참조와 승인된 세 HP 변경을 멱등 생성·갱신한다.
 기존 액션 `ActionList`, 탄막 asset과 액션 적 builder는 변경하지 않는다.
 Scene, ScriptableObject와 `.meta`는 Unity Editor 결과만 사용한다.
+
+보스 카드 콘텐츠 authoring은 `card-pattern.boss-warlord`,
+`EnemyData.CardPattern`과 카드 UI catalog만 생성·갱신한다. 기존
+`BossWarlordContentBuilder.Build()`를 재실행하거나 HP, 액션 `ActionList`, 세
+`EnemyActionData`, `BulletPattern`, 이동, prefab과 `BossModeSealCaster`를
+다시 쓰지 않는다. 카드 행동의 봉인은 카드 턴 commit이 소유하고, 선택 대상
+사망·자동 복귀·전투 종료 정리가 카드 소유 봉인만 제거한다. 성공한 보스
+수동 복귀 commit만 선택 대상 정리 전에 커서와 `CurrentCardActionId`를
+1단계로 초기화하며 실패·자동·terminal 경로와 일반 적은 초기화하지 않는다.
 
 실제 새 런과 `Game.unity`는 `deck.starter.common` 고정 10장을 사용한다.
 `deck.starter.block`과 `deck.starter.burn`의 14장 프로필 및
@@ -2632,8 +2671,9 @@ runtime profile·prefab map을 파생하며 누락·중복·잘못된 연결은 
 저장하는 독립 메뉴 경로는 제공하지 않는다.
 
 현재 층 완료는 Boss 보상 완료 뒤 `FloorPortal` 활성화, 플레이어 진입,
-`RunProgress.AdvanceFloor()` 정확히 1회, `Game.unity` 단일 reload, 다음 절차 층 생성 순서다.
-이 경로에 `GameClear` 상태를 추가하지 않는다. 이후 무한 층 확장은 후속 작업이며 현재
+`RunProgress.TryCompleteCurrentFloor()`의 pending 완료·carry·층 증가 원자적 커밋,
+`Game.unity` 단일 reload, 다음 플레이 가능 층 commit 순서다. 다음 층 commit이 이전 층
+활성 시간·등급·점수를 확정하고 새 층 clock을 시작한다. `GameClear` 없이 사망 전까지 반복하며
 공유 체력·덱·런 진행 소유권을 바꾸지 않는다.
 
 ## 38. 카드 제거 보상 소유권과 원자성
@@ -2644,10 +2684,21 @@ runtime profile·prefab map을 파생하며 누락·중복·잘못된 연결은 
 - `RunProgress`의 보상 transaction gate가 제거와 완료를 하나의 원자적 command로 처리한다. 취소·기술 실패·stale 입력은 변경 없이 같은 후보를 복원하고, 중복 입력·콜백은 exactly-once guard로 거절한다.
 - `BasicAttackCardCatalog`의 공식 매핑은 sniper/rifle/flamethrower/shotgun/grenade_launcher/handgun 6종이다. `weapon.pistol`과 `card.basic_attack.pistol`은 폐기하며, null/blank weapon ID만 `weapon.sniper`로 복구한다.
 
-## 39. 변경 이력
+## 39. 무한 런 소유권
+
+- `Game.unity`의 얇은 flow adapter가 `EndlessRunBalanceSettings`를 검증해 새 런 동안 고정된 불변 balance snapshot을 `RunProgress`에 설치하고 활성 clock tick만 위임한다. 누락·오류 설정은 적 생성과 피해 계산 전에 fail-closed한다.
+- `RunProgress`는 generation·현재 층·pending 완료·완료 층 기록·처치 통계·사망 결과의 단일 권위다. UI와 PlayerPrefs adapter는 스냅샷을 소비할 뿐 원장을 직접 변경하지 않는다.
+- `ProceduralLevelCoordinator`는 다음 플레이 가능 층 commit, `FloorPortal`은 층 완료 transaction, `RoomBattleTracker`는 `EnemyState` 참조 기반 분류 처치, `GameOverFlowController`는 사망 결과 봉인, `PauseMenuController`는 무점수 포기만 발행한다.
+- 적 최대 HP, 액션·보스·카드 직접 피해와 카드 intent는 공통 `EndlessEnemyScalingPolicy`를 사용한다. 상태 피해는 이 정책을 사용하지 않는다.
+- 로컬 최고 총점과 최고 도달 층은 독립 값이지만 하나의 versioned PlayerPrefs payload로 저장하며 Set/Save 뒤 즉시 read-back 일치까지를 저장 성공으로 본다. `ResetRun`은 이 payload를 지우지 않는다.
+
+## 40. 변경 이력
 
 | 버전 | 날짜 | 변경 내용 | 작성자 |
 |---|---|---|---|
+| 2.0.0 | 2026-08-09 01:46 KST | 무한 런 composition root, 런 원장·층 transaction·공통 배율·사망 봉인·단일 최고 기록 payload 소유권 반영 | 이서영 |
+| 1.9.1 | 2026-08-09 00:50 KST | 보스 카드 패턴·봉인 구조와 최신 카드 피해·화상 계산 구조 변경 이력의 병합 정합 | 이서영 |
+| 1.9.0 | 2026-08-08 16:10 KST | 카드 패턴 공통 2~5·일반 2~4 schema, `ModeSeal` transaction·정리 소유권, 보스 수동 복귀 초기화와 HUD·액션 데이터 격리 계약 추가 | 이서영 |
 | 1.9.0 | 2026-08-08 19:30 KST | `FinalDamageMultiplier`와 공용 직접 피해 계산 소유권, 단계별 내림·호환 규칙, 화상 중첩당 3 피해와 효과 기반 설명 책임 동기화 | 이서영 |
 | 1.8.1 | 2026-08-08 14:14 KST | 미니맵 presentation 구조와 Temple 내부 장애물 콘셉트·전체 벽 identity 구조의 병합 정합 | 이서영 |
 | 1.8.0 | 2026-08-08 12:41 KST | 내부 장애물별 Basic·Crack·Moss 콘셉트 소유권, 전체 벽 identity 투영과 North Collapsed·South LargeHole 적격성 반영 | 이서영 |

@@ -320,6 +320,15 @@ namespace Game.Tests.PlayMode
                 () => true);
             Assert.That(hud.ActionModeDisabledReason, Is.EqualTo("전환이 잠겨 있습니다"));
 
+            context.ActivateModeSeal(cardTurnDuration: 2);
+            hud.ConfigureActionModeReturn(
+                new BattleModePolicy(20f, 3, 3),
+                () => true);
+            Assert.That(
+                hud.ActionModeDisabledReason,
+                Is.EqualTo("모드 전환 봉인 · 2턴"));
+            Assert.That(requirement.text, Is.EqualTo("모드 전환 봉인 · 2턴"));
+
             context.ClearModeSeal();
             endTurnButton.onClick.Invoke();
             Assert.That(hud.ActionModeDisabledReason, Is.EqualTo("행동 해결 중입니다"));

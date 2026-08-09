@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using Game.Core.Runtime;
 using Game.Enemies;
+using Game.GameFlow;
 
 namespace Game.Cards
 {
@@ -89,7 +90,7 @@ namespace Game.Cards
                 DamageRequest request = new DamageRequest(
                     action.Id,
                     "player",
-                    action.DamagePerHit,
+                    RunProgress.ScaleEnemyDirectDamage(action.DamagePerHit),
                     hitIndex: hitIndex,
                     attackerDamageMultiplier: damageMultiplier);
                 results.Add(_damageResolver.Resolve(in request, player, actor));
@@ -149,6 +150,13 @@ namespace Game.Cards
                     "Enemy card action definition is invalid.");
             }
 
+            if (step.ActionType != EnemyCardActionType.ModeSeal
+                && step.ModeSealCardTurns != 0)
+            {
+                throw new InvalidOperationException(
+                    "Only a ModeSeal enemy card action can contain a seal duration.");
+            }
+
             switch (step.ActionType)
             {
                 case EnemyCardActionType.Attack:
@@ -194,6 +202,16 @@ namespace Game.Cards
                     ValidateNoBlock(step);
                     ValidateStatus(step, player);
                     break;
+                case EnemyCardActionType.ModeSeal:
+                    ValidateNoAttack(step);
+                    ValidateNoBlock(step);
+                    ValidateNoStatus(step);
+                    if (step.ModeSealCardTurns <= 0)
+                    {
+                        throw new InvalidOperationException(
+                            "Enemy card ModeSeal requires a positive card-turn duration.");
+                    }
+                    break;
                 default:
                     throw new InvalidOperationException(
                         "Enemy card action type is invalid.");
@@ -234,7 +252,7 @@ namespace Game.Cards
                     DamageRequest request = new DamageRequest(
                         step.Id,
                         "player",
-                        step.DamagePerHit,
+                        RunProgress.ScaleEnemyDirectDamage(step.DamagePerHit),
                         hitIndex: hitIndex,
                         attackerDamageMultiplier: damageMultiplier);
                     damageResults.Add(

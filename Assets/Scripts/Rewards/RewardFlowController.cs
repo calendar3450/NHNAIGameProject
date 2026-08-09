@@ -481,7 +481,7 @@ namespace Game.Rewards
                 : _rewardTable;
 
             // 이미 획득한 총기는 후보에서 제외한다. 전부 보유 중이면 확정 총기 슬롯도
-            // 강제할 수 없으므로 0으로 낮춘다 (총기 굴림 슬롯은 빈칸 강등 — RewardRoller 규칙).
+            // 강제할 수 없으므로 0으로 낮춘다 (총기 굴림 슬롯은 카드 강등 — RewardRoller 규칙).
             List<WeaponData> gunPool = BuildUnownedGunPool(table.GunPool);
             int guaranteedGunSlots = gunPool.Count > 0 ? table.GuaranteedGunSlots : 0;
 

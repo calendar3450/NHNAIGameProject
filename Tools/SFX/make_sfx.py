@@ -145,20 +145,29 @@ SOUNDS = [
         {'wave': 'noise', 'f0': 3500, 'f1': 3500, 'sustain': 0.8, 'decay': 0.05, 'lpf': (2600, 2600)},
         {'wave': 'noise', 'f0': 700, 'f1': 700, 'sustain': 0.8, 'decay': 0.05, 'lpf': (380, 380), 'gain': 1.4},
     ], {'loop': True}),
+    # BGM(게임플레이 트랙, C 루트)과 조화되도록 피격음을 C키 음정으로 튜닝 —
+    # 거친 스퀘어/톱니 대신 트라이앵글·사인 계열로 음악에 녹아들게 한다.
+    # enemy_hit: G4→G3(5도음) 짧은 플럭 + 약한 타격 노이즈
     ('enemy_hit', [
-        {'wave': 'square', 'f0': 320, 'f1': 90, 'duty': 0.4, 'decay': 0.12},
-        {'wave': 'noise', 'f0': 4000, 'f1': 1500, 'decay': 0.08, 'lpf': (5000, 1500), 'gain': 0.6},
+        {'wave': 'tri', 'f0': 392, 'f1': 196, 'decay': 0.1, 'curve': 2.0},
+        {'wave': 'noise', 'f0': 22050, 'f1': 22050, 'decay': 0.05, 'lpf': (2500, 800),
+         'curve': 2.0, 'gain': 0.35},
     ], None),
+    # player_hurt: C4→C3 하강(루트음) + C3→C2 사인 서브로 무게감, 약한 비브라토로 "아픔" 표현
     ('player_hurt', [
-        {'wave': 'saw', 'f0': 420, 'f1': 130, 'decay': 0.28, 'vib': (12, 28), 'lpf': (4500, 1800)},
+        {'wave': 'tri', 'f0': 261.6, 'f1': 130.8, 'decay': 0.25, 'vib': (6, 22),
+         'lpf': (2500, 900), 'curve': 1.5},
+        {'wave': 'sine', 'f0': 130.8, 'f1': 65.4, 'decay': 0.2, 'curve': 2.0, 'gain': 0.7},
     ], None),
     ('dash', [
         {'wave': 'noise', 'f0': 5000, 'f1': 5000, 'attack': 0.04, 'sustain': 0.08, 'decay': 0.12,
          'lpf': (900, 5200), 'hpf': 350},
     ], None),
+    # 카드를 테이블에 내려놓는 느낌: 저역 "툭" + 종이 스치는 짧은 노이즈, 존재감 낮게
     ('card_use', [
-        {'wave': 'square', 'f0': 660, 'f1': 700, 'duty': 0.5, 'sustain': 0.05, 'decay': 0.12,
-         'arp': (0.06, 1.5)},
+        {'wave': 'sine', 'f0': 190, 'f1': 65, 'decay': 0.09, 'curve': 2.0},
+        {'wave': 'noise', 'f0': 22050, 'f1': 22050, 'attack': 0.01, 'decay': 0.11,
+         'lpf': (1400, 350), 'curve': 2.0, 'gain': 0.3},
     ], None),
     ('pickup', [
         {'wave': 'square', 'f0': 990, 'f1': 990, 'duty': 0.5, 'sustain': 0.06, 'decay': 0.18,

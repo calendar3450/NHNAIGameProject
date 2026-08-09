@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Game.Cards;
 using Game.Core.Runtime;
 using Game.Enemies;
+using Game.GameFlow;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -19,6 +20,32 @@ namespace Game.Tests.EditMode
                 Object.DestroyImmediate(asset);
             }
             _assets.Clear();
+        }
+
+        [Test]
+        public void Resolve_FloorTwoAttack_UsesEndlessDirectDamageScalingOnce()
+        {
+            RunProgress.ResetRun();
+            try
+            {
+                long generation = RunProgress.CurrentRunGeneration;
+                RunProgress.TryCommitPlayableFloor(generation, 1);
+                RunProgress.TryCompleteCurrentFloor(generation, 1, null);
+                RunProgress.TryCommitPlayableFloor(generation, 2);
+                var player = new PlayerState(100);
+                var enemy = new EnemyState("enemy", 100);
+                EnemyActionData action = CreateAction(IntentType.Attack, damage: 10, hits: 1);
+
+                EnemyActionResult result = new EnemyCardActionResolver(new DamageResolver())
+                    .Resolve(action, enemy, player);
+
+                Assert.That(result.DamageResults[0].RequestedDamage, Is.EqualTo(11));
+                Assert.That(result.DamageResults[0].FinalDamage, Is.EqualTo(11));
+            }
+            finally
+            {
+                RunProgress.ResetRun();
+            }
         }
 
         [Test]
@@ -341,6 +368,92 @@ namespace Game.Tests.EditMode
             Assert.That(enemy.Block, Is.Zero);
         }
 
+        [Test]
+        public void ResolveCardStep_ModeSeal_ReturnsEmptyResultWithoutStateMutation()
+        {
+            PlayerState player = new PlayerState();
+            EnemyState enemy = new EnemyState("enemy", 100);
+            using var blockRuntime = new BlockRuntime(enemy, 1);
+            EnemyCardPatternStepData step = CreateCardStep(
+                EnemyCardActionType.ModeSeal,
+                modeSealCardTurns: 2);
+
+            EnemyActionResult result = new EnemyCardActionResolver(
+                new DamageResolver()).Resolve(
+                    step,
+                    enemy,
+                    player,
+                    blockRuntime);
+
+            Assert.That(result.CardAction, Is.SameAs(step));
+            Assert.That(result.DamageResults, Is.Empty);
+            Assert.That(result.BlockGained, Is.Zero);
+            Assert.That(player.CurrentHealth, Is.EqualTo(player.MaxHealth));
+            Assert.That(player.StatusEffects, Is.Empty);
+            Assert.That(enemy.Block, Is.Zero);
+            Assert.That(enemy.StatusEffects, Is.Empty);
+        }
+
+        [TestCase(0, 0, 0, null, 0)]
+        [TestCase(2, 1, 0, null, 0)]
+        [TestCase(2, 0, 1, null, 0)]
+        [TestCase(2, 0, 0, StatusEffects.BurnId, 1)]
+        public void ResolveCardStep_InvalidModeSeal_FailsBeforeMutation(
+            int duration,
+            int damage,
+            int block,
+            string statusId,
+            int statusAmount)
+        {
+            PlayerState player = new PlayerState();
+            EnemyState enemy = new EnemyState("enemy", 100);
+            using var blockRuntime = new BlockRuntime(enemy, 1);
+            EnemyCardPatternStepData step = CreateCardStep(
+                EnemyCardActionType.ModeSeal,
+                damage: damage,
+                hits: damage > 0 ? 1 : 0,
+                block: block,
+                blockLifetime: block > 0 ? 1 : 0,
+                statusId: statusId,
+                statusAmount: statusAmount,
+                modeSealCardTurns: duration);
+
+            Assert.Throws<System.InvalidOperationException>(() =>
+                new EnemyCardActionResolver(new DamageResolver()).Resolve(
+                    step,
+                    enemy,
+                    player,
+                    blockRuntime));
+
+            Assert.That(player.CurrentHealth, Is.EqualTo(player.MaxHealth));
+            Assert.That(player.StatusEffects, Is.Empty);
+            Assert.That(enemy.Block, Is.Zero);
+            Assert.That(enemy.StatusEffects, Is.Empty);
+        }
+
+        [Test]
+        public void ResolveCardStep_NonModeSealDuration_FailsBeforeMutation()
+        {
+            PlayerState player = new PlayerState();
+            EnemyState enemy = new EnemyState("enemy", 100);
+            using var blockRuntime = new BlockRuntime(enemy, 1);
+            EnemyCardPatternStepData step = CreateCardStep(
+                EnemyCardActionType.Attack,
+                damage: 3,
+                hits: 1,
+                modeSealCardTurns: 2);
+
+            Assert.Throws<System.InvalidOperationException>(() =>
+                new EnemyCardActionResolver(new DamageResolver()).Resolve(
+                    step,
+                    enemy,
+                    player,
+                    blockRuntime));
+
+            Assert.That(player.CurrentHealth, Is.EqualTo(player.MaxHealth));
+            Assert.That(enemy.Block, Is.Zero);
+        }
+
         private EnemyActionData CreateAction(
             IntentType intent, int damage = 0, int hits = 1, int block = 0)
         {
@@ -362,7 +475,8 @@ namespace Game.Tests.EditMode
             int blockLifetime = 0,
             int blockCap = 0,
             string statusId = null,
-            int statusAmount = 0)
+            int statusAmount = 0,
+            int modeSealCardTurns = 0)
         {
             return new EnemyCardPatternStepData
             {
@@ -374,7 +488,8 @@ namespace Game.Tests.EditMode
                 BlockLifetimeUnits = blockLifetime,
                 BlockCap = blockCap,
                 StatusEffectId = statusId,
-                StatusAmount = statusAmount
+                StatusAmount = statusAmount,
+                ModeSealCardTurns = modeSealCardTurns
             };
         }
     }

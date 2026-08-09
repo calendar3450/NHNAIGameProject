@@ -21,6 +21,7 @@ namespace Game.UI.Cards.Demo
     {
         [SerializeField] private GameObject intentRoot;
         [SerializeField] private Image iconImage;
+        [SerializeField] private TMP_Text displayNameText;
         [SerializeField] private TMP_Text valueText;
         [SerializeField] private Image secondaryIconImage;
         [SerializeField] private TMP_Text secondaryValueText;
@@ -48,10 +49,12 @@ namespace Game.UI.Cards.Demo
             TooltipPresenter tooltipPresenter = null,
             CardModeVisualStyle style = null,
             Image secondaryIcon = null,
-            TMP_Text secondaryValue = null)
+            TMP_Text secondaryValue = null,
+            TMP_Text displayName = null)
         {
             intentRoot = root;
             iconImage = icon;
+            displayNameText = displayName;
             valueText = value;
             secondaryIconImage = secondaryIcon;
             secondaryValueText = secondaryValue;
@@ -303,6 +306,8 @@ namespace Game.UI.Cards.Demo
                     : string.Empty;
             }
 
+            RefreshDisplayName(visible);
+
             RefreshSecondaryIntent(visible);
         }
 
@@ -334,7 +339,23 @@ namespace Game.UI.Cards.Demo
             {
                 valueText.text = CurrentPresentation.Value;
             }
+            RefreshDisplayName(true);
             RefreshSecondaryIntent(true);
+        }
+
+        private void RefreshDisplayName(bool visible)
+        {
+            if (displayNameText == null)
+            {
+                return;
+            }
+
+            bool hasName = visible
+                && !string.IsNullOrWhiteSpace(CurrentPresentation.DisplayName);
+            displayNameText.text = hasName
+                ? CurrentPresentation.DisplayName
+                : string.Empty;
+            displayNameText.gameObject.SetActive(hasName);
         }
 
         private void RefreshSecondaryIntent(bool visible)

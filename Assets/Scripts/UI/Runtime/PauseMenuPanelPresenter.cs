@@ -14,6 +14,13 @@ namespace Game.UI
         [SerializeField] private Button _resumeButton;
         [SerializeField] private Button _mainMenuButton;
 
+        /// <summary>
+        /// 오버레이 최소 불투명도. 카드 모드처럼 밝고 복잡한 화면 위에서도 패널이
+        /// 또렷이 읽히도록 씬에 저장된 옅은 값(구 0.72)을 런타임에 끌어올린다.
+        /// PauseMenuSceneSetup의 오버레이 색과 함께 맞춘 값.
+        /// </summary>
+        private const float MinOverlayAlpha = 0.88f;
+
         private Action _onResume;
         private Action _onMainMenu;
         private bool _areListenersRegistered;
@@ -37,6 +44,17 @@ namespace Game.UI
 
             _onResume = onResume;
             _onMainMenu = onMainMenu;
+
+            Image overlay = GetComponent<Image>();
+            if (overlay != null && overlay.color.a < MinOverlayAlpha)
+            {
+                Color color = overlay.color;
+                color.a = MinOverlayAlpha;
+                overlay.color = color;
+            }
+
+            UiButtonFeedback.Apply(_resumeButton);
+            UiButtonFeedback.Apply(_mainMenuButton);
 
             gameObject.SetActive(true);
             transform.SetAsLastSibling();   // 카드·보상 패널이 열려 있어도 그 위에 그린다

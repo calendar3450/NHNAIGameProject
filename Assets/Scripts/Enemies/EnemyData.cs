@@ -25,7 +25,7 @@ namespace Game.Enemies
 
         public EnemyActionData[] ActionList;
 
-        [Tooltip("액션 탄막과 독립된 카드 모드 2~4단계 고정 순환")]
+        [Tooltip("액션 탄막과 독립된 카드 모드 2~5단계 고정 순환")]
         public EnemyCardPatternData CardPattern;
     }
 }

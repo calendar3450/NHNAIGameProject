@@ -323,17 +323,6 @@ namespace Game.GameFlow.ProceduralLevel
             renderer.color = bossDoor ? new Color(1f, 0.3f, 0.18f) : Color.white;
             FitDoorVisual(visual.transform, renderer.sprite, world.Size, direction);
             door.AddComponent<DoorCloseVisual>().Configure(visual.transform, DirectionVector(direction));
-            if (bossDoor)
-            {
-                var marker = new GameObject($"BossDoorMarker_{roomId}_{direction}");
-                marker.transform.SetParent(preparedRoot, false);
-                marker.transform.position = world.Center;
-                marker.transform.rotation = visual.transform.rotation;
-                var markerRenderer = marker.AddComponent<SpriteRenderer>();
-                markerRenderer.sprite = _theme.DoorSprite;
-                markerRenderer.sortingOrder = 1;
-                markerRenderer.color = new Color(1f, 0.18f, 0.08f);
-            }
             door.SetActive(false);
             return door;
         }

@@ -15,7 +15,7 @@ MonoBehaviour:
   Id: dash
   Clips:
   - {fileID: 8300000, guid: f43200dbc3dbe334880b94171da66495, type: 3}
-  Volume: 0.8
+  Volume: 0.2
   PitchMin: 0.95
   PitchMax: 1.05
   Cooldown: 0.1

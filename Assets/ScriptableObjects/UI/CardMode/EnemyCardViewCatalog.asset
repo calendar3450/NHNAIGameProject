@@ -38,3 +38,5 @@ MonoBehaviour:
     portrait: {fileID: -693751888, guid: 70a564577fa51e0459573077f64ecb69, type: 3}
   - enemyId: enemy.ballista
     portrait: {fileID: -935824972, guid: 6f709e043117a504b98bbb5278a8513d, type: 3}
+  - enemyId: boss.warlord
+    portrait: {fileID: -659873592, guid: b57ad1ab1af4f484e8be65b602ef3457, type: 3}

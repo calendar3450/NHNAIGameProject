@@ -9,11 +9,11 @@
 | 항목     | 내용                                                          |
 | ------ | ----------------------------------------------------------- |
 | 문서 상태  | 초안 (갱신)                                                     |
-| 버전     | 1.7.3                                                       |
-| 최종 수정일 | 2026-08-08 22:10 KST                                |
+| 버전     | 1.8.0                                                       |
+| 최종 수정일 | 2026-08-09 01:46 KST                                |
 | 관련 문서  | `GAME_DESIGN.md`, `COMBAT_RULES.md`, `TECH_ARCHITECTURE.md`, `MVP_CARD_SPECIFICATION.md`, `CARD_MODE_DEMO_UI_FLOW_SPEC.md` |
 | 담당자    | 이서영                                                    |
-| 필수 공유 대상 | 민정기 (액션 무기·탄막과 일반 조우 예산·적 역할 데이터 계약) |
+| 필수 공유 대상 | 민정기 (액션 무기·보스 행동·탄막 불변과 일반 조우 데이터 계약) |
 
 
 
@@ -58,7 +58,7 @@
 | `WeaponData`        | 총기 3종       | `ScriptableObjects/Weapons/`        |
 | `EnemyData`         | 적 1종        | `ScriptableObjects/Enemies/`        |
 | `EnemyActionData`   | 액션 모드 적 행동·탄막 | `ScriptableObjects/EnemyActions/`   |
-| `EnemyCardPatternData` | 카드 모드 적 2~4단계 고정 순환 | `ScriptableObjects/EnemyCardPatterns/` |
+| `EnemyCardPatternData` | 카드 모드 적 2~5단계 고정 순환(일반 적 2~4, 보스 5) | `ScriptableObjects/EnemyCardPatterns/` |
 | `BulletPatternData` | 탄막 패턴       | `ScriptableObjects/BulletPatterns/` |
 | `StatusEffectData`  | 상태 이상 2종    | `ScriptableObjects/StatusEffects/`  |
 | `RewardTableData`   | 보상 확률 테이블   | `ScriptableObjects/Rewards/`        |
@@ -336,9 +336,9 @@
 | 중반 | 발리스타 석상 | 45 | `준비 → 14×1` | 14 |
 
 위 HP는 1층 기준 기본값이다. 같은 층에서는 방 깊이로 HP나 카드 패턴
-수치를 변경하지 않는다. 현행 층별 HP +25%와 액션 피해 +15% 배율은
-유지한다. 카드 패턴 피해의 층별 배율 적용 여부는 후속 질문이며 현재
-고정 피해 구현에는 적용하지 않는다.
+수치를 변경하지 않는다. 적 최대 HP와 액션·보스·카드 직접 피해는 모두
+`1.1^(floor - 1)`을 한 번 적용하며 기존 선형 배율은 사용하지 않는다.
+상태 피해·상태 수치·지속시간은 층 배율을 적용하지 않는다.
 
 
 
@@ -367,18 +367,24 @@
 | 필드 | 설명 |
 |---|---|
 | `Id` | 패턴 식별자 |
-| `Steps` | 2~4단계 결정적 고정 순환 |
+| `Steps` | 2~5단계 결정적 고정 순환. 일반 적은 정확히 2~4, `boss.warlord`는 정확히 5 |
 | `Step.Id` | 패턴 내 고유 행동 ID |
-| `Step.ActionType` | Attack / Block / Prepare / ApplyStatus / AttackThenStatus |
+| `ResetCursorOnSuccessfulManualExit` | 기본 false. 성공한 보스 수동 복귀 뒤 1단계 초기화 정책 |
+| `Step.DisplayName` | 선택적 한국어 의도 이름 |
+| `Step.ActionType` | Attack / Block / Prepare / ApplyStatus / AttackThenStatus / ModeSeal |
 | `Step.DamagePerHit`, `HitCount` | 균등 다단 직접 피해 |
 | `Step.BlockAmount`, `BlockLifetimeUnits`, `BlockCap` | Block 획득량·선언 수명·선택적 상한 |
 | `Step.StatusEffectId`, `StatusAmount` | Slow 또는 Burn 적용량 |
+| `Step.ModeSealCardTurns` | ModeSeal 전용 모드 전환 봉인 횟수. 다른 행동에서는 비움 |
 
 일반 적 패턴은 가중치 랜덤과 조건부 분기를 사용하지 않는다. 준비는 다른
 효과를 갖지 않고 한 행동을 소비한다. 복합 행동은 모든 공격을 먼저
 해결하고 플레이어 생존 시 상태를 한 번 적용한다. Validator는 길이,
 비어 있거나 중복된 ID, 공격값, 준비 무효과, Block 수명·상한, 허용 상태와
 복합 순서를 검사한다.
+
+공격 단계는 `ModeSealCardTurns`를 비운다. `ModeSeal` 단계는 양수
+`ModeSealCardTurns`만 가지며 피해, 타수, Block과 상태 필드는 모두 비운다.
 
 ---
 
@@ -388,29 +394,53 @@
 
 
 
-### 6.1 보스 기본
+### 6.1 `boss.warlord` 기본
 
 보스도 `EnemyData`로 정의하며 아래 값을 사용한다.
 
 
-| 항목    | 값   | 상태    |
-| ----- | --- | ----- |
-| `Id`  | 1   | 임시 확정 |
-| 최대 체력 | 150 | 임시 확정 |
-| 페이즈 수 | 2   | 결정 필요 |
-| 패턴 수  | 2~3 | 임시 확정 |
+| 항목 | 값 | 상태 |
+|---|---|---|
+| `Id` | `boss.warlord` | 확정 |
+| 표시 이름 | 기관 군신상 | 확정 |
+| 최대 체력 | 300 | 확정 |
+| 카드 패턴 ID | `card-pattern.boss-warlord` | 확정 |
+| 카드 패턴 단계 수 | 5 | 확정 |
+| MVP 페이즈 전환 | 없음 | 확정 |
+| 카드 모드 초상화 | 실제 `boss.warlord` idle 첫 frame | 확정 |
 
 
-> 보스 페이즈 전환은 `DEVELOPMENT_PLAN.md` 기준 "시간 남으면 구현"이나, `COMBAT_RULES.md` 승리 조건은 최종 페이즈를 전제한다. **MVP 페이즈 유무를 먼저 확정할 것.**
 
+### 6.2 카드 모드 고정 순환
 
+| 순서 | Step ID | 표시 이름 | ActionType | 피해 × 타수 | 직접 피해 | 추가 값 |
+|---:|---|---|---|---:|---:|---|
+| 1 | `boss.warlord.machine-gun` | 기관총 연사 | Attack | `1 × 9` | 9 | 없음 |
+| 2 | `boss.warlord.homing-volley` | 유도탄 집중사격 | Attack | `5 × 2` | 10 | 없음 |
+| 3 | `boss.warlord.precision-strike` | 유도탄 정밀 타격 | Attack | `14 × 1` | 14 | 없음 |
+| 4 | `boss.warlord.mode-seal` | 모드 전환 봉인 | ModeSeal | `0 × 0` | 0 | `ModeSealCardTurns=2` |
+| 5 | `boss.warlord.strong-barrage` | 강한 탄막 | Attack | `4 × 5` | 20 | 없음 |
 
-### 6.2 보스 패턴 (추가 예정)
+한 순환의 원시 직접 피해 합계는 53이다. 봉인 단계의 표시 값은 `2턴`,
+tooltip은 `2회의 적 행동 동안 액션 모드 전환을 봉인합니다.`, icon은
+`Assets/Art/UI/CardMode/Icons/icon_intent_harmful.png`다. 공격 단계는 seal,
+Block과 상태 필드를 비우고 봉인 단계는 damage, hit, Block과 상태 필드를
+비운다.
 
+### 6.3 액션 모드 보스 데이터 불변 범위
 
-| Id  | 이름      | 피해 × 횟수 | 탄막 패턴ID | 페이즈 | 상태    |
-| --- | ------- | ------- | ------- | --- | ----- |
-| 1   | 보스 기본공격 | 3*2     | 1       | 1   | 임시 확정 |
+카드 패턴 수치는 다음 기존 액션 모드 데이터와 독립이며 자동 동기화하지
+않는다.
+
+| ActionList 순서 | `EnemyActionData.Id` | 피해 × 타수 | `BulletPatternData.Id` |
+|---:|---|---:|---|
+| 0 | `enemy.warlord.machine_gun` | `2 × 6` | `pattern.warlord.machine_gun` |
+| 1 | `enemy.warlord.homing_volley` | `4 × 3` | `pattern.warlord.homing_volley` |
+| 2 | `enemy.warlord.seal_barrage` | `3 × 17` | `pattern.warlord.seal_barrage` |
+
+위 `ActionList` 순서, 세 행동의 값, 모든 `BulletPattern` 참조와 값, 이동
+`Chase`/속도 1.2, prefab 및 `BossModeSealCaster`의 봉인 중 index 2 동작은
+변경하지 않는다. 카드 전용 authoring은 이 범위를 다시 생성하지 않는다.
 
 
 ---
@@ -783,24 +813,45 @@ profile과 prefab map을 파생하고, 잘못된 pool·누락 prefab·중복 ID�
 - [ ] 카드 의도 Sprite를 공용 Presentation Catalog에서 매핑할 최종 asset 구성
 - [ ] 확정된 유한 예비 탄약·탄창·재장전 계약을 표현할 `WeaponData` 필드 배치
 - [ ] `EnemyData` `MoveSpeed`·`ActionSelection` 필드 추가 여부
-- [ ] 보스 페이즈 유무 및 페이즈 수
 - [ ] 일반 적 11종 잠정 수치의 플레이 테스트 기반 최종 조정
-- [ ] 탄막 패턴 2~3종의 탄환 수·속도·피해
-- [ ] 보스 체력·패턴 수치
 - [ ] 보스 보상 구성
 - [ ] 액션 모드 화염방사기의 화상 부여 스택
-- [ ] 카드 패턴 피해의 층별 배율 적용 여부
 - [ ] 카드·총기 성장 대표 조합과 최종 밸런스 통과 기준
 
 ---
 
 
 
-## 13. 변경 이력
+## 13. 무한 런 시간·점수 초기값
+
+초기 1~3층 제한 시간은 Inspector의 `EndlessRunBalanceSettings`에서 조정하며 4층 이후는 각 등급의 3층 값에 `1.1^(floor - 3)`을 적용한다.
+
+| 층 | S | A | B | C |
+|---:|---:|---:|---:|---:|
+| 1 | 180초 | 240초 | 300초 | 420초 |
+| 2 | 240초 | 330초 | 420초 | 540초 |
+| 3 | 300초 | 420초 | 540초 | 720초 |
+
+| 항목 | 초기값 |
+|---|---:|
+| S/A/B/C 기본 점수 | 10,000 / 7,500 / 5,000 / 2,500 |
+| 등급 내 최대 시간 보너스 | 2,499 |
+| 일반 처치 | 100 |
+| 정예 추가 보너스 | 400 |
+| 보스 추가 보너스 | 1,900 |
+| 완료 층 우선 단위 | 1,000,000 |
+| 시간·처치 부가 점수 상한 | 999,999 |
+
+완료 층 시간 점수는 등급 기본 점수에 해당 구간의 빠른 경계로 갈수록 선형 증가하는 0~2,499 보너스를 더한다. C 제한을 초과하면 0점이며 미완료 층은 시간 점수를 받지 않는다. 최종 점수는 `완료 층 수 × 1,000,000 + min(999,999, 누적 시간 점수 + 누적 처치 점수)`다.
+
+## 14. 변경 이력
 
 
 | 버전    | 날짜         | 변경 내용                                              | 작성자 |
 | ----- | ---------- | -------------------------------------------------- | --- |
+| 1.8.0 | 2026-08-09 01:46 KST | 무한 층 공통 1.1 지수 배율과 Inspector 시간표·등급·처치·층 우선 점수 초기값 반영 | 이서영 |
+| 1.7.4 | 2026-08-09 00:50 KST | 보스 카드 패턴 데이터와 최신 카드·무기·Temple 콘텐츠 변경 이력의 병합 정합 | 이서영 |
+| 1.6.0 | 2026-08-08 16:10 KST | `boss.warlord` HP 300·페이즈 없음·정확한 5단계 카드 수치와 기존 액션 행동·탄막 불변 범위 확정 | 이서영 |
 | 1.7.3 | 2026-08-08 22:10 KST | 소각 피해를 소비 화상당 7로 조정하고 방탄판 강화의 카드 전용 Block 획득 상한 제거 | 이서영 |
 | 1.7.2 | 2026-08-08 21:05 KST | 방패 밀치기·방패 던지기 피해를 각각 `3 + Block`, `Block × 2` 단일 산식으로 간략화 | 이서영 |
 | 1.7.1 | 2026-08-08 19:30 KST | 카드 공격 13종 최종 수치, `결정적 한 발`, 카드 고유 최종 피해 배율, 화상 중첩당 3 피해와 효과 기반 설명 계약 동기화 | 이서영 |

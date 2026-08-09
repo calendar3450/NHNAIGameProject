@@ -43,6 +43,12 @@ namespace Game.Battle
         [Tooltip("대상 선택 중 마우스가 가리키는 적 위에 뜨는 화살표")]
         [SerializeField] private CardTargetArrowIndicator _targetArrow;
 
+        [Tooltip("대상 선택 안내 배너 (상단 TARGET SELECT 라벨 + 하단 리본)")]
+        [SerializeField] private TargetSelectPromptView _targetPrompt;
+
+        [Tooltip("액션 모드 하단 힌트 리본 (TAB 키캡 + 상태 문구) — 없으면 텍스트 폴백")]
+        [SerializeField] private ActionModeHintView _actionHint;
+
         [Tooltip("카드 모드 UI 컨테이너 (배경 + 카드 HUD)")]
         [SerializeField] private GameObject _cardModePanel;
         [SerializeField] private CardBattleHudPresenter _cardBattleHud;
@@ -102,7 +108,25 @@ namespace Game.Battle
         private bool _sessionOwnedByCardDuel;
         private bool _isSubscribedToActionTime;
 
+        private int _escapeConsumedFrame = -1;
+
         public bool HasActiveCardSession => _cardSession != null;
+
+        /// <summary>대상 선택 페이즈 여부 — 이때 ESC는 선택 취소로 소비된다.</summary>
+        public bool IsSelectingTarget => _phase == ModePhase.TargetSelection;
+
+        /// <summary>
+        /// 이번 프레임의 ESC가 대상 선택 취소로 이미 소비됐는지 —
+        /// 일시정지 컨트롤러가 같은 프레임에 정지를 여는 것을 막는다 (Update 순서 무관).
+        /// </summary>
+        public bool ConsumedEscapeThisFrame =>
+            _escapeConsumedFrame == Time.frameCount;
+
+        /// <summary>
+        /// 진행 중인 카드 세션 (없으면 null). 튜토리얼 등 외부 관찰자가 카드 이벤트를
+        /// 구독할 때 쓴다 — 세션 수명은 이 컨트롤러가 소유하므로 보관하지 말 것.
+        /// </summary>
+        public CardModeSession ActiveCardSession => _cardSession;
         public bool IsTransitioning => _isTransitioning;
         public int SuppressionLeaseCount => _suppressionLeases.Count;
 
@@ -150,7 +174,7 @@ namespace Game.Battle
 
             _cardModePanel?.SetActive(false);
             _actionHud?.SetActionStatsVisible(true);
-            SetHint(null);
+            ClearHint();
         }
 
         private void OnDisable()
@@ -240,7 +264,7 @@ namespace Game.Battle
         {
             if (!IsInActiveBattle)
             {
-                SetHint(null);
+                ClearHint();
                 return;
             }
 
@@ -257,19 +281,74 @@ namespace Game.Battle
                 hasCooldownBypass,
                 isModeSwitchSealed);
 
-            SetHint(isModeSwitchSealed
-                ? "Mode switch SEALED!"
-                : BuildActionPhaseHint(
-                    elapsedSeconds,
-                    _policy.ActionSecondsBeforeCardMode,
-                    candidateCount,
-                    _isTransitioning,
-                    _targetSearchRadius,
-                    hasCooldownBypass));
+            PresentActionPhaseHint(
+                elapsedSeconds,
+                candidateCount,
+                hasCooldownBypass,
+                isModeSwitchSealed);
             if (canEnter && _requestCardMode.WasPressedThisFrame())
             {
                 BeginTargetSelection();
             }
+        }
+
+        /// <summary>
+        /// 액션 페이즈 힌트 표시 — 리본 뷰가 배선된 씬(Game·Tutorial)은 키캡 리본으로,
+        /// 아니면(개발 씬) 기존 텍스트 한 줄로 보여준다.
+        /// </summary>
+        private void PresentActionPhaseHint(
+            float elapsedSeconds,
+            int candidateCount,
+            bool hasCooldownBypass,
+            bool isModeSwitchSealed)
+        {
+            if (_actionHint == null)
+            {
+                SetHint(isModeSwitchSealed
+                    ? "Mode switch SEALED!"
+                    : BuildActionPhaseHint(
+                        elapsedSeconds,
+                        _policy.ActionSecondsBeforeCardMode,
+                        candidateCount,
+                        _isTransitioning,
+                        _targetSearchRadius,
+                        hasCooldownBypass));
+                return;
+            }
+
+            SetHint(null);
+            if (isModeSwitchSealed)
+            {
+                _actionHint.ShowWarning("모드 전환 봉인!");
+                return;
+            }
+
+            if (_isTransitioning)
+            {
+                _actionHint.ShowStatus("카드 모드 전환 중…");
+                return;
+            }
+
+            bool timerReady = elapsedSeconds >= _policy.ActionSecondsBeforeCardMode
+                || hasCooldownBypass;
+            bool enemyReady = candidateCount > 0;
+            if (timerReady && enemyReady)
+            {
+                _actionHint.ShowReady("카드 모드 진입");
+                return;
+            }
+
+            if (!timerReady)
+            {
+                int remainingSeconds = Mathf.CeilToInt(Mathf.Max(
+                    0f, _policy.ActionSecondsBeforeCardMode - elapsedSeconds));
+                _actionHint.ShowStatus(enemyReady
+                    ? $"카드 모드까지 {remainingSeconds}초"
+                    : $"카드 모드까지 {remainingSeconds}초 · 주변에 적 필요");
+                return;
+            }
+
+            _actionHint.ShowStatus("주변에 적이 없습니다");
         }
 
         private static string BuildActionPhaseHint(
@@ -322,6 +401,8 @@ namespace Game.Battle
 
             if (_cancel.WasPressedThisFrame())
             {
+                // 이 ESC는 선택 취소로 소비 — 일시정지 컨트롤러가 중복 반응하지 않게 기록
+                _escapeConsumedFrame = Time.frameCount;
                 CancelTargetSelection();
                 return;
             }
@@ -372,6 +453,9 @@ namespace Game.Battle
                 return false;
             }
 
+            _cardSession.CardTurnController
+                .ResetPatternForSuccessfulManualExit();
+
             _isTransitioning = true;
             _battle.Context.CurrentBattleMode =
                 BattleMode.ModeTransitionToAction;
@@ -387,7 +471,8 @@ namespace Game.Battle
             _player.SuppressCombatInput = true;
             _cardMap.Enable();
             _timeScale.RequestBulletTime();
-            SetHint("Click an enemy to select it / ESC: cancel");
+            ClearHint();
+            _targetPrompt?.Show();
         }
 
         private void UpdateTargetArrow(int candidateIndex)
@@ -415,12 +500,13 @@ namespace Game.Battle
             }
 
             _targetArrow?.Hide();
+            _targetPrompt?.Hide();
             _actionHud?.SetActionStatsVisible(true);
             _player.SuppressCombatInput = false;
             _cardMap.Disable();
             _actionMap.Enable();
             _timeScale.RequestNormalTime();
-            SetHint(null);
+            ClearHint();
         }
 
         private void EnterCardMode(EnemyController target)
@@ -431,6 +517,7 @@ namespace Game.Battle
             }
 
             _targetArrow?.Hide();
+            _targetPrompt?.Hide();
 
             EnemyCardPatternData enemyCardPattern = target.Data.CardPattern;
             if (enemyCardPattern == null)
@@ -557,7 +644,7 @@ namespace Game.Battle
                 // its OnEnable refresh evaluates card interaction against the final mode.
                 context.CurrentBattleMode = BattleMode.CardMode;
                 _cardModePanel?.SetActive(true);
-                SetHint(null);
+                ClearHint();
                 if (!session.TryCommitWeaponRecovery(out string recoveryError))
                 {
                     throw new InvalidOperationException(recoveryError);
@@ -732,12 +819,13 @@ namespace Game.Battle
                 _cardModePanel.SetActive(false);
             }
             _targetArrow?.Hide();
+            _targetPrompt?.Hide();
             if (_cameraController != null)
             {
                 _cameraController.ClearFocusOverride();
             }
             _cardMap?.Disable();
-            SetHint(null);
+            ClearHint();
             ResetPendingSessionState();
             if (_timeScale != null)
             {
@@ -782,7 +870,7 @@ namespace Game.Battle
             _cardMap.Disable();
             _actionMap.Enable();
             _timeScale.RequestNormalTime();
-            SetHint(null);
+            ClearHint();
             Debug.Log("[BattleModeController] 액션 모드 복귀 — 탄환·패턴 재개");
         }
 
@@ -952,6 +1040,13 @@ namespace Game.Battle
 
             _currentHint = hint;
             _hintText.text = hint ?? string.Empty;
+        }
+
+        /// <summary>텍스트 폴백 힌트와 리본 힌트 뷰를 함께 숨긴다.</summary>
+        private void ClearHint()
+        {
+            SetHint(null);
+            _actionHint?.Hide();
         }
     }
 }

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using Game.Cards;
+using Game.Core.Runtime;
 using Game.Infrastructure.Randomness;
 using UnityEngine;
 
@@ -103,10 +104,6 @@ namespace Game.GameFlow
     /// </summary>
     public static class RunProgress
     {
-        // 층별 난이도 성장률 — 1층 대비 층마다 적 체력 +25%, 공격력 +15%
-        private const float HealthGrowthPerFloor = 0.25f;
-        private const float DamageGrowthPerFloor = 0.15f;
-
         private static CarriedDeckState _carriedDeckState;
         private static int? _carriedPlayerHealth;
         private static List<string> _carriedWeaponIds;
@@ -118,8 +115,21 @@ namespace Game.GameFlow
         private static long _activeRewardOpportunityId;
         private static readonly List<string> _roomVisitPath = new List<string>();
         private static readonly HashSet<string> _visitedRoomIds = new HashSet<string>();
+        private static readonly ActiveRunClock _activeRunClock = new ActiveRunClock();
+        private static readonly List<FloorRunRecord> _completedFloorRecords = new List<FloorRunRecord>();
+        private static readonly HashSet<EnemyState> _recordedEnemyKills = new HashSet<EnemyState>();
+        private static readonly ReadOnlyCollection<FloorRunRecord> _completedFloorRecordsView =
+            new ReadOnlyCollection<FloorRunRecord>(_completedFloorRecords);
+        private static EndlessRunBalance _endlessBalance = EndlessRunBalance.CreateDefault();
+        private static EndlessEnemyScalingPolicy _enemyScalingPolicy =
+            new EndlessEnemyScalingPolicy(_endlessBalance);
+        private static bool _hasInstalledEndlessBalanceForRun;
+        private static int _normalKills;
+        private static int _eliteKills;
+        private static int _bossKills;
+        private static RunResultSnapshot _sealedRunResult;
 
-        /// <summary>현재 층 (1부터 시작).</summary>
+        /// <summary>현재 층. Tutorial은 0층, 절차적 던전은 1층부터 시작한다.</summary>
         public static int CurrentFloor { get; private set; } = 1;
 
         /// <summary>Number of reward opportunities normally completed during the current run.</summary>
@@ -140,6 +150,12 @@ namespace Game.GameFlow
         public static float CurrentDungeonElapsedSeconds { get; private set; }
         public static IReadOnlyList<string> RoomVisitPath => _roomVisitPath;
         public static IReadOnlyCollection<string> VisitedRoomIds => _visitedRoomIds;
+        public static IReadOnlyList<FloorRunRecord> CompletedFloorRecords => _completedFloorRecordsView;
+        public static double TotalActiveSeconds => _activeRunClock.TotalActiveSeconds;
+        public static double CurrentFloorActiveSeconds => _activeRunClock.CurrentFloorElapsedSeconds;
+        public static RunKillStatistics KillStatistics =>
+            new RunKillStatistics(_normalKills, _eliteKills, _bossKills);
+        public static RunResultSnapshot SealedRunResult => _sealedRunResult;
 
         public static int BeginDungeonGeneration(int? seedOverride = null)
         {
@@ -183,14 +199,176 @@ namespace Game.GameFlow
             _visitedRoomIds.Add(roomId);
         }
 
+        public static EndlessRunBalance EndlessBalance => _endlessBalance;
+
+        public static bool TryBeginTutorialFloor(long runGeneration)
+        {
+            if (runGeneration != _runGeneration
+                || CurrentFloor != 1
+                || _activeRunClock.HasActiveFloor)
+            {
+                return false;
+            }
+
+            CurrentFloor = 0;
+            return true;
+        }
+
+        public static void InstallEndlessBalance(EndlessRunBalance balance)
+        {
+            if (balance == null)
+            {
+                throw new System.ArgumentNullException(nameof(balance));
+            }
+
+            if (_hasInstalledEndlessBalanceForRun)
+            {
+                return;
+            }
+
+            _endlessBalance = balance;
+            _enemyScalingPolicy = new EndlessEnemyScalingPolicy(balance);
+            _hasInstalledEndlessBalanceForRun = true;
+        }
+
         /// <summary>현재 층의 적 공격력 배율 (1층 = 1.0).</summary>
-        public static float EnemyDamageMultiplier => 1f + DamageGrowthPerFloor * (CurrentFloor - 1);
+        public static float EnemyDamageMultiplier
+        {
+            get
+            {
+                double multiplier = _enemyScalingPolicy.GetMultiplier(System.Math.Max(1, CurrentFloor));
+                return multiplier >= float.MaxValue ? float.MaxValue : (float)multiplier;
+            }
+        }
 
         /// <summary>기본 최대 체력을 현재 층 난이도로 환산한다 (최소 1 보장).</summary>
         public static int ScaleEnemyHealth(int baseMaxHealth)
         {
-            float multiplier = 1f + HealthGrowthPerFloor * (CurrentFloor - 1);
-            return Mathf.Max(1, Mathf.RoundToInt(baseMaxHealth * multiplier));
+            return _enemyScalingPolicy.ScaleMaximumHealth(baseMaxHealth, System.Math.Max(1, CurrentFloor));
+        }
+
+        public static int ScaleEnemyDirectDamage(int baseDamage)
+        {
+            return _enemyScalingPolicy.ScaleDirectDamage(baseDamage, System.Math.Max(1, CurrentFloor));
+        }
+
+        public static void TickActiveRun(double unscaledDeltaSeconds, bool isPaused)
+        {
+            if (_sealedRunResult != null)
+            {
+                return;
+            }
+
+            _activeRunClock.Tick(unscaledDeltaSeconds, isPaused);
+        }
+
+        public static bool TryCommitPlayableFloor(long runGeneration, int floor)
+        {
+            if (runGeneration != _runGeneration || floor != CurrentFloor)
+            {
+                return false;
+            }
+
+            if (!_activeRunClock.HasActiveFloor)
+            {
+                return _activeRunClock.TryBeginFirstPlayableFloor(runGeneration, floor);
+            }
+
+            if (_activeRunClock.Matches(runGeneration, floor))
+            {
+                return !_activeRunClock.IsTransitionSuspended;
+            }
+
+            if (!_activeRunClock.TryEnterNextPlayableFloor(
+                    runGeneration,
+                    floor,
+                    out double completedFloorSeconds))
+            {
+                return false;
+            }
+
+            int completedFloor = floor - 1;
+            if (completedFloor > 0)
+            {
+                FloorTimeScore timeScore = new RunScoreCalculator(_endlessBalance)
+                    .CalculateFloorTimeScore(completedFloor, completedFloorSeconds);
+                _completedFloorRecords.Add(new FloorRunRecord(
+                    completedFloor,
+                    completedFloorSeconds,
+                    timeScore.Grade,
+                    timeScore.GradeBaseScore,
+                    timeScore.TimeBonusScore));
+            }
+
+            _recordedEnemyKills.Clear();
+            return true;
+        }
+
+        public static bool TryRecordEnemyKill(
+            long runGeneration,
+            int expectedFloor,
+            EnemyState enemy,
+            RunEnemyScoreClass scoreClass)
+        {
+            if (runGeneration != _runGeneration
+                || expectedFloor != CurrentFloor
+                || CurrentFloor == 0
+                || enemy == null
+                || scoreClass < RunEnemyScoreClass.Normal
+                || scoreClass > RunEnemyScoreClass.Boss
+                || !_recordedEnemyKills.Add(enemy))
+            {
+                return false;
+            }
+
+            switch (scoreClass)
+            {
+                case RunEnemyScoreClass.Elite:
+                    _eliteKills++;
+                    break;
+                case RunEnemyScoreClass.Boss:
+                    _bossKills++;
+                    break;
+                default:
+                    _normalKills++;
+                    break;
+            }
+
+            return true;
+        }
+
+        public static bool TrySealDefeat(long runGeneration, out RunResultSnapshot snapshot)
+        {
+            if (runGeneration != _runGeneration || _sealedRunResult != null)
+            {
+                snapshot = _sealedRunResult;
+                return false;
+            }
+
+            long accumulatedTimeScore = 0L;
+            for (int index = 0; index < _completedFloorRecords.Count; index++)
+            {
+                accumulatedTimeScore = RunScoreCalculator.SaturatingAdd(
+                    accumulatedTimeScore,
+                    _completedFloorRecords[index].TotalTimeScore);
+            }
+
+            var calculator = new RunScoreCalculator(_endlessBalance);
+            RunKillStatistics kills = KillStatistics;
+            KillScoreBreakdown killScore = calculator.CalculateKillScore(kills);
+            RunScoreBreakdown score = calculator.CalculateRunScore(
+                _completedFloorRecords.Count,
+                accumulatedTimeScore,
+                killScore);
+            _sealedRunResult = new RunResultSnapshot(
+                _runGeneration,
+                CurrentFloor,
+                _activeRunClock.TotalActiveSeconds,
+                kills,
+                _completedFloorRecords,
+                score);
+            snapshot = _sealedRunResult;
+            return true;
         }
 
         /// <summary>
@@ -272,6 +450,47 @@ namespace Game.GameFlow
         /// 덱이 null이면 다음 층은 시작 덱으로, 체력이 null이면 최대 체력으로,
         /// 무기가 null이면 씬에 설정된 기본 무기(현재 유탄발사기)로, 탄약이 null이면 가득 찬 탄창으로 시작한다.
         /// </summary>
+        public static bool TryCompleteCurrentFloor(
+            long runGeneration,
+            int expectedFloor,
+            IEnumerable<CardData> deckCards,
+            int? playerHealth = null,
+            IEnumerable<string> weaponIds = null,
+            string equippedWeaponId = null,
+            int? magazineAmmo = null,
+            int? reserveAmmo = null,
+            string deckProfileId = null)
+        {
+            if (runGeneration != _runGeneration
+                || expectedFloor != CurrentFloor
+                || expectedFloor == int.MaxValue
+                || !_activeRunClock.Matches(runGeneration, expectedFloor))
+            {
+                return false;
+            }
+
+            CarriedDeckState carriedDeckState = deckCards != null
+                ? new CarriedDeckState(
+                    new List<CardData>(deckCards),
+                    deckProfileId)
+                : null;
+            List<string> carriedWeaponIds = weaponIds != null ? new List<string>(weaponIds) : null;
+            if (!_activeRunClock.TrySuspendForTransition(runGeneration, expectedFloor))
+            {
+                return false;
+            }
+
+            CurrentFloor = expectedFloor + 1;
+            _carriedDeckState = carriedDeckState;
+            _carriedPlayerHealth = playerHealth;
+            _carriedWeaponIds = carriedWeaponIds;
+            _carriedEquippedWeaponId = equippedWeaponId;
+            _carriedMagazineAmmo = magazineAmmo;
+            _carriedReserveAmmo = reserveAmmo;
+            return true;
+        }
+
+        [System.Obsolete("Use TryCompleteCurrentFloor with an explicit run generation and expected floor.")]
         public static void AdvanceFloor(
             IEnumerable<CardData> deckCards,
             int? playerHealth = null,
@@ -281,17 +500,24 @@ namespace Game.GameFlow
             int? reserveAmmo = null,
             string deckProfileId = null)
         {
-            CurrentFloor++;
-            _carriedDeckState = deckCards != null
-                ? new CarriedDeckState(
-                    new List<CardData>(deckCards),
-                    deckProfileId)
-                : null;
-            _carriedPlayerHealth = playerHealth;
-            _carriedWeaponIds = weaponIds != null ? new List<string>(weaponIds) : null;
-            _carriedEquippedWeaponId = equippedWeaponId;
-            _carriedMagazineAmmo = magazineAmmo;
-            _carriedReserveAmmo = reserveAmmo;
+            if (!_activeRunClock.HasActiveFloor)
+            {
+                _activeRunClock.TryBeginFirstPlayableFloor(_runGeneration, CurrentFloor);
+            }
+
+            if (!TryCompleteCurrentFloor(
+                    _runGeneration,
+                    CurrentFloor,
+                    deckCards,
+                    playerHealth,
+                    weaponIds,
+                    equippedWeaponId,
+                    magazineAmmo,
+                    reserveAmmo,
+                    deckProfileId))
+            {
+                throw new System.InvalidOperationException("Floor transition could not be committed.");
+            }
         }
 
         /// <summary>실려 온 덱을 꺼내고 비운다 (1회 소비). 없으면 null.</summary>
@@ -355,6 +581,16 @@ namespace Game.GameFlow
             CurrentDungeonElapsedSeconds = 0f;
             _roomVisitPath.Clear();
             _visitedRoomIds.Clear();
+            _activeRunClock.Reset();
+            _completedFloorRecords.Clear();
+            _recordedEnemyKills.Clear();
+            _normalKills = 0;
+            _eliteKills = 0;
+            _bossKills = 0;
+            _sealedRunResult = null;
+            _endlessBalance = EndlessRunBalance.CreateDefault();
+            _enemyScalingPolicy = new EndlessEnemyScalingPolicy(_endlessBalance);
+            _hasInstalledEndlessBalanceForRun = false;
             _activeRewardOpportunityId = 0;
             _nextRewardOpportunityId = 1;
             _runGeneration++;

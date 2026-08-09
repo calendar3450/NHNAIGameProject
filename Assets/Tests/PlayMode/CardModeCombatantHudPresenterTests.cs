@@ -247,6 +247,7 @@ namespace Game.Tests.PlayMode
             var step = new EnemyCardPatternStepData
             {
                 Id = "intent-step",
+                DisplayName = "기관총 연사",
                 ActionType = EnemyCardActionType.Attack,
                 DamagePerHit = 4,
                 HitCount = 2
@@ -311,16 +312,24 @@ namespace Game.Tests.PlayMode
                 typeof(RectTransform),
                 typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
             intentValue.transform.SetParent(intentObject.transform, false);
+            TextMeshProUGUI intentName = new GameObject(
+                "IntentName",
+                typeof(RectTransform),
+                typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+            intentName.transform.SetParent(intentObject.transform, false);
             EnemyIntentHudPresenter intent =
                 intentObject.AddComponent<EnemyIntentHudPresenter>();
             intent.Initialize(
                 intentObject,
                 intentImage,
                 intentValue,
-                catalog);
+                catalog,
+                displayName: intentName);
 
             Assert.That(intent.Bind(controller), Is.True);
             Assert.That(intent.CurrentPresentation.Value, Is.EqualTo("4 × 2"));
+            Assert.That(intentName.text, Is.EqualTo("기관총 연사"));
+            Assert.That(intentName.gameObject.activeSelf, Is.True);
 
             StatusEffects.ApplySlow(enemy, 1, "test.slow");
             Assert.That(intent.CurrentPresentation.Value, Is.EqualTo("3 × 2"));

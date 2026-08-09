@@ -194,6 +194,7 @@ namespace Game.UI.Cards
 
             RegisterListeners();
             RegisterHudTooltipTriggers();
+            ApplyButtonFeedback();
             RefreshAll();
             return true;
         }
@@ -297,6 +298,7 @@ namespace Game.UI.Cards
             RegisterListeners();
             RegisterCoordinatorListener();
             RegisterHudTooltipTriggers();
+            ApplyButtonFeedback();
             RefreshAll();
         }
 
@@ -411,6 +413,17 @@ namespace Game.UI.Cards
             actionModeButton?.onClick.RemoveListener(
                 HandleActionModeReturnClicked);
             areListenersRegistered = false;
+        }
+
+        /// <summary>
+        /// 턴 버튼들이 '지금 눌리는 상태인지'를 시각적으로 보여주게 한다.
+        /// 씬에 저장된 기본 ColorBlock은 호버 변화가 사실상 없어 여기서 덮어쓴다.
+        /// </summary>
+        private void ApplyButtonFeedback()
+        {
+            UiButtonFeedback.Apply(endTurnButton);
+            UiButtonFeedback.Apply(completeEnemyTurnButton);
+            UiButtonFeedback.Apply(actionModeButton);
         }
 
         private void HandleActionModeReturnClicked()
@@ -810,6 +823,9 @@ namespace Game.UI.Cards
                     ? string.Empty
                     : canReturn
                         ? "액션 모드 전환 가능 (TAB)"
+                        : battleContext.IsModeSwitchSealed
+                            && battleContext.ModeSealRemainingCardTurns > 0
+                            ? ActionModeDisabledReason
                         : $"진행도 {battleContext.CardModeCompletedTurns}"
                             + $" / {actionModePolicy.CardTurnsBeforeActionMode}"
                             + $" · 에너지 {deckRuntime.CurrentEnergy}"
@@ -819,6 +835,13 @@ namespace Game.UI.Cards
 
         private string BuildActionModeDisabledReason()
         {
+            if (battleContext.IsModeSwitchSealed
+                && battleContext.ModeSealRemainingCardTurns > 0)
+            {
+                return "모드 전환 봉인 · "
+                    + $"{battleContext.ModeSealRemainingCardTurns}턴";
+            }
+
             if (battleContext.IsCardTurnResolving)
             {
                 return "행동 해결 중입니다";

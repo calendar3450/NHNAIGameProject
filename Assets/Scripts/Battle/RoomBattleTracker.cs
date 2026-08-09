@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Game.Core.Runtime;
+using Game.GameFlow;
 
 namespace Game.Battle
 {
@@ -10,8 +11,9 @@ namespace Game.Battle
     /// </summary>
     public sealed class RoomBattleTracker : IDisposable, IBattleCompletionGate
     {
-        private readonly List<(EnemyState State, Action Handler)> _subscriptions = new List<(EnemyState, Action)>();
-        private readonly HashSet<EnemyState> _trackedEnemies = new HashSet<EnemyState>();
+        private readonly Dictionary<EnemyState, TrackedEnemy> _trackedEnemies =
+            new Dictionary<EnemyState, TrackedEnemy>();
+        private readonly RunEnemyScoreClass _defaultScoreClass;
         private int _aliveCount;
         private int _plannedEnemyCount;
         private bool _fired;
@@ -23,6 +25,14 @@ namespace Game.Battle
         }
 
         public RoomBattleTracker(IReadOnlyList<EnemyState> enemies, int plannedEnemyCount)
+            : this(enemies, plannedEnemyCount, RunEnemyScoreClass.Normal)
+        {
+        }
+
+        public RoomBattleTracker(
+            IReadOnlyList<EnemyState> enemies,
+            int plannedEnemyCount,
+            RunEnemyScoreClass scoreClass)
         {
             if (enemies == null || enemies.Count == 0)
             {
@@ -35,9 +45,10 @@ namespace Game.Battle
             }
 
             _plannedEnemyCount = plannedEnemyCount;
+            _defaultScoreClass = scoreClass;
             for (int i = 0; i < enemies.Count; i++)
             {
-                Register(enemies[i]);
+                Register(enemies[i], scoreClass);
             }
         }
 
@@ -54,6 +65,8 @@ namespace Game.Battle
         /// </summary>
         public event Action OnEnemyDied;
 
+        public event Action<EnemyState, RunEnemyScoreClass> OnClassifiedEnemyDied;
+
         public event Action OnAllEnemiesDead;
 
         /// <summary>
@@ -62,6 +75,11 @@ namespace Game.Battle
         /// </summary>
         public bool Register(EnemyState enemy)
         {
+            return Register(enemy, _defaultScoreClass);
+        }
+
+        public bool Register(EnemyState enemy, RunEnemyScoreClass scoreClass)
+        {
             ThrowIfDisposed();
 
             if (enemy == null)
@@ -69,12 +87,12 @@ namespace Game.Battle
                 throw new ArgumentNullException(nameof(enemy));
             }
 
-            if (enemy.IsDead || !_trackedEnemies.Add(enemy))
+            if (enemy.IsDead || _trackedEnemies.ContainsKey(enemy))
             {
                 return false;
             }
 
-            Subscribe(enemy);
+            Subscribe(enemy, scoreClass);
             return true;
         }
 
@@ -91,7 +109,7 @@ namespace Game.Battle
             for (int i = 0; i < enemies.Count; i++)
             {
                 EnemyState enemy = enemies[i];
-                if (enemy == null || enemy.IsDead || _trackedEnemies.Contains(enemy) || !batch.Add(enemy))
+                if (enemy == null || enemy.IsDead || _trackedEnemies.ContainsKey(enemy) || !batch.Add(enemy))
                 {
                     return false;
                 }
@@ -109,8 +127,7 @@ namespace Game.Battle
 
             for (int i = 0; i < enemies.Count; i++)
             {
-                _trackedEnemies.Add(enemies[i]);
-                Subscribe(enemies[i]);
+                Subscribe(enemies[i], _defaultScoreClass);
             }
 
             return true;
@@ -129,7 +146,7 @@ namespace Game.Battle
             for (int i = 0; i < enemies.Count; i++)
             {
                 EnemyState enemy = enemies[i];
-                if (enemy == null || enemy.IsDead || !_trackedEnemies.Contains(enemy) || !batch.Add(enemy))
+                if (enemy == null || enemy.IsDead || !_trackedEnemies.ContainsKey(enemy) || !batch.Add(enemy))
                 {
                     return false;
                 }
@@ -152,7 +169,6 @@ namespace Game.Battle
             for (int i = 0; i < enemies.Count; i++)
             {
                 Unsubscribe(enemies[i]);
-                _trackedEnemies.Remove(enemies[i]);
                 _aliveCount--;
             }
 
@@ -210,6 +226,41 @@ namespace Game.Battle
             return true;
         }
 
+        /// <summary>
+        /// Publishes score identities for enemies whose health already reached zero while
+        /// their deferred death notification is still pending. Terminal defeat cleanup uses
+        /// this boundary without advancing reinforcement or room-completion state.
+        /// </summary>
+        public int FlushDefeatedEnemiesForTerminalResult()
+        {
+            ThrowIfDisposed();
+
+            var defeatedEnemies = new List<EnemyState>();
+            foreach (EnemyState enemy in _trackedEnemies.Keys)
+            {
+                if (enemy.CurrentHealth <= 0)
+                {
+                    defeatedEnemies.Add(enemy);
+                }
+            }
+
+            for (int index = 0; index < defeatedEnemies.Count; index++)
+            {
+                EnemyState enemy = defeatedEnemies[index];
+                if (!_trackedEnemies.TryGetValue(enemy, out TrackedEnemy tracked))
+                {
+                    continue;
+                }
+
+                enemy.OnDied -= tracked.Handler;
+                _trackedEnemies.Remove(enemy);
+                _aliveCount--;
+                OnClassifiedEnemyDied?.Invoke(enemy, tracked.ScoreClass);
+            }
+
+            return defeatedEnemies.Count;
+        }
+
         public void Dispose()
         {
             if (_disposed)
@@ -218,50 +269,63 @@ namespace Game.Battle
             }
 
             _disposed = true;
-            for (int i = 0; i < _subscriptions.Count; i++)
+            foreach (KeyValuePair<EnemyState, TrackedEnemy> pair in _trackedEnemies)
             {
-                _subscriptions[i].State.OnDied -= _subscriptions[i].Handler;
+                pair.Key.OnDied -= pair.Value.Handler;
             }
 
-            _subscriptions.Clear();
             _trackedEnemies.Clear();
             _aliveCount = 0;
             _plannedEnemyCount = 0;
         }
 
-        private void HandleEnemyDied()
+        private void HandleEnemyDied(EnemyState enemy)
         {
             if (_disposed)
             {
                 return;
             }
 
+            if (!_trackedEnemies.TryGetValue(enemy, out TrackedEnemy tracked))
+            {
+                return;
+            }
+
+            enemy.OnDied -= tracked.Handler;
+            _trackedEnemies.Remove(enemy);
             _aliveCount--;
+            OnClassifiedEnemyDied?.Invoke(enemy, tracked.ScoreClass);
             OnEnemyDied?.Invoke();
             TryFireCompletion();
         }
 
-        private void Subscribe(EnemyState enemy)
+        private void Subscribe(EnemyState enemy, RunEnemyScoreClass scoreClass)
         {
             _aliveCount++;
-            Action handler = HandleEnemyDied;
+            Action handler = () => HandleEnemyDied(enemy);
             enemy.OnDied += handler;
-            _subscriptions.Add((enemy, handler));
+            _trackedEnemies.Add(enemy, new TrackedEnemy(handler, scoreClass));
         }
 
         private void Unsubscribe(EnemyState enemy)
         {
-            for (int i = 0; i < _subscriptions.Count; i++)
+            if (_trackedEnemies.TryGetValue(enemy, out TrackedEnemy tracked))
             {
-                if (!ReferenceEquals(_subscriptions[i].State, enemy))
-                {
-                    continue;
-                }
-
-                enemy.OnDied -= _subscriptions[i].Handler;
-                _subscriptions.RemoveAt(i);
-                return;
+                enemy.OnDied -= tracked.Handler;
+                _trackedEnemies.Remove(enemy);
             }
+        }
+
+        private readonly struct TrackedEnemy
+        {
+            public TrackedEnemy(Action handler, RunEnemyScoreClass scoreClass)
+            {
+                Handler = handler;
+                ScoreClass = scoreClass;
+            }
+
+            public Action Handler { get; }
+            public RunEnemyScoreClass ScoreClass { get; }
         }
 
         private void TryFireCompletion()

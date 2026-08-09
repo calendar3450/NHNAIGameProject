@@ -14,6 +14,8 @@ namespace Game.EditorTools
     internal static class AudioContentBuilder
     {
         private const string SfxWavFolder = "Assets/Audio/SFX";
+        private const string MenuBgmPath = "Assets/Audio/BGM/bgm_main_menu.mp3";
+        private const string GameplayBgmPath = "Assets/Audio/BGM/bgm_gameplay.mp3";
         private const string SoundDefFolder = "Assets/ScriptableObjects/Audio";
         private const string MixerPath = "Assets/Audio/MainMixer.mixer";
 
@@ -25,15 +27,15 @@ namespace Game.EditorTools
         private static readonly (string Name, float Volume, float PitchMin, float PitchMax,
             float Cooldown, bool Loop)[] Sounds =
         {
-            ("pistol_shot", 0.9f, 0.92f, 1.08f, 0.04f, false),
-            ("flamethrower_loop", 0.8f, 0.97f, 1.03f, 0f, true),
-            ("enemy_hit", 0.9f, 0.9f, 1.1f, 0.04f, false),
-            ("player_hurt", 1f, 0.95f, 1.05f, 0.2f, false),
-            ("dash", 0.8f, 0.95f, 1.05f, 0.1f, false),
-            ("card_use", 0.9f, 0.98f, 1.02f, 0.05f, false),
+            ("pistol_shot", 0.45f, 0.92f, 1.08f, 0.04f, false),
+            ("flamethrower_loop", 0.4f, 0.97f, 1.03f, 0f, true),
+            ("enemy_hit", 0.3f, 0.9f, 1.1f, 0.04f, false),
+            ("player_hurt", 0.3f, 0.95f, 1.05f, 0.2f, false),
+            ("dash", 0.2f, 0.95f, 1.05f, 0.1f, false),
+            ("card_use", 0.3f, 0.98f, 1.02f, 0.05f, false),
             ("pickup", 0.9f, 1f, 1f, 0.05f, false),
             ("door_open", 1f, 0.97f, 1.03f, 0.3f, false),
-            ("explosion", 1f, 0.93f, 1.07f, 0.08f, false),
+            ("explosion", 0.3f, 0.93f, 1.07f, 0.08f, false),
             ("ui_click", 0.7f, 1f, 1f, 0.02f, false),
         };
 
@@ -108,6 +110,9 @@ namespace Game.EditorTools
                 SetObjectField(sfxPlayer, "_outputGroup", sfxGroup);
                 SetLibrary(sfxPlayer, defs);
                 SetObjectField(go.AddComponent<BgmPlayer>(), "_outputGroup", bgmGroup);
+                BgmSceneBinder bgmBinder = go.AddComponent<BgmSceneBinder>();
+                SetObjectField(bgmBinder, "_menuTrack", LoadBgmClip(MenuBgmPath));
+                SetObjectField(bgmBinder, "_gameplayTrack", LoadBgmClip(GameplayBgmPath));
                 SetObjectField(go.AddComponent<AudioVolumeController>(), "_mixer", mixer);
                 go.AddComponent<GameplaySfxBinder>();
                 PrefabUtility.SaveAsPrefabAsset(go, PrefabPath);
@@ -130,6 +135,17 @@ namespace Game.EditorTools
             }
 
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static AudioClip LoadBgmClip(string path)
+        {
+            AudioClip clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+            if (clip == null)
+            {
+                Debug.LogWarning("[AudioContentBuilder] BGM이 없습니다: " + path);
+            }
+
+            return clip;
         }
 
         private static AudioMixerGroup FindGroup(AudioMixer mixer, string name)

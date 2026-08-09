@@ -25,7 +25,8 @@ namespace Game.Tests.EditMode
         [TestCase(2)]
         [TestCase(3)]
         [TestCase(4)]
-        public void Validate_AcceptsTwoToFourUniqueSteps(int stepCount)
+        [TestCase(5)]
+        public void Validate_AcceptsTwoToFiveUniqueSteps(int stepCount)
         {
             EnemyCardPatternData pattern = CreatePattern(stepCount);
 
@@ -37,10 +38,54 @@ namespace Game.Tests.EditMode
 
         [TestCase(0)]
         [TestCase(1)]
-        [TestCase(5)]
+        [TestCase(6)]
         public void Validate_RejectsOutOfRangeStepCount(int stepCount)
         {
             EnemyCardPatternData pattern = CreatePattern(stepCount);
+
+            EnemyCardPatternValidationResult result =
+                EnemyCardPatternValidator.Validate(pattern);
+
+            Assert.That(result.IsValid, Is.False);
+        }
+
+        [Test]
+        public void Validate_NonModeSealRejectsSealDuration()
+        {
+            EnemyCardPatternData pattern = CreatePattern(2);
+            pattern.Steps[0].ModeSealCardTurns = 2;
+
+            EnemyCardPatternValidationResult result =
+                EnemyCardPatternValidator.Validate(pattern);
+
+            Assert.That(result.IsValid, Is.False);
+        }
+
+        [TestCase(0, 0, 0, 0, null, 0)]
+        [TestCase(2, 1, 0, 0, null, 0)]
+        [TestCase(2, 0, 1, 1, null, 0)]
+        [TestCase(2, 0, 0, 0, StatusEffects.SlowId, 1)]
+        public void Validate_ModeSealRejectsInvalidDurationOrOtherEffects(
+            int duration,
+            int damage,
+            int block,
+            int blockLifetime,
+            string statusId,
+            int statusAmount)
+        {
+            EnemyCardPatternData pattern = CreatePattern(2);
+            pattern.Steps[0] = new EnemyCardPatternStepData
+            {
+                Id = "mode-seal",
+                ActionType = EnemyCardActionType.ModeSeal,
+                DamagePerHit = damage,
+                HitCount = damage > 0 ? 1 : 0,
+                BlockAmount = block,
+                BlockLifetimeUnits = blockLifetime,
+                StatusEffectId = statusId,
+                StatusAmount = statusAmount,
+                ModeSealCardTurns = duration
+            };
 
             EnemyCardPatternValidationResult result =
                 EnemyCardPatternValidator.Validate(pattern);

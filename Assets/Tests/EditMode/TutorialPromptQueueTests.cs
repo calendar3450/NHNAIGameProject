@@ -104,5 +104,79 @@ namespace Game.Tests.EditMode
             Assert.That(queue.TryEnqueueStep(TutorialStep.FirstCombat), Is.True);
             Assert.That(queue.Current.Input, Is.EqualTo(TutorialPromptInput.LeftClick));
         }
+
+        [Test]
+        public void CardModeBasics_ChainsIntentThenPlayThenTurnEnd()
+        {
+            var queue = new TutorialPromptQueue();
+
+            Assert.That(queue.TryEnqueueCardModeBasics(), Is.True);
+            Assert.That(queue.Current.Input, Is.EqualTo(TutorialPromptInput.AutoAdvance));
+            Assert.That(queue.Current.AutoAdvanceSeconds, Is.GreaterThan(0f),
+                "설명 프롬프트는 시간 경과로 넘어가야 한다.");
+
+            Assert.That(queue.AdvanceCurrent(), Is.True);
+            Assert.That(queue.Current.Input, Is.EqualTo(TutorialPromptInput.CardPlayed));
+
+            Assert.That(queue.NotifyInput(TutorialPromptInput.CardPlayed), Is.True);
+            Assert.That(queue.Current.Input, Is.EqualTo(TutorialPromptInput.TurnCompleted));
+
+            Assert.That(queue.NotifyInput(TutorialPromptInput.TurnCompleted), Is.True);
+            Assert.That(queue.HasPrompt, Is.False);
+        }
+
+        [Test]
+        public void CardModeBasics_SecondEnqueueIsIgnored()
+        {
+            var queue = new TutorialPromptQueue();
+
+            Assert.That(queue.TryEnqueueCardModeBasics(), Is.True);
+            Assert.That(queue.TryEnqueueCardModeBasics(), Is.False);
+        }
+
+        [Test]
+        public void CardModeBasics_NotReenqueuedAfterClear()
+        {
+            var queue = new TutorialPromptQueue();
+            queue.TryEnqueueCardModeBasics();
+
+            queue.Clear();
+
+            Assert.That(
+                queue.TryEnqueueCardModeBasics(),
+                Is.False,
+                "타임아웃·복귀로 접힌 카드 기초 체인이 재진입 때 다시 나오면 안 된다.");
+        }
+
+        [Test]
+        public void CardModeBasics_DropsStalePendingPrompts()
+        {
+            var queue = new TutorialPromptQueue();
+            queue.TryEnqueueStep(TutorialStep.FirstCombat);   // 미완료 재장전 프롬프트가 남은 상황
+
+            queue.TryEnqueueCardModeBasics();
+
+            Assert.That(queue.Current.Input, Is.EqualTo(TutorialPromptInput.AutoAdvance),
+                "카드 모드가 화면을 차지했으므로 카드 안내가 바로 머리에 와야 한다.");
+        }
+
+        [Test]
+        public void AutoAdvancePrompt_IsNotCompletedByInputs()
+        {
+            var queue = new TutorialPromptQueue();
+            queue.TryEnqueueCardModeBasics();
+
+            Assert.That(queue.NotifyInput(TutorialPromptInput.CardPlayed), Is.False);
+            Assert.That(queue.NotifyInput(TutorialPromptInput.LeftClick), Is.False);
+            Assert.That(queue.Current.Input, Is.EqualTo(TutorialPromptInput.AutoAdvance));
+        }
+
+        [Test]
+        public void AdvanceCurrent_OnEmptyQueue_ReturnsFalse()
+        {
+            var queue = new TutorialPromptQueue();
+
+            Assert.That(queue.AdvanceCurrent(), Is.False);
+        }
     }
 }
