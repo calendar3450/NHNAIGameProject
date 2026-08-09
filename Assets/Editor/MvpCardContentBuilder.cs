@@ -80,7 +80,7 @@ namespace Game.EditorTools
                     CardType.Defense, CardTargetType.Self,
                     new[] { Effect("card.basic_defense", CardEffectType.GainBlock, CardTargetRule.Self, 5) },
                     "defense"),
-                Card("card.extra_draw", "추가 드로우", "카드를 최대 2장 뽑습니다.", 1,
+                Card("card.extra_draw", "추가 드로우", "카드를 최대 2장 뽑습니다.", 0,
                     CardType.Utility, CardTargetType.Self,
                     new[] { Effect("card.extra_draw", CardEffectType.Draw, CardTargetRule.Self, 2) },
                     "utility", "draw"),
