@@ -22,6 +22,7 @@ def synth_layer(p, rng):
       hpf: cutoff_hz
       gain: layer mix gain (default 1.0)
       curve: decay envelope exponent (default 1.0 linear; 2~4 = punchy exp-like)
+      delay: silence seconds prepended before the layer starts (multi-event SFX)
     """
     attack = p.get('attack', 0.0)
     sustain = p.get('sustain', 0.0)
@@ -85,7 +86,8 @@ def synth_layer(p, rng):
         else:
             env = max(0.0, 1.0 - (t - attack - sustain) / decay) ** curve
         out.append(s * env * gain)
-    return out
+    delay = p.get('delay', 0.0)
+    return [0.0] * int(delay * SR) + out if delay > 0 else out
 
 
 def mix(layers, rng):
@@ -159,6 +161,22 @@ SOUNDS = [
          'lpf': (2500, 900), 'curve': 1.5},
         {'wave': 'sine', 'f0': 130.8, 'f1': 65.4, 'decay': 0.2, 'curve': 2.0, 'gain': 0.7},
     ], None),
+    # 재장전 "철-컥" (둔탁 버전): 고역 클릭 대신 저역 중심의 묵직한 이중 타격.
+    # 음정은 BGM(C 루트)에 맞춘 G(5도) 계열, 저역 사인이 무게를 받친다.
+    ('reload', [
+        # "철": 당김 — 둔한 중저역 클릭 + G4→G3 짧은 톤
+        {'wave': 'noise', 'f0': 22050, 'f1': 22050, 'decay': 0.05, 'lpf': (1800, 500),
+         'curve': 3.0, 'gain': 1.1},
+        {'wave': 'tri', 'f0': 392, 'f1': 196, 'decay': 0.05, 'curve': 3.0, 'gain': 0.5},
+        {'wave': 'sine', 'f0': 147, 'f1': 98, 'decay': 0.06, 'curve': 2.0, 'gain': 0.6},
+        # "컥": 복귀 — 더 묵직한 저역 클랙 + G3→G2 톤 + G2→G1 서브 바디
+        {'wave': 'noise', 'f0': 22050, 'f1': 22050, 'delay': 0.1, 'decay': 0.08,
+         'lpf': (1400, 300), 'curve': 3.0, 'gain': 1.4},
+        {'wave': 'tri', 'f0': 196, 'f1': 98, 'delay': 0.1, 'decay': 0.08,
+         'curve': 3.0, 'gain': 0.7},
+        {'wave': 'sine', 'f0': 98, 'f1': 49, 'delay': 0.1, 'decay': 0.13,
+         'curve': 2.0, 'gain': 1.0},
+    ], {'drive': 2.0}),
     ('dash', [
         {'wave': 'noise', 'f0': 5000, 'f1': 5000, 'attack': 0.04, 'sustain': 0.08, 'decay': 0.12,
          'lpf': (900, 5200), 'hpf': 350},
