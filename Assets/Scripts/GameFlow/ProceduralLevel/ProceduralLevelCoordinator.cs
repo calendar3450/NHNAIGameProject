@@ -73,6 +73,50 @@ namespace Game.GameFlow.ProceduralLevel
         public int? LastFailedSeed => _lastFailedSeed;
         public string LastGenerationError => _lastGenerationError;
 
+#if UNITY_EDITOR
+        public bool TryPrepareBossRoomForEditorValidation()
+        {
+            if (_plan == null
+                || _exploration == null
+                || _battle == null
+                || _battle.Player == null
+                || _battle.ActiveRoom != null)
+            {
+                return false;
+            }
+
+            string[] directCombatRoute = { "C1", "C2", "C3", "C4", "C5", "C6" };
+            for (int index = 0; index < directCombatRoute.Length; index++)
+            {
+                string roomId = directCombatRoute[index];
+                if (!_combatRooms.ContainsKey(roomId) || !EnterRoom(roomId))
+                {
+                    return false;
+                }
+
+                _exploration.MarkCleared(roomId);
+            }
+
+            if (!_combatRooms.TryGetValue(_plan.BossRoomId, out Room bossRoom)
+                || !EnterRoom(_plan.BossRoomId))
+            {
+                return false;
+            }
+
+            DungeonRoomGeometryPlan bossGeometry = _plan.Geometry.RoomById(_plan.BossRoomId);
+            _battle.Player.transform.position = WorldAnchor(bossGeometry.CenterAnchor);
+            Collider2D playerCollider = _battle.Player.GetComponent<Collider2D>();
+            if (playerCollider == null)
+            {
+                return false;
+            }
+
+            ApplyExplorationPresentation();
+            bossRoom.NotifyProceduralEntry(playerCollider);
+            return ReferenceEquals(_battle.ActiveRoom, bossRoom);
+        }
+#endif
+
         private IEnumerator Start()
         {
             yield return null;
