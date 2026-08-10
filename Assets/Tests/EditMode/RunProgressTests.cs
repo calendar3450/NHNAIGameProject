@@ -407,7 +407,7 @@ namespace Game.Tests.EditMode
         [TestCase(1, 30, 100, 80)]
         [TestCase(1, 80, 100, 100)]
         [TestCase(1, 20, 101, 71)]
-        [TestCase(0, 30, 100, 30)]
+        [TestCase(0, 30, 100, 100)]
         public void CalculateCarriedHealthAfterFloorClear_RecoversHalfMaximumHealth(
             int completedFloor,
             int currentHealth,

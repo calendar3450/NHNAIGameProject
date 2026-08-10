@@ -24,29 +24,11 @@ namespace Game.Tests.PlayMode
     public sealed class MainMenuPlayModeTests
     {
         private const string GameScenePath = "Assets/Scenes/Game.unity";
-        private bool _hadTutorialFlag;
-        private int _savedTutorialFlag;
-
-        [SetUp]
-        public void CaptureTutorialFlag()
-        {
-            _hadTutorialFlag = PlayerPrefs.HasKey(TutorialFlowController.CompletedPrefsKey);
-            _savedTutorialFlag = PlayerPrefs.GetInt(TutorialFlowController.CompletedPrefsKey, 0);
-        }
 
         [UnityTearDown]
         public IEnumerator RestoreGlobalTimeScale()
         {
             Time.timeScale = 1f;
-
-            if (_hadTutorialFlag)
-            {
-                PlayerPrefs.SetInt(TutorialFlowController.CompletedPrefsKey, _savedTutorialFlag);
-            }
-            else
-            {
-                PlayerPrefs.DeleteKey(TutorialFlowController.CompletedPrefsKey);
-            }
 
             Scene cleanupScene = SceneManager.CreateScene("MainMenuPlayModeTestCleanup");
             SceneManager.SetActiveScene(cleanupScene);
@@ -72,24 +54,43 @@ namespace Game.Tests.PlayMode
         [UnityTest]
         public IEnumerator StartButton_LoadsTutorialSceneWithFreshRun()
         {
-            int savedTutorialFlag = PlayerPrefs.GetInt(
-                TutorialFlowController.CompletedPrefsKey, 0);
-            PlayerPrefs.SetInt(TutorialFlowController.CompletedPrefsKey, 0);
+            yield return LoadScene("MainMenu");
+            MainMenuController menu =
+                Object.FindFirstObjectByType<MainMenuController>(
+                    FindObjectsInactive.Include);
+            Assert.That(
+                menu,
+                Is.Not.Null,
+                "MainMenu에 MainMenuController가 없다 — 씬 셋업 메뉴 4를 다시 실행하라.");
+            yield return null;   // Start()에서 버튼 리스너 등록 완료 대기
+
+            // 이전 런의 잔재가 있어도 게임 시작은 1층 새 런이어야 한다
+            RunProgress.AdvanceFloor(deckCards: null);
+            Assert.That(RunProgress.CurrentFloor, Is.GreaterThan(1));
+
+            Button startButton = GetButton(menu, "_startButton");
+            startButton.onClick.Invoke();
+            yield return WaitForActiveScene("Tutorial");
+
+            Assert.That(
+                RunProgress.CurrentFloor,
+                Is.EqualTo(1),
+                "게임 시작은 런 상태를 초기화해 1층부터 시작해야 한다.");
+        }
+
+        [UnityTest]
+        public IEnumerator StartButton_LoadsTutorialEvenWithLegacyCompletionFlag()
+        {
+            // 예전 빌드가 남긴 완료 기록이 있어도 튜토리얼은 항상 다시 표시된다.
+            PlayerPrefs.SetInt("Game.Tutorial.Completed", 1);
             try
             {
                 yield return LoadScene("MainMenu");
                 MainMenuController menu =
                     Object.FindFirstObjectByType<MainMenuController>(
                         FindObjectsInactive.Include);
-                Assert.That(
-                    menu,
-                    Is.Not.Null,
-                    "MainMenu에 MainMenuController가 없다 — 씬 셋업 메뉴 4를 다시 실행하라.");
-                yield return null;   // Start()에서 버튼 리스너 등록 완료 대기
-
-                // 이전 런의 잔재가 있어도 게임 시작은 1층 새 런이어야 한다
-                RunProgress.AdvanceFloor(deckCards: null);
-                Assert.That(RunProgress.CurrentFloor, Is.GreaterThan(1));
+                Assert.That(menu, Is.Not.Null);
+                yield return null;
 
                 Button startButton = GetButton(menu, "_startButton");
                 startButton.onClick.Invoke();
@@ -102,46 +103,13 @@ namespace Game.Tests.PlayMode
             }
             finally
             {
-                PlayerPrefs.SetInt(
-                    TutorialFlowController.CompletedPrefsKey, savedTutorialFlag);
-            }
-        }
-
-        [UnityTest]
-        public IEnumerator StartButton_SkipsTutorialWhenAlreadyCompleted()
-        {
-            int savedTutorialFlag = PlayerPrefs.GetInt(
-                TutorialFlowController.CompletedPrefsKey, 0);
-            PlayerPrefs.SetInt(TutorialFlowController.CompletedPrefsKey, 1);
-            try
-            {
-                yield return LoadScene("MainMenu");
-                MainMenuController menu =
-                    Object.FindFirstObjectByType<MainMenuController>(
-                        FindObjectsInactive.Include);
-                Assert.That(menu, Is.Not.Null);
-                yield return null;
-
-                Button startButton = GetButton(menu, "_startButton");
-                startButton.onClick.Invoke();
-                yield return WaitForActiveScene("Game");
-
-                Assert.That(
-                    RunProgress.CurrentFloor,
-                    Is.EqualTo(1),
-                    "튜토리얼 스킵 시작도 1층 새 런이어야 한다.");
-            }
-            finally
-            {
-                PlayerPrefs.SetInt(
-                    TutorialFlowController.CompletedPrefsKey, savedTutorialFlag);
+                PlayerPrefs.DeleteKey("Game.Tutorial.Completed");
             }
         }
 
         [UnityTest]
         public IEnumerator FirstRun_CompletesTutorialAndGeneratesGameFloor()
         {
-            PlayerPrefs.SetInt(TutorialFlowController.CompletedPrefsKey, 0);
             yield return LoadScene("MainMenu");
             MainMenuController menu = Object.FindFirstObjectByType<MainMenuController>(
                 FindObjectsInactive.Include);
@@ -157,9 +125,6 @@ namespace Game.Tests.PlayMode
             Room[] rooms = (Room[])GetField(tutorial, "_rooms");
             Assert.That(rooms, Is.Not.Empty);
             rooms[rooms.Length - 1].MarkCleared();
-            Assert.That(
-                PlayerPrefs.GetInt(TutorialFlowController.CompletedPrefsKey, 0),
-                Is.EqualTo(1));
 
             FloorPortal portal = Object.FindFirstObjectByType<FloorPortal>(FindObjectsInactive.Include);
             Assert.That(portal, Is.Not.Null);
@@ -197,7 +162,10 @@ namespace Game.Tests.PlayMode
 
             Assert.That(coordinator, Is.Not.Null, "Game floor was not generated in 180 frames.");
             Assert.That(coordinator.LastGenerationError, Is.Null.Or.Empty);
-            Assert.That(RunProgress.CurrentFloor, Is.EqualTo(2));
+            Assert.That(
+                RunProgress.CurrentFloor,
+                Is.EqualTo(1),
+                "튜토리얼은 0층 — 완주 후 본 게임은 1층부터 시작해야 한다.");
         }
 
         [UnityTest]

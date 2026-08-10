@@ -41,7 +41,7 @@ namespace Game.GameFlow
         /// T 키캡 행을 자체 표시하므로 붙이지 않는다.
         /// </summary>
         public const string SkipHintSuffix =
-            "\n<size=60%>T: 튜토리얼 안내 끄기 (다시 표시되지 않음)</size>";
+            "\n<size=60%>T: 튜토리얼 안내 끄기 (이번 런에서만)</size>";
 
         public TutorialStep CurrentStep { get; private set; } = TutorialStep.Movement;
 
@@ -87,7 +87,7 @@ namespace Game.GameFlow
                 case TutorialStep.BossFight:
                     return "보스전! 우클릭 대시로 탄막을 피하고 카드 모드를 활용하세요";
                 case TutorialStep.Portal:
-                    return "튜토리얼 완료! 열린 포탈을 밟으면 2층부터 본 게임이 시작됩니다";
+                    return "튜토리얼 완료! 열린 포탈을 밟으면 1층부터 본 게임이 시작됩니다";
                 default:
                     return string.Empty;
             }

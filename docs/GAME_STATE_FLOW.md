@@ -152,7 +152,7 @@ AnyBattleState
 → GameOver
 ```
 
-현재 실제 Scene 흐름은 다음과 같다. 튜토리얼 완료 이력이 있으면 `Tutorial`만 건너뛴다.
+현재 실제 Scene 흐름은 다음과 같다. 튜토리얼은 매 런마다 항상 표시된다 (완료 이력 저장 없음).
 
 ```text
 MainMenu
@@ -1252,8 +1252,7 @@ CardTargetSelection 중 포커스 상실
 | 현재 상태 | 조건 | 다음 상태 |
 |---|---|---|
 | `Boot` | 초기화 완료 | `MainMenu` |
-| `MainMenu` | 첫 게임 시작 | `Tutorial` |
-| `MainMenu` | 튜토리얼 완료 이력 후 게임 시작 | `RunInitializing` |
+| `MainMenu` | 게임 시작 (항상 튜토리얼부터) | `Tutorial` |
 | `Tutorial` | 튜토리얼 완료 | `RunInitializing` |
 | `RunInitializing` | 런 준비 완료 | `RoomEntering` |
 | `RoomEntering` | 전투 방 준비 완료 | `BattleInitializing` |

@@ -72840,8 +72840,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uD29C\uD1A0\uB9AC\uC5BC \uC548\uB0B4 \uB044\uAE30 \u2014 \uB2E4\uC2DC
-    \uD45C\uC2DC\uB418\uC9C0 \uC54A\uC74C"
+  m_text: "\uD29C\uD1A0\uB9AC\uC5BC \uC548\uB0B4 \uB044\uAE30 \u2014 \uC774\uBC88 \uB7F0\uC5D0\uC11C\uB9CC"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 56d483216a794eb4cabd9f88e65ece3d, type: 2}
   m_sharedMaterial: {fileID: -4090735359723203676, guid: 56d483216a794eb4cabd9f88e65ece3d, type: 2}

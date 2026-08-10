@@ -60,18 +60,6 @@ namespace Game.EditorTools
         private static readonly Color KeycapTextColor =
             new Color(0.812f, 0.784f, 0.741f, 1f);          // #CFC8BD
 
-        /// <summary>
-        /// 튜토리얼 1회 완료(또는 T 스킵) 기록을 지운다 — 다음 플레이에서 배너가 다시 나온다.
-        /// 에디터 PlayerPrefs는 플레이 모드와 같은 저장소를 쓰므로 바로 반영된다.
-        /// </summary>
-        [MenuItem("Game/Setup/17. Reset Tutorial Completion")]
-        public static void ResetTutorialCompletion()
-        {
-            PlayerPrefs.DeleteKey(TutorialFlowController.CompletedPrefsKey);
-            PlayerPrefs.Save();
-            Debug.Log("[TutorialScenePatcher] 튜토리얼 완료 기록 초기화 — 다음 1층부터 배너가 다시 표시됩니다");
-        }
-
         /// <summary>배치 실행용 진입점 (-executeMethod): 개발 원본·배포 튜토리얼·본 게임 씬을 한 번에 패치한다.</summary>
         public static void PatchAllScenesBatch()
         {
@@ -498,7 +486,7 @@ namespace Game.EditorTools
             keycapTextRect.offsetMax = new Vector2(0f, 1f);
 
             CreateBannerText(skipRow.transform, "SkipText",
-                koreanFont, 13f, "튜토리얼 안내 끄기 — 다시 표시되지 않음", SubduedColor);
+                koreanFont, 13f, "튜토리얼 안내 끄기 — 이번 런에서만", SubduedColor);
 
             var view = root.AddComponent<TutorialBannerView>();
             var viewSerialized = new SerializedObject(view);

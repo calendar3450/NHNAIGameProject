@@ -475,9 +475,10 @@ namespace Game.GameFlow
                 throw new System.ArgumentOutOfRangeException(nameof(currentHealth));
             }
 
+            // 튜토리얼(0층)은 연습 공간 — 입은 피해를 본 게임에 끌고 가지 않고 최대 체력으로 시작한다.
             if (completedFloor == 0)
             {
-                return currentHealth;
+                return maximumHealth;
             }
 
             int recovery = (maximumHealth / 2) + (maximumHealth % 2);
