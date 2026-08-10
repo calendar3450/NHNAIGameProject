@@ -23,12 +23,6 @@ namespace Game.GameFlow
     /// </summary>
     public sealed class TutorialFlowController : MonoBehaviour
     {
-        /// <summary>
-        /// 튜토리얼 1회 완료(보스 클리어) 또는 T 스킵 시 1로 저장 — 이후 런에서는
-        /// 배너를 띄우지 않는다. 에디터 메뉴 17로 초기화할 수 있다.
-        /// </summary>
-        public const string CompletedPrefsKey = "Game.Tutorial.Completed";
-
         /// <summary>입력 없이 이 시간이 지나면 프롬프트를 접는다 — 숙련자를 붙잡지 않는다.</summary>
         private const float PromptTimeoutSeconds = 8f;
 
@@ -75,8 +69,7 @@ namespace Game.GameFlow
 
         private void Awake()
         {
-            if (RunProgress.CurrentFloor != 0
-                || PlayerPrefs.GetInt(CompletedPrefsKey, 0) == 1)
+            if (RunProgress.CurrentFloor != 0)
             {
                 SetBanner(null);
                 SetPromptVisible(false);
@@ -118,12 +111,12 @@ namespace Game.GameFlow
                 return;
             }
 
-            // 전용 키(T)로 즉시 스킵 — 입력맵과 무관하게 동작해야 하므로
+            // 전용 키(T)로 이번 런의 안내만 접는다 — 입력맵과 무관하게 동작해야 하므로
             // (카드 모드·보상 중에는 GameplayAction 맵이 꺼진다) 디바이스를 직접 읽는다.
+            // 저장하지 않으므로 다음 런에서는 튜토리얼이 다시 표시된다.
             if (Keyboard.current != null
                 && Keyboard.current.tKey.wasPressedThisFrame)
             {
-                MarkCompleted();
                 SetBanner(null);
                 DismissPrompts();
                 UnsubscribeFromCardSession();
@@ -443,19 +436,6 @@ namespace Game.GameFlow
         {
             _progression.TryAdvanceTo(
                 TutorialProgression.StepForRoomCleared(IndexOf(room)));
-
-            // 보스 클리어(마지막 단계 도달) = 튜토리얼 1회 완주 — 다음 런부터 표시하지 않는다.
-            // 배너는 포탈 안내를 위해 이번 런 동안은 계속 보여 준다.
-            if (_progression.CurrentStep == TutorialStep.Portal)
-            {
-                MarkCompleted();
-            }
-        }
-
-        private static void MarkCompleted()
-        {
-            PlayerPrefs.SetInt(CompletedPrefsKey, 1);
-            PlayerPrefs.Save();
         }
 
         // 목록에 없는 방이면 -1 → StepForRoom*이 Movement로 눌러 no-op이 된다.
