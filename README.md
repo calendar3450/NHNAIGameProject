@@ -1,6 +1,8 @@
-# NHNAIGameProject — 하이브리드 덱빌딩 액션 로그라이크
+# Arcana Trigger — 하이브리드 덱빌딩 액션 로그라이크
 
 > 카드 전략이 막히면 총을 들고 직접 싸우는 하이브리드 덱빌딩 액션 로그라이크.
+
+NHN Game × AI Hackathon 2026 사전과제 출품작
 
 ## 🎮 바로 플레이
 
